@@ -9,7 +9,7 @@ export default function Billing() {
   const navigate = useNavigate();
 
   return (
-    <div className="p-8 max-w-[1200px] mx-auto flex flex-col gap-10">
+    <div className="px-7 py-5 flex flex-col gap-10">
       {/* Header */}
       <div>
         <button onClick={() => navigate(-1)} className="text-muted hover:text-white mb-2 transition-colors">

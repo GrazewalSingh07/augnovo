@@ -8,21 +8,21 @@ export default {
         'auth-left':    '#080C1A',
         'auth-right':   '#0C1025',
 
-        // Dashboard surfaces (dark charcoal — from Figma API)
+        // Dashboard surfaces (dark charcoal)
         surface:        '#121212',
         sidebar:        '#171717',
         'main-bg':      '#212121',
-        card:           '#1C1B1C',
-        'card-hover':   '#232223',
-        'header-bg':    '#171717',
+        card:           '#2A2A2A',
+        'card-hover':   '#313131',
+        'header-bg':    '#1A1A1A',
 
         // Borders & dividers
-        border:         '#2A2E3F',
-        'border-soft':  '#2A2A2A',
+        border:         '#363636',
+        'border-soft':  '#2F2F2F',
 
         // Inputs
-        'input-bg':     '#141829',
-        'input-border': '#202446',
+        'input-bg':     '#1E1E1E',
+        'input-border': '#363636',
 
         // Accent purple
         accent:         '#7B6FFF',

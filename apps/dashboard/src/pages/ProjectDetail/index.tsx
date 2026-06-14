@@ -15,7 +15,7 @@ export default function ProjectDetail() {
 
   if (projectLoading) {
     return (
-      <div className="p-8 max-w-[1200px] mx-auto">
+      <div className="px-7 py-5">
         <div className="h-8 w-48 bg-card rounded animate-pulse mb-4" />
         <div className="h-24 bg-card rounded-xl animate-pulse" />
       </div>
@@ -24,14 +24,14 @@ export default function ProjectDetail() {
 
   if (!project) {
     return (
-      <div className="p-8 max-w-[1200px] mx-auto text-center py-20">
+      <div className="px-7 py-5 text-center py-20">
         <p className="text-muted">Project not found.</p>
       </div>
     );
   }
 
   return (
-    <div className="p-8 max-w-[1200px] mx-auto flex flex-col gap-8">
+    <div className="px-7 py-5 flex flex-col gap-8">
       <ProjectHeader
         project={project}
         onCreateBot={() => setShowCreateBot(true)}

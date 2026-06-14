@@ -66,24 +66,26 @@ export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
       </div>
 
       {/* Add Knowledge */}
-      <div className="bg-card border border-border rounded-xl p-6">
-        <h3 className="text-white text-sm font-semibold mb-1">Add Knowledge</h3>
-        <p className="text-muted text-xs mb-5">Upload files or add text content to train your chatbot.</p>
+      <div className="bg-card border border-border rounded-xl p-8">
+        <h3 className="text-white text-base font-semibold mb-1">Add Knowledge</h3>
+        <p className="text-muted text-sm mb-6">Upload files or add text content to train your chatbot.</p>
 
         {/* Drop zone */}
         <div
           onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
           onDragLeave={() => setDragOver(false)}
           onDrop={(e) => { e.preventDefault(); setDragOver(false); handleUpload(e.dataTransfer.files[0]); }}
-          className={`border-2 border-dashed rounded-xl p-8 text-center transition-colors mb-4 ${
+          className={`border-2 border-dashed rounded-xl py-14 px-8 text-center transition-colors mb-4 ${
             dragOver ? 'border-accent bg-accent/5' : 'border-border'
           }`}
         >
           <input ref={fileRef} type="file" accept=".pdf,.docx,.txt" className="hidden" onChange={(e) => handleUpload(e.target.files?.[0])} />
-          <CloudUpload size={28} className="mx-auto mb-3 text-muted" />
-          <p className="text-white text-sm font-medium mb-1">Drag and drop files here</p>
-          <p className="text-muted text-xs mb-4">Supported formats: PDF, DOCX, TXT. Max size: 50MB per file.</p>
-          <div className="flex items-center justify-center gap-3">
+          <div className="w-14 h-14 rounded-full border border-border flex items-center justify-center mx-auto mb-4">
+            <CloudUpload size={24} className="text-muted" />
+          </div>
+          <p className="text-muted text-sm mb-1">Drag and drop files here</p>
+          <p className="text-muted text-xs mb-6">Supported formats: PDF, DOCX, TXT. Max size: 50MB per file.</p>
+          <div className="flex items-center justify-center gap-4">
             <Button onClick={() => fileRef.current?.click()} loading={uploadDoc.isPending}>
               <Upload size={14} /> Upload Files
             </Button>

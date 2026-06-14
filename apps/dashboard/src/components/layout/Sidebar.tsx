@@ -25,7 +25,7 @@ export default function Sidebar() {
   };
 
   return (
-    <aside className="w-[260px] flex-shrink-0 flex flex-col p-3 gap-2 bg-surface">
+    <aside className="w-[220px] flex-shrink-0 flex flex-col p-3 gap-2 bg-surface">
       {/* Logo */}
       <div className="px-3 py-4 mb-1">
         <Logo size="md" />

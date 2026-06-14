@@ -13,7 +13,7 @@ export default function Dashboard() {
   const [showCreateBot, setShowCreateBot] = useState(false);
 
   return (
-    <div className="p-8 max-w-[1200px] mx-auto">
+    <div className="px-7 py-5">
       <WelcomeSection
         userName={user?.name || 'User'}
         onNewProject={() => setShowCreateProject(true)}

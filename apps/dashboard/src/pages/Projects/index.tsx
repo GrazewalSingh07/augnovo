@@ -42,7 +42,7 @@ export default function Projects() {
   }, [projects, search, status, sort]);
 
   return (
-    <div className="p-8 max-w-[1200px] mx-auto flex flex-col gap-8">
+    <div className="px-7 py-5 flex flex-col gap-8">
       <ProjectsHeader onNewProject={() => setShowCreateProject(true)} />
       <ProjectStatsRow stats={stats} isLoading={statsLoading} />
       <ProjectFilters

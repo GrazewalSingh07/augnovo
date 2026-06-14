@@ -16,8 +16,8 @@ input:-webkit-autofill:hover,
 input:-webkit-autofill:focus,
 input:-webkit-autofill:active {
   -webkit-text-fill-color: #ffffff !important;
-  -webkit-box-shadow: 0 0 0px 1000px #1C1B1C inset !important;
-  box-shadow: 0 0 0px 1000px #1C1B1C inset !important;
+  -webkit-box-shadow: 0 0 0px 1000px #1E1E1E inset !important;
+  box-shadow: 0 0 0px 1000px #1E1E1E inset !important;
   transition: background-color 9999s ease-in-out 0s;
   caret-color: #ffffff;
 }

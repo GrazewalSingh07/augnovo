@@ -41,7 +41,7 @@ export default function Settings() {
     setPasswords((prev) => ({ ...prev, [key]: value }));
 
   return (
-    <div className="p-8 max-w-[1200px] mx-auto flex flex-col gap-8">
+    <div className="px-7 py-5 flex flex-col gap-8">
       {/* Header */}
       <div>
         <button onClick={() => navigate(-1)} className="text-muted hover:text-white mb-2 transition-colors">

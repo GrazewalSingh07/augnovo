@@ -16,7 +16,7 @@ export default function BillingHistory() {
   const navigate = useNavigate();
 
   return (
-    <div className="p-8 max-w-[1200px] mx-auto">
+    <div className="px-7 py-5">
       {/* Header */}
       <div className="mb-8">
         <button onClick={() => navigate(-1)} className="text-muted hover:text-white mb-2 transition-colors">

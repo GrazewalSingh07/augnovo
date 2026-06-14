@@ -17,10 +17,10 @@ export default function GradientStatCard({
 }: GradientStatCardProps) {
   return (
     <div className="relative overflow-hidden rounded-xl border border-border bg-card p-5 flex flex-col justify-end min-h-[190px]">
-      <div className={`absolute inset-x-0 top-0 h-24 ${gradient} opacity-40`} />
+      <div className={`absolute inset-x-0 top-0 h-28 ${gradient}`} />
       <div className="relative z-10 mb-auto pt-2">
-        <div className={`w-10 h-10 rounded-lg flex items-center justify-center bg-white/10 ${iconColor}`}>
-          <Icon size={22} />
+        <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${iconColor}`}>
+          <Icon size={24} />
         </div>
       </div>
       <div className="relative z-10 mt-6">

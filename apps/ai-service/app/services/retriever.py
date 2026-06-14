@@ -40,7 +40,7 @@ def format_toc(sections: list, depth: int = 0) -> str:
     return result
 
 
-def get_section_page_range(sections: list, target_id: str) -> tuple[int, int] | None:
+def get_section_page_range(sections: list, target_id: str):
     for s in sections:
         if s["id"] == target_id:
             return s["page_start"], s["page_end"]

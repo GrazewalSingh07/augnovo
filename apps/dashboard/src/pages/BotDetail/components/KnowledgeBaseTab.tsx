@@ -1,0 +1,174 @@
+import { useState, useRef } from 'react';
+import { Upload, FileText, Trash2, CheckCircle, XCircle, Loader, Eye, RefreshCw, Search, CloudUpload, AlignLeft } from 'lucide-react';
+import { useDocuments, useUploadDocument, useDeleteDocument } from '@/hooks/queries';
+import Button from '@/components/ui/Button';
+import Badge from '@/components/ui/Badge';
+
+interface KnowledgeBaseTabProps {
+  botId: string;
+}
+
+export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
+  const [dragOver, setDragOver] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const fileRef = useRef<HTMLInputElement>(null);
+  const { data: docs = [], isLoading } = useDocuments(botId);
+  const uploadDoc = useUploadDocument();
+  const deleteDoc = useDeleteDocument();
+
+  const handleUpload = async (file: File | null | undefined) => {
+    if (!file) return;
+    await uploadDoc.mutateAsync({ botId, file });
+  };
+
+  const handleDelete = async (docId: string) => {
+    if (!confirm('Delete this document?')) return;
+    await deleteDoc.mutateAsync({ botId, docId });
+  };
+
+  const totalPages = docs.reduce((sum, d) => sum + (d.pageCount || 0), 0);
+  const readyDocs = docs.filter((d) => d.status === 'ready');
+
+  return (
+    <div className="flex flex-col gap-8">
+      {/* Header */}
+      <div>
+        <h2 className="text-white text-xl font-bold">Knowledge Base</h2>
+        <p className="text-muted text-sm mt-1 max-w-xl">
+          Manage the content your chatbot uses to answer questions. The AI prioritizes this information to provide accurate and context-aware responses.
+        </p>
+      </div>
+
+      {/* Stats */}
+      <div className="grid grid-cols-2 gap-4">
+        <div className="bg-card border border-border rounded-xl p-5 flex items-center gap-4">
+          <div className="w-10 h-10 rounded-lg bg-accent/15 flex items-center justify-center">
+            <FileText size={18} className="text-accent" />
+          </div>
+          <div>
+            <p className="text-muted text-xs font-medium uppercase tracking-wider">Knowledge Sources</p>
+            <p className="text-white text-2xl font-bold mt-0.5">
+              {readyDocs.length} <span className="text-muted text-sm font-normal">Files</span>
+            </p>
+          </div>
+        </div>
+        <div className="bg-card border border-border rounded-xl p-5 flex items-center gap-4">
+          <div className="w-10 h-10 rounded-lg bg-green-500/15 flex items-center justify-center">
+            <FileText size={18} className="text-green-400" />
+          </div>
+          <div>
+            <p className="text-muted text-xs font-medium uppercase tracking-wider">Total Content</p>
+            <p className="text-white text-2xl font-bold mt-0.5">
+              {totalPages} <span className="text-muted text-sm font-normal">Pages</span>
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Add Knowledge */}
+      <div className="bg-card border border-border rounded-xl p-6">
+        <h3 className="text-white text-sm font-semibold mb-1">Add Knowledge</h3>
+        <p className="text-muted text-xs mb-5">Upload files or add text content to train your chatbot.</p>
+
+        {/* Drop zone */}
+        <div
+          onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+          onDragLeave={() => setDragOver(false)}
+          onDrop={(e) => { e.preventDefault(); setDragOver(false); handleUpload(e.dataTransfer.files[0]); }}
+          className={`border-2 border-dashed rounded-xl p-8 text-center transition-colors mb-4 ${
+            dragOver ? 'border-accent bg-accent/5' : 'border-border'
+          }`}
+        >
+          <input ref={fileRef} type="file" accept=".pdf,.docx,.txt" className="hidden" onChange={(e) => handleUpload(e.target.files?.[0])} />
+          <CloudUpload size={28} className="mx-auto mb-3 text-muted" />
+          <p className="text-white text-sm font-medium mb-1">Drag and drop files here</p>
+          <p className="text-muted text-xs mb-4">Supported formats: PDF, DOCX, TXT. Max size: 50MB per file.</p>
+          <div className="flex items-center justify-center gap-3">
+            <Button onClick={() => fileRef.current?.click()} loading={uploadDoc.isPending}>
+              <Upload size={14} /> Upload Files
+            </Button>
+            <span className="text-dim text-xs">OR</span>
+            <Button variant="outline">
+              <AlignLeft size={14} /> Add Text Content
+            </Button>
+          </div>
+        </div>
+      </div>
+
+      {/* Uploaded Files */}
+      <div>
+        <h3 className="text-white text-sm font-semibold mb-4">Uploaded Files</h3>
+        <div className="bg-card border border-border rounded-xl overflow-hidden">
+          {/* Table header */}
+          <div className="flex items-center justify-between px-5 py-4 border-b border-border">
+            <div className="flex items-center gap-2">
+              <FileText size={14} className="text-accent" />
+              <span className="text-white text-sm font-semibold">Knowledge Sources</span>
+              <span className="text-muted text-xs">View and manage all the content sources your chatbot can use.</span>
+            </div>
+            <div className="flex items-center gap-3">
+              <div className="relative">
+                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+                <input
+                  type="text"
+                  placeholder="Search sources..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="bg-input-bg border border-input-border rounded-lg pl-9 pr-3 py-2 text-xs text-white outline-none focus:border-accent w-44"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Column headers */}
+          <div className="grid grid-cols-[2fr_0.8fr_1fr_1fr_1.2fr_0.8fr] gap-2 px-5 py-3 border-b border-border text-xs text-muted font-medium">
+            <span>Name</span>
+            <span>Type</span>
+            <span>Pages / Size</span>
+            <span>Status</span>
+            <span>Uploaded On</span>
+            <span>Actions</span>
+          </div>
+
+          {/* Rows */}
+          {isLoading ? (
+            <div className="p-6 text-center text-muted text-sm">Loading...</div>
+          ) : docs.length === 0 ? (
+            <div className="p-6 text-center text-muted text-sm">No documents uploaded yet.</div>
+          ) : (
+            docs
+              .filter((d) => !searchQuery || (d.originalName || '').toLowerCase().includes(searchQuery.toLowerCase()))
+              .map((doc) => {
+                const ext = doc.originalName?.split('.').pop()?.toUpperCase() || 'PDF';
+                return (
+                  <div key={doc._id} className="grid grid-cols-[2fr_0.8fr_1fr_1fr_1.2fr_0.8fr] gap-2 px-5 py-3 border-b border-border last:border-0 items-center">
+                    <div className="min-w-0">
+                      <p className="text-white text-sm font-medium truncate">{doc.docTitle || doc.originalName}</p>
+                      <p className="text-dim text-xs truncate">{doc.originalName}</p>
+                    </div>
+                    <Badge variant="purple">{ext}</Badge>
+                    <div className="text-sm">
+                      <span className="text-white">{doc.pageCount || 0} Pages</span>
+                      <br />
+                      <span className="text-muted text-xs">{doc.size ? `${(doc.size / (1024 * 1024)).toFixed(1)} MB` : '—'}</span>
+                    </div>
+                    <div>
+                      {doc.status === 'ready' && <Badge variant="green">Processed</Badge>}
+                      {doc.status === 'processing' && <Badge variant="yellow">Processing</Badge>}
+                      {doc.status === 'failed' && <Badge variant="red">Failed</Badge>}
+                    </div>
+                    <span className="text-muted text-xs">{new Date(doc.createdAt).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}</span>
+                    <div className="flex items-center gap-2">
+                      <button className="text-muted hover:text-white transition-colors"><Eye size={14} /></button>
+                      <button className="text-muted hover:text-white transition-colors"><RefreshCw size={14} /></button>
+                      <button onClick={() => handleDelete(doc._id)} className="text-muted hover:text-red-400 transition-colors"><Trash2 size={14} /></button>
+                    </div>
+                  </div>
+                );
+              })
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -5,7 +5,7 @@ const FormData = require('form-data');
 const { Bot, Document } = require('@augnovo/db');
 const { AI_SERVICE_URL } = require('../config');
 
-const uploadDir = path.join(__dirname, '../../../uploads');
+const uploadDir = path.join(__dirname, '../../uploads');
 if (!fs.existsSync(uploadDir)) fs.mkdirSync(uploadDir, { recursive: true });
 
 const ensureBotOwnership = async (botId, userId) => {

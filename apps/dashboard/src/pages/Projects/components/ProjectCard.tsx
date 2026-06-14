@@ -29,61 +29,59 @@ function formatCount(n: number | undefined): string {
 export default function ProjectCard({ project }: ProjectCardProps) {
   const navigate = useNavigate();
 
+  const stats = [
+    { icon: MessageSquare, value: formatCount(project.botCount), label: 'Chatbots', color: 'text-accent' },
+    { icon: FileText, value: formatCount(project.docCount), label: 'Knowledge', color: 'text-green-400' },
+    { icon: Link2, value: '0', label: 'Tokens', color: 'text-muted' },
+    { icon: MessagesSquare, value: formatCount(project.conversationCount), label: 'Conversations', color: 'text-muted' },
+  ];
+
   return (
     <div
       onClick={() => navigate(`/projects/${project._id}`)}
-      className="bg-card border border-border rounded-xl p-5 cursor-pointer hover:border-accent/30 transition-colors"
+      className="bg-card border border-border rounded-xl p-6 cursor-pointer hover:border-accent/30 transition-colors flex flex-col"
     >
       {/* Header */}
-      <div className="flex items-start justify-between mb-3">
+      <div className="flex items-start justify-between mb-4">
         <div className="flex items-center gap-3">
-          <Avatar name={project.name} size="sm" />
+          <Avatar name={project.name} size="lg" />
           <div>
-            <h3 className="text-white text-sm font-semibold">{project.name}</h3>
-            <p className="text-muted text-xs">Client: {project.clientName || project.name}</p>
+            <h3 className="text-white text-base font-semibold">{project.name}</h3>
+            <p className="text-muted text-sm">Client: {project.clientName || project.name}</p>
           </div>
         </div>
         <button
           onClick={(e) => e.stopPropagation()}
           className="text-muted hover:text-white p-1 rounded transition-colors"
         >
-          <MoreHorizontal size={16} />
+          <MoreHorizontal size={18} />
         </button>
       </div>
 
       {/* Status */}
-      <div className="mb-4">
+      <div className="mb-5">
         <Badge variant={project.status === 'active' ? 'green' : 'gray'}>
           {project.status === 'active' ? 'Active' : 'Inactive'}
         </Badge>
       </div>
 
-      {/* Stats */}
-      <div className="flex items-center gap-5 text-xs text-muted mb-3">
-        <span className="flex items-center gap-1.5">
-          <MessageSquare size={12} />
-          <span className="text-white font-medium">{formatCount(project.botCount)}</span>
-          <span className="text-accent">Chatbots</span>
-        </span>
-        <span className="flex items-center gap-1.5">
-          <FileText size={12} />
-          <span className="text-white font-medium">{formatCount(project.docCount)}</span>
-          <span className="text-green-400">Knowledge</span>
-        </span>
-        <span className="flex items-center gap-1.5">
-          <Link2 size={12} />
-          <span className="text-white font-medium">0</span>
-          Tokens
-        </span>
-        <span className="flex items-center gap-1.5">
-          <MessagesSquare size={12} />
-          <span className="text-white font-medium">{formatCount(project.conversationCount)}</span>
-          Conversations
-        </span>
+      {/* Stats — 4 column grid */}
+      <div className="grid grid-cols-4 gap-3 mb-5">
+        {stats.map((stat) => (
+          <div key={stat.label}>
+            <div className="flex items-center gap-1.5 mb-1">
+              <stat.icon size={14} className="text-muted" />
+              <span className="text-white text-base font-semibold">{stat.value}</span>
+            </div>
+            <span className={`text-xs ${stat.color}`}>{stat.label}</span>
+          </div>
+        ))}
       </div>
 
-      {/* Footer */}
-      <p className="text-dim text-xs">{formatTimeAgo(project.updatedAt)}</p>
+      {/* Divider + Footer */}
+      <div className="border-t border-border pt-4 mt-auto">
+        <p className="text-muted text-sm">{formatTimeAgo(project.updatedAt)}</p>
+      </div>
     </div>
   );
 }

@@ -1,0 +1,67 @@
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import Modal from '@/components/ui/Modal';
+import Input from '@/components/ui/Input';
+import Button from '@/components/ui/Button';
+import { useCreateBot } from '@/hooks/queries';
+
+interface CreateBotModalProps {
+  open: boolean;
+  onClose: () => void;
+  projectId?: string;
+}
+
+export default function CreateBotModal({ open, onClose, projectId }: CreateBotModalProps) {
+  const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
+  const navigate = useNavigate();
+  const createBot = useCreateBot();
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) return;
+    const bot = await createBot.mutateAsync({
+      name: name.trim(),
+      description: description.trim() || undefined,
+      projectId,
+    });
+    onClose();
+    setName('');
+    setDescription('');
+    navigate(`/bots/${bot._id}/documents`);
+  };
+
+  return (
+    <Modal open={open} onClose={onClose} title="Create a new bot" subtitle="Give your bot a name, then upload documents.">
+      <form onSubmit={handleSubmit} className="flex flex-col gap-5 mt-4">
+        <div>
+          <label className="text-muted text-sm font-medium mb-1.5 block">Bot Name *</label>
+          <Input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="e.g. Support Bot"
+            required
+          />
+        </div>
+        <div>
+          <label className="text-muted text-sm font-medium mb-1.5 block">Description</label>
+          <textarea
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            rows={3}
+            className="w-full bg-input-bg border border-input-border rounded-xl px-4 py-3 text-white text-sm outline-none focus:border-accent/60 transition-colors resize-none placeholder:text-dim"
+            placeholder="What does this bot help with?"
+          />
+        </div>
+        <div className="flex justify-end gap-3 mt-2">
+          <Button variant="outline" type="button" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" loading={createBot.isPending} disabled={!name.trim()}>
+            Create Bot
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}

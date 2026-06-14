@@ -1,44 +1,96 @@
-import { NavLink, useNavigate } from 'react-router-dom';
-import { ChevronDown, LogOut } from 'lucide-react';
+import { useState } from 'react';
+import { NavLink, useNavigate, useLocation } from 'react-router-dom';
+import { ChevronUp, ChevronDown, LogOut } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
 import { SIDEBAR_NAV } from '@/constants/navigation';
 import Avatar from '@/components/ui/Avatar';
 import ProgressBar from '@/components/ui/ProgressBar';
+import Logo from '@/components/ui/Logo';
 
 const navBase = 'flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium transition-colors w-full';
 
 export default function Sidebar() {
   const { user, logout } = useAuthStore();
   const navigate = useNavigate();
+  const location = useLocation();
+  const [expanded, setExpanded] = useState<string | null>(() => {
+    const match = SIDEBAR_NAV.find(item => item.children && location.pathname.startsWith(item.path));
+    return match?.id || null;
+  });
+
   const handleLogout = () => { logout(); navigate('/login'); };
+
+  const toggleExpand = (id: string) => {
+    setExpanded(prev => prev === id ? null : id);
+  };
 
   return (
     <aside className="w-[260px] flex-shrink-0 flex flex-col p-3 gap-2 bg-surface">
       {/* Logo */}
       <div className="px-3 py-4 mb-1">
-        <span className="text-white font-bold tracking-[0.25em] text-sm uppercase">
-          AUG<span className="text-accent">N</span>OVO
-        </span>
+        <Logo size="md" />
       </div>
 
       {/* Navigation */}
       <nav className="flex-1 flex flex-col gap-0.5">
-        {SIDEBAR_NAV.map((item) => (
-          <NavLink
-            key={item.id}
-            to={item.path}
-            end={item.path === '/'}
-            className={({ isActive }) =>
-              `${navBase} ${isActive ? 'bg-accent text-white' : 'text-muted hover:text-white hover:bg-white/5'}`
-            }
-          >
-            <item.icon size={16} />
-            {item.label}
-            {item.id === 'billing' && (
-              <ChevronDown size={14} className="ml-auto" />
-            )}
-          </NavLink>
-        ))}
+        {SIDEBAR_NAV.map((item) => {
+          const hasChildren = !!item.children;
+          const isExpanded = expanded === item.id;
+          const isActive = hasChildren
+            ? location.pathname.startsWith(item.path)
+            : item.path === '/'
+              ? location.pathname === '/'
+              : location.pathname.startsWith(item.path);
+
+          if (hasChildren) {
+            return (
+              <div key={item.id}>
+                <button
+                  onClick={() => toggleExpand(item.id)}
+                  className={`${navBase} ${isActive ? 'bg-accent text-white' : 'text-muted hover:text-white hover:bg-white/5'}`}
+                >
+                  <item.icon size={16} />
+                  {item.label}
+                  <span className="ml-auto">
+                    {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                  </span>
+                </button>
+                {isExpanded && (
+                  <div className="ml-7 mt-1 flex flex-col gap-0.5">
+                    {item.children!.map((child) => (
+                      <NavLink
+                        key={child.id}
+                        to={child.path}
+                        end={child.path === item.path}
+                        className={({ isActive: childActive }) =>
+                          `px-4 py-2 rounded-lg text-sm transition-colors ${
+                            childActive ? 'text-white font-medium' : 'text-muted hover:text-white'
+                          }`
+                        }
+                      >
+                        {child.label}
+                      </NavLink>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          }
+
+          return (
+            <NavLink
+              key={item.id}
+              to={item.path}
+              end={item.path === '/'}
+              className={({ isActive: active }) =>
+                `${navBase} ${active ? 'bg-accent text-white' : 'text-muted hover:text-white hover:bg-white/5'}`
+              }
+            >
+              <item.icon size={16} />
+              {item.label}
+            </NavLink>
+          );
+        })}
       </nav>
 
       {/* Pro Plan Card */}

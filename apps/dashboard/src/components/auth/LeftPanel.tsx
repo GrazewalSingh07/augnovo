@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Zap, Send, ExternalLink, Key } from 'lucide-react';
 import { FEATURE_TABS, FEATURE_CARDS, HERO, CHAT_PREVIEW } from '@/constants/auth';
+import Logo from '@/components/ui/Logo';
 
 export default function LeftPanel() {
   const [activeTab, setActiveTab] = useState('integration');
@@ -8,17 +9,9 @@ export default function LeftPanel() {
 
   return (
     <div className="flex flex-col h-full px-10 py-10 overflow-y-auto">
-      {/* Logo — staggered letters */}
+      {/* Logo */}
       <div className="mb-12">
-        <span className="text-white font-bold tracking-[0.15em] text-lg uppercase">
-          <span className="inline-block translate-y-[1px]">A</span>
-          <span className="inline-block -translate-y-[2px]">U</span>
-          <span className="inline-block translate-y-[2px]">G</span>
-          <span className="inline-block -translate-y-[3px] text-accent">N</span>
-          <span className="inline-block translate-y-[1px]">O</span>
-          <span className="inline-block -translate-y-[1px]">V</span>
-          <span className="inline-block translate-y-[2px]">O</span>
-        </span>
+        <Logo size="md" />
       </div>
 
       {/* Hero — centered, larger text */}

@@ -1,0 +1,64 @@
+import { MoreHorizontal, MessageSquare, FolderOpen, FileCode } from 'lucide-react';
+import type { Bot } from '@/types/bot';
+import type { LucideIcon } from 'lucide-react';
+
+const BOT_ICONS: LucideIcon[] = [MessageSquare, FolderOpen, FileCode];
+
+interface BotCardProps {
+  bot: Bot;
+  projectId: string;
+  index: number;
+  onSelect: (bot: Bot) => void;
+}
+
+function formatTimeAgo(dateString: string): string {
+  const diff = Date.now() - new Date(dateString).getTime();
+  const minutes = Math.floor(diff / 60000);
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} hour${hours > 1 ? 's' : ''} ago`;
+  const days = Math.floor(hours / 24);
+  if (days === 1) return 'Yesterday';
+  return `${days} days ago`;
+}
+
+export default function BotCard({ bot, projectId, index, onSelect }: BotCardProps) {
+  const Icon = BOT_ICONS[index % BOT_ICONS.length];
+
+  return (
+    <div
+      onClick={() => onSelect(bot)}
+      className="bg-card border border-border rounded-xl p-5 cursor-pointer hover:border-accent/30 transition-colors"
+    >
+      {/* Header */}
+      <div className="flex items-start justify-between mb-4">
+        <div className="w-10 h-10 rounded-lg bg-accent/15 flex items-center justify-center">
+          <Icon size={18} className="text-accent" />
+        </div>
+        <button onClick={(e) => e.stopPropagation()} className="text-muted hover:text-white transition-colors">
+          <MoreHorizontal size={16} />
+        </button>
+      </div>
+
+      {/* Info */}
+      <h3 className="text-white text-sm font-semibold mb-1">{bot.name}</h3>
+      <p className="text-muted text-xs leading-relaxed mb-4 line-clamp-2">
+        {bot.description || 'No description provided.'}
+      </p>
+
+      {/* Meta */}
+      <div className="flex flex-col gap-2 text-xs">
+        <div className="flex items-center justify-between">
+          <span className="text-muted">Allowed Domain</span>
+          <span className="text-white">
+            {bot.allowedDomains?.[0]?.domain || '—'}
+          </span>
+        </div>
+        <div className="flex items-center justify-between">
+          <span className="text-muted">Last Trained</span>
+          <span className="text-white">{formatTimeAgo(bot.updatedAt)}</span>
+        </div>
+      </div>
+    </div>
+  );
+}

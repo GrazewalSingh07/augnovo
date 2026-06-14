@@ -1,23 +1,23 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '@/store/authStore';
 import { useDashboardStats } from '@/hooks/queries';
 import WelcomeSection from './components/WelcomeSection';
 import StatsGrid from './components/StatsGrid';
 import CreateProjectModal from './components/CreateProjectModal';
+import CreateBotModal from '@/components/modals/CreateBotModal';
 
 export default function Dashboard() {
   const user = useAuthStore((s) => s.user);
   const { data: stats, isLoading } = useDashboardStats();
   const [showCreateProject, setShowCreateProject] = useState(false);
-  const navigate = useNavigate();
+  const [showCreateBot, setShowCreateBot] = useState(false);
 
   return (
     <div className="p-8 max-w-[1200px] mx-auto">
       <WelcomeSection
         userName={user?.name || 'User'}
         onNewProject={() => setShowCreateProject(true)}
-        onCreateChatbot={() => navigate('/bots/new')}
+        onCreateChatbot={() => setShowCreateBot(true)}
       />
 
       <div className="mt-10">
@@ -27,6 +27,11 @@ export default function Dashboard() {
       <CreateProjectModal
         open={showCreateProject}
         onClose={() => setShowCreateProject(false)}
+      />
+
+      <CreateBotModal
+        open={showCreateBot}
+        onClose={() => setShowCreateBot(false)}
       />
     </div>
   );

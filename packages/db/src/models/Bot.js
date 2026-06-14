@@ -1,0 +1,25 @@
+const { mongoose } = require('../connection');
+const { v4: uuidv4 } = require('uuid');
+
+const themeSchema = new mongoose.Schema({
+  primaryColor:   { type: String, default: '#7C3AED' },
+  secondaryColor: { type: String, default: '#2B2B2C' },
+  textColor:      { type: String, default: '#FFFFFF' },
+  botName:        { type: String, default: 'Assistant' },
+  welcomeMessage: { type: String, default: 'Hi! How can I help you today?' },
+  position:       { type: String, enum: ['bottom-right', 'bottom-left'], default: 'bottom-right' },
+  avatarUrl:      { type: String, default: null },
+}, { _id: false });
+
+const botSchema = new mongoose.Schema({
+  owner:       { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  project:     { type: mongoose.Schema.Types.ObjectId, ref: 'Project', default: null },
+  name:        { type: String, required: true, trim: true },
+  description: { type: String, trim: true },
+  theme:       { type: themeSchema, default: () => ({}) },
+  apiKey:      { type: String, default: () => uuidv4(), unique: true },
+  isActive:    { type: Boolean, default: true },
+  allowedDomains: [{ domain: String, addedAt: { type: Date, default: Date.now } }],
+}, { timestamps: true });
+
+module.exports = mongoose.models.Bot || mongoose.model('Bot', botSchema);

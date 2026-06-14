@@ -1,0 +1,20 @@
+{
+  "name": "augnovo",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "apps/dashboard",
+    "apps/backend",
+    "apps/widget",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "concurrently \"pnpm --filter backend dev\" \"pnpm --filter dashboard dev\" \"pnpm --filter widget dev\" \"cd apps/ai-service && uvicorn main:app --reload --port 8000\"",
+    "dev:backend": "pnpm --filter backend dev",
+    "dev:dashboard": "pnpm --filter dashboard dev",
+    "dev:ai": "cd apps/ai-service && uvicorn main:app --reload --port 8000"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  }
+}

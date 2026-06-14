@@ -1,0 +1,23 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+* { font-family: 'Inter', sans-serif; }
+body { background-color: #08091A; color: #F1F5F9; }
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #1E2444; border-radius: 4px; }
+
+/* Kill browser autofill white background on inputs */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+input:-webkit-autofill:active {
+  -webkit-text-fill-color: #ffffff !important;
+  -webkit-box-shadow: 0 0 0px 1000px #141829 inset !important;
+  box-shadow: 0 0 0px 1000px #141829 inset !important;
+  transition: background-color 9999s ease-in-out 0s;
+  caret-color: #ffffff;
+}

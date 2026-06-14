@@ -1,0 +1,21 @@
+node_modules/
+dist/
+.env
+*.local
+.DS_Store
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+
+# Uploads
+apps/backend/uploads/
+
+# DB
+*.sqlite3
+condb_data/

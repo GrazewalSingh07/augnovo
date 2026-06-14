@@ -1,0 +1,35 @@
+{
+  "permissions": {
+    "allow": [
+      "WebFetch(domain:pageindex.ai)",
+      "WebFetch(domain:docs.pageindex.ai)",
+      "WebFetch(domain:github.com)",
+      "Bash(gh repo *)",
+      "Bash(gh search *)",
+      "Bash(python3 -c \"import sys,json; d=json.load\\(sys.stdin\\); print\\(d.get\\('readme',''\\)[:3000]\\)\")",
+      "WebFetch(domain:npmjs.com)",
+      "WebFetch(domain:www.figma.com)",
+      "WebFetch(domain:help.figma.com)",
+      "Bash(npx figma-developer-mcp *)",
+      "Skill(update-config)",
+      "Bash(gh api *)",
+      "Bash(npm install *)",
+      "Bash(brew list *)",
+      "Bash(python3 -c ' *)",
+      "Bash(curl -s -H 'X-Figma-Token: figd_EgcOroptuaXbJj6y-d0IerhmmWq81XoGpZgB_I09' https://api.figma.com/v1/files/PqRGXxTrbk2vhIx7MMrGAq/nodes?ids=105%3A146)",
+      "Bash(npm list *)",
+      "Bash(npx -y figma-developer-mcp --stdio --figma-api-key figd_EgcOroptuaXbJj6y-d0IerhmmWq81XoGpZgB_I09)",
+      "Bash(curl -s -H \"X-Figma-Token: figd_EgcOroptuaXbJj6y-d0IerhmmWq81XoGpZgB_I09\" \"https://api.figma.com/v1/files/PqRGXxTrbk2vhIx7MMrGAq?depth=2\")",
+      "Bash(curl -s -H \"X-Figma-Token: figd_EgcOroptuaXbJj6y-d0IerhmmWq81XoGpZgB_I09\" \"https://api.figma.com/v1/files/PqRGXxTrbk2vhIx7MMrGAq?depth=3\")",
+      "Bash(curl -s -H \"X-Figma-Token: figd_EgcOroptuaXbJj6y-d0IerhmmWq81XoGpZgB_I09\" \"https://api.figma.com/v1/files/PqRGXxTrbk2vhIx7MMrGAq/nodes?ids=64%3A1026%2C64%3A1198%2C64%3A1374%2C64%3A1608\")",
+      "Bash(curl -s -H \"X-Figma-Token: figd_EgcOroptuaXbJj6y-d0IerhmmWq81XoGpZgB_I09\" \"https://api.figma.com/v1/files/PqRGXxTrbk2vhIx7MMrGAq/nodes?ids=64%3A1026\")",
+      "Bash(curl -v -H \"X-Figma-Token: figd_EgcOroptuaXbJj6y-d0IerhmmWq81XoGpZgB_I09\" \"https://api.figma.com/v1/files/PqRGXxTrbk2vhIx7MMrGAq/nodes?ids=64%3A1026\")",
+      "Bash(curl -s -H \"X-Figma-Token: figd_EgcOroptuaXbJj6y-d0IerhmmWq81XoGpZgB_I09\" \"https://api.figma.com/v1/files/PqRGXxTrbk2vhIx7MMrGAq?depth=10&geometry=paths\")",
+      "Bash(curl -s -H \"X-Figma-Token: figd_EgcOroptuaXbJj6y-d0IerhmmWq81XoGpZgB_I09\" \"https://api.figma.com/v1/files/PqRGXxTrbk2vhIx7MMrGAq?depth=10\")",
+      "Bash(curl -s -H \"X-Figma-Token: figd_EgcOroptuaXbJj6y-d0IerhmmWq81XoGpZgB_I09\" \"https://api.figma.com/v1/files/PqRGXxTrbk2vhIx7MMrGAq?depth=5\")",
+      "Bash(curl -v -H \"X-Figma-Token: figd_EgcOroptuaXbJj6y-d0IerhmmWq81XoGpZgB_I09\" \"https://api.figma.com/v1/files/PqRGXxTrbk2vhIx7MMrGAq?depth=2\")",
+      "Bash(npx --yes figma-developer-mcp --help)",
+      "Bash(npx *)"
+    ]
+  }
+}

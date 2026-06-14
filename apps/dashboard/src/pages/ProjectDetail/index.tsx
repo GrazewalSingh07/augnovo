@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { useProject, useProjectBots } from '@/hooks/queries';
+import { useProject, useProjectBots, useDeleteBot } from '@/hooks/queries';
+import { useToast } from '@/components/ui/Toast';
 import ProjectHeader from './components/ProjectHeader';
 import ProjectStatsCards from './components/ProjectStatsCards';
 import BotGrid from './components/BotGrid';
 import CreateBotModal from '@/components/modals/CreateBotModal';
+import type { Bot } from '@/types/bot';
 
 export default function ProjectDetail() {
   const { id } = useParams<{ id: string }>();
@@ -12,6 +14,18 @@ export default function ProjectDetail() {
   const { data: bots = [], isLoading: botsLoading } = useProjectBots(id!);
   const [showCreateBot, setShowCreateBot] = useState(false);
   const navigate = useNavigate();
+  const deleteBot = useDeleteBot();
+  const { toast, confirm } = useToast();
+
+  const handleEditBot = (bot: Bot) => {
+    navigate(`/bots/${bot._id}`);
+  };
+
+  const handleDeleteBot = async (bot: Bot) => {
+    if (!(await confirm(`Are you sure you want to delete "${bot.name}"? This action cannot be undone.`))) return;
+    await deleteBot.mutateAsync(bot._id);
+    toast(`"${bot.name}" has been deleted.`, 'success');
+  };
 
   if (projectLoading) {
     return (
@@ -40,6 +54,7 @@ export default function ProjectDetail() {
       <ProjectStatsCards
         botCount={bots.length}
         docCount={project.docCount || 0}
+        conversationCount={project.conversationCount || 0}
       />
 
       {/* Bots section */}
@@ -55,6 +70,8 @@ export default function ProjectDetail() {
           isLoading={botsLoading}
           onCreateBot={() => setShowCreateBot(true)}
           onSelectBot={(bot) => navigate(`/bots/${bot._id}`)}
+          onEditBot={handleEditBot}
+          onDeleteBot={handleDeleteBot}
         />
       </div>
 

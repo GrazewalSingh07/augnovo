@@ -1,6 +1,7 @@
 import { useState, useRef } from 'react';
 import { Upload, FileText, Trash2, CheckCircle, XCircle, Loader, Eye, RefreshCw, Search, CloudUpload, AlignLeft } from 'lucide-react';
 import { useDocuments, useUploadDocument, useDeleteDocument } from '@/hooks/queries';
+import { useToast } from '@/components/ui/Toast';
 import Button from '@/components/ui/Button';
 import Badge from '@/components/ui/Badge';
 
@@ -15,15 +16,18 @@ export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
   const { data: docs = [], isLoading } = useDocuments(botId);
   const uploadDoc = useUploadDocument();
   const deleteDoc = useDeleteDocument();
+  const { toast, confirm } = useToast();
 
   const handleUpload = async (file: File | null | undefined) => {
     if (!file) return;
     await uploadDoc.mutateAsync({ botId, file });
+    toast('Document uploaded', 'success');
   };
 
   const handleDelete = async (docId: string) => {
-    if (!confirm('Delete this document?')) return;
+    if (!(await confirm('Delete this document?'))) return;
     await deleteDoc.mutateAsync({ botId, docId });
+    toast('Document deleted', 'success');
   };
 
   const totalPages = docs.reduce((sum, d) => sum + (d.pageCount || 0), 0);

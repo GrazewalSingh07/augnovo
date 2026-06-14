@@ -93,17 +93,17 @@ export default function Sidebar() {
         })}
       </nav>
 
-      {/* Pro Plan Card */}
+      {/* Plan Card */}
       <div className="mx-1 rounded-xl border border-border bg-card p-4">
         <div className="flex items-center justify-between mb-3">
-          <span className="text-white text-xs font-semibold">Pro Plan</span>
-          <button className="text-accent text-xs font-medium hover:underline">Upgrade</button>
+          <span className="text-white text-xs font-semibold">Free Plan</span>
+          <button onClick={() => navigate('/billing')} className="text-accent text-xs font-medium hover:underline">Upgrade</button>
         </div>
         <div className="flex items-center justify-between mb-2">
           <span className="text-muted text-xs">Token Usage</span>
-          <span className="text-muted text-xs">200K / 100K</span>
+          <span className="text-muted text-xs">—</span>
         </div>
-        <ProgressBar value={200} max={100} />
+        <ProgressBar value={0} max={100} />
       </div>
 
       {/* User Profile */}

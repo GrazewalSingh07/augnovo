@@ -15,9 +15,9 @@ const INSTALLATION_GUIDES = [
 ];
 
 const SAMPLE_MESSAGES = [
-  { role: 'bot', text: 'Hi! I\'m here to answer questions about Ascendion. How can I help you today?', time: '10:30 AM' },
-  { role: 'user', text: 'What services does Ascendion offer?', time: '10:31 AM' },
-  { role: 'bot', text: 'Ascendion offers digital engineering, product development, data & AI, cloud, and quality engineering services.', time: '10:31 AM' },
+  { role: 'bot', text: 'Hi! How can I help you today?', time: '10:30 AM' },
+  { role: 'user', text: 'What can you help me with?', time: '10:31 AM' },
+  { role: 'bot', text: 'I can answer questions based on the documents and knowledge base that has been uploaded to this bot.', time: '10:31 AM' },
 ];
 
 export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {

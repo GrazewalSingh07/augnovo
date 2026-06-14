@@ -46,6 +46,7 @@ export function useDeleteProject() {
     mutationFn: (id: string) => projectApi.deleteProject(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.projects.all() });
+      queryClient.invalidateQueries({ queryKey: queryKeys.bots.all() });
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.stats() });
     },
   });

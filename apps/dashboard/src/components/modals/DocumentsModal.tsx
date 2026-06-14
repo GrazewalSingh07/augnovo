@@ -1,6 +1,7 @@
 import { useState, useRef } from 'react';
 import { Upload, FileText, Trash2, CheckCircle, XCircle, Loader } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
+import { useToast } from '@/components/ui/Toast';
 import { useDocuments, useUploadDocument, useDeleteDocument } from '@/hooks/queries';
 
 interface DocumentsModalProps {
@@ -28,15 +29,18 @@ export default function DocumentsModal({ open, onClose, botId, botName }: Docume
   const { data: docs = [], isLoading } = useDocuments(botId);
   const uploadDoc = useUploadDocument();
   const deleteDoc = useDeleteDocument();
+  const { toast, confirm } = useToast();
 
   const handleUpload = async (file: File | null | undefined) => {
-    if (!file || file.type !== 'application/pdf') return alert('Only PDF files supported');
+    if (!file || file.type !== 'application/pdf') return toast('Only PDF files supported', 'error');
     await uploadDoc.mutateAsync({ botId, file });
+    toast('Document uploaded', 'success');
   };
 
   const handleDelete = async (docId: string) => {
-    if (!confirm('Delete this document?')) return;
+    if (!(await confirm('Delete this document?'))) return;
     await deleteDoc.mutateAsync({ botId, docId });
+    toast('Document deleted', 'success');
   };
 
   return (

@@ -5,9 +5,11 @@ interface ProjectGridProps {
   projects: Project[];
   view: 'grid' | 'list';
   isLoading: boolean;
+  onEdit: (project: Project) => void;
+  onDelete: (project: Project) => void;
 }
 
-export default function ProjectGrid({ projects, view, isLoading }: ProjectGridProps) {
+export default function ProjectGrid({ projects, view, isLoading, onEdit, onDelete }: ProjectGridProps) {
   if (isLoading) {
     return (
       <div className={view === 'grid' ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5' : 'flex flex-col gap-4'}>
@@ -29,7 +31,7 @@ export default function ProjectGrid({ projects, view, isLoading }: ProjectGridPr
   return (
     <div className={view === 'grid' ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5' : 'flex flex-col gap-4'}>
       {projects.map((project) => (
-        <ProjectCard key={project._id} project={project} />
+        <ProjectCard key={project._id} project={project} onEdit={onEdit} onDelete={onDelete} />
       ))}
     </div>
   );

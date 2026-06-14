@@ -29,7 +29,6 @@ export default function OverviewTab({ bot, docCount, messageCount }: OverviewTab
       icon: FileText,
       value: `${docCount}`,
       sub: 'Files',
-      progress: { value: 75, max: 100, label: '75% capacity utilized' },
     },
     {
       label: 'Messages',
@@ -39,7 +38,7 @@ export default function OverviewTab({ bot, docCount, messageCount }: OverviewTab
     {
       label: 'Token Usage',
       icon: Settings,
-      value: '120K',
+      value: '—',
       sub: 'Tokens',
     },
   ];

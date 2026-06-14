@@ -6,9 +6,10 @@ import type { Bot } from '@/types/bot';
 
 interface BotHeaderProps {
   bot: Bot;
+  onTestBot: () => void;
 }
 
-export default function BotHeader({ bot }: BotHeaderProps) {
+export default function BotHeader({ bot, onTestBot }: BotHeaderProps) {
   const navigate = useNavigate();
   const [copied, setCopied] = useState(false);
   const shortId = `bot_prod_${bot._id.slice(-5)}`;
@@ -42,7 +43,7 @@ export default function BotHeader({ bot }: BotHeaderProps) {
         </div>
 
         <div className="flex items-center gap-3">
-          <Button variant="outline" onClick={() => navigate(`/bots/${bot._id}/preview`)}>
+          <Button variant="outline" onClick={onTestBot}>
             <Play size={14} />
             Test Bot
           </Button>

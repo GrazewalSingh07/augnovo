@@ -24,6 +24,7 @@ export function useCreateBot() {
       botApi.createBot(data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.bots.all() });
+      queryClient.invalidateQueries({ queryKey: queryKeys.projects.all() });
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.stats() });
     },
   });
@@ -47,6 +48,7 @@ export function useDeleteBot() {
     mutationFn: (id: string) => botApi.deleteBot(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.bots.all() });
+      queryClient.invalidateQueries({ queryKey: queryKeys.projects.all() });
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.stats() });
     },
   });

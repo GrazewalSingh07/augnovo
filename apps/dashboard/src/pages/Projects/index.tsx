@@ -1,20 +1,36 @@
 import { useState, useMemo } from 'react';
-import { useProjects, useDashboardStats } from '@/hooks/queries';
+import { useNavigate } from 'react-router-dom';
+import { useProjects, useDashboardStats, useDeleteProject } from '@/hooks/queries';
+import { useToast } from '@/components/ui/Toast';
 import ProjectsHeader from './components/ProjectsHeader';
 import ProjectStatsRow from './components/ProjectStatsRow';
 import ProjectFilters from './components/ProjectFilters';
 import ProjectGrid from './components/ProjectGrid';
 import CreateProjectModal from '@/pages/Dashboard/components/CreateProjectModal';
+import type { Project } from '@/types/project';
 
 export default function Projects() {
   const { data: projects = [], isLoading } = useProjects();
   const { data: stats, isLoading: statsLoading } = useDashboardStats();
   const [showCreateProject, setShowCreateProject] = useState(false);
+  const navigate = useNavigate();
+  const deleteProject = useDeleteProject();
+  const { toast, confirm } = useToast();
 
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
   const [sort, setSort] = useState('updatedAt');
   const [view, setView] = useState<'grid' | 'list'>('grid');
+
+  const handleEdit = (project: Project) => {
+    navigate(`/projects/${project._id}`);
+  };
+
+  const handleDelete = async (project: Project) => {
+    if (!(await confirm(`Are you sure you want to delete "${project.name}"? All bots and documents in this project will also be deleted.`))) return;
+    await deleteProject.mutateAsync(project._id);
+    toast(`"${project.name}" has been deleted.`, 'success');
+  };
 
   const filtered = useMemo(() => {
     let result = [...projects];
@@ -55,7 +71,13 @@ export default function Projects() {
         view={view}
         onViewChange={setView}
       />
-      <ProjectGrid projects={filtered} view={view} isLoading={isLoading} />
+      <ProjectGrid
+        projects={filtered}
+        view={view}
+        isLoading={isLoading}
+        onEdit={handleEdit}
+        onDelete={handleDelete}
+      />
 
       <CreateProjectModal
         open={showCreateProject}

@@ -1,23 +1,22 @@
-import { MessageSquare, FileText, Link2 } from 'lucide-react';
-import ProgressBar from '@/components/ui/ProgressBar';
+import { MessageSquare, FileText, MessagesSquare } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
-interface StatCard {
+interface StatCardData {
   label: string;
   value: string;
   icon: LucideIcon;
   gradient: string;
   iconColor: string;
-  extra?: { usedPercent: number; renewsIn: string };
 }
 
 interface ProjectStatsCardsProps {
   botCount: number;
   docCount: number;
+  conversationCount: number;
 }
 
-export default function ProjectStatsCards({ botCount, docCount }: ProjectStatsCardsProps) {
-  const cards: StatCard[] = [
+export default function ProjectStatsCards({ botCount, docCount, conversationCount }: ProjectStatsCardsProps) {
+  const cards: StatCardData[] = [
     {
       label: 'CHATBOTS',
       value: String(botCount),
@@ -33,12 +32,11 @@ export default function ProjectStatsCards({ botCount, docCount }: ProjectStatsCa
       iconColor: 'text-emerald-400',
     },
     {
-      label: 'Token Usage',
-      value: '120K/ 500K',
-      icon: Link2,
+      label: 'Conversations',
+      value: String(conversationCount),
+      icon: MessagesSquare,
       gradient: 'bg-gradient-to-br from-purple-500/30 to-indigo-700/20',
       iconColor: 'text-purple-400',
-      extra: { usedPercent: 24, renewsIn: '12d' },
     },
   ];
 
@@ -51,15 +49,6 @@ export default function ProjectStatsCards({ botCount, docCount }: ProjectStatsCa
           </div>
           <p className="text-muted text-xs font-medium uppercase tracking-wider">{card.label}</p>
           <p className="text-white text-xl font-bold mt-1">{card.value}</p>
-          {card.extra && (
-            <div className="mt-3">
-              <div className="flex items-center justify-between mb-1.5">
-                <span className="text-xs text-green-400">{card.extra.usedPercent}% Used</span>
-                <span className="text-xs text-muted">Renews in {card.extra.renewsIn}</span>
-              </div>
-              <ProgressBar value={card.extra.usedPercent} max={100} />
-            </div>
-          )}
         </div>
       ))}
     </div>

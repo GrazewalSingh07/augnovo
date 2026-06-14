@@ -24,8 +24,8 @@ export default function Settings() {
   const [profile, setProfile] = useState({
     name: user?.name || '',
     email: user?.email || '',
-    jobTitle: 'Senior AI Engineer',
-    location: 'San Francisco, CA',
+    jobTitle: '',
+    location: '',
   });
 
   const [passwords, setPasswords] = useState({

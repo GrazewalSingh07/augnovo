@@ -10,10 +10,6 @@ import Billing from '@/pages/Billing';
 import BillingHistory from '@/pages/BillingHistory';
 import Settings from '@/pages/Settings';
 import BotDetail from '@/pages/BotDetail';
-import BotCreate from '@/pages/BotCreate';
-import BotSettings from '@/pages/BotSettings';
-import BotDocuments from '@/pages/BotDocuments';
-import BotPreview from '@/pages/BotPreview';
 import Layout from '@/components/layout/Layout';
 
 function Guard({ children }: { children: React.ReactNode }) {
@@ -34,11 +30,7 @@ export default function App() {
           <Route path="billing"               element={<Billing />} />
           <Route path="billing/history"       element={<BillingHistory />} />
           <Route path="settings"              element={<Settings />} />
-          <Route path="bots/:id"               element={<BotDetail />} />
-          <Route path="bots/new"              element={<BotCreate />} />
-          <Route path="bots/:id/settings"     element={<BotSettings />} />
-          <Route path="bots/:id/documents"    element={<BotDocuments />} />
-          <Route path="bots/:id/preview"      element={<BotPreview />} />
+          <Route path="bots/:id"              element={<BotDetail />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

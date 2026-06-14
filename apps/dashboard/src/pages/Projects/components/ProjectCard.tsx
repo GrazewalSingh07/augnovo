@@ -1,11 +1,14 @@
+import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { MessageSquare, FileText, Link2, MessagesSquare, MoreHorizontal } from 'lucide-react';
+import { MessageSquare, FileText, Link2, MessagesSquare, MoreHorizontal, Pencil, Trash2 } from 'lucide-react';
 import Avatar from '@/components/ui/Avatar';
 import Badge from '@/components/ui/Badge';
 import type { Project } from '@/types/project';
 
 interface ProjectCardProps {
   project: Project;
+  onEdit: (project: Project) => void;
+  onDelete: (project: Project) => void;
 }
 
 function formatTimeAgo(dateString: string): string {
@@ -26,8 +29,29 @@ function formatCount(n: number | undefined): string {
   return String(n);
 }
 
-export default function ProjectCard({ project }: ProjectCardProps) {
+const MENU_ITEMS = [
+  { id: 'edit', label: 'Edit Project', icon: Pencil },
+  { id: 'delete', label: 'Delete Project', icon: Trash2, danger: true },
+] as const;
+
+export default function ProjectCard({ project, onEdit, onDelete }: ProjectCardProps) {
   const navigate = useNavigate();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handler = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
+    };
+    if (menuOpen) document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, [menuOpen]);
+
+  const handleMenuAction = (action: string) => {
+    setMenuOpen(false);
+    if (action === 'edit') onEdit(project);
+    if (action === 'delete') onDelete(project);
+  };
 
   const stats = [
     { icon: MessageSquare, value: formatCount(project.botCount), label: 'Chatbots', color: 'text-accent' },
@@ -39,7 +63,7 @@ export default function ProjectCard({ project }: ProjectCardProps) {
   return (
     <div
       onClick={() => navigate(`/projects/${project._id}`)}
-      className="bg-card border border-border rounded-xl p-6 cursor-pointer hover:border-accent/30 transition-colors flex flex-col"
+      className="bg-card border border-border rounded-xl p-6 cursor-pointer hover:border-accent/30 transition-colors flex flex-col relative"
     >
       {/* Header */}
       <div className="flex items-start justify-between mb-4">
@@ -50,12 +74,32 @@ export default function ProjectCard({ project }: ProjectCardProps) {
             <p className="text-muted text-sm">Client: {project.clientName || project.name}</p>
           </div>
         </div>
-        <button
-          onClick={(e) => e.stopPropagation()}
-          className="text-muted hover:text-white p-1 rounded transition-colors"
-        >
-          <MoreHorizontal size={18} />
-        </button>
+        <div className="relative" ref={menuRef}>
+          <button
+            onClick={(e) => { e.stopPropagation(); setMenuOpen(!menuOpen); }}
+            className="text-muted hover:text-white p-1 rounded-lg hover:bg-white/5 transition-colors"
+          >
+            <MoreHorizontal size={18} />
+          </button>
+          {menuOpen && (
+            <div className="absolute right-0 top-8 z-20 w-44 bg-card border border-border rounded-xl shadow-xl overflow-hidden">
+              {MENU_ITEMS.map((item) => (
+                <button
+                  key={item.id}
+                  onClick={(e) => { e.stopPropagation(); handleMenuAction(item.id); }}
+                  className={`flex items-center gap-2.5 w-full px-4 py-2.5 text-sm transition-colors ${
+                    item.danger
+                      ? 'text-red-400 hover:bg-red-500/10'
+                      : 'text-muted hover:text-white hover:bg-white/5'
+                  }`}
+                >
+                  <item.icon size={14} />
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Status */}
@@ -65,7 +109,7 @@ export default function ProjectCard({ project }: ProjectCardProps) {
         </Badge>
       </div>
 
-      {/* Stats — 4 column grid */}
+      {/* Stats */}
       <div className="grid grid-cols-4 gap-3 mb-5">
         {stats.map((stat) => (
           <div key={stat.label}>

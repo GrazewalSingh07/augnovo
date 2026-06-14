@@ -31,7 +31,7 @@ const STAT_CARDS = [
   },
   {
     key: 'totalDocuments' as const,
-    label: 'Conversations',
+    label: 'Documents',
     icon: Database,
     gradient: 'bg-gradient-to-b from-[#1a4a40]/80 via-[#153530]/40 to-transparent',
     iconColor: 'text-teal-400',

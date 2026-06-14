@@ -1,0 +1,43 @@
+const jwt = require('jsonwebtoken');
+const { User } = require('@augnovo/db');
+const { JWT_SECRET } = require('../config');
+
+const signToken = (id) => jwt.sign({ id }, JWT_SECRET, { expiresIn: '30d' });
+
+const register = async ({ name, email, password }) => {
+  if (await User.findOne({ email })) {
+    const err = new Error('Email already registered');
+    err.status = 400;
+    throw err;
+  }
+  const user = await User.create({ name, email, password });
+  return {
+    token: signToken(user._id),
+    user: { id: user._id, name: user.name, email: user.email },
+  };
+};
+
+const login = async ({ email, password }) => {
+  const user = await User.findOne({ email });
+  if (!user || !(await user.matchPassword(password))) {
+    const err = new Error('Invalid credentials');
+    err.status = 401;
+    throw err;
+  }
+  return {
+    token: signToken(user._id),
+    user: { id: user._id, name: user.name, email: user.email },
+  };
+};
+
+const getMe = async (userId) => {
+  const user = await User.findById(userId).select('-password');
+  if (!user) {
+    const err = new Error('User not found');
+    err.status = 404;
+    throw err;
+  }
+  return { id: user._id, name: user.name, email: user.email };
+};
+
+module.exports = { register, login, getMe };

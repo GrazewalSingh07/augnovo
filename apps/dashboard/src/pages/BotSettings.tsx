@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Copy, RefreshCw, Check } from 'lucide-react';
-import api from '@/api/client';
+import api from '@/services/client';
 import Button from '@/components/ui/Button';
 import type { Bot, BotTheme } from '@/types/bot';
 

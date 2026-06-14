@@ -38,7 +38,7 @@ export default {
         'text-soft':    '#9CA3AF',
       },
       fontFamily: {
-        sans: ['Inter', 'sans-serif'],
+        sans: ['"Elms Sans"', 'sans-serif'],
       },
     },
   },

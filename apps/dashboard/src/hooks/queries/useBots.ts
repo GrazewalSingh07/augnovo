@@ -1,0 +1,63 @@
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { queryKeys } from './keys';
+import * as botApi from '@/services/botApi';
+
+export function useBots() {
+  return useQuery({
+    queryKey: queryKeys.bots.list(),
+    queryFn: botApi.getBots,
+  });
+}
+
+export function useBot(id: string) {
+  return useQuery({
+    queryKey: queryKeys.bots.detail(id),
+    queryFn: () => botApi.getBot(id),
+    enabled: !!id,
+  });
+}
+
+export function useCreateBot() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (data: { name: string; description?: string; projectId?: string }) =>
+      botApi.createBot(data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.bots.all() });
+      queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.stats() });
+    },
+  });
+}
+
+export function useUpdateBot() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, data }: { id: string; data: Partial<any> }) =>
+      botApi.updateBot(id, data),
+    onSuccess: (_data, { id }) => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.bots.all() });
+      queryClient.invalidateQueries({ queryKey: queryKeys.bots.detail(id) });
+    },
+  });
+}
+
+export function useDeleteBot() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => botApi.deleteBot(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.bots.all() });
+      queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.stats() });
+    },
+  });
+}
+
+export function useRegenerateApiKey() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => botApi.regenerateApiKey(id),
+    onSuccess: (_data, id) => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.bots.detail(id) });
+    },
+  });
+}

@@ -1,0 +1,31 @@
+const multer = require('multer');
+const { wrapController } = require('../utils/controllerWrapper');
+const documentService = require('../services/documentService');
+
+const upload = multer({
+  storage: multer.diskStorage({
+    destination: documentService.uploadDir,
+    filename: (req, file, cb) => cb(null, `${Date.now()}-${file.originalname}`),
+  }),
+  fileFilter: (req, file, cb) =>
+    file.mimetype === 'application/pdf' ? cb(null, true) : cb(new Error('Only PDF files supported')),
+  limits: { fileSize: 50 * 1024 * 1024 },
+});
+
+const list = wrapController('document', async (req, res) => {
+  const docs = await documentService.list(req.params.botId, req.user._id);
+  res.json(docs);
+});
+
+const uploadDoc = wrapController('document', async (req, res) => {
+  if (!req.file) return res.status(400).json({ message: 'PDF file required' });
+  const doc = await documentService.create(req.params.botId, req.user._id, req.file);
+  res.status(201).json(doc);
+});
+
+const remove = wrapController('document', async (req, res) => {
+  await documentService.remove(req.params.docId, req.params.botId, req.user._id);
+  res.json({ message: 'Document deleted' });
+});
+
+module.exports = { upload, list, uploadDoc, remove };

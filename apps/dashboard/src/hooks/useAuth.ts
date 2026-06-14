@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import api from '@/api/client';
+import { loginUser, registerUser } from '@/services/authApi';
 import { useAuthStore } from '@/store/authStore';
 import type { LoginPayload, RegisterPayload } from '@/types/auth';
 
@@ -14,7 +14,7 @@ export function useLogin() {
     setError('');
     setLoading(true);
     try {
-      const { data } = await api.post('/auth/login', payload);
+      const data = await loginUser(payload);
       setAuth(data.token, data.user);
       navigate('/');
     } catch (err: any) {
@@ -37,7 +37,7 @@ export function useRegister() {
     setError('');
     setLoading(true);
     try {
-      const { data } = await api.post('/auth/register', payload);
+      const data = await registerUser(payload);
       setAuth(data.token, data.user);
       navigate('/');
     } catch (err: any) {

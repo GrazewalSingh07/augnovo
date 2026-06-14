@@ -3,9 +3,11 @@ export interface Project {
   name: string;
   clientName?: string;
   description?: string;
+  industry?: string;
   status: 'active' | 'inactive';
   botCount?: number;
   docCount?: number;
+  conversationCount?: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -15,4 +17,19 @@ export interface DashboardStats {
   totalBots: number;
   totalConversations: number;
   totalDocuments: number;
+}
+
+export interface CreateProjectPayload {
+  name: string;
+  clientName?: string;
+  description?: string;
+  industry?: string;
+}
+
+export interface UpdateProjectPayload {
+  name?: string;
+  clientName?: string;
+  description?: string;
+  industry?: string;
+  status?: 'active' | 'inactive';
 }

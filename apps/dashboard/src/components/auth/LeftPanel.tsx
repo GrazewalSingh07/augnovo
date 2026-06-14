@@ -1,33 +1,39 @@
-import React, { useState } from 'react';
-import { Zap, ExternalLink } from 'lucide-react';
+import { useState } from 'react';
+import { Zap, Send, ExternalLink, Key } from 'lucide-react';
 import { FEATURE_TABS, FEATURE_CARDS, HERO, CHAT_PREVIEW } from '@/constants/auth';
 
 export default function LeftPanel() {
   const [activeTab, setActiveTab] = useState('integration');
+  const [searchQuery, setSearchQuery] = useState('');
 
   return (
-    <div className="flex flex-col h-full px-8 py-8 overflow-y-auto">
-      {/* Logo */}
-      <div className="flex items-center gap-2 mb-10">
-        <div className="w-7 h-7 rounded-lg bg-accent/20 flex items-center justify-center">
-          <Zap size={14} className="text-accent" fill="currentColor" />
-        </div>
-        <span className="text-white font-bold tracking-widest text-xs uppercase">Augnovo</span>
+    <div className="flex flex-col h-full px-10 py-10 overflow-y-auto">
+      {/* Logo — staggered letters */}
+      <div className="mb-12">
+        <span className="text-white font-bold tracking-[0.15em] text-lg uppercase">
+          <span className="inline-block translate-y-[1px]">A</span>
+          <span className="inline-block -translate-y-[2px]">U</span>
+          <span className="inline-block translate-y-[2px]">G</span>
+          <span className="inline-block -translate-y-[3px] text-accent">N</span>
+          <span className="inline-block translate-y-[1px]">O</span>
+          <span className="inline-block -translate-y-[1px]">V</span>
+          <span className="inline-block translate-y-[2px]">O</span>
+        </span>
       </div>
 
-      {/* Hero */}
-      <div className="mb-6">
-        <h1 className="text-[28px] font-bold leading-tight mb-3">
+      {/* Hero — centered, larger text */}
+      <div className="mb-8 text-center">
+        <h1 className="text-[42px] font-bold leading-[1.1] mb-4">
           <span className="text-white">{HERO.line1}</span>
           <br />
           <span className="text-accent-text">{HERO.line2Accent}</span>
           <span className="text-white">{HERO.line2Rest}</span>
         </h1>
-        <p className="text-muted text-[13px] leading-relaxed max-w-xs">{HERO.subtitle}</p>
+        <p className="text-muted text-[15px] leading-relaxed max-w-lg mx-auto">{HERO.subtitle}</p>
       </div>
 
-      {/* Feature Tabs */}
-      <div className="flex items-center gap-2 mb-5 flex-wrap">
+      {/* Feature Tabs — gradient active, white inactive */}
+      <div className="flex items-center justify-center gap-3 mb-8 flex-wrap">
         {FEATURE_TABS.map(tab => {
           const Icon = tab.icon;
           const active = activeTab === tab.id;
@@ -36,63 +42,75 @@ export default function LeftPanel() {
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
               className={[
-                'flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-medium transition-all',
+                'flex items-center gap-2 px-6 py-3 rounded-full text-sm font-medium transition-all',
                 active
-                  ? 'bg-accent text-white'
-                  : 'bg-card border border-border text-muted hover:text-white',
+                  ? 'bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574] text-white'
+                  : 'bg-white text-gray-800',
               ].join(' ')}
             >
-              <Icon size={11} />
+              <Icon size={14} />
               {tab.label}
             </button>
           );
         })}
       </div>
 
-      {/* Chat Preview */}
-      <div className="border border-dashed border-accent/25 rounded-2xl p-4 mb-5 bg-card/30">
-        {/* Ask bar */}
-        <div className="flex items-center gap-2 bg-input-bg border border-input-border rounded-xl px-3 py-2.5 mb-4">
-          <Zap size={12} className="text-accent shrink-0" />
-          <span className="text-dim text-xs">{CHAT_PREVIEW.placeholder}</span>
+      {/* Chat Preview — dark gradient bg */}
+      <div className="rounded-2xl p-5 mb-6 bg-gradient-to-br from-[#151835] to-[#0e1028] border border-[#252952]">
+        {/* Ask bar — interactive input */}
+        <div className="flex items-center gap-2.5 mb-4">
+          <Zap size={16} className="text-accent shrink-0" />
+          <input
+            type="text"
+            placeholder={CHAT_PREVIEW.placeholder}
+            className="bg-transparent text-sm text-white placeholder:text-muted outline-none w-full"
+          />
         </div>
 
-        {/* Chat bubble */}
-        <div className="bg-auth-right rounded-xl px-3 py-2.5 mb-3">
-          <p className="text-muted text-xs leading-relaxed">{CHAT_PREVIEW.sampleQuestion}</p>
-        </div>
-
-        {/* API card */}
-        <div className="bg-input-bg border border-input-border rounded-xl px-3 py-3 mb-3 flex items-start justify-between gap-2">
-          <div>
-            <div className="flex items-center gap-1.5 mb-1">
-              <div className="w-4 h-4 rounded bg-accent/20 flex items-center justify-center">
-                <Zap size={9} className="text-accent" />
-              </div>
-              <p className="text-white text-[11px] font-semibold">{CHAT_PREVIEW.apiCardTitle}</p>
-            </div>
-            <p className="text-dim text-[10px] leading-relaxed">{CHAT_PREVIEW.apiCardSub}</p>
-          </div>
-          <button className="flex items-center gap-1 text-accent text-[10px] font-medium whitespace-nowrap hover:underline shrink-0">
-            {CHAT_PREVIEW.apiDocsLabel}
-            <ExternalLink size={9} />
+        {/* Question textarea — interactive with send button */}
+        <div className="relative bg-[#1a1e3a] border border-[#2a2f55] rounded-xl px-4 pt-4 pb-12 mb-4">
+          <textarea
+            placeholder={CHAT_PREVIEW.sampleQuestion}
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="bg-transparent text-sm text-white placeholder:text-muted/80 outline-none w-full resize-none min-h-[60px]"
+          />
+          <button className="absolute bottom-3 right-3 w-9 h-9 rounded-lg bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574] flex items-center justify-center hover:opacity-90 transition-opacity">
+            <Send size={15} className="text-white" />
           </button>
         </div>
 
-        <p className="text-dim text-[10px] text-center">{CHAT_PREVIEW.footerText}</p>
+        {/* API card */}
+        <div className="bg-[#1a1e3a] border border-[#2a2f55] rounded-xl px-4 py-3.5 mb-4 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-8 h-8 rounded-lg bg-accent/20 flex items-center justify-center shrink-0">
+              <Key size={14} className="text-accent" />
+            </div>
+            <div>
+              <p className="text-white text-sm font-semibold">{CHAT_PREVIEW.apiCardTitle}</p>
+              <p className="text-muted text-xs">{CHAT_PREVIEW.apiCardSub}</p>
+            </div>
+          </div>
+          <button className="flex items-center gap-1.5 text-white text-xs font-medium border border-[#3a3f65] rounded-full px-4 py-2 hover:bg-white/5 transition-colors whitespace-nowrap shrink-0">
+            {CHAT_PREVIEW.apiDocsLabel}
+            <ExternalLink size={11} />
+          </button>
+        </div>
+
+        <p className="text-muted text-xs text-center">{CHAT_PREVIEW.footerText}</p>
       </div>
 
       {/* Feature Cards */}
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-3 gap-4">
         {FEATURE_CARDS.map(card => {
           const Icon = card.icon;
           return (
-            <div key={card.id} className="bg-card border border-border rounded-xl p-3">
-              <div className="w-6 h-6 rounded-lg bg-accent/15 flex items-center justify-center mb-2">
-                <Icon size={12} className="text-accent" />
+            <div key={card.id} className="bg-[#151835] border border-[#252952] rounded-xl p-4">
+              <div className="w-9 h-9 rounded-lg bg-accent/15 flex items-center justify-center mb-3">
+                <Icon size={18} className="text-accent" />
               </div>
-              <p className="text-white text-[11px] font-semibold mb-1 leading-tight">{card.title}</p>
-              <p className="text-dim text-[10px] leading-relaxed">{card.description}</p>
+              <p className="text-white text-sm font-semibold mb-1.5 leading-tight">{card.title}</p>
+              <p className="text-muted text-xs leading-relaxed">{card.description}</p>
             </div>
           );
         })}

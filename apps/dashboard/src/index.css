@@ -2,7 +2,7 @@
 @tailwind components;
 @tailwind utilities;
 
-* { font-family: 'Inter', sans-serif; }
+* { font-family: 'Elms Sans', sans-serif; }
 body { background-color: #08091A; color: #F1F5F9; }
 
 /* Scrollbar */

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft } from 'lucide-react';
-import api from '@/api/client';
+import api from '@/services/client';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
 

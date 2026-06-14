@@ -3,7 +3,7 @@ import { useParams, Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Send, Bot, User } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
-import api from '@/api/client';
+import api from '@/services/client';
 import type { Bot as BotType, ChatMessage } from '@/types/bot';
 
 function Message({ msg }: { msg: ChatMessage }) {

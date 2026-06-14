@@ -1,0 +1,61 @@
+const { v4: uuidv4 } = require('uuid');
+const { Bot } = require('@augnovo/db');
+
+const notFound = () => {
+  const err = new Error('Bot not found');
+  err.status = 404;
+  throw err;
+};
+
+const list = async (userId) => {
+  return Bot.find({ owner: userId }).sort({ createdAt: -1 });
+};
+
+const create = async (userId, { name, description, projectId }) => {
+  return Bot.create({ owner: userId, name, description, project: projectId || undefined });
+};
+
+const getById = async (botId, userId) => {
+  const bot = await Bot.findOne({ _id: botId, owner: userId });
+  if (!bot) notFound();
+  return bot;
+};
+
+const update = async (botId, userId, updates) => {
+  const bot = await getById(botId, userId);
+  const { name, description, theme, isActive } = updates;
+  if (name) bot.name = name;
+  if (description !== undefined) bot.description = description;
+  if (theme) bot.theme = { ...bot.theme.toObject(), ...theme };
+  if (isActive !== undefined) bot.isActive = isActive;
+  await bot.save();
+  return bot;
+};
+
+const remove = async (botId, userId) => {
+  const bot = await Bot.findOneAndDelete({ _id: botId, owner: userId });
+  if (!bot) notFound();
+};
+
+const regenerateKey = async (botId, userId) => {
+  const bot = await getById(botId, userId);
+  bot.apiKey = uuidv4();
+  await bot.save();
+  return { apiKey: bot.apiKey };
+};
+
+const addDomain = async (botId, userId, domain) => {
+  const bot = await getById(botId, userId);
+  bot.allowedDomains.push({ domain });
+  await bot.save();
+  return bot.allowedDomains;
+};
+
+const removeDomain = async (botId, userId, domainId) => {
+  const bot = await getById(botId, userId);
+  bot.allowedDomains = bot.allowedDomains.filter(d => d._id.toString() !== domainId);
+  await bot.save();
+  return bot.allowedDomains;
+};
+
+module.exports = { list, create, getById, update, remove, regenerateKey, addDomain, removeDomain };

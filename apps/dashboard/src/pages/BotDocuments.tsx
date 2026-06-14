@@ -2,7 +2,7 @@ import React, { useState, useRef } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Upload, FileText, Trash2, CheckCircle, XCircle, Loader, ArrowLeft, MessageSquare } from 'lucide-react';
-import api from '@/api/client';
+import api from '@/services/client';
 import type { Bot, BotDocument } from '@/types/bot';
 
 const statusIcon: Record<string, React.ReactNode> = {

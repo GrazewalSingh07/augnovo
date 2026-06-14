@@ -3,7 +3,7 @@
 @tailwind utilities;
 
 * { font-family: 'Elms Sans', sans-serif; }
-body { background-color: #08091A; color: #F1F5F9; }
+body { background-color: #212121; color: #F1F5F9; }
 
 /* Scrollbar */
 ::-webkit-scrollbar { width: 5px; }
@@ -16,8 +16,8 @@ input:-webkit-autofill:hover,
 input:-webkit-autofill:focus,
 input:-webkit-autofill:active {
   -webkit-text-fill-color: #ffffff !important;
-  -webkit-box-shadow: 0 0 0px 1000px #141829 inset !important;
-  box-shadow: 0 0 0px 1000px #141829 inset !important;
+  -webkit-box-shadow: 0 0 0px 1000px #1C1B1C inset !important;
+  box-shadow: 0 0 0px 1000px #1C1B1C inset !important;
   transition: background-color 9999s ease-in-out 0s;
   caret-color: #ffffff;
 }

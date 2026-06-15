@@ -1,124 +1,112 @@
-import uuid
+import asyncio
 import json
-import re
-import pymupdf
-import litellm
-from datetime import datetime, timezone
-from ..config import LLM_MODEL
-from ..database import get_db
+import logging
+import shutil
+from pathlib import Path
+from app.config import LLM_MODEL, WORKSPACE_ROOT
 
-TREE_PROMPT = """You are analyzing a document to create a hierarchical table of contents index.
+from pageindex import PageIndexClient
 
-Document text (first ~25 pages):
-{content}
-
-Create a structured JSON tree index of this document's sections. Use the actual headings/sections you see in the text.
-
-Return ONLY this JSON (no markdown, no explanation):
-{{
-  "doc_title": "The actual document title",
-  "sections": [
-    {{
-      "id": "1",
-      "title": "Section Title",
-      "level": 1,
-      "page_start": 1,
-      "page_end": 5,
-      "summary": "What this section covers in one sentence",
-      "children": [
-        {{
-          "id": "1.1",
-          "title": "Subsection Title",
-          "level": 2,
-          "page_start": 2,
-          "page_end": 3,
-          "summary": "What this subsection covers",
-          "children": []
-        }}
-      ]
-    }}
-  ]
-}}"""
+logger = logging.getLogger(__name__)
+_clients = {}
 
 
-def extract_pages(file_bytes: bytes) -> list[dict]:
-    doc = pymupdf.open(stream=file_bytes, filetype="pdf")
-    pages = []
-    for i, page in enumerate(doc):
-        text = page.get_text().strip()
-        if text:
-            pages.append({"page": i + 1, "content": text})
-    doc.close()
-    return pages
+def get_client(bot_id: str) -> PageIndexClient:
+    if bot_id not in _clients:
+        workspace = WORKSPACE_ROOT / bot_id
+        workspace.mkdir(parents=True, exist_ok=True)
+        _clients[bot_id] = PageIndexClient(
+            model=LLM_MODEL,
+            retrieve_model=LLM_MODEL,
+            workspace=str(workspace),
+        )
+    return _clients[bot_id]
 
 
-def build_content_preview(pages: list[dict], max_pages: int = 25, max_chars_per_page: int = 800) -> str:
-    preview = ""
-    for p in pages[:max_pages]:
-        preview += f"\n--- Page {p['page']} ---\n{p['content'][:max_chars_per_page]}"
-    return preview
+async def index_document(bot_id: str, file_path: str, filename: str) -> dict:
+    """Index a document with PageIndex, then store in ConDB and compile to KB."""
+    client = get_client(bot_id)
+    loop = asyncio.get_event_loop()
+    doc_id = await loop.run_in_executor(None, client.index, file_path)
 
-
-def parse_llm_json(text: str) -> dict:
-    text = text.strip()
-    # Strip markdown code fences
-    text = re.sub(r"^```(?:json)?\s*", "", text)
-    text = re.sub(r"\s*```$", "", text)
-    return json.loads(text.strip())
-
-
-async def generate_tree(pages: list[dict]) -> dict:
-    content = build_content_preview(pages)
-    prompt = TREE_PROMPT.format(content=content)
-
-    response = litellm.completion(
-        model=LLM_MODEL,
-        messages=[{"role": "user", "content": prompt}],
-        temperature=0,
-    )
-    raw = response.choices[0].message.content
+    # Store tree in ConDB for optimized retrieval
     try:
-        return parse_llm_json(raw)
-    except Exception:
-        # Fallback: flat structure based on page count
-        return {
-            "doc_title": "Document",
-            "sections": [
-                {
-                    "id": "1",
-                    "title": "Full Document",
-                    "level": 1,
-                    "page_start": 1,
-                    "page_end": len(pages),
-                    "summary": "Complete document content",
-                    "children": [],
-                }
-            ],
+        from app.services.condb_store import store_tree
+        doc_data = json.loads(client.get_document(doc_id))
+        structure = json.loads(client.get_document_structure(doc_id))
+        tree_dict = {
+            "doc_name": doc_data.get("doc_name", filename),
+            "doc_description": doc_data.get("doc_description", ""),
+            "structure": structure.get("structure", []) if isinstance(structure, dict) else structure,
         }
+        store_tree(bot_id, doc_id, tree_dict)
+    except Exception as e:
+        logger.warning(f"ConDB store skipped: {e}")
 
+    # Compile into knowledge base wiki
+    try:
+        from app.services.knowledge_base import compile_document
+        doc_data = json.loads(client.get_document(doc_id))
+        doc_name = doc_data.get("doc_name", filename).replace(".pdf", "").replace(".md", "")
+        num_pages = doc_data.get("num_pages", 0)
 
-async def index_document(file_bytes: bytes, filename: str, bot_id: str) -> dict:
-    doc_id = str(uuid.uuid4())
-    pages = extract_pages(file_bytes)
+        # Get a preview of content for summary generation
+        content_preview = ""
+        try:
+            preview = json.loads(client.get_page_content(doc_id, "1-3"))
+            if isinstance(preview, dict):
+                content_preview = json.dumps(preview)
+            elif isinstance(preview, list):
+                content_preview = "\n".join(str(p) for p in preview)
+        except Exception:
+            pass
 
-    if not pages:
-        raise ValueError("Could not extract text from PDF")
-
-    tree = await generate_tree(pages)
-
-    db = get_db()
-    await db.ai_documents.insert_one({
-        "_id": doc_id,
-        "bot_id": bot_id,
-        "filename": filename,
-        "pages": pages,
-        "tree": tree,
-        "page_count": len(pages),
-        "created_at": datetime.now(timezone.utc),
-    })
+        await compile_document(
+            bot_id=bot_id,
+            doc_name=doc_name,
+            doc_content=content_preview,
+            is_long=(num_pages >= 20),
+            doc_id=doc_id,
+        )
+    except Exception as e:
+        logger.warning(f"KB compilation skipped: {e}")
 
     return {
         "doc_id": doc_id,
-        "page_count": len(pages),
-        "doc_title": tree.get("doc_title", filename),
+        "bot_id": bot_id,
+        "filename": filename,
+        "status": "indexed",
     }
+
+
+def list_documents(bot_id: str) -> list:
+    client = get_client(bot_id)
+    docs = []
+    for doc_id, doc in client.documents.items():
+        docs.append({
+            "doc_id": doc_id,
+            "doc_name": doc.get("doc_name", ""),
+            "doc_description": doc.get("doc_description", ""),
+            "type": doc.get("type", ""),
+            "num_pages": doc.get("num_pages", 0),
+        })
+    return docs
+
+
+def delete_document(bot_id: str, doc_id: str) -> bool:
+    client = get_client(bot_id)
+    if doc_id in client.documents:
+        del client.documents[doc_id]
+        doc_dir = Path(client.workspace) / doc_id
+        if doc_dir.exists():
+            shutil.rmtree(doc_dir)
+
+        # Also remove from ConDB
+        try:
+            from app.services.condb_store import delete_tree
+            delete_tree(bot_id, doc_id)
+        except Exception:
+            pass
+
+        return True
+    return False

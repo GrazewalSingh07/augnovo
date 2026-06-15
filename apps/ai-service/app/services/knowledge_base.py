@@ -1,0 +1,195 @@
+"""
+OpenKB integration for cross-document wiki synthesis.
+Compiles multiple documents into an interlinked knowledge base
+with summaries, concepts, and entities.
+"""
+import asyncio
+import json
+import logging
+from pathlib import Path
+
+from app.config import LLM_MODEL, WORKSPACE_ROOT
+
+logger = logging.getLogger(__name__)
+
+
+def _kb_dir(bot_id: str) -> Path:
+    return WORKSPACE_ROOT / bot_id / "knowledge_base"
+
+
+def _ensure_kb_structure(bot_id: str) -> Path:
+    """Create the KB directory structure if it doesn't exist."""
+    kb = _kb_dir(bot_id)
+    openkb_dir = kb / ".openkb"
+    wiki_dir = kb / "wiki"
+
+    for d in [openkb_dir, wiki_dir / "sources", wiki_dir / "summaries",
+              wiki_dir / "concepts", wiki_dir / "entities", wiki_dir / "explorations"]:
+        d.mkdir(parents=True, exist_ok=True)
+
+    # Write config if not exists
+    config_path = openkb_dir / "config.yaml"
+    if not config_path.exists():
+        import yaml
+        config = {
+            "model": LLM_MODEL,
+            "language": "en",
+            "pageindex_threshold": 20,
+        }
+        config_path.write_text(yaml.dump(config))
+
+    # Write index if not exists
+    index_path = wiki_dir / "index.md"
+    if not index_path.exists():
+        index_path.write_text("# Knowledge Base Index\n\nNo documents compiled yet.\n")
+
+    return kb
+
+
+async def compile_document(bot_id: str, doc_name: str, doc_content: str, is_long: bool = False, doc_id: str = None):
+    """
+    Compile a document into the wiki knowledge base.
+    For short docs: generates summary, concepts, entities.
+    For long docs: uses PageIndex tree + generates wiki pages.
+    """
+    kb = _ensure_kb_structure(bot_id)
+    wiki_dir = kb / "wiki"
+
+    try:
+        if is_long and doc_id:
+            # Long doc — store reference and generate summary from PageIndex
+            source_path = wiki_dir / "sources" / f"{doc_name}.json"
+            source_path.write_text(json.dumps({
+                "type": "pageindex",
+                "doc_id": doc_id,
+                "doc_name": doc_name,
+            }))
+            # Generate summary using LLM
+            import litellm
+            summary_prompt = f"Write a concise 2-3 paragraph summary of a document titled '{doc_name}'."
+            if doc_content:
+                summary_prompt += f"\n\nContent preview:\n{doc_content[:3000]}"
+
+            response = await litellm.acompletion(
+                model=LLM_MODEL,
+                messages=[{"role": "user", "content": summary_prompt}],
+                temperature=0.3,
+            )
+            summary = response.choices[0].message.content
+        else:
+            # Short doc — store full content
+            source_path = wiki_dir / "sources" / f"{doc_name}.md"
+            source_path.write_text(doc_content)
+
+            # Generate summary
+            import litellm
+            response = await litellm.acompletion(
+                model=LLM_MODEL,
+                messages=[{
+                    "role": "user",
+                    "content": f"Write a concise summary of this document:\n\n{doc_content[:5000]}"
+                }],
+                temperature=0.3,
+            )
+            summary = response.choices[0].message.content
+
+        # Write summary
+        summary_path = wiki_dir / "summaries" / f"{doc_name}.md"
+        summary_path.write_text(f"# {doc_name}\n\n{summary}\n")
+
+        # Extract concepts
+        response = await litellm.acompletion(
+            model=LLM_MODEL,
+            messages=[{
+                "role": "user",
+                "content": f"""From this document summary, extract 3-5 key concepts.
+Return JSON: {{"concepts": ["concept1", "concept2", ...]}}
+
+Summary:
+{summary}"""
+            }],
+            temperature=0,
+        )
+        concepts_text = response.choices[0].message.content.strip()
+        if concepts_text.startswith("```"):
+            concepts_text = concepts_text.split("\n", 1)[1].rsplit("```", 1)[0]
+        try:
+            concepts_data = json.loads(concepts_text)
+            concepts = concepts_data.get("concepts", [])
+        except json.JSONDecodeError:
+            concepts = []
+
+        for concept in concepts:
+            concept_slug = concept.lower().replace(" ", "-")
+            concept_path = wiki_dir / "concepts" / f"{concept_slug}.md"
+            if not concept_path.exists():
+                concept_path.write_text(f"# {concept}\n\nReferenced in: [[{doc_name}]]\n")
+            else:
+                existing = concept_path.read_text()
+                if doc_name not in existing:
+                    concept_path.write_text(existing + f"\nAlso referenced in: [[{doc_name}]]\n")
+
+        # Update index
+        index_path = wiki_dir / "index.md"
+        index_content = index_path.read_text()
+        if doc_name not in index_content:
+            entry = f"\n- **{doc_name}** — [Summary](summaries/{doc_name}.md)"
+            index_path.write_text(index_content + entry)
+
+        logger.info(f"Compiled {doc_name} into KB for bot {bot_id}: {len(concepts)} concepts")
+        return {"doc_name": doc_name, "concepts": concepts, "status": "compiled"}
+
+    except Exception as e:
+        logger.error(f"KB compilation failed for {doc_name}: {e}")
+        return {"doc_name": doc_name, "status": "failed", "error": str(e)}
+
+
+def get_kb_context(bot_id: str, question: str) -> str:
+    """
+    Get relevant knowledge base context for a question.
+    Reads the index and relevant summaries/concepts.
+    """
+    kb = _kb_dir(bot_id)
+    wiki_dir = kb / "wiki"
+
+    if not wiki_dir.exists():
+        return ""
+
+    context_parts = []
+
+    # Read index
+    index_path = wiki_dir / "index.md"
+    if index_path.exists():
+        context_parts.append(f"## Knowledge Base Index\n{index_path.read_text()}")
+
+    # Read all summaries (they're small)
+    summaries_dir = wiki_dir / "summaries"
+    if summaries_dir.exists():
+        for f in summaries_dir.glob("*.md"):
+            context_parts.append(f.read_text())
+
+    # Read all concepts
+    concepts_dir = wiki_dir / "concepts"
+    if concepts_dir.exists():
+        for f in concepts_dir.glob("*.md"):
+            context_parts.append(f.read_text())
+
+    return "\n\n---\n\n".join(context_parts) if context_parts else ""
+
+
+def list_kb_docs(bot_id: str) -> list:
+    """List all documents in the knowledge base."""
+    kb = _kb_dir(bot_id)
+    summaries_dir = kb / "wiki" / "summaries"
+    if not summaries_dir.exists():
+        return []
+    return [f.stem for f in summaries_dir.glob("*.md")]
+
+
+def list_kb_concepts(bot_id: str) -> list:
+    """List all concepts in the knowledge base."""
+    kb = _kb_dir(bot_id)
+    concepts_dir = kb / "wiki" / "concepts"
+    if not concepts_dir.exists():
+        return []
+    return [f.stem.replace("-", " ").title() for f in concepts_dir.glob("*.md")]

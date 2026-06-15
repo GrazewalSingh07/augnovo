@@ -36,7 +36,15 @@
       "Bash(python3:*)",
       "mcp__plugin_figma_figma__get_metadata",
       "WebSearch",
-      "Bash(curl -s http://localhost:4000/api/auth/login -H \"Content-Type: application/json\" -d '{\"email\":\"singhgrazewal2@gmail.com\",\"password\":\"test123\"}')"
+      "Bash(curl -s http://localhost:4000/api/auth/login -H \"Content-Type: application/json\" -d '{\"email\":\"singhgrazewal2@gmail.com\",\"password\":\"test123\"}')",
+      "WebFetch(domain:raw.githubusercontent.com)",
+      "Read(//private/tmp/**)",
+      "WebFetch(domain:pypi.org)",
+      "Bash(.venv/bin/pip install:*)",
+      "Bash(.venv/bin/python:*)",
+      "Bash(git clone:*)",
+      "Bash(grep -v \"^$\")",
+      "Bash(curl:*)"
     ]
   }
 }

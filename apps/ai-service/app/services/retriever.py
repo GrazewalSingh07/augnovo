@@ -1,152 +1,202 @@
 import json
-import re
+import logging
 import litellm
-from ..config import LLM_MODEL
-from ..database import get_db
+from app.config import LLM_MODEL
+from app.services.indexer import get_client
+from app.services.conversation import get_relevant_history, add_exchange
+from app.services.condb_store import query_tree as condb_query
+from app.services.knowledge_base import get_kb_context
 
-RELEVANCE_PROMPT = """Given a document's table of contents and a user question, identify which section IDs are most relevant to answer the question.
+logger = logging.getLogger(__name__)
 
-Document: {doc_title}
+# ── Tool definitions for agentic retrieval ─────────────────────────────────
+RETRIEVAL_TOOLS = [
+    {
+        "type": "function",
+        "function": {
+            "name": "get_document",
+            "description": "Get metadata about a document: name, description, page count. Call this first to understand what documents are available.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "doc_id": {"type": "string", "description": "The document ID"},
+                },
+                "required": ["doc_id"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_document_structure",
+            "description": "Get the hierarchical tree structure of a document — section titles, summaries, page ranges, and node IDs. No actual text content. Use this to understand the document layout and decide which pages to read.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "doc_id": {"type": "string", "description": "The document ID"},
+                },
+                "required": ["doc_id"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_page_content",
+            "description": "Read the actual text content of specific pages from a document. Use targeted page ranges (e.g. '5-7' or '3,8,12'). Never request the entire document — only the pages you need based on the tree structure.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "doc_id": {"type": "string", "description": "The document ID"},
+                    "pages": {"type": "string", "description": "Page range to fetch, e.g. '5-7' or '3,8,12'"},
+                },
+                "required": ["doc_id", "pages"],
+            },
+        },
+    },
+]
 
-Table of Contents:
-{toc}
+SYSTEM_PROMPT = """You are a knowledgeable AI assistant with access to indexed documents.
+To answer questions, you MUST use the provided tools to search through documents:
 
-Question: {question}
-Conversation context: {context}
+1. First call get_document() to see document metadata
+2. Then call get_document_structure() to see the document tree (sections, summaries, page ranges)
+3. Based on the tree, call get_page_content() with targeted page ranges to read relevant sections
+4. Synthesize your answer based ONLY on the retrieved content
 
-Return ONLY a JSON array of relevant section IDs (e.g. ["1", "1.2", "3.1"]).
-Include parent sections if their children are relevant.
-Return at most 5 section IDs."""
-
-ANSWER_PROMPT = """You are a helpful assistant answering questions based on document content.
-
-{context_block}
-
-Question: {question}
-
-Answer clearly and accurately based only on the provided context.
-If the answer isn't in the context, say so honestly.
-Be concise but complete."""
-
-
-def format_toc(sections: list, depth: int = 0) -> str:
-    result = ""
-    indent = "  " * depth
-    for s in sections:
-        result += f"{indent}[{s['id']}] {s['title']} (pages {s['page_start']}-{s['page_end']})\n"
-        result += f"{indent}    {s.get('summary', '')}\n"
-        if s.get("children"):
-            result += format_toc(s["children"], depth + 1)
-    return result
-
-
-def get_section_page_range(sections: list, target_id: str):
-    for s in sections:
-        if s["id"] == target_id:
-            return s["page_start"], s["page_end"]
-        if s.get("children"):
-            result = get_section_page_range(s["children"], target_id)
-            if result:
-                return result
-    return None
-
-
-def collect_pages_for_sections(doc: dict, section_ids: list[str]) -> str:
-    pages_map = {p["page"]: p["content"] for p in doc.get("pages", [])}
-    sections = doc.get("tree", {}).get("sections", [])
-
-    page_nums = set()
-    for sid in section_ids:
-        result = get_section_page_range(sections, sid)
-        if result:
-            start, end = result
-            for p in range(start, min(end + 1, start + 8)):  # cap at 8 pages per section
-                page_nums.add(p)
-
-    if not page_nums:
-        # fallback: first 5 pages
-        page_nums = set(range(1, 6))
-
-    context = ""
-    for pnum in sorted(page_nums):
-        if pnum in pages_map:
-            context += f"\n[Page {pnum}]\n{pages_map[pnum]}\n"
-
-    return context[:12000]  # cap total context
+Rules:
+- Always search documents before answering — do not guess
+- Be selective with page ranges (max ~15 pages total)
+- Cite the document name and page numbers in your answer
+- If no relevant content is found, say so honestly
+- Be clear, well-structured, and helpful"""
 
 
-def parse_json_array(text: str) -> list:
-    text = text.strip()
-    text = re.sub(r"^```(?:json)?\s*", "", text)
-    text = re.sub(r"\s*```$", "", text)
-    return json.loads(text.strip())
-
-
-async def find_relevant_sections(question: str, doc: dict, history: list) -> list[str]:
-    tree = doc.get("tree", {})
-    toc_text = format_toc(tree.get("sections", []))
-    context = " ".join([m["content"] for m in history[-4:]]) if history else ""
-
-    prompt = RELEVANCE_PROMPT.format(
-        doc_title=tree.get("doc_title", "Document"),
-        toc=toc_text,
-        question=question,
-        context=context,
-    )
-
+def _execute_tool(client, tool_name: str, args: dict) -> str:
+    """Execute a PageIndex tool call and return the result as a string."""
     try:
-        response = litellm.completion(
-            model=LLM_MODEL,
-            messages=[{"role": "user", "content": prompt}],
-            temperature=0,
-        )
-        raw = response.choices[0].message.content
-        return parse_json_array(raw)
-    except Exception:
-        # Fallback: return first-level sections
-        return [s["id"] for s in tree.get("sections", [])[:3]]
+        if tool_name == "get_document":
+            return client.get_document(args["doc_id"])
+        elif tool_name == "get_document_structure":
+            return client.get_document_structure(args["doc_id"])
+        elif tool_name == "get_page_content":
+            return client.get_page_content(args["doc_id"], args["pages"])
+        else:
+            return json.dumps({"error": f"Unknown tool: {tool_name}"})
+    except Exception as e:
+        return json.dumps({"error": str(e)})
 
 
-async def chat_stream(question: str, doc_ids: list[str], history: list):
-    db = get_db()
+async def chat_stream(question: str, bot_id: str, doc_ids: list, history: list = None, session_id: str = "default"):
+    """
+    Agentic retrieval: LLM autonomously navigates the document tree using tool calls,
+    then streams the final answer. Uses ChatIndex CTree for conversation memory.
+    """
+    client = get_client(bot_id)
 
-    # Load all docs
-    docs = []
-    for doc_id in doc_ids:
-        doc = await db.ai_documents.find_one({"_id": doc_id})
-        if doc:
-            docs.append(doc)
-
-    if not docs:
-        yield "I couldn't find any documents to reference. Please make sure documents are uploaded and processed."
+    if not client.documents:
+        yield "No documents have been indexed for this bot yet. Please upload documents first."
         return
 
-    # Build context from all docs
-    full_context = ""
-    for doc in docs:
-        section_ids = await find_relevant_sections(question, doc, history)
-        pages_text = collect_pages_for_sections(doc, section_ids)
-        doc_title = doc.get("tree", {}).get("doc_title", doc.get("filename", "Document"))
-        full_context += f"\n\n=== From: {doc_title} ===\n{pages_text}"
+    target_docs = doc_ids if doc_ids else list(client.documents.keys())
 
-    full_context = full_context[:15000]
+    # Build available docs context
+    doc_list = []
+    for doc_id in target_docs:
+        if doc_id in client.documents:
+            doc = client.documents[doc_id]
+            doc_list.append(f"- doc_id: {doc_id} | name: {doc.get('doc_name', 'Unknown')}")
+    docs_context = "Available documents:\n" + "\n".join(doc_list)
 
-    context_block = f"Document context:\n{full_context}" if full_context else "No relevant context found."
+    # ── Step 1: Try ConDB optimized retrieval first ──────────────────────
+    condb_results = []
+    for doc_id in target_docs:
+        chunks = condb_query(bot_id, doc_id, question)
+        if chunks:
+            condb_results.extend(chunks)
 
-    messages = [{"role": m["role"], "content": m["content"]} for m in history[-8:]]
-    messages.append({
-        "role": "user",
-        "content": ANSWER_PROMPT.format(context_block=context_block, question=question),
-    })
+    # ── Step 2: Get knowledge base wiki context ──────────────────────────
+    kb_context = get_kb_context(bot_id, question)
 
-    response = litellm.completion(
-        model=LLM_MODEL,
-        messages=messages,
-        temperature=0.1,
-        stream=True,
-    )
+    # ── Step 3: Get conversation history from CTree ──────────────────────
+    relevant_history = await get_relevant_history(bot_id, session_id, question)
 
-    for chunk in response:
-        delta = chunk.choices[0].delta.content
-        if delta:
-            yield delta
+    # ── Step 4: Build messages ───────────────────────────────────────────
+    if condb_results:
+        # ConDB found results — skip agentic loop, go straight to answer
+        logger.info(f"ConDB returned {len(condb_results)} chunks, skipping agentic loop")
+        context_text = "\n\n".join(str(c) for c in condb_results)
+        extra_context = f"\n\nKnowledge Base Context:\n{kb_context}" if kb_context else ""
+        system_content = f"""You are a helpful AI assistant. Answer based on the document context below.
+Cite document names and page numbers when possible.
+
+Document Context:
+{context_text}{extra_context}"""
+
+        messages = [{"role": "system", "content": system_content}]
+        for h in relevant_history:
+            role = h.get("role", "user")
+            if role in ("user", "assistant"):
+                messages.append({"role": role, "content": h.get("content", "")})
+        messages.append({"role": "user", "content": question})
+    else:
+        # No ConDB results — use agentic PageIndex retrieval
+        extra_context = f"\n\nKnowledge Base Context:\n{kb_context}" if kb_context else ""
+        messages = [{"role": "system", "content": SYSTEM_PROMPT + "\n\n" + docs_context + extra_context}]
+        for h in relevant_history:
+            role = h.get("role", "user")
+            if role in ("user", "assistant"):
+                messages.append({"role": role, "content": h.get("content", "")})
+        messages.append({"role": "user", "content": question})
+
+        # Agentic loop — LLM navigates PageIndex tree via tool calls
+        max_iterations = 10
+        for _ in range(max_iterations):
+            try:
+                response = await litellm.acompletion(
+                    model=LLM_MODEL,
+                    messages=messages,
+                    tools=RETRIEVAL_TOOLS,
+                    temperature=0.2,
+                )
+            except Exception as e:
+                yield f"Error calling LLM: {str(e)}"
+                return
+
+            choice = response.choices[0]
+
+            if choice.finish_reason == "tool_calls" and choice.message.tool_calls:
+                messages.append(choice.message.model_dump())
+                for tool_call in choice.message.tool_calls:
+                    fn_name = tool_call.function.name
+                    fn_args = json.loads(tool_call.function.arguments)
+                    result = _execute_tool(client, fn_name, fn_args)
+                    messages.append({
+                        "role": "tool",
+                        "tool_call_id": tool_call.id,
+                        "content": result,
+                    })
+                continue
+            break
+
+    # Stream the final answer and capture full text for CTree
+    full_answer = ""
+    try:
+        stream_response = await litellm.acompletion(
+            model=LLM_MODEL,
+            messages=messages,
+            temperature=0.3,
+            stream=True,
+        )
+        async for chunk in stream_response:
+            delta = chunk.choices[0].delta
+            if delta.content:
+                full_answer += delta.content
+                yield delta.content
+    except Exception as e:
+        yield f"Error generating response: {str(e)}"
+        return
+
+    # Save the exchange to CTree for future conversation memory
+    if full_answer:
+        add_exchange(bot_id, session_id, question, full_answer)

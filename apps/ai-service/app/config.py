@@ -1,10 +1,22 @@
 import os
+import sys
+from pathlib import Path
 from dotenv import load_dotenv
 
 load_dotenv()
 
 MONGODB_URI = os.getenv("MONGODB_URI", "mongodb://localhost:27017/augnovo")
-LLM_MODEL = os.getenv("LLM_MODEL", "openrouter/google/gemini-flash-2.5")
+LLM_MODEL = os.getenv("LLM_MODEL", "openrouter/google/gemini-2.5-flash")
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "")
+WORKSPACE_ROOT = Path(os.getenv("WORKSPACE_ROOT", "./workspaces"))
 
 os.environ["OPENROUTER_API_KEY"] = OPENROUTER_API_KEY
+os.environ.setdefault("OPENAI_API_KEY", "sk-dummy-not-used")
+
+# Add all VectifyAI libs to Python path
+for lib_name in ["pageindex_lib", "chatindex_lib", "condb_lib", "openkb_lib"]:
+    lib_path = Path(__file__).parent.parent / lib_name
+    if str(lib_path) not in sys.path:
+        sys.path.insert(0, str(lib_path))
+
+WORKSPACE_ROOT.mkdir(parents=True, exist_ok=True)

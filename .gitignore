@@ -13,9 +13,14 @@ venv/
 *.egg-info/
 .pytest_cache/
 
-# Uploads
+# Uploads & AI workspaces
 apps/backend/uploads/
+apps/ai-service/workspaces/
+apps/ai-service/pageindex_lib/
+apps/ai-service/chatindex_lib/
+apps/ai-service/condb_lib/
+apps/ai-service/openkb_lib/
 
 # DB
 *.sqlite3
-condb_data/
+apps/ai-service/logs/

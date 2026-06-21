@@ -1,6 +1,7 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import Widget from './Widget';
+import './index.css';
 
 function init() {
   const script = document.currentScript || document.querySelector('script[data-bot-id]');
@@ -17,7 +18,7 @@ function init() {
   container.id = 'augnovo-widget-root';
   document.body.appendChild(container);
 
-  createRoot(container).render(<Widget botId={botId} apiKey={apiKey} apiUrl={apiUrl} />);
+  createRoot(container).render(<Widget botId={botId} apiKey={apiKey} apiUrl={apiUrl} floating />);
 }
 
 if (document.readyState === 'loading') {

@@ -44,7 +44,10 @@
       "Bash(.venv/bin/python:*)",
       "Bash(git clone:*)",
       "Bash(grep -v \"^$\")",
-      "Bash(curl:*)"
+      "Bash(curl:*)",
+      "Bash(aws ecr:*)",
+      "Bash(docker login:*)",
+      "Bash(docker build:*)"
     ]
   }
 }

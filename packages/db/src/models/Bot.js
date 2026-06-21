@@ -2,13 +2,16 @@ const { mongoose } = require('../connection');
 const { v4: uuidv4 } = require('uuid');
 
 const themeSchema = new mongoose.Schema({
-  primaryColor:   { type: String, default: '#7C3AED' },
-  secondaryColor: { type: String, default: '#2B2B2C' },
-  textColor:      { type: String, default: '#FFFFFF' },
-  botName:        { type: String, default: 'Assistant' },
-  welcomeMessage: { type: String, default: 'Hi! How can I help you today?' },
-  position:       { type: String, enum: ['bottom-right', 'bottom-left'], default: 'bottom-right' },
-  avatarUrl:      { type: String, default: null },
+  primaryColor:    { type: String, default: '#7C3AED' },
+  secondaryColor:  { type: String, default: '#2B2B2C' },
+  backgroundColor: { type: String, default: '#1A1A2E' },
+  userBubbleColor: { type: String, default: '#7C3AED' },
+  botBubbleColor:  { type: String, default: '#2D2D44' },
+  textColor:       { type: String, default: '#FFFFFF' },
+  botName:         { type: String, default: 'Assistant' },
+  welcomeMessage:  { type: String, default: 'Hi! How can I help you today?' },
+  position:        { type: String, enum: ['bottom-right', 'bottom-left'], default: 'bottom-right' },
+  avatarUrl:       { type: String, default: null },
 }, { _id: false });
 
 const botSchema = new mongoose.Schema({

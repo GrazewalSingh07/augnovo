@@ -7,6 +7,8 @@ const documentSchema = new mongoose.Schema({
   mimeType:     { type: String },
   size:         { type: Number },
   status:       { type: String, enum: ['processing', 'ready', 'failed'], default: 'processing' },
+  fileUrl:      { type: String },
+  s3Key:        { type: String },
   aiDocId:      { type: String },
   pageCount:    { type: Number },
   docTitle:     { type: String },

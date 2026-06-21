@@ -1,0 +1,34 @@
+version: "3.8"
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: apps/backend/Dockerfile
+    ports:
+      - "4000:4000"
+    environment:
+      - PORT=4000
+      - MONGODB_URI=${MONGODB_URI}
+      - JWT_SECRET=${JWT_SECRET}
+      - AI_SERVICE_URL=http://ai-service:8000
+      - DASHBOARD_URL=${DASHBOARD_URL:-http://localhost:3000}
+    depends_on:
+      - ai-service
+
+  ai-service:
+    build:
+      context: apps/ai-service
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      - MONGODB_URI=${MONGODB_URI}
+      - LLM_MODEL=${LLM_MODEL:-openrouter/google/gemini-2.5-flash}
+      - OPENROUTER_API_KEY=${OPENROUTER_API_KEY}
+      - WORKSPACE_ROOT=/data/workspaces
+    volumes:
+      - ai-workspaces:/data/workspaces
+
+volumes:
+  ai-workspaces:

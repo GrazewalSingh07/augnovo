@@ -1,6 +1,9 @@
 export interface BotTheme {
   primaryColor: string;
   secondaryColor: string;
+  backgroundColor: string;
+  userBubbleColor: string;
+  botBubbleColor: string;
   textColor: string;
   botName: string;
   welcomeMessage: string;

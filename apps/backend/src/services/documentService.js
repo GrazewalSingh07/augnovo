@@ -4,6 +4,7 @@ const axios = require('axios');
 const FormData = require('form-data');
 const { Bot, Document } = require('@augnovo/db');
 const { AI_SERVICE_URL } = require('../config');
+const { uploadToS3 } = require('../utils/s3');
 
 const uploadDir = path.join(__dirname, '../../uploads');
 if (!fs.existsSync(uploadDir)) fs.mkdirSync(uploadDir, { recursive: true });
@@ -25,13 +26,28 @@ const list = async (botId, userId) => {
 
 const create = async (botId, userId, file) => {
   await ensureBotOwnership(botId, userId);
+
+  // Upload to S3
+  let s3Url = '';
+  let s3Key = '';
+  try {
+    const result = await uploadToS3(file.path, `bots/${botId}`);
+    s3Url = result.url;
+    s3Key = result.key;
+  } catch (err) {
+    console.error('S3 upload failed, storing locally:', err.message);
+  }
+
   const doc = await Document.create({
     bot: botId,
     filename: file.filename,
     originalName: file.originalname,
     mimeType: file.mimetype,
     size: file.size,
+    fileUrl: s3Url,
+    s3Key: s3Key,
   });
+
   processDocument(doc, file, botId.toString()).catch(console.error);
   return doc;
 };

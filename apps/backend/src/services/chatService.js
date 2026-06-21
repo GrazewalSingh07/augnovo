@@ -13,13 +13,8 @@ const ensureBotOwnership = async (botId, userId) => {
 };
 
 const streamChat = async (bot, { question, sessionId = 'preview', history = [] }, res) => {
-  const docs = await Document.find({ bot: bot._id, status: 'ready' });
+  const docs = await Document.find({ bot: bot._id });
   const docIds = docs.map(d => d.aiDocId).filter(Boolean);
-  if (!docIds.length) {
-    const err = new Error('No ready documents. Upload and wait for processing.');
-    err.status = 400;
-    throw err;
-  }
 
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache');
@@ -29,7 +24,7 @@ const streamChat = async (bot, { question, sessionId = 'preview', history = [] }
   try {
     const aiRes = await axios.post(
       `${AI_SERVICE_URL}/chat`,
-      { question, doc_ids: docIds, history, bot_id: bot._id.toString() },
+      { question, doc_ids: docIds, history, bot_id: bot._id.toString(), session_id: sessionId },
       { responseType: 'stream', timeout: 120000 },
     );
     aiRes.data.on('data', (chunk) => {
@@ -40,10 +35,16 @@ const streamChat = async (bot, { question, sessionId = 'preview', history = [] }
     aiRes.data.on('end', async () => {
       res.write('data: [DONE]\n\n');
       res.end();
-      await Message.create([
-        { bot: bot._id, sessionId, role: 'user', content: question },
-        { bot: bot._id, sessionId, role: 'assistant', content: fullAnswer },
-      ]);
+      if (question && fullAnswer) {
+        try {
+          await Message.create([
+            { bot: bot._id, sessionId, role: 'user', content: question },
+            { bot: bot._id, sessionId, role: 'assistant', content: fullAnswer },
+          ]);
+        } catch (e) {
+          console.error('Failed to save messages:', e.message);
+        }
+      }
     });
     aiRes.data.on('error', () => {
       res.write(`data: ${JSON.stringify({ error: 'Stream error' })}\n\n`);

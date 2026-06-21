@@ -71,10 +71,22 @@ async def index_document(bot_id: str, file_path: str, filename: str) -> dict:
     except Exception as e:
         logger.warning(f"KB compilation skipped: {e}")
 
+    # Get page count and doc title from PageIndex
+    page_count = 0
+    doc_title = filename
+    try:
+        doc_meta = json.loads(client.get_document(doc_id))
+        page_count = doc_meta.get("num_pages", 0)
+        doc_title = doc_meta.get("doc_name", filename)
+    except Exception:
+        pass
+
     return {
         "doc_id": doc_id,
         "bot_id": bot_id,
         "filename": filename,
+        "page_count": page_count,
+        "doc_title": doc_title,
         "status": "indexed",
     }
 

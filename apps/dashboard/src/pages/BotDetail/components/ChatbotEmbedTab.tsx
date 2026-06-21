@@ -1,7 +1,10 @@
-import { useState } from 'react';
-import { Copy, Check, Plus, Trash2, Globe, BookOpen, Code, Layout, Minus, X, Send, Smile, Paperclip, MessageSquare } from 'lucide-react';
+import { useState, useRef } from 'react';
+import { Copy, Check, Plus, Trash2, Globe, BookOpen, Code, Layout } from 'lucide-react';
 import type { Bot } from '@/types/bot';
 import Button from '@/components/ui/Button';
+import Widget from 'widget';
+import { useUpdateBot } from '@/hooks/queries';
+import { useToast } from '@/components/ui/Toast';
 
 interface ChatbotEmbedTabProps {
   bot: Bot;
@@ -22,11 +25,48 @@ const SAMPLE_MESSAGES = [
 
 export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
   const [copied, setCopied] = useState<string | null>(null);
-  const [chatOpen, setChatOpen] = useState(true);
   const [chatbotName, setChatbotName] = useState(bot.theme?.botName || bot.name);
   const [primaryColor, setPrimaryColor] = useState(bot.theme?.primaryColor || '#7C3AED');
-  const [secondaryColor, setSecondaryColor] = useState(bot.theme?.secondaryColor || '#1E1B2E');
+  const [secondaryColor, setSecondaryColor] = useState(bot.theme?.secondaryColor || '#2B2B2C');
+  const [backgroundColor, setBackgroundColor] = useState(bot.theme?.backgroundColor || '#1A1A2E');
+  const [userBubbleColor, setUserBubbleColor] = useState(bot.theme?.userBubbleColor || '#7C3AED');
+  const [botBubbleColor, setBotBubbleColor] = useState(bot.theme?.botBubbleColor || '#2D2D44');
+  const [textColor, setTextColor] = useState(bot.theme?.textColor || '#FFFFFF');
   const [welcomeMessage, setWelcomeMessage] = useState(bot.theme?.welcomeMessage || '');
+  const [avatarUrl, setAvatarUrl] = useState(bot.theme?.avatarUrl || '');
+  const avatarRef = useRef<HTMLInputElement>(null);
+  const updateBot = useUpdateBot();
+  const { toast } = useToast();
+
+  const saveAppearance = async () => {
+    await updateBot.mutateAsync({
+      id: bot._id,
+      data: {
+        name: chatbotName,
+        theme: {
+          botName: chatbotName,
+          primaryColor,
+          secondaryColor,
+          backgroundColor,
+          userBubbleColor,
+          botBubbleColor,
+          textColor,
+          welcomeMessage,
+          avatarUrl,
+          position: bot.theme?.position || 'bottom-right',
+        },
+      },
+    });
+    toast('Appearance saved', 'success');
+  };
+
+  const handleAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => setAvatarUrl(reader.result as string);
+    reader.readAsDataURL(file);
+  };
 
   const embedCode = `<script src="https://yourdomain.com/widget.js"></script>\n<script>\n  initChat({\n    botId: "${bot._id}"\n  });\n</script>`;
 
@@ -44,7 +84,25 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
           <h2 className="text-white text-xl font-bold">Chatbot & Embed</h2>
           <p className="text-muted text-sm mt-1">Customize your chatbot, preview changes in real time, and embed it on your website.</p>
         </div>
-        <Button variant="outline">Reset to Default</Button>
+        <Button variant="outline" loading={updateBot.isPending} onClick={async () => {
+          const defaults = {
+            botName: bot.name, primaryColor: '#7C3AED', secondaryColor: '#2B2B2C',
+            backgroundColor: '#1A1A2E', userBubbleColor: '#7C3AED', botBubbleColor: '#2D2D44',
+            textColor: '#FFFFFF', welcomeMessage: 'Hi! How can I help you today?',
+            avatarUrl: '', position: 'bottom-right' as const,
+          };
+          await updateBot.mutateAsync({ id: bot._id, data: { name: bot.name, theme: defaults } });
+          setChatbotName(bot.name);
+          setPrimaryColor(defaults.primaryColor);
+          setSecondaryColor(defaults.secondaryColor);
+          setBackgroundColor(defaults.backgroundColor);
+          setUserBubbleColor(defaults.userBubbleColor);
+          setBotBubbleColor(defaults.botBubbleColor);
+          setTextColor(defaults.textColor);
+          setWelcomeMessage(defaults.welcomeMessage);
+          setAvatarUrl('');
+          toast('Reset to defaults', 'success');
+        }}>Reset to Default</Button>
       </div>
 
       {/* Live Preview — flex layout */}
@@ -86,75 +144,18 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
                 </div>
               </div>
 
-              {/* Chat widget — both always rendered, animated via CSS */}
-              <div
-                className={`absolute bottom-4 right-4 w-80 bg-[#1a1a2e] border border-[#2a2a45] rounded-2xl shadow-2xl overflow-hidden flex flex-col origin-bottom-right transition-all duration-300 ease-in-out ${
-                  chatOpen
-                    ? 'scale-100 opacity-100 translate-y-0'
-                    : 'scale-0 opacity-0 translate-y-4 pointer-events-none'
-                }`}
-                style={{ maxHeight: 420 }}
-              >
-                {/* Chat header */}
-                <div className="flex items-center justify-between px-4 py-3 bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574]">
-                  <div className="flex items-center gap-2">
-                    <div className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center text-white text-sm font-bold">{chatbotName[0]?.toUpperCase()}</div>
-                    <span className="text-white text-sm font-semibold">{chatbotName || 'Assistant'}</span>
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <button onClick={() => setChatOpen(false)} className="text-white/70 hover:text-white p-1 transition-colors"><Minus size={14} /></button>
-                    <button onClick={() => setChatOpen(false)} className="text-white/70 hover:text-white p-1 transition-colors"><X size={14} /></button>
-                  </div>
-                </div>
-
-                {/* Messages */}
-                <div className="flex-1 overflow-y-auto p-4 space-y-4">
-                  {SAMPLE_MESSAGES.map((msg, i) => (
-                    <div key={i}>
-                      <div className={`max-w-[85%] ${msg.role === 'user' ? 'ml-auto' : ''}`}>
-                        <div className={`rounded-xl px-3 py-2.5 text-sm ${
-                          msg.role === 'user'
-                            ? 'bg-gradient-to-r from-[#635EF2] to-[#4540A5] text-white'
-                            : 'bg-[#252540] text-white/90'
-                        }`}>
-                          {msg.text}
-                        </div>
-                      </div>
-                      <div className={`flex items-center gap-1.5 mt-1 ${msg.role === 'user' ? 'justify-end' : ''}`}>
-                        {msg.role === 'bot' && <div className="w-4 h-4 rounded-full bg-accent flex items-center justify-center text-[8px] text-white font-bold">{chatbotName[0]?.toUpperCase()}</div>}
-                        <span className="text-[10px] text-dim">{msg.time}</span>
-                        {msg.role === 'user' && <span className="text-[10px] text-dim">✓✓</span>}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                {/* Input */}
-                <div className="px-3 py-3 border-t border-[#252540]">
-                  <div className="flex items-center gap-2 bg-[#12122a] rounded-full px-4 py-2.5">
-                    <input type="text" placeholder="Type your message..." className="flex-1 bg-transparent text-sm text-white placeholder:text-dim outline-none" />
-                    <Smile size={16} className="text-dim hover:text-muted cursor-pointer" />
-                    <Paperclip size={16} className="text-dim hover:text-muted cursor-pointer" />
-                    <button className="w-7 h-7 rounded-full bg-accent flex items-center justify-center"><Send size={12} className="text-white" /></button>
-                  </div>
-                </div>
+              {/* Chat widget preview — always open, non-interactive */}
+              <div className="absolute bottom-4 right-4">
+                <Widget
+                  theme={{ primaryColor, secondaryColor, backgroundColor, userBubbleColor, botBubbleColor, textColor, botName: chatbotName, avatarUrl, welcomeMessage }}
+                  previewMessages={SAMPLE_MESSAGES.map(m => ({ role: m.role as 'user' | 'bot', content: m.text, time: m.time }))}
+                  preview
+                  alwaysOpen
+                />
               </div>
-
-              {/* Floating button — animated */}
-              <button
-                onClick={() => setChatOpen(true)}
-                className={`absolute bottom-4 right-4 w-14 h-14 rounded-full bg-gradient-to-r from-[#635EF2] to-[#221574] shadow-xl flex items-center justify-center transition-all duration-300 ease-in-out ${
-                  chatOpen
-                    ? 'scale-0 opacity-0 rotate-90 pointer-events-none'
-                    : 'scale-100 opacity-100 rotate-0'
-                }`}
-              >
-                <MessageSquare size={22} className="text-white" />
-              </button>
             </div>
           </div>
         </div>
-        <div className="flex justify-end mt-4"><Button>Save Changes</Button></div>
       </div>
 
       {/* Appearance — flex layout */}
@@ -177,39 +178,52 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
                 <input value={chatbotName} onChange={(e) => setChatbotName(e.target.value)} className="w-full bg-input-bg border border-input-border rounded-xl px-4 py-3 text-sm text-white outline-none focus:border-accent" />
               </div>
               <div className="flex flex-col gap-2">
-                <label className="text-white text-sm font-medium">Primary Color</label>
-                <div className="flex items-center gap-3 bg-input-bg border border-input-border rounded-xl px-4 py-2.5">
-                  <input type="color" value={primaryColor} onChange={(e) => setPrimaryColor(e.target.value)} className="w-7 h-7 rounded cursor-pointer border-0 bg-transparent" />
-                  <span className="text-white text-sm">{primaryColor.toUpperCase()}</span>
-                </div>
-              </div>
-              <div className="flex flex-col gap-2">
                 <label className="text-white text-sm font-medium">Welcome Message</label>
-                <textarea value={welcomeMessage} onChange={(e) => setWelcomeMessage(e.target.value)} rows={3} className="w-full bg-input-bg border border-input-border rounded-xl px-4 py-3 text-sm text-white outline-none focus:border-accent resize-none" />
+                <textarea value={welcomeMessage} onChange={(e) => setWelcomeMessage(e.target.value)} rows={2} className="w-full bg-input-bg border border-input-border rounded-xl px-4 py-3 text-sm text-white outline-none focus:border-accent resize-none" />
               </div>
-              <div className="flex flex-col gap-2">
-                <label className="text-white text-sm font-medium">Secondary Color</label>
-                <div className="flex items-center gap-3 bg-input-bg border border-input-border rounded-xl px-4 py-2.5">
-                  <input type="color" value={secondaryColor} onChange={(e) => setSecondaryColor(e.target.value)} className="w-7 h-7 rounded cursor-pointer border-0 bg-transparent" />
-                  <span className="text-white text-sm">{secondaryColor.toUpperCase()}</span>
+            </div>
+
+            <p className="text-muted text-xs font-medium uppercase tracking-wider mb-3">Colors</p>
+            <div className="grid grid-cols-3 gap-4 mb-6">
+              {[
+                { label: 'Header Color', value: primaryColor, set: setPrimaryColor },
+                { label: 'Header Text', value: secondaryColor, set: setSecondaryColor },
+                { label: 'Chat Background', value: backgroundColor, set: setBackgroundColor },
+                { label: 'User Bubble', value: userBubbleColor, set: setUserBubbleColor },
+                { label: 'Bot Bubble', value: botBubbleColor, set: setBotBubbleColor },
+                { label: 'Text Color', value: textColor, set: setTextColor },
+              ].map((c) => (
+                <div key={c.label} className="flex flex-col gap-1.5">
+                  <label className="text-muted text-xs">{c.label}</label>
+                  <div className="flex items-center gap-2 bg-input-bg border border-input-border rounded-lg px-3 py-2">
+                    <input type="color" value={c.value} onChange={(e) => c.set(e.target.value)} className="w-6 h-6 rounded cursor-pointer border-0 bg-transparent" />
+                    <span className="text-white text-xs font-mono">{c.value.toUpperCase()}</span>
+                  </div>
                 </div>
-              </div>
+              ))}
             </div>
 
             {/* Bot Avatar */}
             <div>
               <label className="text-white text-sm font-medium mb-3 block">Bot Avatar</label>
+              <input ref={avatarRef} type="file" accept="image/*" className="hidden" onChange={handleAvatarChange} />
               <div className="flex items-center gap-3">
-                <div className="w-12 h-12 rounded-full flex items-center justify-center text-white text-lg font-bold" style={{ backgroundColor: primaryColor }}>{chatbotName[0]?.toUpperCase()}</div>
-                <Button variant="outline" size="sm">Change</Button>
-                <button className="w-9 h-9 rounded-lg border border-border flex items-center justify-center text-muted hover:text-red-400 transition-colors">
-                  <Trash2 size={14} />
-                </button>
+                {avatarUrl ? (
+                  <img src={avatarUrl} alt="avatar" className="w-12 h-12 rounded-full object-cover" />
+                ) : (
+                  <div className="w-12 h-12 rounded-full flex items-center justify-center text-white text-lg font-bold" style={{ backgroundColor: primaryColor }}>{chatbotName[0]?.toUpperCase()}</div>
+                )}
+                <Button variant="outline" size="sm" onClick={() => avatarRef.current?.click()}>Change</Button>
+                {avatarUrl && (
+                  <button onClick={() => setAvatarUrl('')} className="w-9 h-9 rounded-lg border border-border flex items-center justify-center text-muted hover:text-red-400 transition-colors">
+                    <Trash2 size={14} />
+                  </button>
+                )}
               </div>
             </div>
           </div>
         </div>
-        <div className="flex justify-end mt-4"><Button>Save Changes</Button></div>
+        <div className="flex justify-end mt-4"><Button onClick={saveAppearance} loading={updateBot.isPending}>Save Changes</Button></div>
       </div>
 
       {/* Embed Code — flex layout */}

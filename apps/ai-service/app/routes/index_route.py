@@ -29,8 +29,8 @@ async def index_file(
         return {
             "doc_id": result["doc_id"],
             "status": "ready",
-            "page_count": 0,
-            "doc_title": result.get("filename", file.filename),
+            "page_count": result.get("page_count", 0),
+            "doc_title": result.get("doc_title", file.filename),
         }
     except Exception as e:
         raise HTTPException(500, f"Indexing failed: {str(e)}")

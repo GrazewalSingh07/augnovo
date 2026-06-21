@@ -4,6 +4,7 @@ import { useDocuments, useUploadDocument, useDeleteDocument } from '@/hooks/quer
 import { useToast } from '@/components/ui/Toast';
 import Button from '@/components/ui/Button';
 import Badge from '@/components/ui/Badge';
+import AddTextContentModal from '@/components/modals/AddTextContentModal';
 
 interface KnowledgeBaseTabProps {
   botId: string;
@@ -12,6 +13,7 @@ interface KnowledgeBaseTabProps {
 export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
   const [dragOver, setDragOver] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [showTextModal, setShowTextModal] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const { data: docs = [], isLoading } = useDocuments(botId);
   const uploadDoc = useUploadDocument();
@@ -94,12 +96,18 @@ export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
               <Upload size={14} /> Upload Files
             </Button>
             <span className="text-dim text-xs">OR</span>
-            <Button variant="outline">
+            <Button variant="outline" onClick={() => setShowTextModal(true)}>
               <AlignLeft size={14} /> Add Text Content
             </Button>
           </div>
         </div>
       </div>
+
+      <AddTextContentModal
+        open={showTextModal}
+        onClose={() => setShowTextModal(false)}
+        botId={botId}
+      />
 
       {/* Uploaded Files */}
       <div>

@@ -19,6 +19,6 @@ COPY chatindex_lib/ ./chatindex_lib/
 COPY condb_lib/ ./condb_lib/
 COPY openkb_lib/ ./openkb_lib/
 
-EXPOSE 8000
+EXPOSE 80
 
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "80"]

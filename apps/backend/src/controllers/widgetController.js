@@ -11,4 +11,9 @@ const getConfig = wrapController('widget', async (req, res) => {
   res.json(config);
 });
 
-module.exports = { chat, getConfig };
+const getConfigBySlug = wrapController('widget', async (req, res) => {
+  const config = await widgetService.getWidgetConfigBySlug(req.params.slug);
+  res.json(config);
+});
+
+module.exports = { chat, getConfig, getConfigBySlug };

@@ -47,7 +47,9 @@
       "Bash(curl:*)",
       "Bash(aws ecr:*)",
       "Bash(docker login:*)",
-      "Bash(docker build:*)"
+      "Bash(docker build:*)",
+      "Bash(aws ecs update-service:*)",
+      "Bash(aws ecs describe-services:*)"
     ]
   }
 }

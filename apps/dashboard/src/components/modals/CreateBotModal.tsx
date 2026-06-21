@@ -13,7 +13,10 @@ interface CreateBotModalProps {
 
 export default function CreateBotModal({ open, onClose, projectId }: CreateBotModalProps) {
   const [name, setName] = useState('');
+  const [slug, setSlug] = useState('');
   const [description, setDescription] = useState('');
+
+  const autoSlug = (val: string) => val.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   const navigate = useNavigate();
   const createBot = useCreateBot();
 
@@ -22,6 +25,7 @@ export default function CreateBotModal({ open, onClose, projectId }: CreateBotMo
     if (!name.trim()) return;
     const bot = await createBot.mutateAsync({
       name: name.trim(),
+      slug: slug.trim() || undefined,
       description: description.trim() || undefined,
       projectId,
     });
@@ -38,10 +42,19 @@ export default function CreateBotModal({ open, onClose, projectId }: CreateBotMo
           <label className="text-muted text-sm font-medium mb-1.5 block">Bot Name *</label>
           <Input
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => { setName(e.target.value); setSlug(autoSlug(e.target.value)); }}
             placeholder="e.g. Support Bot"
             required
           />
+        </div>
+        <div>
+          <label className="text-muted text-sm font-medium mb-1.5 block">Slug</label>
+          <Input
+            value={slug}
+            onChange={(e) => setSlug(autoSlug(e.target.value))}
+            placeholder="e.g. support-bot"
+          />
+          <p className="text-dim text-xs mt-1">Chat URL: {slug ? `${slug}.chat.augnovo.com` : '—'}</p>
         </div>
         <div>
           <label className="text-muted text-sm font-medium mb-1.5 block">Description</label>

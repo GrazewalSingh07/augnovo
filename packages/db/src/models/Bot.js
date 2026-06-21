@@ -18,6 +18,7 @@ const botSchema = new mongoose.Schema({
   owner:       { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   project:     { type: mongoose.Schema.Types.ObjectId, ref: 'Project', default: null },
   name:        { type: String, required: true, trim: true },
+  slug:        { type: String, unique: true, sparse: true, lowercase: true, trim: true },
   description: { type: String, trim: true },
   theme:       { type: themeSchema, default: () => ({}) },
   apiKey:      { type: String, default: () => uuidv4(), unique: true },

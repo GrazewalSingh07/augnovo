@@ -11,7 +11,7 @@ app = FastAPI(title="Augnovo AI Service")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:4000"],
+    allow_origins=["*"],
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -19,6 +19,10 @@ app.add_middleware(
 app.include_router(index_router)
 app.include_router(chat_router)
 
+
+@app.get("/")
+async def root():
+    return {"status": "ok"}
 
 @app.get("/health")
 async def health():

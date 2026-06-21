@@ -58,4 +58,14 @@ const getWidgetConfig = async (botId, apiKey) => {
   return { theme: bot.theme, name: bot.name };
 };
 
-module.exports = { streamWidgetChat, getWidgetConfig };
+const getWidgetConfigBySlug = async (slug) => {
+  const bot = await Bot.findOne({ slug, isActive: true }).select('theme name apiKey');
+  if (!bot) {
+    const err = new Error('Bot not found');
+    err.status = 404;
+    throw err;
+  }
+  return { botId: bot._id, apiKey: bot.apiKey, theme: bot.theme, name: bot.name };
+};
+
+module.exports = { streamWidgetChat, getWidgetConfig, getWidgetConfigBySlug };

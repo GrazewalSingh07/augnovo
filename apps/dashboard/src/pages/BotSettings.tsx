@@ -18,7 +18,7 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
   );
 }
 
-interface FormState { name: string; description: string; theme: BotTheme; }
+interface FormState { name: string; slug: string; description: string; theme: BotTheme; }
 
 export default function BotSettings() {
   const { id }  = useParams<{ id: string }>();
@@ -30,12 +30,12 @@ export default function BotSettings() {
   const { data: bot, isLoading } = useQuery<Bot>({ queryKey: ['bot', id], queryFn: () => api.get(`/bots/${id}`).then(r => r.data) });
 
   const [form, setForm] = useState<FormState>({
-    name: '', description: '',
+    name: '', slug: '', description: '',
     theme: { primaryColor: '#7B6FFF', secondaryColor: '#1A1A2E', textColor: '#FFFFFF', botName: 'Assistant', welcomeMessage: 'Hi! How can I help you today?', position: 'bottom-right' },
   });
 
   useEffect(() => {
-    if (bot) setForm({ name: bot.name, description: bot.description || '', theme: { ...bot.theme } });
+    if (bot) setForm({ name: bot.name, slug: bot.slug || '', description: bot.description || '', theme: { ...bot.theme } });
   }, [bot]);
 
   const save = async (e: React.FormEvent) => {
@@ -65,6 +65,11 @@ export default function BotSettings() {
           <div>
             <label className="text-muted text-sm font-medium mb-1.5 block">Name</label>
             <input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} className="w-full bg-input-bg border border-input-border rounded-xl px-4 py-2.5 text-white text-sm outline-none focus:border-accent/60 transition-colors" />
+          </div>
+          <div>
+            <label className="text-muted text-sm font-medium mb-1.5 block">Slug</label>
+            <input value={form.slug} onChange={e => setForm(f => ({ ...f, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '') }))} className="w-full bg-input-bg border border-input-border rounded-xl px-4 py-2.5 text-white text-sm outline-none focus:border-accent/60 transition-colors font-mono" placeholder="e.g. support-bot" />
+            <p className="text-dim text-xs mt-1">Chat URL: {form.slug ? `${form.slug}.chat.augnovo.com` : '—'}</p>
           </div>
           <div>
             <label className="text-muted text-sm font-medium mb-1.5 block">Description</label>

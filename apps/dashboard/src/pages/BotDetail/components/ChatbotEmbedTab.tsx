@@ -25,6 +25,7 @@ const SAMPLE_MESSAGES = [
 
 export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
   const [copied, setCopied] = useState<string | null>(null);
+  const [slug, setSlug] = useState(bot.slug || '');
   const [chatbotName, setChatbotName] = useState(bot.theme?.botName || bot.name);
   const [primaryColor, setPrimaryColor] = useState(bot.theme?.primaryColor || '#7C3AED');
   const [secondaryColor, setSecondaryColor] = useState(bot.theme?.secondaryColor || '#2B2B2C');
@@ -68,7 +69,9 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
     reader.readAsDataURL(file);
   };
 
-  const embedCode = `<script src="https://yourdomain.com/widget.js"></script>\n<script>\n  initChat({\n    botId: "${bot._id}"\n  });\n</script>`;
+  const widgetUrl = 'https://app.augnovo.com/widget.js';
+  const apiBaseUrl = 'https://au-1960823ef7934b98bfca871a8e3235e4.ecs.us-east-1.on.aws';
+  const embedCode = `<script src="${widgetUrl}" data-bot-id="${bot._id}" data-api-key="${bot.apiKey}" data-api-url="${apiBaseUrl}"></script>`;
 
   const copyText = (text: string, key: string) => {
     navigator.clipboard.writeText(text);
@@ -237,13 +240,13 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
             <p className="text-muted text-xs leading-relaxed">Copy and paste the code below into your website.</p>
           </div>
           <div className="flex-1">
-            <div className="bg-[#0a0a14] border border-[#252535] rounded-xl p-6 font-mono text-xs leading-relaxed min-h-[300px] mb-4">
-              <span className="text-gray-500">&lt;</span><span className="text-[#4EC9B0]">script</span> <span className="text-[#9CDCFE]">src</span><span className="text-gray-500">=</span><span className="text-[#CE9178]">"https://yourdomain.com/widget.js"</span><span className="text-gray-500">&gt;&lt;/</span><span className="text-[#4EC9B0]">script</span><span className="text-gray-500">&gt;</span>{'\n'}
-              <span className="text-gray-500">&lt;</span><span className="text-[#4EC9B0]">script</span><span className="text-gray-500">&gt;</span>{'\n'}
-              {'  '}<span className="text-[#DCDCAA]">initChat</span><span className="text-gray-400">(&#123;</span>{'\n'}
-              {'    '}<span className="text-[#9CDCFE]">botId</span><span className="text-gray-400">:</span> <span className="text-[#CE9178]">"{bot._id}"</span>{'\n'}
-              {'  '}<span className="text-gray-400">&#125;);</span>{'\n'}
-              <span className="text-gray-500">&lt;/</span><span className="text-[#4EC9B0]">script</span><span className="text-gray-500">&gt;</span>
+            <div className="bg-[#0a0a14] border border-[#252535] rounded-xl p-6 font-mono text-xs leading-relaxed mb-4">
+              <span className="text-gray-500">&lt;</span><span className="text-[#4EC9B0]">script</span>{'\n'}
+              {'  '}<span className="text-[#9CDCFE]">src</span><span className="text-gray-500">=</span><span className="text-[#CE9178]">"{widgetUrl}"</span>{'\n'}
+              {'  '}<span className="text-[#9CDCFE]">data-bot-id</span><span className="text-gray-500">=</span><span className="text-[#CE9178]">"{bot._id}"</span>{'\n'}
+              {'  '}<span className="text-[#9CDCFE]">data-api-key</span><span className="text-gray-500">=</span><span className="text-[#CE9178]">"{bot.apiKey}"</span>{'\n'}
+              {'  '}<span className="text-[#9CDCFE]">data-api-url</span><span className="text-gray-500">=</span><span className="text-[#CE9178]">"{apiBaseUrl}"</span>{'\n'}
+              <span className="text-gray-500">&gt;&lt;/</span><span className="text-[#4EC9B0]">script</span><span className="text-gray-500">&gt;</span>
             </div>
             <div className="flex justify-end">
               <Button variant="outline" size="sm" onClick={() => copyText(embedCode, 'embed')}>
@@ -255,12 +258,53 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
         <div className="flex justify-end mt-4"><Button>Save Changes</Button></div>
       </div>
 
+      {/* Chat URL (Slug) */}
+      <div className="bg-card border border-border rounded-xl p-6">
+        <div className="flex gap-8">
+          <div className="w-64 shrink-0 pt-2">
+            <div className="flex items-center gap-2 mb-1">
+              <div className="w-5 h-5 rounded-full bg-cyan-500/20 flex items-center justify-center text-[10px] text-cyan-400 font-bold">4</div>
+              <h3 className="text-white text-sm font-semibold">Chat Page URL</h3>
+            </div>
+            <p className="text-muted text-xs leading-relaxed">Set a unique slug to give your bot its own dedicated chat page.</p>
+          </div>
+          <div className="flex-1">
+            <div className="flex flex-col gap-3">
+              <div>
+                <label className="text-muted text-xs font-medium mb-1.5 block">Slug</label>
+                <input
+                  value={slug}
+                  onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))}
+                  className="w-full bg-input-bg border border-input-border rounded-xl px-4 py-3 text-sm text-white outline-none focus:border-accent font-mono"
+                  placeholder="e.g. support-bot"
+                />
+              </div>
+              {slug && (
+                <div className="flex items-center gap-2 bg-surface border border-border rounded-lg px-4 py-3">
+                  <span className="text-muted text-xs">Your bot will be live at:</span>
+                  <code className="text-accent text-xs font-mono">{slug}.chat.augnovo.com</code>
+                  <button type="button" onClick={() => copyText(`https://${slug}.chat.augnovo.com`, 'slug')} className="ml-auto text-muted hover:text-white transition-colors">
+                    {copied === 'slug' ? <Check size={14} className="text-green-400" /> : <Copy size={14} />}
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+        <div className="flex justify-end mt-4">
+          <Button loading={updateBot.isPending} onClick={async () => {
+            await updateBot.mutateAsync({ id: bot._id, data: { slug: slug || undefined } });
+            toast('Chat URL saved', 'success');
+          }}>Save Slug</Button>
+        </div>
+      </div>
+
       {/* Authorized Domains — flex layout */}
       <div className="bg-card border border-border rounded-xl p-6">
         <div className="flex gap-8">
           <div className="w-64 shrink-0 pt-2">
             <div className="flex items-center gap-2 mb-1">
-              <div className="w-5 h-5 rounded-full bg-yellow-500/20 flex items-center justify-center text-[10px] text-yellow-400 font-bold">4</div>
+              <div className="w-5 h-5 rounded-full bg-yellow-500/20 flex items-center justify-center text-[10px] text-yellow-400 font-bold">5</div>
               <h3 className="text-white text-sm font-semibold">Authorized Domains</h3>
             </div>
             <p className="text-muted text-xs leading-relaxed">Only these domains can use this chatbot.</p>
@@ -295,7 +339,7 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
         <div className="flex gap-8">
           <div className="w-64 shrink-0 pt-2">
             <div className="flex items-center gap-2 mb-1">
-              <div className="w-5 h-5 rounded-full bg-blue-500/20 flex items-center justify-center text-[10px] text-blue-400 font-bold">5</div>
+              <div className="w-5 h-5 rounded-full bg-blue-500/20 flex items-center justify-center text-[10px] text-blue-400 font-bold">6</div>
               <h3 className="text-white text-sm font-semibold">Installation Guides</h3>
             </div>
             <p className="text-muted text-xs leading-relaxed">Learn how to install the chatbot on different platforms.</p>

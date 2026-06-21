@@ -11,8 +11,8 @@ const list = async (userId) => {
   return Bot.find({ owner: userId }).sort({ createdAt: -1 });
 };
 
-const create = async (userId, { name, description, projectId }) => {
-  return Bot.create({ owner: userId, name, description, project: projectId || undefined });
+const create = async (userId, { name, slug, description, projectId }) => {
+  return Bot.create({ owner: userId, name, slug: slug || undefined, description, project: projectId || undefined });
 };
 
 const getById = async (botId, userId) => {
@@ -23,8 +23,9 @@ const getById = async (botId, userId) => {
 
 const update = async (botId, userId, updates) => {
   const bot = await getById(botId, userId);
-  const { name, description, theme, isActive } = updates;
+  const { name, slug, description, theme, isActive } = updates;
   if (name) bot.name = name;
+  if (slug !== undefined) bot.slug = slug || undefined;
   if (description !== undefined) bot.description = description;
   if (theme) bot.theme = { ...bot.theme.toObject(), ...theme };
   if (isActive !== undefined) bot.isActive = isActive;

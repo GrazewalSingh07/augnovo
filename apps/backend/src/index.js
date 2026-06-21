@@ -10,7 +10,10 @@ const app = express();
 
 connectDB();
 
-app.use(cors({ origin: DASHBOARD_URL, credentials: true }));
+app.use(cors({
+  origin: (origin, cb) => cb(null, true),
+  credentials: true,
+}));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 

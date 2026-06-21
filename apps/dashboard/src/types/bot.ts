@@ -21,6 +21,7 @@ export interface Bot {
   _id: string;
   project?: string;
   name: string;
+  slug?: string;
   description?: string;
   theme: BotTheme;
   apiKey: string;

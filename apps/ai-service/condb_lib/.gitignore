@@ -1,0 +1,98 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# C extensions
+*.so
+
+# Distribution / packaging
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# PyInstaller
+*.manifest
+*.spec
+
+# Unit test / coverage reports
+htmlcov/
+.tox/
+.coverage
+.coverage.*
+.cache
+nosetests.xml
+coverage.xml
+*.cover
+.hypothesis/
+.pytest_cache/
+
+# Environments
+.env
+.venv
+env/
+venv/
+ENV/
+env.bak/
+venv.bak/
+
+# IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# SQLite databases
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+*.db
+*.db-shm
+*.db-wal
+
+# OS files
+.DS_Store
+Thumbs.db
+bench/repos
+bench/results
+
+# Bench output
+bench/runs/
+
+# DB benchmark: generated datasets + scratch result DBs (keep the scripts)
+bench/db/data/
+bench/db/runs/
+bench/db/.venv/
+bench/db/report/*.aux
+bench/db/report/*.log
+bench/db/report/*.out
+bench/db/report/overleaf_report.zip
+
+# Dataset local copy (fetched from HF)
+data/
+
+# Local-only working files (scripts, notes, issue log)
+scripts/
+notes/
+issues/
+
+# Miscellaneous local files not part of the repo
+Discussion_*.docx
+PageIndex-report-preview.pdf
+claude-code-windows-setup.md
+examples/TFP_FAA_AIP_2025.pdf
+examples/large_doc.json

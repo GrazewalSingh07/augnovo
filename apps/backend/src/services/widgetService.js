@@ -77,7 +77,7 @@ const streamWidgetChat = async (botId, { question, sessionId = uuidv4(), history
   }
 };
 
-const saveLead = async (botId, { sessionId, name, email, phone, apiKey }) => {
+const saveLead = async (botId, { sessionId, fields, apiKey }) => {
   const bot = await Bot.findOne({ _id: botId, apiKey, isActive: true });
   if (!bot) {
     const err = new Error('Invalid bot or API key');
@@ -86,14 +86,14 @@ const saveLead = async (botId, { sessionId, name, email, phone, apiKey }) => {
   }
   const lead = await Lead.findOneAndUpdate(
     { bot: bot._id, sessionId },
-    { name, email, phone },
+    { fields },
     { upsert: true, new: true },
   );
   return lead;
 };
 
 const getWidgetConfig = async (botId, apiKey) => {
-  const bot = await Bot.findOne({ _id: botId, apiKey, isActive: true }).select('theme name leadCapture supportEmail');
+  const bot = await Bot.findOne({ _id: botId, apiKey, isActive: true }).select('theme name leadCapture supportEmail slug');
   if (!bot) {
     const err = new Error('Invalid bot or API key');
     err.status = 403;

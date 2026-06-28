@@ -21,9 +21,18 @@ export interface WidgetTheme {
   welcomeMessage?: string;
 }
 
+export interface LeadField {
+  key: string;
+  label: string;
+  type: 'text' | 'email' | 'tel' | 'textarea';
+  required: boolean;
+  placeholder?: string;
+}
+
 export interface LeadCaptureConfig {
   enabled?: boolean;
   askAfterMessages?: number;
+  fields?: LeadField[];
 }
 
 export interface WidgetProps {
@@ -138,7 +147,7 @@ export default function Widget({
   const [leadCapture, setLeadCapture] = useState<LeadCaptureConfig>({ enabled: true, askAfterMessages: 3 });
   const [leadSubmitted, setLeadSubmitted] = useState(false);
   const [showLeadForm, setShowLeadForm] = useState(false);
-  const [leadForm, setLeadForm] = useState({ name: '', email: '', phone: '' });
+  const [leadForm, setLeadForm] = useState<Record<string, string>>({});
   const [sessionId] = useState(() => `s_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);
   const bottomRef = useRef<HTMLDivElement>(null);
 
@@ -197,17 +206,24 @@ export default function Widget({
   }, [shouldShowLeadForm, showLeadForm]);
 
   const submitLead = async () => {
-    if (!leadForm.name && !leadForm.email && !leadForm.phone) return;
+    const hasValue = Object.values(leadForm).some(v => v.trim());
+    if (!hasValue) return;
     try {
       await fetch(`${apiUrl}/api/widget/${botId}/lead`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...leadForm, apiKey, sessionId }),
+        body: JSON.stringify({ fields: leadForm, apiKey, sessionId }),
       });
     } catch {}
     setLeadSubmitted(true);
     setShowLeadForm(false);
   };
+
+  const leadFields: LeadField[] = leadCapture.fields || [
+    { key: 'name', label: 'Name', type: 'text', required: false, placeholder: 'Your name' },
+    { key: 'email', label: 'Email', type: 'email', required: false, placeholder: 'your@email.com' },
+    { key: 'phone', label: 'Phone', type: 'tel', required: false, placeholder: 'Phone number' },
+  ];
 
   /* ── Auto-scroll ──────────────────────────────────────────────── */
   useEffect(() => {
@@ -401,30 +417,29 @@ export default function Widget({
               style={{ backgroundColor: 'var(--aw-bot-bubble)' }}
             >
               <p className="text-xs opacity-70">Want us to follow up? Leave your details (optional)</p>
-              <input
-                type="text"
-                placeholder="Name"
-                value={leadForm.name}
-                onChange={(e) => setLeadForm(f => ({ ...f, name: e.target.value }))}
-                className="w-full bg-white/10 rounded-lg px-3 py-1.5 text-xs outline-none placeholder:opacity-40"
-                style={{ color: 'var(--aw-text)' }}
-              />
-              <input
-                type="email"
-                placeholder="Email"
-                value={leadForm.email}
-                onChange={(e) => setLeadForm(f => ({ ...f, email: e.target.value }))}
-                className="w-full bg-white/10 rounded-lg px-3 py-1.5 text-xs outline-none placeholder:opacity-40"
-                style={{ color: 'var(--aw-text)' }}
-              />
-              <input
-                type="tel"
-                placeholder="Phone"
-                value={leadForm.phone}
-                onChange={(e) => setLeadForm(f => ({ ...f, phone: e.target.value }))}
-                className="w-full bg-white/10 rounded-lg px-3 py-1.5 text-xs outline-none placeholder:opacity-40"
-                style={{ color: 'var(--aw-text)' }}
-              />
+              {leadFields.map((field) => (
+                field.type === 'textarea' ? (
+                  <textarea
+                    key={field.key}
+                    placeholder={field.placeholder || field.label}
+                    value={leadForm[field.key] || ''}
+                    onChange={(e) => setLeadForm(f => ({ ...f, [field.key]: e.target.value }))}
+                    rows={2}
+                    className="w-full bg-white/10 rounded-lg px-3 py-1.5 text-xs outline-none placeholder:opacity-40 resize-none"
+                    style={{ color: 'var(--aw-text)' }}
+                  />
+                ) : (
+                  <input
+                    key={field.key}
+                    type={field.type || 'text'}
+                    placeholder={field.placeholder || field.label}
+                    value={leadForm[field.key] || ''}
+                    onChange={(e) => setLeadForm(f => ({ ...f, [field.key]: e.target.value }))}
+                    className="w-full bg-white/10 rounded-lg px-3 py-1.5 text-xs outline-none placeholder:opacity-40"
+                    style={{ color: 'var(--aw-text)' }}
+                  />
+                )
+              ))}
               <div className="flex gap-2">
                 <button
                   onClick={submitLead}

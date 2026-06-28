@@ -1,6 +1,8 @@
 from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
+import litellm
+from app.config import LLM_MODEL
 from app.services.retriever import chat_stream
 
 router = APIRouter()
@@ -31,3 +33,20 @@ async def chat(req: ChatRequest):
             yield chunk
 
     return StreamingResponse(generate(), media_type="text/plain")
+
+
+class SummarizeRequest(BaseModel):
+    conversation: str
+
+
+@router.post("/summarize")
+async def summarize(req: SummarizeRequest):
+    response = await litellm.acompletion(
+        model=LLM_MODEL,
+        messages=[{
+            "role": "user",
+            "content": f"Summarize this conversation in 1-2 sentences. Focus on what the user asked about and whether they got help.\n\n{req.conversation[:4000]}",
+        }],
+        temperature=0.2,
+    )
+    return {"summary": response.choices[0].message.content.strip()}

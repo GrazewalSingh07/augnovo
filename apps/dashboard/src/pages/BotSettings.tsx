@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Copy, RefreshCw, Check } from 'lucide-react';
+import { ArrowLeft, Copy, RefreshCw, Check, Plus, Trash2 } from 'lucide-react';
 import api from '@/services/client';
 import Button from '@/components/ui/Button';
 import type { Bot, BotTheme, BotType } from '@/types/bot';
@@ -19,7 +19,8 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
   );
 }
 
-interface FormState { name: string; slug: string; description: string; type: BotType; customInstructions: string; supportEmail: string; theme: BotTheme; }
+interface LeadField { key: string; label: string; type: string; required: boolean; placeholder: string; }
+interface FormState { name: string; slug: string; description: string; type: BotType; customInstructions: string; supportEmail: string; leadFields: LeadField[]; theme: BotTheme; }
 
 export default function BotSettings() {
   const { id }  = useParams<{ id: string }>();
@@ -32,18 +33,33 @@ export default function BotSettings() {
 
   const [form, setForm] = useState<FormState>({
     name: '', slug: '', description: '', type: 'general', customInstructions: '', supportEmail: '',
+    leadFields: [
+      { key: 'name', label: 'Name', type: 'text', required: false, placeholder: 'Your name' },
+      { key: 'email', label: 'Email', type: 'email', required: false, placeholder: 'your@email.com' },
+      { key: 'phone', label: 'Phone', type: 'tel', required: false, placeholder: 'Phone number' },
+    ],
     theme: { primaryColor: '#7B6FFF', secondaryColor: '#1A1A2E', textColor: '#FFFFFF', botName: 'Assistant', welcomeMessage: 'Hi! How can I help you today?', position: 'bottom-right' },
   });
 
   useEffect(() => {
-    if (bot) setForm({ name: bot.name, slug: bot.slug || '', description: bot.description || '', type: bot.type, customInstructions: bot.customInstructions, supportEmail: bot.supportEmail || '', theme: { ...bot.theme } });
+    if (bot) setForm({
+      name: bot.name, slug: bot.slug || '', description: bot.description || '',
+      type: bot.type, customInstructions: bot.customInstructions, supportEmail: bot.supportEmail || '',
+      leadFields: (bot as any).leadCapture?.fields || [
+        { key: 'name', label: 'Name', type: 'text', required: false, placeholder: 'Your name' },
+        { key: 'email', label: 'Email', type: 'email', required: false, placeholder: 'your@email.com' },
+        { key: 'phone', label: 'Phone', type: 'tel', required: false, placeholder: 'Phone number' },
+      ],
+      theme: { ...bot.theme },
+    });
   }, [bot]);
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
     try {
-      await api.put(`/bots/${id}`, form);
+      const { leadFields, ...rest } = form;
+      await api.put(`/bots/${id}`, { ...rest, leadCapture: { fields: leadFields } });
       qc.invalidateQueries({ queryKey: ['bot', id] });
       qc.invalidateQueries({ queryKey: ['bots'] });
       setSaved(true); setTimeout(() => setSaved(false), 2000);
@@ -125,6 +141,83 @@ export default function BotSettings() {
             <label className="text-muted text-sm font-medium mb-1.5 block">Welcome Message</label>
             <textarea value={form.theme.welcomeMessage} onChange={e => setTheme('welcomeMessage', e.target.value)} rows={2} className="w-full bg-input-bg border border-input-border rounded-xl px-4 py-2.5 text-white text-sm outline-none focus:border-accent/60 transition-colors resize-none" />
           </div>
+        </div>
+
+        <div className="bg-card border border-border rounded-xl p-5 flex flex-col gap-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-white font-medium">Lead Capture Fields</h2>
+            <button
+              type="button"
+              onClick={() => setForm(f => ({
+                ...f,
+                leadFields: [...f.leadFields, { key: `field_${Date.now()}`, label: '', type: 'text', required: false, placeholder: '' }],
+              }))}
+              className="flex items-center gap-1 text-accent text-xs hover:text-white transition-colors"
+            >
+              <Plus size={12} /> Add Field
+            </button>
+          </div>
+          <p className="text-dim text-xs -mt-2">Configure which fields to collect from users in the chat widget</p>
+          {form.leadFields.map((field, i) => (
+            <div key={i} className="flex items-start gap-2 bg-surface border border-border rounded-lg p-3">
+              <div className="flex-1 grid grid-cols-2 gap-2">
+                <input
+                  value={field.label}
+                  onChange={e => setForm(f => {
+                    const fields = [...f.leadFields];
+                    fields[i] = { ...fields[i], label: e.target.value, key: e.target.value.toLowerCase().replace(/\s+/g, '_').replace(/[^a-z0-9_]/g, '') || fields[i].key };
+                    return { ...f, leadFields: fields };
+                  })}
+                  placeholder="Label (e.g. Company Name)"
+                  className="bg-input-bg border border-input-border rounded-lg px-3 py-1.5 text-white text-xs outline-none focus:border-accent/60"
+                />
+                <select
+                  value={field.type}
+                  onChange={e => setForm(f => {
+                    const fields = [...f.leadFields];
+                    fields[i] = { ...fields[i], type: e.target.value };
+                    return { ...f, leadFields: fields };
+                  })}
+                  className="bg-input-bg border border-input-border rounded-lg px-3 py-1.5 text-white text-xs outline-none"
+                >
+                  <option value="text">Text</option>
+                  <option value="email">Email</option>
+                  <option value="tel">Phone</option>
+                  <option value="textarea">Textarea</option>
+                </select>
+                <input
+                  value={field.placeholder}
+                  onChange={e => setForm(f => {
+                    const fields = [...f.leadFields];
+                    fields[i] = { ...fields[i], placeholder: e.target.value };
+                    return { ...f, leadFields: fields };
+                  })}
+                  placeholder="Placeholder text"
+                  className="bg-input-bg border border-input-border rounded-lg px-3 py-1.5 text-white text-xs outline-none focus:border-accent/60"
+                />
+                <label className="flex items-center gap-2 text-xs text-muted cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={field.required}
+                    onChange={e => setForm(f => {
+                      const fields = [...f.leadFields];
+                      fields[i] = { ...fields[i], required: e.target.checked };
+                      return { ...f, leadFields: fields };
+                    })}
+                    className="rounded"
+                  />
+                  Required
+                </label>
+              </div>
+              <button
+                type="button"
+                onClick={() => setForm(f => ({ ...f, leadFields: f.leadFields.filter((_, j) => j !== i) }))}
+                className="text-muted hover:text-red-400 transition-colors p-1 mt-1"
+              >
+                <Trash2 size={14} />
+              </button>
+            </div>
+          ))}
         </div>
 
         <div className="bg-card border border-border rounded-xl p-5 flex flex-col gap-3">

@@ -87,11 +87,8 @@ const getSessions = wrapController('bot', async (req, res) => {
     lastRole: s.lastRole,
     tags: sessionMap[s._id]?.tags || (s._id === 'preview' ? ['test'] : []),
     source: sessionMap[s._id]?.source || (s._id === 'preview' ? 'preview' : 'widget'),
-    lead: leadMap[s._id] ? {
-      name: leadMap[s._id].name,
-      email: leadMap[s._id].email,
-      phone: leadMap[s._id].phone,
-    } : null,
+    summary: sessionMap[s._id]?.summary || '',
+    lead: leadMap[s._id] ? leadMap[s._id].fields || {} : null,
   }));
 
   // Filter by tag
@@ -113,4 +110,30 @@ const updateSession = wrapController('bot', async (req, res) => {
   res.json(session);
 });
 
-module.exports = { list, create, getById, update, remove, regenerateKey, getLeads, getSessions, updateSession };
+const generateSummary = wrapController('bot', async (req, res) => {
+  await botService.getById(req.params.id, req.user._id);
+  const { sessionId } = req.params;
+
+  const messages = await Message.find({ bot: req.params.id, sessionId }).sort({ createdAt: 1 }).limit(50);
+  if (!messages.length) return res.json({ summary: '' });
+
+  const conversation = messages.map(m => `${m.role}: ${m.content}`).join('\n');
+
+  try {
+    const axios = require('axios');
+    const { AI_SERVICE_URL } = require('../config');
+    const { data } = await axios.post(`${AI_SERVICE_URL}/summarize`, { conversation }, { timeout: 30000 });
+    const summary = data.summary || '';
+
+    await Session.findOneAndUpdate(
+      { bot: req.params.id, sessionId },
+      { summary },
+      { upsert: true },
+    );
+    res.json({ summary });
+  } catch (e) {
+    res.status(500).json({ message: 'Failed to generate summary' });
+  }
+});
+
+module.exports = { list, create, getById, update, remove, regenerateKey, getLeads, getSessions, updateSession, generateSummary };

@@ -37,6 +37,20 @@ const botSchema = new mongoose.Schema({
   leadCapture: {
     enabled:        { type: Boolean, default: true },
     askAfterMessages: { type: Number, default: 3 },
+    fields: {
+      type: [{
+        key:         { type: String, required: true },
+        label:       { type: String, required: true },
+        type:        { type: String, enum: ['text', 'email', 'tel', 'textarea'], default: 'text' },
+        required:    { type: Boolean, default: false },
+        placeholder: { type: String },
+      }],
+      default: [
+        { key: 'name', label: 'Name', type: 'text', required: false, placeholder: 'Your name' },
+        { key: 'email', label: 'Email', type: 'email', required: false, placeholder: 'your@email.com' },
+        { key: 'phone', label: 'Phone', type: 'tel', required: false, placeholder: 'Phone number' },
+      ],
+    },
   },
   theme:       { type: themeSchema, default: () => ({}) },
   apiKey:      { type: String, default: () => uuidv4(), unique: true },

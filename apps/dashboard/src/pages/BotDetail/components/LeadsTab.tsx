@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Mail, Phone, User, MessageSquare, ChevronLeft, Search, Tag, X, Plus, Calendar, ArrowUpDown } from 'lucide-react';
+import { Mail, Phone, User, MessageSquare, ChevronLeft, Search, Tag, X, Plus, Calendar, ArrowUpDown, Sparkles } from 'lucide-react';
 import api from '@/services/client';
 import ReactMarkdown from 'react-markdown';
 
@@ -13,11 +13,8 @@ interface Session {
   lastRole: string;
   tags: string[];
   source: string;
-  lead: {
-    name?: string;
-    email?: string;
-    phone?: string;
-  } | null;
+  summary: string;
+  lead: Record<string, string> | null;
 }
 
 interface Message {
@@ -55,7 +52,19 @@ export default function LeadsTab({ botId }: { botId: string }) {
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [newTag, setNewTag] = useState('');
+  const [summarizing, setSummarizing] = useState(false);
   const qc = useQueryClient();
+
+  const generateSummary = async (session: Session) => {
+    setSummarizing(true);
+    try {
+      const { data } = await api.post(`/bots/${botId}/sessions/${session.sessionId}/summary`);
+      qc.invalidateQueries({ queryKey: ['sessions', botId] });
+      if (selectedSession?.sessionId === session.sessionId) {
+        setSelectedSession({ ...session, summary: data.summary });
+      }
+    } catch {} finally { setSummarizing(false); }
+  };
 
   // Build query params
   const params = new URLSearchParams();
@@ -81,10 +90,8 @@ export default function LeadsTab({ botId }: { botId: string }) {
   const filtered = sessions.filter(s => {
     if (!searchQuery) return true;
     const q = searchQuery.toLowerCase();
-    return (s.lead?.name?.toLowerCase().includes(q))
-      || (s.lead?.email?.toLowerCase().includes(q))
-      || (s.lead?.phone?.includes(q))
-      || (s.lastContent?.toLowerCase().includes(q));
+    const leadValues = s.lead ? Object.values(s.lead).join(' ').toLowerCase() : '';
+    return leadValues.includes(q) || (s.lastContent?.toLowerCase().includes(q));
   });
 
   const addTag = async (session: Session, tag: string) => {
@@ -128,13 +135,13 @@ export default function LeadsTab({ botId }: { botId: string }) {
                 <h3 className="text-white text-sm font-semibold">
                   {selectedSession.lead?.name || 'Anonymous visitor'}
                 </h3>
-                <div className="flex items-center gap-3 text-xs text-muted mt-0.5">
-                  {selectedSession.lead?.email && (
-                    <span className="flex items-center gap-1"><Mail size={10} /> {selectedSession.lead.email}</span>
-                  )}
-                  {selectedSession.lead?.phone && (
-                    <span className="flex items-center gap-1"><Phone size={10} /> {selectedSession.lead.phone}</span>
-                  )}
+                <div className="flex items-center gap-3 text-xs text-muted mt-0.5 flex-wrap">
+                  {selectedSession.lead && Object.entries(selectedSession.lead).filter(([k, v]) => v && k !== 'name').map(([key, val]) => (
+                    <span key={key} className="flex items-center gap-1">
+                      {key === 'email' ? <Mail size={10} /> : key === 'phone' ? <Phone size={10} /> : null}
+                      {val}
+                    </span>
+                  ))}
                   <span>{selectedSession.messageCount} messages</span>
                 </div>
               </div>
@@ -164,6 +171,21 @@ export default function LeadsTab({ botId }: { botId: string }) {
                   </button>
                 )}
               </form>
+            </div>
+            {/* Summary */}
+            <div className="mt-3 flex items-start gap-2">
+              <Sparkles size={12} className="text-accent mt-0.5 shrink-0" />
+              {selectedSession.summary ? (
+                <p className="text-muted text-xs leading-relaxed flex-1">{selectedSession.summary}</p>
+              ) : (
+                <button
+                  onClick={() => generateSummary(selectedSession)}
+                  disabled={summarizing}
+                  className="text-accent text-xs hover:text-white transition-colors disabled:opacity-40"
+                >
+                  {summarizing ? 'Generating...' : 'Generate AI summary'}
+                </button>
+              )}
             </div>
           </div>
 
@@ -324,11 +346,18 @@ export default function LeadsTab({ botId }: { botId: string }) {
                   {session.lead?.email && (
                     <span className="text-dim text-xs truncate">{session.lead.email}</span>
                   )}
+                  {!session.lead?.email && session.lead?.phone && (
+                    <span className="text-dim text-xs truncate">{session.lead.phone}</span>
+                  )}
                   {session.tags.map(t => <TagBadge key={t} tag={t} />)}
                 </div>
                 <p className="text-muted text-xs truncate mt-0.5">
-                  {session.lastRole === 'user' ? 'User: ' : 'Bot: '}
-                  {session.lastContent?.slice(0, 80)}
+                  {session.summary || (
+                    <>
+                      {session.lastRole === 'user' ? 'User: ' : 'Bot: '}
+                      {session.lastContent?.slice(0, 80)}
+                    </>
+                  )}
                 </p>
               </div>
               <div className="text-right shrink-0">

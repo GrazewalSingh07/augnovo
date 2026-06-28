@@ -5,6 +5,7 @@ const sessionSchema = new mongoose.Schema({
   sessionId: { type: String, required: true },
   tags:      [{ type: String, trim: true, lowercase: true }],
   source:    { type: String, enum: ['widget', 'preview', 'api'], default: 'widget' },
+  summary:   { type: String, default: '' },
 }, { timestamps: true });
 
 sessionSchema.index({ bot: 1, sessionId: 1 }, { unique: true });

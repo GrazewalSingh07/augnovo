@@ -30,7 +30,7 @@ export default function ProjectDetail() {
     setDomainSaving(true);
     try {
       await api.post(`/projects/${id}/domain`, { domain: domainInput.trim() });
-      qc.invalidateQueries({ queryKey: ['project', id] });
+      qc.invalidateQueries({ queryKey: ['projects'] });
       toast('Domain added. Configure CNAME in your DNS provider.', 'success');
       setDomainInput('');
     } catch (e: any) {
@@ -44,7 +44,7 @@ export default function ProjectDetail() {
     if (!(await confirm('Remove custom domain? Bots will only be accessible via chat.augnovo.com.'))) return;
     try {
       await api.delete(`/projects/${id}/domain`);
-      qc.invalidateQueries({ queryKey: ['project', id] });
+      qc.invalidateQueries({ queryKey: ['projects'] });
       toast('Domain removed', 'success');
     } catch {
       toast('Failed to remove domain', 'error');

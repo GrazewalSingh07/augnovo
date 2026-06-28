@@ -95,6 +95,9 @@ jobs:
       - name: Sync to S3
         run: aws s3 sync apps/dashboard/dist s3://${{ vars.DASHBOARD_S3_BUCKET || 'augnovo-dashboard' }} --delete
 
+      - name: Invalidate CloudFront cache
+        run: aws cloudfront create-invalidation --distribution-id E2RXMYYIM8V4GK --paths "/*"
+
   # ── Deploy widget-host to Vercel ─────────────────────────────────
   deploy-widget:
     runs-on: ubuntu-latest

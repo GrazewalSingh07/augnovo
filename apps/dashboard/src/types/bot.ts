@@ -17,12 +17,27 @@ export interface AllowedDomain {
   addedAt: string;
 }
 
+export type BotType = 'general' | 'tech-support' | 'finance' | 'healthcare' | 'legal' | 'education' | 'ecommerce' | 'hr';
+
+export const BOT_TYPE_OPTIONS: { value: BotType; label: string }[] = [
+  { value: 'general', label: 'General' },
+  { value: 'tech-support', label: 'Tech Support' },
+  { value: 'finance', label: 'Finance' },
+  { value: 'healthcare', label: 'Healthcare' },
+  { value: 'legal', label: 'Legal' },
+  { value: 'education', label: 'Education' },
+  { value: 'ecommerce', label: 'E-Commerce' },
+  { value: 'hr', label: 'Human Resources' },
+];
+
 export interface Bot {
   _id: string;
   project?: string;
   name: string;
   slug?: string;
   description?: string;
+  type: BotType;
+  customInstructions: string;
   theme: BotTheme;
   apiKey: string;
   isActive: boolean;

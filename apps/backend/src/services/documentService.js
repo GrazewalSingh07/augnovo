@@ -69,6 +69,7 @@ const processDocument = async (doc, file, botId) => {
       aiDocId: data.doc_id,
       pageCount: data.page_count,
       docTitle: data.doc_title,
+      indexedData: data.indexed_data || null,
     });
   } catch (err) {
     await Document.findByIdAndUpdate(doc._id, {

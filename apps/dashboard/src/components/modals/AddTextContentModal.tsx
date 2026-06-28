@@ -20,8 +20,9 @@ export default function AddTextContentModal({ open, onClose, botId }: AddTextCon
   const handleSave = async () => {
     if (!title.trim() || !body.trim()) return;
 
-    // Create a .txt file from the text content
-    const blob = new Blob([body], { type: 'text/plain' });
+    // Create a .txt file with the title as a heading
+    const content = `${title.trim()}\n\n${body}`;
+    const blob = new Blob([content], { type: 'text/plain' });
     const file = new File([blob], `${title.trim().replace(/\s+/g, '_')}.txt`, { type: 'text/plain' });
 
     await uploadDoc.mutateAsync({ botId, file });

@@ -76,10 +76,20 @@ async def index_document(bot_id: str, file_path: str, filename: str) -> dict:
     doc_title = filename
     try:
         doc_meta = json.loads(client.get_document(doc_id))
-        page_count = doc_meta.get("num_pages", 0)
+        page_count = doc_meta.get("page_count", 0)
         doc_title = doc_meta.get("doc_name", filename)
     except Exception:
         pass
+
+    # Read the full indexed JSON to persist in MongoDB
+    indexed_data = None
+    try:
+        doc_json_path = WORKSPACE_ROOT / bot_id / f"{doc_id}.json"
+        if doc_json_path.exists():
+            with open(doc_json_path, "r", encoding="utf-8") as f:
+                indexed_data = json.load(f)
+    except Exception as e:
+        logger.warning(f"Could not read indexed data for persistence: {e}")
 
     return {
         "doc_id": doc_id,
@@ -88,6 +98,7 @@ async def index_document(bot_id: str, file_path: str, filename: str) -> dict:
         "page_count": page_count,
         "doc_title": doc_title,
         "status": "indexed",
+        "indexed_data": indexed_data,
     }
 
 
@@ -103,6 +114,38 @@ def list_documents(bot_id: str) -> list:
             "num_pages": doc.get("num_pages", 0),
         })
     return docs
+
+
+def restore_document(bot_id: str, doc_id: str, indexed_data: dict) -> bool:
+    """Restore a previously indexed document from its persisted JSON data."""
+    client = get_client(bot_id)
+    if doc_id in client.documents:
+        return True  # Already loaded
+
+    try:
+        # Write the JSON file back to workspace
+        doc_json_path = WORKSPACE_ROOT / bot_id / f"{doc_id}.json"
+        with open(doc_json_path, "w", encoding="utf-8") as f:
+            json.dump(indexed_data, f, ensure_ascii=False, indent=2)
+
+        # Update _meta.json
+        client._save_meta(doc_id, client._make_meta_entry(indexed_data))
+
+        # Load into memory
+        doc = dict(indexed_data, id=doc_id)
+        client.documents[doc_id] = doc
+
+        logger.info(f"Restored document {doc_id} for bot {bot_id}")
+        return True
+    except Exception as e:
+        logger.error(f"Failed to restore document {doc_id}: {e}")
+        return False
+
+
+def check_missing_docs(bot_id: str, expected_doc_ids: list) -> list:
+    """Return doc_ids that exist in MongoDB but not in the PageIndex workspace."""
+    client = get_client(bot_id)
+    return [doc_id for doc_id in expected_doc_ids if doc_id not in client.documents]
 
 
 def delete_document(bot_id: str, doc_id: str) -> bool:

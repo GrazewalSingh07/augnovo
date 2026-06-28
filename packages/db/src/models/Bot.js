@@ -14,16 +14,35 @@ const themeSchema = new mongoose.Schema({
   avatarUrl:       { type: String, default: null },
 }, { _id: false });
 
+const BOT_TYPES = [
+  'general',
+  'tech-support',
+  'finance',
+  'healthcare',
+  'legal',
+  'education',
+  'ecommerce',
+  'hr',
+];
+
 const botSchema = new mongoose.Schema({
   owner:       { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   project:     { type: mongoose.Schema.Types.ObjectId, ref: 'Project', default: null },
   name:        { type: String, required: true, trim: true },
   slug:        { type: String, unique: true, sparse: true, lowercase: true, trim: true },
   description: { type: String, trim: true },
+  type:        { type: String, enum: BOT_TYPES, default: 'general' },
+  customInstructions: { type: String, trim: true, default: '', maxlength: 2000 },
+  leadCapture: {
+    enabled:        { type: Boolean, default: true },
+    askAfterMessages: { type: Number, default: 3 },
+  },
   theme:       { type: themeSchema, default: () => ({}) },
   apiKey:      { type: String, default: () => uuidv4(), unique: true },
   isActive:    { type: Boolean, default: true },
   allowedDomains: [{ domain: String, addedAt: { type: Date, default: Date.now } }],
 }, { timestamps: true });
 
-module.exports = mongoose.models.Bot || mongoose.model('Bot', botSchema);
+const Bot = mongoose.models.Bot || mongoose.model('Bot', botSchema);
+module.exports = Bot;
+module.exports.BOT_TYPES = BOT_TYPES;

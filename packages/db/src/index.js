@@ -4,5 +4,6 @@ const Project  = require('./models/Project');
 const Bot      = require('./models/Bot');
 const Document = require('./models/Document');
 const Message  = require('./models/Message');
+const Lead     = require('./models/Lead');
 
-module.exports = { connectDB, mongoose, User, Project, Bot, Document, Message };
+module.exports = { connectDB, mongoose, User, Project, Bot, Document, Message, Lead };

@@ -5,10 +5,12 @@ import { ArrowLeft } from 'lucide-react';
 import api from '@/services/client';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
+import { BOT_TYPE_OPTIONS, type BotType } from '@/types/bot';
 
 export default function BotCreate() {
   const [name, setName]           = useState('');
   const [description, setDesc]    = useState('');
+  const [type, setType]           = useState<BotType>('general');
   const [error, setError]         = useState('');
   const [loading, setLoading]     = useState(false);
   const navigate                  = useNavigate();
@@ -19,7 +21,7 @@ export default function BotCreate() {
     if (!name.trim()) return setError('Bot name is required');
     setLoading(true);
     try {
-      const { data } = await api.post('/bots', { name, description });
+      const { data } = await api.post('/bots', { name, description, type });
       qc.invalidateQueries({ queryKey: ['bots'] });
       navigate(`/bots/${data._id}/documents`);
     } catch (err: any) {
@@ -43,6 +45,19 @@ export default function BotCreate() {
           <div>
             <label className="text-muted text-sm font-medium mb-1.5 block">Bot Name *</label>
             <Input value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Support Bot" required />
+          </div>
+          <div>
+            <label className="text-muted text-sm font-medium mb-1.5 block">Bot Type</label>
+            <select
+              value={type}
+              onChange={(e) => setType(e.target.value as BotType)}
+              className="w-full bg-input-bg border border-input-border rounded-xl px-4 py-2.5 text-white text-sm outline-none focus:border-accent/60 transition-colors"
+            >
+              {BOT_TYPE_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>{opt.label}</option>
+              ))}
+            </select>
+            <p className="text-dim text-xs mt-1">Determines how the bot responds — tone, style, and domain-specific behavior</p>
           </div>
           <div>
             <label className="text-muted text-sm font-medium mb-1.5 block">Description</label>

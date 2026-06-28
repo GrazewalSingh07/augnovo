@@ -12,9 +12,28 @@ const ensureBotOwnership = async (botId, userId) => {
   return bot;
 };
 
+const syncDocsWithAI = async (botId, docs) => {
+  const docsWithData = docs.filter(d => d.aiDocId && d.indexedData);
+  if (!docsWithData.length) return;
+  try {
+    await axios.post(`${AI_SERVICE_URL}/sync`, {
+      bot_id: botId.toString(),
+      documents: docsWithData.map(d => ({
+        doc_id: d.aiDocId,
+        indexed_data: d.indexedData,
+      })),
+    }, { timeout: 10000 });
+  } catch (e) {
+    console.error('Doc sync failed (non-fatal):', e.message);
+  }
+};
+
 const streamChat = async (bot, { question, sessionId = 'preview', history = [] }, res) => {
-  const docs = await Document.find({ bot: bot._id });
+  const docs = await Document.find({ bot: bot._id, status: 'ready' });
   const docIds = docs.map(d => d.aiDocId).filter(Boolean);
+
+  // Ensure AI service has the indexed data loaded
+  await syncDocsWithAI(bot._id, docs);
 
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache');
@@ -24,7 +43,12 @@ const streamChat = async (bot, { question, sessionId = 'preview', history = [] }
   try {
     const aiRes = await axios.post(
       `${AI_SERVICE_URL}/chat`,
-      { question, doc_ids: docIds, history, bot_id: bot._id.toString(), session_id: sessionId },
+      {
+        question, doc_ids: docIds, history,
+        bot_id: bot._id.toString(), session_id: sessionId,
+        bot_type: bot.type,
+        custom_instructions: bot.customInstructions,
+      },
       { responseType: 'stream', timeout: 120000 },
     );
     aiRes.data.on('data', (chunk) => {

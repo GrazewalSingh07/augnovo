@@ -20,7 +20,7 @@ export function useBot(id: string) {
 export function useCreateBot() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (data: { name: string; description?: string; projectId?: string }) =>
+    mutationFn: (data: { name: string; description?: string; projectId?: string; type?: string; customInstructions?: string }) =>
       botApi.createBot(data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.bots.all() });

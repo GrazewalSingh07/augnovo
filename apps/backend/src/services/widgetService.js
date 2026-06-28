@@ -1,7 +1,23 @@
 const axios = require('axios');
 const { v4: uuidv4 } = require('uuid');
-const { Bot, Document, Message } = require('@augnovo/db');
+const { Bot, Document, Message, Lead } = require('@augnovo/db');
 const { AI_SERVICE_URL } = require('../config');
+
+const syncDocsWithAI = async (botId, docs) => {
+  const docsWithData = docs.filter(d => d.aiDocId && d.indexedData);
+  if (!docsWithData.length) return;
+  try {
+    await axios.post(`${AI_SERVICE_URL}/sync`, {
+      bot_id: botId.toString(),
+      documents: docsWithData.map(d => ({
+        doc_id: d.aiDocId,
+        indexed_data: d.indexedData,
+      })),
+    }, { timeout: 10000 });
+  } catch (e) {
+    console.error('Widget doc sync failed (non-fatal):', e.message);
+  }
+};
 
 const streamWidgetChat = async (botId, { question, sessionId = uuidv4(), history = [], apiKey }, res) => {
   const bot = await Bot.findOne({ _id: botId, apiKey, isActive: true });
@@ -14,6 +30,9 @@ const streamWidgetChat = async (botId, { question, sessionId = uuidv4(), history
   const docs = await Document.find({ bot: bot._id, status: 'ready' });
   const docIds = docs.map(d => d.aiDocId).filter(Boolean);
 
+  // Ensure AI service has the indexed data loaded
+  await syncDocsWithAI(bot._id, docs);
+
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache');
   res.setHeader('Connection', 'keep-alive');
@@ -22,7 +41,12 @@ const streamWidgetChat = async (botId, { question, sessionId = uuidv4(), history
   try {
     const aiRes = await axios.post(
       `${AI_SERVICE_URL}/chat`,
-      { question, doc_ids: docIds, history, bot_id: bot._id.toString() },
+      {
+        question, doc_ids: docIds, history,
+        bot_id: bot._id.toString(),
+        bot_type: bot.type,
+        custom_instructions: bot.customInstructions,
+      },
       { responseType: 'stream', timeout: 120000 },
     );
     aiRes.data.on('data', (chunk) => {
@@ -48,14 +72,29 @@ const streamWidgetChat = async (botId, { question, sessionId = uuidv4(), history
   }
 };
 
-const getWidgetConfig = async (botId, apiKey) => {
-  const bot = await Bot.findOne({ _id: botId, apiKey, isActive: true }).select('theme name');
+const saveLead = async (botId, { sessionId, name, email, phone, apiKey }) => {
+  const bot = await Bot.findOne({ _id: botId, apiKey, isActive: true });
   if (!bot) {
     const err = new Error('Invalid bot or API key');
     err.status = 403;
     throw err;
   }
-  return { theme: bot.theme, name: bot.name };
+  const lead = await Lead.findOneAndUpdate(
+    { bot: bot._id, sessionId },
+    { name, email, phone },
+    { upsert: true, new: true },
+  );
+  return lead;
+};
+
+const getWidgetConfig = async (botId, apiKey) => {
+  const bot = await Bot.findOne({ _id: botId, apiKey, isActive: true }).select('theme name leadCapture');
+  if (!bot) {
+    const err = new Error('Invalid bot or API key');
+    err.status = 403;
+    throw err;
+  }
+  return { theme: bot.theme, name: bot.name, leadCapture: bot.leadCapture };
 };
 
 const getWidgetConfigBySlug = async (slug) => {
@@ -65,7 +104,7 @@ const getWidgetConfigBySlug = async (slug) => {
     err.status = 404;
     throw err;
   }
-  return { botId: bot._id, apiKey: bot.apiKey, theme: bot.theme, name: bot.name };
+  return { botId: bot._id, apiKey: bot.apiKey, theme: bot.theme, name: bot.name, leadCapture: bot.leadCapture };
 };
 
-module.exports = { streamWidgetChat, getWidgetConfig, getWidgetConfigBySlug };
+module.exports = { streamWidgetChat, saveLead, getWidgetConfig, getWidgetConfigBySlug };

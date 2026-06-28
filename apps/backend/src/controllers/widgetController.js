@@ -6,6 +6,11 @@ const chat = wrapController('widget', async (req, res) => {
   await widgetService.streamWidgetChat(req.params.botId, req.body, res);
 });
 
+const saveLead = wrapController('widget', async (req, res) => {
+  const lead = await widgetService.saveLead(req.params.botId, req.body);
+  res.json(lead);
+});
+
 const getConfig = wrapController('widget', async (req, res) => {
   const config = await widgetService.getWidgetConfig(req.params.botId, req.query.apiKey);
   res.json(config);
@@ -16,4 +21,4 @@ const getConfigBySlug = wrapController('widget', async (req, res) => {
   res.json(config);
 });
 
-module.exports = { chat, getConfig, getConfigBySlug };
+module.exports = { chat, saveLead, getConfig, getConfigBySlug };

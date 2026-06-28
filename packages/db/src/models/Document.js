@@ -13,6 +13,8 @@ const documentSchema = new mongoose.Schema({
   pageCount:    { type: Number },
   docTitle:     { type: String },
   errorMessage: { type: String },
+  // Indexed document data from PageIndex — persisted so it survives AI service restarts
+  indexedData:  { type: mongoose.Schema.Types.Mixed, default: null },
 }, { timestamps: true });
 
 module.exports = mongoose.models.Document || mongoose.model('Document', documentSchema);

@@ -4,7 +4,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Copy, RefreshCw, Check } from 'lucide-react';
 import api from '@/services/client';
 import Button from '@/components/ui/Button';
-import type { Bot, BotTheme } from '@/types/bot';
+import type { Bot, BotTheme, BotType } from '@/types/bot';
+import { BOT_TYPE_OPTIONS } from '@/types/bot';
 
 function ColorField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
   return (
@@ -18,7 +19,7 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
   );
 }
 
-interface FormState { name: string; slug: string; description: string; theme: BotTheme; }
+interface FormState { name: string; slug: string; description: string; type: BotType; customInstructions: string; theme: BotTheme; }
 
 export default function BotSettings() {
   const { id }  = useParams<{ id: string }>();
@@ -30,12 +31,12 @@ export default function BotSettings() {
   const { data: bot, isLoading } = useQuery<Bot>({ queryKey: ['bot', id], queryFn: () => api.get(`/bots/${id}`).then(r => r.data) });
 
   const [form, setForm] = useState<FormState>({
-    name: '', slug: '', description: '',
+    name: '', slug: '', description: '', type: 'general', customInstructions: '',
     theme: { primaryColor: '#7B6FFF', secondaryColor: '#1A1A2E', textColor: '#FFFFFF', botName: 'Assistant', welcomeMessage: 'Hi! How can I help you today?', position: 'bottom-right' },
   });
 
   useEffect(() => {
-    if (bot) setForm({ name: bot.name, slug: bot.slug || '', description: bot.description || '', theme: { ...bot.theme } });
+    if (bot) setForm({ name: bot.name, slug: bot.slug || '', description: bot.description || '', type: bot.type, customInstructions: bot.customInstructions, theme: { ...bot.theme } });
   }, [bot]);
 
   const save = async (e: React.FormEvent) => {
@@ -74,6 +75,35 @@ export default function BotSettings() {
           <div>
             <label className="text-muted text-sm font-medium mb-1.5 block">Description</label>
             <textarea value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} rows={2} className="w-full bg-input-bg border border-input-border rounded-xl px-4 py-2.5 text-white text-sm outline-none focus:border-accent/60 transition-colors resize-none" />
+          </div>
+        </div>
+
+        <div className="bg-card border border-border rounded-xl p-5 flex flex-col gap-4">
+          <h2 className="text-white font-medium">AI Behaviour</h2>
+          <div>
+            <label className="text-muted text-sm font-medium mb-1.5 block">Bot Type</label>
+            <select
+              value={form.type}
+              onChange={e => setForm(f => ({ ...f, type: e.target.value as BotType }))}
+              className="w-full bg-input-bg border border-input-border rounded-xl px-4 py-2.5 text-white text-sm outline-none focus:border-accent/60 transition-colors"
+            >
+              {BOT_TYPE_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>{opt.label}</option>
+              ))}
+            </select>
+            <p className="text-dim text-xs mt-1">Determines how the bot responds — tone, style, and domain-specific rules</p>
+          </div>
+          <div>
+            <label className="text-muted text-sm font-medium mb-1.5 block">Custom Instructions</label>
+            <textarea
+              value={form.customInstructions}
+              onChange={e => setForm(f => ({ ...f, customInstructions: e.target.value }))}
+              rows={4}
+              maxLength={2000}
+              className="w-full bg-input-bg border border-input-border rounded-xl px-4 py-2.5 text-white text-sm outline-none focus:border-accent/60 transition-colors resize-none"
+              placeholder="e.g. Always greet users by name. Focus on troubleshooting network issues. Respond in Spanish when asked."
+            />
+            <p className="text-dim text-xs mt-1">{form.customInstructions.length}/2000 — Additional rules the bot should follow on top of its type behaviour</p>
           </div>
         </div>
 

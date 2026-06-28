@@ -1,0 +1,113 @@
+name: Build & Deploy to ECS
+
+on:
+  push:
+    branches: [main]
+
+env:
+  AWS_REGION: us-east-1
+  ECR_REGISTRY: 203320211923.dkr.ecr.us-east-1.amazonaws.com
+  ECS_CLUSTER: default
+
+jobs:
+  # ── Build & push backend image, then deploy ──────────────────────
+  deploy-backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to ECR
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build & push backend image
+        run: |
+          docker build -t $ECR_REGISTRY/augnovo-backend:latest -t $ECR_REGISTRY/augnovo-backend:${{ github.sha }} -f apps/backend/Dockerfile .
+          docker push $ECR_REGISTRY/augnovo-backend:latest
+          docker push $ECR_REGISTRY/augnovo-backend:${{ github.sha }}
+
+      - name: Deploy backend to ECS
+        run: |
+          aws ecs update-service --cluster $ECS_CLUSTER --service augnovo-backend --force-new-deployment
+
+  # ── Build & push AI service image, then deploy ───────────────────
+  deploy-ai-service:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to ECR
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build & push AI service image
+        run: |
+          docker build -t $ECR_REGISTRY/augnovo-ai-service:latest -t $ECR_REGISTRY/augnovo-ai-service:${{ github.sha }} -f apps/ai-service/Dockerfile apps/ai-service
+          docker push $ECR_REGISTRY/augnovo-ai-service:latest
+          docker push $ECR_REGISTRY/augnovo-ai-service:${{ github.sha }}
+
+      - name: Deploy AI service to ECS
+        run: |
+          aws ecs update-service --cluster $ECS_CLUSTER --service augnovo-ai-service-ff7c --force-new-deployment
+
+  # ── Deploy dashboard to S3 ─────────────────────────────────────────
+  deploy-dashboard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+
+      - name: Build dashboard
+        run: npm run build --workspace=apps/dashboard
+        env:
+          VITE_API_URL: ${{ vars.VITE_API_URL }}
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Sync to S3
+        run: aws s3 sync apps/dashboard/dist s3://${{ vars.DASHBOARD_S3_BUCKET || 'augnovo-dashboard' }} --delete
+
+  # ── Deploy widget-host to Vercel ─────────────────────────────────
+  deploy-widget:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+
+      - name: Build widget bundle
+        run: npm run build --workspace=apps/widget
+
+      - name: Deploy widget-host to Vercel
+        run: npx vercel deploy apps/widget-host --prod --token=${{ secrets.VERCEL_TOKEN }}
+        env:
+          VERCEL_ORG_ID: team_HKLdr9xPZjuu0iILQU69X4Le
+          VERCEL_PROJECT_ID: prj_KutLhWINSMkrAFtCRTndXbUmkzfC

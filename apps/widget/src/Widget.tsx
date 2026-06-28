@@ -21,6 +21,11 @@ export interface WidgetTheme {
   welcomeMessage?: string;
 }
 
+export interface LeadCaptureConfig {
+  enabled?: boolean;
+  askAfterMessages?: number;
+}
+
 export interface WidgetProps {
   /** Standalone mode — widget fetches its own config & streams responses */
   botId?: string;
@@ -129,6 +134,11 @@ export default function Widget({
   const [internalMessages, setInternalMessages] = useState<ChatMessage[]>([]);
   const [internalStreaming, setInternalStreaming] = useState(false);
   const [fetchedTheme, setFetchedTheme] = useState<Partial<WidgetTheme>>({});
+  const [leadCapture, setLeadCapture] = useState<LeadCaptureConfig>({ enabled: true, askAfterMessages: 3 });
+  const [leadSubmitted, setLeadSubmitted] = useState(false);
+  const [showLeadForm, setShowLeadForm] = useState(false);
+  const [leadForm, setLeadForm] = useState({ name: '', email: '', phone: '' });
+  const [sessionId] = useState(() => `s_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   const isStandalone = Boolean(botId && apiKey && apiUrl && !onSend);
@@ -166,14 +176,41 @@ export default function Widget({
     if (!isStandalone) return;
     fetch(`${apiUrl}/api/widget/${botId}/config?apiKey=${apiKey}`)
       .then((r) => r.json())
-      .then((d) => { if (d.theme) setFetchedTheme(d.theme); })
+      .then((d) => {
+        if (d.theme) setFetchedTheme(d.theme);
+        if (d.leadCapture) setLeadCapture(d.leadCapture);
+      })
       .catch(() => {});
   }, [isStandalone, apiUrl, botId, apiKey]);
+
+  /* ── Show lead form after N user messages ─────────────────────── */
+  const userMessageCount = internalMessages.filter(m => m.role === 'user').length;
+  const shouldShowLeadForm = isStandalone
+    && leadCapture.enabled
+    && !leadSubmitted
+    && userMessageCount >= (leadCapture.askAfterMessages ?? 3);
+
+  useEffect(() => {
+    if (shouldShowLeadForm && !showLeadForm) setShowLeadForm(true);
+  }, [shouldShowLeadForm, showLeadForm]);
+
+  const submitLead = async () => {
+    if (!leadForm.name && !leadForm.email && !leadForm.phone) return;
+    try {
+      await fetch(`${apiUrl}/api/widget/${botId}/lead`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...leadForm, apiKey, sessionId }),
+      });
+    } catch {}
+    setLeadSubmitted(true);
+    setShowLeadForm(false);
+  };
 
   /* ── Auto-scroll ──────────────────────────────────────────────── */
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [displayMessages]);
+  }, [displayMessages, showLeadForm]);
 
   /* ── Send message ─────────────────────────────────────────────── */
   const handleSend = async () => {
@@ -189,7 +226,7 @@ export default function Widget({
         const res = await fetch(`${apiUrl}/api/widget/${botId}/chat`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ question: q, apiKey, history: internalMessages.slice(-8) }),
+          body: JSON.stringify({ question: q, apiKey, sessionId, history: internalMessages.slice(-8) }),
         });
         const reader = res.body?.getReader();
         const decoder = new TextDecoder();
@@ -355,6 +392,54 @@ export default function Widget({
               </div>
             );
           })}
+          {/* Lead capture form */}
+          {showLeadForm && (
+            <div
+              className="rounded-xl p-3 space-y-2"
+              style={{ backgroundColor: 'var(--aw-bot-bubble)' }}
+            >
+              <p className="text-xs opacity-70">Want us to follow up? Leave your details (optional)</p>
+              <input
+                type="text"
+                placeholder="Name"
+                value={leadForm.name}
+                onChange={(e) => setLeadForm(f => ({ ...f, name: e.target.value }))}
+                className="w-full bg-white/10 rounded-lg px-3 py-1.5 text-xs outline-none placeholder:opacity-40"
+                style={{ color: 'var(--aw-text)' }}
+              />
+              <input
+                type="email"
+                placeholder="Email"
+                value={leadForm.email}
+                onChange={(e) => setLeadForm(f => ({ ...f, email: e.target.value }))}
+                className="w-full bg-white/10 rounded-lg px-3 py-1.5 text-xs outline-none placeholder:opacity-40"
+                style={{ color: 'var(--aw-text)' }}
+              />
+              <input
+                type="tel"
+                placeholder="Phone"
+                value={leadForm.phone}
+                onChange={(e) => setLeadForm(f => ({ ...f, phone: e.target.value }))}
+                className="w-full bg-white/10 rounded-lg px-3 py-1.5 text-xs outline-none placeholder:opacity-40"
+                style={{ color: 'var(--aw-text)' }}
+              />
+              <div className="flex gap-2">
+                <button
+                  onClick={submitLead}
+                  className="flex-1 rounded-lg py-1.5 text-xs font-medium"
+                  style={{ backgroundColor: 'var(--aw-primary)', color: 'var(--aw-text)' }}
+                >
+                  Submit
+                </button>
+                <button
+                  onClick={() => { setShowLeadForm(false); setLeadSubmitted(true); }}
+                  className="rounded-lg py-1.5 px-3 text-xs opacity-50 hover:opacity-80"
+                >
+                  Skip
+                </button>
+              </div>
+            </div>
+          )}
           <div ref={bottomRef} />
         </div>
 

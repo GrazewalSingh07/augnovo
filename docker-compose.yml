@@ -2,6 +2,7 @@ version: "3.8"
 
 services:
   backend:
+    image: ghcr.io/grazewalsingh07/augnovo-backend:latest
     build:
       context: .
       dockerfile: apps/backend/Dockerfile
@@ -13,15 +14,21 @@ services:
       - JWT_SECRET=${JWT_SECRET}
       - AI_SERVICE_URL=http://ai-service:8000
       - DASHBOARD_URL=${DASHBOARD_URL:-http://localhost:3000}
+      - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}
+      - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}
+      - AWS_REGION=${AWS_REGION:-eu-north-1}
+      - AWS_S3_BUCKET=${AWS_S3_BUCKET:-augnovo-uploads}
     depends_on:
       - ai-service
+    restart: unless-stopped
 
   ai-service:
+    image: ghcr.io/grazewalsingh07/augnovo-ai-service:latest
     build:
       context: apps/ai-service
       dockerfile: Dockerfile
     ports:
-      - "8000:8000"
+      - "8000:80"
     environment:
       - MONGODB_URI=${MONGODB_URI}
       - LLM_MODEL=${LLM_MODEL:-openrouter/google/gemini-2.5-flash}
@@ -29,6 +36,7 @@ services:
       - WORKSPACE_ROOT=/data/workspaces
     volumes:
       - ai-workspaces:/data/workspaces
+    restart: unless-stopped
 
 volumes:
   ai-workspaces:

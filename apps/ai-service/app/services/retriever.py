@@ -6,6 +6,7 @@ from app.services.indexer import get_client
 from app.services.conversation import get_relevant_history, add_exchange
 from app.services.condb_store import query_tree as condb_query
 from app.services.knowledge_base import get_kb_context
+from app.services.prompts import build_system_prompt
 
 logger = logging.getLogger(__name__)
 
@@ -56,21 +57,6 @@ RETRIEVAL_TOOLS = [
     },
 ]
 
-SYSTEM_PROMPT = """You are a knowledgeable AI assistant with access to indexed documents.
-To answer questions, you MUST use the provided tools to search through documents:
-
-1. First call get_document() to see document metadata
-2. Then call get_document_structure() to see the document tree (sections, summaries, page ranges)
-3. Based on the tree, call get_page_content() with targeted page ranges to read relevant sections
-4. Synthesize your answer based ONLY on the retrieved content
-
-Rules:
-- Always search documents before answering — do not guess
-- Be selective with page ranges (max ~15 pages total)
-- Cite the document name and page numbers in your answer
-- If no relevant content is found, say so honestly
-- Be clear, well-structured, and helpful"""
-
 
 def _execute_tool(client, tool_name: str, args: dict) -> str:
     """Execute a PageIndex tool call and return the result as a string."""
@@ -87,7 +73,15 @@ def _execute_tool(client, tool_name: str, args: dict) -> str:
         return json.dumps({"error": str(e)})
 
 
-async def chat_stream(question: str, bot_id: str, doc_ids: list, history: list = None, session_id: str = "default"):
+async def chat_stream(
+    question: str,
+    bot_id: str,
+    doc_ids: list,
+    history: list = None,
+    session_id: str = "default",
+    bot_type: str = "general",
+    custom_instructions: str = "",
+):
     """
     Agentic retrieval: LLM autonomously navigates the document tree using tool calls,
     then streams the final answer. Uses ChatIndex CTree for conversation memory.
@@ -106,7 +100,7 @@ async def chat_stream(question: str, bot_id: str, doc_ids: list, history: list =
         if doc_id in client.documents:
             doc = client.documents[doc_id]
             doc_list.append(f"- doc_id: {doc_id} | name: {doc.get('doc_name', 'Unknown')}")
-    docs_context = "Available documents:\n" + "\n".join(doc_list)
+    docs_context = "\n".join(doc_list)
 
     # ── Step 1: Try ConDB optimized retrieval first ──────────────────────
     condb_results = []
@@ -123,15 +117,17 @@ async def chat_stream(question: str, bot_id: str, doc_ids: list, history: list =
 
     # ── Step 4: Build messages ───────────────────────────────────────────
     if condb_results:
-        # ConDB found results — skip agentic loop, go straight to answer
+        # ConDB found results — skip agentic loop, answer from context
         logger.info(f"ConDB returned {len(condb_results)} chunks, skipping agentic loop")
         context_text = "\n\n".join(str(c) for c in condb_results)
-        extra_context = f"\n\nKnowledge Base Context:\n{kb_context}" if kb_context else ""
-        system_content = f"""You are a helpful AI assistant. Answer based on the document context below.
-Cite document names and page numbers when possible.
 
-Document Context:
-{context_text}{extra_context}"""
+        system_content = build_system_prompt(
+            bot_type=bot_type,
+            custom_instructions=custom_instructions,
+            docs_context=docs_context,
+            kb_context=kb_context,
+        )
+        system_content += f"\n\n## Retrieved Document Context\n{context_text}"
 
         messages = [{"role": "system", "content": system_content}]
         for h in relevant_history:
@@ -141,8 +137,15 @@ Document Context:
         messages.append({"role": "user", "content": question})
     else:
         # No ConDB results — use agentic PageIndex retrieval
-        extra_context = f"\n\nKnowledge Base Context:\n{kb_context}" if kb_context else ""
-        messages = [{"role": "system", "content": SYSTEM_PROMPT + "\n\n" + docs_context + extra_context}]
+        system_content = build_system_prompt(
+            bot_type=bot_type,
+            custom_instructions=custom_instructions,
+            docs_context=docs_context,
+            kb_context=kb_context,
+            include_tool_instructions=True,
+        )
+
+        messages = [{"role": "system", "content": system_content}]
         for h in relevant_history:
             role = h.get("role", "user")
             if role in ("user", "assistant"):

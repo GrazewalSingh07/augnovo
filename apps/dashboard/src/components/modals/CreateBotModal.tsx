@@ -4,6 +4,7 @@ import Modal from '@/components/ui/Modal';
 import Input from '@/components/ui/Input';
 import Button from '@/components/ui/Button';
 import { useCreateBot } from '@/hooks/queries';
+import { BOT_TYPE_OPTIONS, type BotType } from '@/types/bot';
 
 interface CreateBotModalProps {
   open: boolean;
@@ -15,6 +16,7 @@ export default function CreateBotModal({ open, onClose, projectId }: CreateBotMo
   const [name, setName] = useState('');
   const [slug, setSlug] = useState('');
   const [description, setDescription] = useState('');
+  const [type, setType] = useState<BotType>('general');
 
   const autoSlug = (val: string) => val.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   const navigate = useNavigate();
@@ -28,10 +30,12 @@ export default function CreateBotModal({ open, onClose, projectId }: CreateBotMo
       slug: slug.trim() || undefined,
       description: description.trim() || undefined,
       projectId,
+      type,
     });
     onClose();
     setName('');
     setDescription('');
+    setType('general');
     navigate(`/bots/${bot._id}/documents`);
   };
 
@@ -55,6 +59,19 @@ export default function CreateBotModal({ open, onClose, projectId }: CreateBotMo
             placeholder="e.g. support-bot"
           />
           <p className="text-dim text-xs mt-1">Chat URL: {slug ? `${slug}.chat.augnovo.com` : '—'}</p>
+        </div>
+        <div>
+          <label className="text-muted text-sm font-medium mb-1.5 block">Bot Type</label>
+          <select
+            value={type}
+            onChange={(e) => setType(e.target.value as BotType)}
+            className="w-full bg-input-bg border border-input-border rounded-xl px-4 py-2.5 text-white text-sm outline-none focus:border-accent/60 transition-colors"
+          >
+            {BOT_TYPE_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>{opt.label}</option>
+            ))}
+          </select>
+          <p className="text-dim text-xs mt-1">Determines how the bot responds — tone, style, and domain-specific behavior</p>
         </div>
         <div>
           <label className="text-muted text-sm font-medium mb-1.5 block">Description</label>

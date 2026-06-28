@@ -88,13 +88,13 @@ const saveLead = async (botId, { sessionId, name, email, phone, apiKey }) => {
 };
 
 const getWidgetConfig = async (botId, apiKey) => {
-  const bot = await Bot.findOne({ _id: botId, apiKey, isActive: true }).select('theme name leadCapture');
+  const bot = await Bot.findOne({ _id: botId, apiKey, isActive: true }).select('theme name leadCapture supportEmail');
   if (!bot) {
     const err = new Error('Invalid bot or API key');
     err.status = 403;
     throw err;
   }
-  return { theme: bot.theme, name: bot.name, leadCapture: bot.leadCapture };
+  return { theme: bot.theme, name: bot.name, leadCapture: bot.leadCapture, supportEmail: bot.supportEmail };
 };
 
 const getWidgetConfigBySlug = async (slug) => {
@@ -104,7 +104,7 @@ const getWidgetConfigBySlug = async (slug) => {
     err.status = 404;
     throw err;
   }
-  return { botId: bot._id, apiKey: bot.apiKey, theme: bot.theme, name: bot.name, leadCapture: bot.leadCapture };
+  return { botId: bot._id, apiKey: bot.apiKey, theme: bot.theme, name: bot.name, leadCapture: bot.leadCapture, supportEmail: bot.supportEmail };
 };
 
 module.exports = { streamWidgetChat, saveLead, getWidgetConfig, getWidgetConfigBySlug };

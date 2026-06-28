@@ -5,12 +5,14 @@ import BotHeader from './components/BotHeader';
 import OverviewTab from './components/OverviewTab';
 import ChatbotEmbedTab from './components/ChatbotEmbedTab';
 import KnowledgeBaseTab from './components/KnowledgeBaseTab';
+import LeadsTab from './components/LeadsTab';
 import Widget from 'widget';
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
   { id: 'embed', label: 'Chatbot & Embed' },
   { id: 'knowledge', label: 'Knowledge Base' },
+  { id: 'leads', label: 'Leads & Chats' },
 ] as const;
 
 type TabId = typeof TABS[number]['id'];
@@ -131,6 +133,7 @@ export default function BotDetail() {
       )}
       {activeTab === 'embed' && <ChatbotEmbedTab bot={bot} />}
       {activeTab === 'knowledge' && <KnowledgeBaseTab botId={bot._id} />}
+      {activeTab === 'leads' && <LeadsTab botId={bot._id} />}
 
       {/* Floating test chat widget */}
       <Widget

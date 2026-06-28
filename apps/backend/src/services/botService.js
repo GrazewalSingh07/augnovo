@@ -27,7 +27,7 @@ const getById = async (botId, userId) => {
 
 const update = async (botId, userId, updates) => {
   const bot = await getById(botId, userId);
-  const { name, slug, description, theme, isActive, type, customInstructions, leadCapture } = updates;
+  const { name, slug, description, theme, isActive, type, customInstructions, leadCapture, supportEmail } = updates;
   if (name) bot.name = name;
   if (slug !== undefined) bot.slug = slug || undefined;
   if (description !== undefined) bot.description = description;
@@ -36,6 +36,7 @@ const update = async (botId, userId, updates) => {
   if (type !== undefined) bot.type = type;
   if (customInstructions !== undefined) bot.customInstructions = customInstructions;
   if (leadCapture !== undefined) bot.leadCapture = { ...bot.leadCapture, ...leadCapture };
+  if (supportEmail !== undefined) bot.supportEmail = supportEmail;
   await bot.save();
   return bot;
 };

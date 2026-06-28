@@ -38,6 +38,7 @@ export interface Bot {
   description?: string;
   type: BotType;
   customInstructions: string;
+  supportEmail: string;
   theme: BotTheme;
   apiKey: string;
   isActive: boolean;

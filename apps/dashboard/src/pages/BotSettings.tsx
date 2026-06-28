@@ -19,7 +19,7 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
   );
 }
 
-interface FormState { name: string; slug: string; description: string; type: BotType; customInstructions: string; theme: BotTheme; }
+interface FormState { name: string; slug: string; description: string; type: BotType; customInstructions: string; supportEmail: string; theme: BotTheme; }
 
 export default function BotSettings() {
   const { id }  = useParams<{ id: string }>();
@@ -31,12 +31,12 @@ export default function BotSettings() {
   const { data: bot, isLoading } = useQuery<Bot>({ queryKey: ['bot', id], queryFn: () => api.get(`/bots/${id}`).then(r => r.data) });
 
   const [form, setForm] = useState<FormState>({
-    name: '', slug: '', description: '', type: 'general', customInstructions: '',
+    name: '', slug: '', description: '', type: 'general', customInstructions: '', supportEmail: '',
     theme: { primaryColor: '#7B6FFF', secondaryColor: '#1A1A2E', textColor: '#FFFFFF', botName: 'Assistant', welcomeMessage: 'Hi! How can I help you today?', position: 'bottom-right' },
   });
 
   useEffect(() => {
-    if (bot) setForm({ name: bot.name, slug: bot.slug || '', description: bot.description || '', type: bot.type, customInstructions: bot.customInstructions, theme: { ...bot.theme } });
+    if (bot) setForm({ name: bot.name, slug: bot.slug || '', description: bot.description || '', type: bot.type, customInstructions: bot.customInstructions, supportEmail: bot.supportEmail || '', theme: { ...bot.theme } });
   }, [bot]);
 
   const save = async (e: React.FormEvent) => {
@@ -75,6 +75,11 @@ export default function BotSettings() {
           <div>
             <label className="text-muted text-sm font-medium mb-1.5 block">Description</label>
             <textarea value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} rows={2} className="w-full bg-input-bg border border-input-border rounded-xl px-4 py-2.5 text-white text-sm outline-none focus:border-accent/60 transition-colors resize-none" />
+          </div>
+          <div>
+            <label className="text-muted text-sm font-medium mb-1.5 block">Support Email</label>
+            <input type="email" value={form.supportEmail} onChange={e => setForm(f => ({ ...f, supportEmail: e.target.value }))} className="w-full bg-input-bg border border-input-border rounded-xl px-4 py-2.5 text-white text-sm outline-none focus:border-accent/60 transition-colors" placeholder="support@yourcompany.com" />
+            <p className="text-dim text-xs mt-1">Shown to users so they can contact you directly</p>
           </div>
         </div>
 

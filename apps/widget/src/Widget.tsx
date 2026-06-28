@@ -134,6 +134,7 @@ export default function Widget({
   const [internalMessages, setInternalMessages] = useState<ChatMessage[]>([]);
   const [internalStreaming, setInternalStreaming] = useState(false);
   const [fetchedTheme, setFetchedTheme] = useState<Partial<WidgetTheme>>({});
+  const [supportEmail, setSupportEmail] = useState('');
   const [leadCapture, setLeadCapture] = useState<LeadCaptureConfig>({ enabled: true, askAfterMessages: 3 });
   const [leadSubmitted, setLeadSubmitted] = useState(false);
   const [showLeadForm, setShowLeadForm] = useState(false);
@@ -179,6 +180,7 @@ export default function Widget({
       .then((d) => {
         if (d.theme) setFetchedTheme(d.theme);
         if (d.leadCapture) setLeadCapture(d.leadCapture);
+        if (d.supportEmail) setSupportEmail(d.supportEmail);
       })
       .catch(() => {});
   }, [isStandalone, apiUrl, botId, apiKey]);
@@ -478,6 +480,13 @@ export default function Widget({
                 <SendIcon />
               </button>
             </form>
+          )}
+          {supportEmail && (
+            <div className="text-center mt-1">
+              <a href={`mailto:${supportEmail}`} className="text-[10px] opacity-40 hover:opacity-70 transition-opacity">
+                Need help? Email {supportEmail}
+              </a>
+            </div>
           )}
         </div>
       </div>

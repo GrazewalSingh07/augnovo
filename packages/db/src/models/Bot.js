@@ -33,6 +33,7 @@ const botSchema = new mongoose.Schema({
   description: { type: String, trim: true },
   type:        { type: String, enum: BOT_TYPES, default: 'general' },
   customInstructions: { type: String, trim: true, default: '', maxlength: 2000 },
+  supportEmail:  { type: String, trim: true, lowercase: true },
   leadCapture: {
     enabled:        { type: Boolean, default: true },
     askAfterMessages: { type: Number, default: 3 },

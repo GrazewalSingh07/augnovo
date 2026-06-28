@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { Mail, Phone, User, MessageSquare, ChevronLeft, Search } from 'lucide-react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Mail, Phone, User, MessageSquare, ChevronLeft, Search, Tag, X, Plus, Calendar, ArrowUpDown } from 'lucide-react';
 import api from '@/services/client';
 import ReactMarkdown from 'react-markdown';
 
@@ -11,6 +11,8 @@ interface Session {
   lastMessage: string;
   lastContent: string;
   lastRole: string;
+  tags: string[];
+  source: string;
   lead: {
     name?: string;
     email?: string;
@@ -25,13 +27,46 @@ interface Message {
   createdAt: string;
 }
 
+function TagBadge({ tag, onRemove }: { tag: string; onRemove?: () => void }) {
+  const colors: Record<string, string> = {
+    test: 'bg-yellow-500/20 text-yellow-400',
+    hot: 'bg-red-500/20 text-red-400',
+    resolved: 'bg-green-500/20 text-green-400',
+    followup: 'bg-blue-500/20 text-blue-400',
+  };
+  const cls = colors[tag] || 'bg-white/10 text-muted';
+  return (
+    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium ${cls}`}>
+      {tag}
+      {onRemove && (
+        <button onClick={(e) => { e.stopPropagation(); onRemove(); }} className="hover:opacity-70">
+          <X size={10} />
+        </button>
+      )}
+    </span>
+  );
+}
+
 export default function LeadsTab({ botId }: { botId: string }) {
   const [selectedSession, setSelectedSession] = useState<Session | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [tagFilter, setTagFilter] = useState('');
+  const [sortBy, setSortBy] = useState('newest');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [newTag, setNewTag] = useState('');
+  const qc = useQueryClient();
+
+  // Build query params
+  const params = new URLSearchParams();
+  if (tagFilter) params.set('tag', tagFilter);
+  if (dateFrom) params.set('from', dateFrom);
+  if (dateTo) params.set('to', dateTo);
+  if (sortBy) params.set('sort', sortBy);
 
   const { data: sessions = [], isLoading } = useQuery<Session[]>({
-    queryKey: ['sessions', botId],
-    queryFn: () => api.get(`/bots/${botId}/sessions`).then(r => r.data),
+    queryKey: ['sessions', botId, tagFilter, dateFrom, dateTo, sortBy],
+    queryFn: () => api.get(`/bots/${botId}/sessions?${params.toString()}`).then(r => r.data),
   });
 
   const { data: chatMessages = [], isLoading: chatLoading } = useQuery<Message[]>({
@@ -39,6 +74,9 @@ export default function LeadsTab({ botId }: { botId: string }) {
     queryFn: () => api.get(`/bots/${botId}/chat/history?sessionId=${selectedSession!.sessionId}&limit=200`).then(r => r.data),
     enabled: !!selectedSession,
   });
+
+  // Collect all unique tags for the filter dropdown
+  const allTags = [...new Set(sessions.flatMap(s => s.tags))].sort();
 
   const filtered = sessions.filter(s => {
     if (!searchQuery) return true;
@@ -48,6 +86,25 @@ export default function LeadsTab({ botId }: { botId: string }) {
       || (s.lead?.phone?.includes(q))
       || (s.lastContent?.toLowerCase().includes(q));
   });
+
+  const addTag = async (session: Session, tag: string) => {
+    if (!tag.trim() || session.tags.includes(tag.trim().toLowerCase())) return;
+    const updated = [...session.tags, tag.trim().toLowerCase()];
+    await api.put(`/bots/${botId}/sessions/${session.sessionId}`, { tags: updated });
+    qc.invalidateQueries({ queryKey: ['sessions', botId] });
+    if (selectedSession?.sessionId === session.sessionId) {
+      setSelectedSession({ ...session, tags: updated });
+    }
+  };
+
+  const removeTag = async (session: Session, tag: string) => {
+    const updated = session.tags.filter(t => t !== tag);
+    await api.put(`/bots/${botId}/sessions/${session.sessionId}`, { tags: updated });
+    qc.invalidateQueries({ queryKey: ['sessions', botId] });
+    if (selectedSession?.sessionId === session.sessionId) {
+      setSelectedSession({ ...session, tags: updated });
+    }
+  };
 
   // Chat history view
   if (selectedSession) {
@@ -62,27 +119,52 @@ export default function LeadsTab({ botId }: { botId: string }) {
 
         <div className="bg-card border border-border rounded-xl overflow-hidden">
           {/* Session info header */}
-          <div className="px-5 py-4 border-b border-border flex items-center gap-4">
-            <div className="w-10 h-10 rounded-full bg-accent/20 flex items-center justify-center">
-              <User size={18} className="text-accent" />
-            </div>
-            <div>
-              <h3 className="text-white text-sm font-semibold">
-                {selectedSession.lead?.name || 'Anonymous visitor'}
-              </h3>
-              <div className="flex items-center gap-3 text-xs text-muted mt-0.5">
-                {selectedSession.lead?.email && (
-                  <span className="flex items-center gap-1"><Mail size={10} /> {selectedSession.lead.email}</span>
-                )}
-                {selectedSession.lead?.phone && (
-                  <span className="flex items-center gap-1"><Phone size={10} /> {selectedSession.lead.phone}</span>
-                )}
-                <span>{selectedSession.messageCount} messages</span>
+          <div className="px-5 py-4 border-b border-border">
+            <div className="flex items-center gap-4">
+              <div className="w-10 h-10 rounded-full bg-accent/20 flex items-center justify-center">
+                <User size={18} className="text-accent" />
               </div>
+              <div className="flex-1">
+                <h3 className="text-white text-sm font-semibold">
+                  {selectedSession.lead?.name || 'Anonymous visitor'}
+                </h3>
+                <div className="flex items-center gap-3 text-xs text-muted mt-0.5">
+                  {selectedSession.lead?.email && (
+                    <span className="flex items-center gap-1"><Mail size={10} /> {selectedSession.lead.email}</span>
+                  )}
+                  {selectedSession.lead?.phone && (
+                    <span className="flex items-center gap-1"><Phone size={10} /> {selectedSession.lead.phone}</span>
+                  )}
+                  <span>{selectedSession.messageCount} messages</span>
+                </div>
+              </div>
+              <span className="text-xs text-dim">
+                {new Date(selectedSession.firstMessage).toLocaleDateString()}
+              </span>
             </div>
-            <span className="ml-auto text-xs text-dim">
-              {new Date(selectedSession.firstMessage).toLocaleDateString()}
-            </span>
+            {/* Tags */}
+            <div className="flex items-center gap-2 mt-3 flex-wrap">
+              <Tag size={12} className="text-dim" />
+              {selectedSession.tags.map(tag => (
+                <TagBadge key={tag} tag={tag} onRemove={() => removeTag(selectedSession, tag)} />
+              ))}
+              <form
+                onSubmit={(e) => { e.preventDefault(); addTag(selectedSession, newTag); setNewTag(''); }}
+                className="inline-flex items-center gap-1"
+              >
+                <input
+                  value={newTag}
+                  onChange={(e) => setNewTag(e.target.value)}
+                  placeholder="add tag"
+                  className="bg-transparent text-xs text-muted outline-none w-16 placeholder:text-dim"
+                />
+                {newTag && (
+                  <button type="submit" className="text-accent hover:text-white">
+                    <Plus size={12} />
+                  </button>
+                )}
+              </form>
+            </div>
           </div>
 
           {/* Chat messages */}
@@ -135,21 +217,81 @@ export default function LeadsTab({ botId }: { botId: string }) {
     <div>
       <div className="bg-card border border-border rounded-xl overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-border">
-          <div className="flex items-center gap-2">
-            <MessageSquare size={14} className="text-accent" />
-            <span className="text-white text-sm font-semibold">Conversations</span>
-            <span className="text-dim text-xs">({sessions.length})</span>
+        <div className="px-5 py-4 border-b border-border space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <MessageSquare size={14} className="text-accent" />
+              <span className="text-white text-sm font-semibold">Conversations</span>
+              <span className="text-dim text-xs">({sessions.length})</span>
+            </div>
+            <div className="relative">
+              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+              <input
+                type="text"
+                placeholder="Search..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="bg-input-bg border border-input-border rounded-lg pl-9 pr-3 py-2 text-xs text-white outline-none focus:border-accent w-48"
+              />
+            </div>
           </div>
-          <div className="relative">
-            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-            <input
-              type="text"
-              placeholder="Search..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="bg-input-bg border border-input-border rounded-lg pl-9 pr-3 py-2 text-xs text-white outline-none focus:border-accent w-48"
-            />
+
+          {/* Filters row */}
+          <div className="flex items-center gap-3 flex-wrap">
+            {/* Sort */}
+            <div className="flex items-center gap-1.5">
+              <ArrowUpDown size={12} className="text-dim" />
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value)}
+                className="bg-input-bg border border-input-border rounded-lg px-2 py-1.5 text-xs text-white outline-none"
+              >
+                <option value="newest">Newest first</option>
+                <option value="oldest">Oldest first</option>
+                <option value="most-messages">Most messages</option>
+              </select>
+            </div>
+
+            {/* Tag filter */}
+            <div className="flex items-center gap-1.5">
+              <Tag size={12} className="text-dim" />
+              <select
+                value={tagFilter}
+                onChange={(e) => setTagFilter(e.target.value)}
+                className="bg-input-bg border border-input-border rounded-lg px-2 py-1.5 text-xs text-white outline-none"
+              >
+                <option value="">All tags</option>
+                {allTags.map(t => <option key={t} value={t}>{t}</option>)}
+              </select>
+              {tagFilter && (
+                <button onClick={() => setTagFilter('')} className="text-muted hover:text-white">
+                  <X size={12} />
+                </button>
+              )}
+            </div>
+
+            {/* Date filter */}
+            <div className="flex items-center gap-1.5">
+              <Calendar size={12} className="text-dim" />
+              <input
+                type="date"
+                value={dateFrom}
+                onChange={(e) => setDateFrom(e.target.value)}
+                className="bg-input-bg border border-input-border rounded-lg px-2 py-1.5 text-xs text-white outline-none"
+              />
+              <span className="text-dim text-xs">to</span>
+              <input
+                type="date"
+                value={dateTo}
+                onChange={(e) => setDateTo(e.target.value)}
+                className="bg-input-bg border border-input-border rounded-lg px-2 py-1.5 text-xs text-white outline-none"
+              />
+              {(dateFrom || dateTo) && (
+                <button onClick={() => { setDateFrom(''); setDateTo(''); }} className="text-muted hover:text-white">
+                  <X size={12} />
+                </button>
+              )}
+            </div>
           </div>
         </div>
 
@@ -158,7 +300,7 @@ export default function LeadsTab({ botId }: { botId: string }) {
           <div className="p-6 text-center text-muted text-sm">Loading...</div>
         ) : filtered.length === 0 ? (
           <div className="p-6 text-center text-muted text-sm">
-            {sessions.length === 0 ? 'No conversations yet.' : 'No results match your search.'}
+            {sessions.length === 0 ? 'No conversations yet.' : 'No results match your filters.'}
           </div>
         ) : (
           filtered.map((session) => (
@@ -182,6 +324,7 @@ export default function LeadsTab({ botId }: { botId: string }) {
                   {session.lead?.email && (
                     <span className="text-dim text-xs truncate">{session.lead.email}</span>
                   )}
+                  {session.tags.map(t => <TagBadge key={t} tag={t} />)}
                 </div>
                 <p className="text-muted text-xs truncate mt-0.5">
                   {session.lastRole === 'user' ? 'User: ' : 'Bot: '}

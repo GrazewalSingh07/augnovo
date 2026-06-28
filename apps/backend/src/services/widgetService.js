@@ -1,6 +1,6 @@
 const axios = require('axios');
 const { v4: uuidv4 } = require('uuid');
-const { Bot, Document, Message, Lead } = require('@augnovo/db');
+const { Bot, Document, Message, Lead, Session } = require('@augnovo/db');
 const { AI_SERVICE_URL } = require('../config');
 
 const syncDocsWithAI = async (botId, docs) => {
@@ -61,6 +61,11 @@ const streamWidgetChat = async (botId, { question, sessionId = uuidv4(), history
         { bot: bot._id, sessionId, role: 'user', content: question },
         { bot: bot._id, sessionId, role: 'assistant', content: fullAnswer },
       ]);
+      await Session.findOneAndUpdate(
+        { bot: bot._id, sessionId },
+        { $setOnInsert: { source: 'widget', tags: [] } },
+        { upsert: true },
+      );
     });
     aiRes.data.on('error', () => {
       res.write(`data: ${JSON.stringify({ error: 'Stream error' })}\n\n`);

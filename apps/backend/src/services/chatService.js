@@ -1,5 +1,5 @@
 const axios = require('axios');
-const { Bot, Document, Message } = require('@augnovo/db');
+const { Bot, Document, Message, Session } = require('@augnovo/db');
 const { AI_SERVICE_URL } = require('../config');
 
 const ensureBotOwnership = async (botId, userId) => {
@@ -65,6 +65,11 @@ const streamChat = async (bot, { question, sessionId = 'preview', history = [] }
             { bot: bot._id, sessionId, role: 'user', content: question },
             { bot: bot._id, sessionId, role: 'assistant', content: fullAnswer },
           ]);
+          await Session.findOneAndUpdate(
+            { bot: bot._id, sessionId },
+            { $setOnInsert: { source: sessionId === 'preview' ? 'preview' : 'api', tags: sessionId === 'preview' ? ['test'] : [] } },
+            { upsert: true },
+          );
         } catch (e) {
           console.error('Failed to save messages:', e.message);
         }

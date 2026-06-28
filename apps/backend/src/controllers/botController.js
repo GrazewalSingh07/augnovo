@@ -1,6 +1,6 @@
 const { wrapController, requireFields } = require('../utils/controllerWrapper');
 const botService = require('../services/botService');
-const { Lead, Message } = require('@augnovo/db');
+const { Lead, Message, Session } = require('@augnovo/db');
 
 const list = wrapController('bot', async (req, res) => {
   const bots = await botService.list(req.user._id);
@@ -45,9 +45,18 @@ const getLeads = wrapController('bot', async (req, res) => {
 
 const getSessions = wrapController('bot', async (req, res) => {
   await botService.getById(req.params.id, req.user._id);
-  // Get all unique sessions with their first and last message timestamps
+  const { tag, from, to, sort = 'newest' } = req.query;
+
+  // Build date filter
+  const dateMatch = {};
+  if (from) dateMatch.$gte = new Date(from);
+  if (to) dateMatch.$lte = new Date(to);
+
+  const matchStage = { bot: require('mongoose').Types.ObjectId.createFromHexString(req.params.id) };
+  if (from || to) matchStage.createdAt = dateMatch;
+
   const sessions = await Message.aggregate([
-    { $match: { bot: require('mongoose').Types.ObjectId.createFromHexString(req.params.id) } },
+    { $match: matchStage },
     { $group: {
       _id: '$sessionId',
       messageCount: { $sum: 1 },
@@ -56,29 +65,52 @@ const getSessions = wrapController('bot', async (req, res) => {
       lastContent: { $last: '$content' },
       lastRole: { $last: '$role' },
     }},
-    { $sort: { lastMessage: -1 } },
-    { $limit: 100 },
+    { $sort: sort === 'oldest' ? { firstMessage: 1 } : sort === 'most-messages' ? { messageCount: -1 } : { lastMessage: -1 } },
+    { $limit: 200 },
   ]);
 
-  // Attach lead info if available
+  // Attach lead + session (tags) info
   const sessionIds = sessions.map(s => s._id);
-  const leads = await Lead.find({ bot: req.params.id, sessionId: { $in: sessionIds } });
+  const [leads, sessionDocs] = await Promise.all([
+    Lead.find({ bot: req.params.id, sessionId: { $in: sessionIds } }),
+    Session.find({ bot: req.params.id, sessionId: { $in: sessionIds } }),
+  ]);
   const leadMap = Object.fromEntries(leads.map(l => [l.sessionId, l]));
+  const sessionMap = Object.fromEntries(sessionDocs.map(s => [s.sessionId, s]));
 
-  const results = sessions.map(s => ({
+  let results = sessions.map(s => ({
     sessionId: s._id,
     messageCount: s.messageCount,
     firstMessage: s.firstMessage,
     lastMessage: s.lastMessage,
     lastContent: s.lastContent,
     lastRole: s.lastRole,
+    tags: sessionMap[s._id]?.tags || (s._id === 'preview' ? ['test'] : []),
+    source: sessionMap[s._id]?.source || (s._id === 'preview' ? 'preview' : 'widget'),
     lead: leadMap[s._id] ? {
       name: leadMap[s._id].name,
       email: leadMap[s._id].email,
       phone: leadMap[s._id].phone,
     } : null,
   }));
+
+  // Filter by tag
+  if (tag) {
+    results = results.filter(s => s.tags.includes(tag.toLowerCase()));
+  }
+
   res.json(results);
 });
 
-module.exports = { list, create, getById, update, remove, regenerateKey, getLeads, getSessions };
+const updateSession = wrapController('bot', async (req, res) => {
+  await botService.getById(req.params.id, req.user._id);
+  const { tags } = req.body;
+  const session = await Session.findOneAndUpdate(
+    { bot: req.params.id, sessionId: req.params.sessionId },
+    { tags: tags.map(t => t.toLowerCase().trim()) },
+    { upsert: true, new: true },
+  );
+  res.json(session);
+});
+
+module.exports = { list, create, getById, update, remove, regenerateKey, getLeads, getSessions, updateSession };

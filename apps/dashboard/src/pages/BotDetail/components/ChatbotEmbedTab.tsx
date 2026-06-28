@@ -282,8 +282,8 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
               {slug && (
                 <div className="flex items-center gap-2 bg-surface border border-border rounded-lg px-4 py-3">
                   <span className="text-muted text-xs">Your bot will be live at:</span>
-                  <code className="text-accent text-xs font-mono">{slug}.chat.augnovo.com</code>
-                  <button type="button" onClick={() => copyText(`https://${slug}.chat.augnovo.com`, 'slug')} className="ml-auto text-muted hover:text-white transition-colors">
+                  <code className="text-accent text-xs font-mono">chat.augnovo.com/{slug}</code>
+                  <button type="button" onClick={() => copyText(`https://chat.augnovo.com/${slug}`, 'slug')} className="ml-auto text-muted hover:text-white transition-colors">
                     {copied === 'slug' ? <Check size={14} className="text-green-400" /> : <Copy size={14} />}
                   </button>
                 </div>

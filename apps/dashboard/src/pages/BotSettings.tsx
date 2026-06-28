@@ -70,7 +70,7 @@ export default function BotSettings() {
           <div>
             <label className="text-muted text-sm font-medium mb-1.5 block">Slug</label>
             <input value={form.slug} onChange={e => setForm(f => ({ ...f, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '') }))} className="w-full bg-input-bg border border-input-border rounded-xl px-4 py-2.5 text-white text-sm outline-none focus:border-accent/60 transition-colors font-mono" placeholder="e.g. support-bot" />
-            <p className="text-dim text-xs mt-1">Chat URL: {form.slug ? `${form.slug}.chat.augnovo.com` : '—'}</p>
+            <p className="text-dim text-xs mt-1">Chat URL: {form.slug ? `chat.augnovo.com/${form.slug}` : '—'}</p>
           </div>
           <div>
             <label className="text-muted text-sm font-medium mb-1.5 block">Description</label>

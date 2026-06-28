@@ -89,7 +89,7 @@ async def chat_stream(
     client = get_client(bot_id)
 
     if not client.documents:
-        yield "No documents have been indexed for this bot yet. Please upload documents first."
+        yield "I'm not set up with any knowledge yet. Please contact the site owner for assistance."
         return
 
     target_docs = doc_ids if doc_ids else list(client.documents.keys())

@@ -58,7 +58,7 @@ export default function CreateBotModal({ open, onClose, projectId }: CreateBotMo
             onChange={(e) => setSlug(autoSlug(e.target.value))}
             placeholder="e.g. support-bot"
           />
-          <p className="text-dim text-xs mt-1">Chat URL: {slug ? `${slug}.chat.augnovo.com` : '—'}</p>
+          <p className="text-dim text-xs mt-1">Chat URL: {slug ? `chat.augnovo.com/${slug}` : '—'}</p>
         </div>
         <div>
           <label className="text-muted text-sm font-medium mb-1.5 block">Bot Type</label>

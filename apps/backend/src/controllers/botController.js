@@ -36,7 +36,6 @@ const regenerateKey = wrapController('bot', async (req, res) => {
 const getLeads = wrapController('bot', async (req, res) => {
   await botService.getById(req.params.id, req.user._id);
   const leads = await Lead.find({ bot: req.params.id }).sort({ createdAt: -1 });
-  // Attach message count per session
   const results = await Promise.all(leads.map(async (lead) => {
     const msgCount = await Message.countDocuments({ bot: req.params.id, sessionId: lead.sessionId });
     return { ...lead.toObject(), messageCount: msgCount };
@@ -44,4 +43,42 @@ const getLeads = wrapController('bot', async (req, res) => {
   res.json(results);
 });
 
-module.exports = { list, create, getById, update, remove, regenerateKey, getLeads };
+const getSessions = wrapController('bot', async (req, res) => {
+  await botService.getById(req.params.id, req.user._id);
+  // Get all unique sessions with their first and last message timestamps
+  const sessions = await Message.aggregate([
+    { $match: { bot: require('mongoose').Types.ObjectId.createFromHexString(req.params.id) } },
+    { $group: {
+      _id: '$sessionId',
+      messageCount: { $sum: 1 },
+      firstMessage: { $min: '$createdAt' },
+      lastMessage: { $max: '$createdAt' },
+      lastContent: { $last: '$content' },
+      lastRole: { $last: '$role' },
+    }},
+    { $sort: { lastMessage: -1 } },
+    { $limit: 100 },
+  ]);
+
+  // Attach lead info if available
+  const sessionIds = sessions.map(s => s._id);
+  const leads = await Lead.find({ bot: req.params.id, sessionId: { $in: sessionIds } });
+  const leadMap = Object.fromEntries(leads.map(l => [l.sessionId, l]));
+
+  const results = sessions.map(s => ({
+    sessionId: s._id,
+    messageCount: s.messageCount,
+    firstMessage: s.firstMessage,
+    lastMessage: s.lastMessage,
+    lastContent: s.lastContent,
+    lastRole: s.lastRole,
+    lead: leadMap[s._id] ? {
+      name: leadMap[s._id].name,
+      email: leadMap[s._id].email,
+      phone: leadMap[s._id].phone,
+    } : null,
+  }));
+  res.json(results);
+});
+
+module.exports = { list, create, getById, update, remove, regenerateKey, getLeads, getSessions };

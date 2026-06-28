@@ -12,5 +12,6 @@ router.put('/:id', botController.update);
 router.delete('/:id', botController.remove);
 router.post('/:id/regenerate-key', botController.regenerateKey);
 router.get('/:id/leads', botController.getLeads);
+router.get('/:id/sessions', botController.getSessions);
 
 module.exports = router;

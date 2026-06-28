@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { useAuthStore } from '@/store/authStore';
+// API base URL is set via VITE_API_URL env variable at build time
 
 const api = axios.create({ baseURL: import.meta.env.VITE_API_URL || '/api' });
 

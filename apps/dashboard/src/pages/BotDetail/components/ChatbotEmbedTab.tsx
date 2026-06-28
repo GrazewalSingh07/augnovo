@@ -4,7 +4,92 @@ import type { Bot } from '@/types/bot';
 import Button from '@/components/ui/Button';
 import Widget from 'widget';
 import { useUpdateBot } from '@/hooks/queries';
+import { useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/components/ui/Toast';
+import api from '@/services/client';
+
+function CustomDomainSection({ bot }: { bot: Bot }) {
+  const [domainInput, setDomainInput] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const qc = useQueryClient();
+  const { toast } = useToast();
+  const projectId = bot.project;
+  const customDomain = (bot as any).customDomain;
+
+  const handleAdd = async () => {
+    if (!domainInput.trim() || !projectId) return;
+    setSaving(true);
+    try {
+      await api.post(`/projects/${projectId}/domain`, { domain: domainInput.trim() });
+      qc.invalidateQueries({ queryKey: ['bots'] });
+      toast('Domain added. Configure CNAME in your DNS.', 'success');
+      setDomainInput('');
+    } catch (e: any) {
+      toast(e.response?.data?.message || 'Failed to add domain', 'error');
+    } finally { setSaving(false); }
+  };
+
+  const handleRemove = async () => {
+    if (!projectId || !confirm('Remove custom domain?')) return;
+    try {
+      await api.delete(`/projects/${projectId}/domain`);
+      qc.invalidateQueries({ queryKey: ['bots'] });
+      toast('Domain removed', 'success');
+    } catch { toast('Failed', 'error'); }
+  };
+
+  return (
+    <div className="bg-card border border-border rounded-xl p-6">
+      <div className="flex gap-8">
+        <div className="w-64 shrink-0 pt-2">
+          <div className="flex items-center gap-2 mb-1">
+            <div className="w-5 h-5 rounded-full bg-purple-500/20 flex items-center justify-center text-[10px] text-purple-400 font-bold">6</div>
+            <h3 className="text-white text-sm font-semibold">Custom Chat Domain</h3>
+          </div>
+          <p className="text-muted text-xs leading-relaxed">Use your own domain for the chat page instead of chat.augnovo.com.</p>
+        </div>
+        <div className="flex-1">
+          {customDomain?.domain ? (
+            <div className="space-y-3">
+              <div className="flex items-center gap-3 bg-surface border border-border rounded-lg px-4 py-3">
+                <code className="text-accent text-sm font-mono flex-1">{customDomain.domain}/{bot.slug || '<slug>'}</code>
+                <button onClick={handleRemove} className="text-muted hover:text-red-400 transition-colors"><Trash2 size={14} /></button>
+              </div>
+              <div className="bg-surface border border-border rounded-lg p-4">
+                <p className="text-muted text-xs mb-2">Add this CNAME record in your DNS provider:</p>
+                <div className="grid grid-cols-3 gap-3 text-xs">
+                  <div><span className="text-dim block mb-1">Type</span><span className="text-white font-mono">CNAME</span></div>
+                  <div><span className="text-dim block mb-1">Name</span><span className="text-white font-mono">@</span></div>
+                  <div className="flex items-end gap-2">
+                    <div className="flex-1">
+                      <span className="text-dim block mb-1">Value</span>
+                      <span className="text-white font-mono text-[11px] break-all">{customDomain.cname || 'cname.vercel-dns.com'}</span>
+                    </div>
+                    <button onClick={() => { navigator.clipboard.writeText(customDomain.cname || 'cname.vercel-dns.com'); setCopied(true); setTimeout(() => setCopied(false), 2000); }} className="text-muted hover:text-white transition-colors shrink-0">
+                      {copied ? <Check size={12} className="text-green-400" /> : <Copy size={12} />}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="flex items-center gap-3">
+              <input
+                type="text"
+                value={domainInput}
+                onChange={(e) => setDomainInput(e.target.value)}
+                placeholder="support.yourcompany.com"
+                className="flex-1 bg-input-bg border border-input-border rounded-xl px-4 py-2.5 text-white text-sm outline-none focus:border-accent/60 transition-colors"
+              />
+              <Button onClick={handleAdd} loading={saving} disabled={!domainInput.trim()}>Add Domain</Button>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 interface ChatbotEmbedTabProps {
   bot: Bot;
@@ -333,6 +418,9 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
         </div>
         <div className="flex justify-end mt-4"><Button>Save Changes</Button></div>
       </div>
+
+      {/* Custom Chat Domain — flex layout */}
+      <CustomDomainSection bot={bot} />
 
       {/* Installation Guides — flex layout */}
       <div className="bg-card border border-border rounded-xl p-6">

@@ -7,6 +7,11 @@ const projectSchema = new mongoose.Schema({
   clientName:  { type: String, trim: true },
   description: { type: String, trim: true },
   industry:    { type: String, trim: true },
+  customDomain: {
+    domain:    { type: String, trim: true, lowercase: true },
+    verified:  { type: Boolean, default: false },
+    cname:     { type: String },
+  },
   status:      { type: String, enum: ['active', 'inactive'], default: 'active' },
 }, { timestamps: true });
 

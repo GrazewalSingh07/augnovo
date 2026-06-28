@@ -4,6 +4,11 @@ export interface Project {
   clientName?: string;
   description?: string;
   industry?: string;
+  customDomain?: {
+    domain: string;
+    verified: boolean;
+    cname: string;
+  };
   status: 'active' | 'inactive';
   botCount?: number;
   docCount?: number;

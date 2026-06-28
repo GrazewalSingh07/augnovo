@@ -12,6 +12,8 @@ router.get('/:id', projectController.getById);
 router.put('/:id', projectController.update);
 router.delete('/:id', projectController.remove);
 
+router.post('/:id/domain', projectController.setDomain);
+router.delete('/:id/domain', projectController.removeDomainFromProject);
 router.get('/:id/bots', projectController.listBots);
 router.post('/:id/bots', projectController.createBot);
 

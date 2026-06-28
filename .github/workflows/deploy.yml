@@ -36,6 +36,8 @@ jobs:
       - name: Deploy backend to ECS
         run: |
           aws ecs update-service --cluster $ECS_CLUSTER --service augnovo-backend --force-new-deployment
+        # Note: VERCEL_TOKEN and VERCEL_PROJECT_ID must be set in the ECS task definition
+        # for custom domain management to work in production
 
   # ── Build & push AI service image, then deploy ───────────────────
   deploy-ai-service:

@@ -1,10 +1,8 @@
-'use client';
-
 import { useState, useRef, useEffect } from 'react';
-import { useParams } from 'next/navigation';
 import ReactMarkdown from 'react-markdown';
+import { getSlug } from './getSlug';
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://api.augnovo.com';
+const API_URL = import.meta.env.VITE_API_URL || 'https://api.augnovo.com';
 
 interface ChatMessage {
   role: 'user' | 'assistant';
@@ -46,9 +44,7 @@ function BotMessage({ content }: { content: string }) {
 }
 
 export default function ChatPage() {
-  const params = useParams();
-  const slug = params.slug as string;
-
+  const slug = getSlug();
   const [config, setConfig] = useState<BotConfig | null>(null);
   const [error, setError] = useState('');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -59,7 +55,7 @@ export default function ChatPage() {
 
   useEffect(() => {
     if (!slug) {
-      setError('No bot specified.');
+      setError('Bot not found. Check the URL and try again.');
       return;
     }
 

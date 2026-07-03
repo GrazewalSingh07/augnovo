@@ -6,7 +6,7 @@ import OverviewTab from './components/OverviewTab';
 import ChatbotEmbedTab from './components/ChatbotEmbedTab';
 import KnowledgeBaseTab from './components/KnowledgeBaseTab';
 import LeadsTab from './components/LeadsTab';
-import Widget from 'widget';
+import WidgetPreview from '@/components/WidgetPreview';
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
@@ -136,7 +136,7 @@ export default function BotDetail() {
       {activeTab === 'leads' && <LeadsTab botId={bot._id} />}
 
       {/* Floating test chat widget */}
-      <Widget
+      <WidgetPreview
         theme={{
           primaryColor,
           secondaryColor,

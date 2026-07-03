@@ -92,14 +92,33 @@ const saveLead = async (botId, { sessionId, fields, apiKey }) => {
   return lead;
 };
 
-const getWidgetConfig = async (botId, apiKey) => {
-  const bot = await Bot.findOne({ _id: botId, apiKey, isActive: true }).select('theme name leadCapture supportEmail slug');
+const validateEmbed = async (apiKey, origin) => {
+  const bot = await Bot.findOne({ apiKey, isActive: true })
+    .select('theme name leadCapture supportEmail allowedDomains');
   if (!bot) {
     const err = new Error('Invalid bot or API key');
     err.status = 403;
     throw err;
   }
-  return { theme: bot.theme, name: bot.name, leadCapture: bot.leadCapture, supportEmail: bot.supportEmail };
+
+  // Check origin against whitelisted domains
+  if (bot.allowedDomains?.length) {
+    const hostname = origin ? new URL(origin).hostname : null;
+    const allowed = bot.allowedDomains.some(d => hostname === d.domain || hostname?.endsWith('.' + d.domain));
+    if (!allowed) {
+      const err = new Error('Domain not authorized');
+      err.status = 403;
+      throw err;
+    }
+  }
+
+  return {
+    botId: bot._id,
+    theme: bot.theme,
+    name: bot.name,
+    leadCapture: bot.leadCapture,
+    supportEmail: bot.supportEmail,
+  };
 };
 
 const getWidgetConfigBySlug = async (slug) => {
@@ -112,4 +131,4 @@ const getWidgetConfigBySlug = async (slug) => {
   return { botId: bot._id, apiKey: bot.apiKey, theme: bot.theme, name: bot.name, leadCapture: bot.leadCapture, supportEmail: bot.supportEmail };
 };
 
-module.exports = { streamWidgetChat, saveLead, getWidgetConfig, getWidgetConfigBySlug };
+module.exports = { streamWidgetChat, saveLead, validateEmbed, getWidgetConfigBySlug };

@@ -98,8 +98,8 @@ jobs:
       - name: Invalidate CloudFront cache
         run: aws cloudfront create-invalidation --distribution-id E2RXMYYIM8V4GK --paths "/*"
 
-  # ── Deploy widget-host to Vercel ─────────────────────────────────
-  deploy-widget:
+  # ── Deploy widget-host to S3 + CloudFront ────────────────────────
+  deploy-widget-host:
     runs-on: ubuntu-latest
     environment: Production
     steps:
@@ -110,13 +110,23 @@ jobs:
           node-version: 20
           cache: npm
 
-      - run: npm ci
+      - run: cd apps/widget-host && npm install
 
-      - name: Build widget bundle
-        run: npm run build --workspace=apps/widget
-
-      - name: Deploy widget-host to Vercel
-        run: npx vercel deploy apps/widget-host --prod --token=${{ secrets.VERCEL_TOKEN }}
+      - name: Build widget-host
+        run: cd apps/widget-host && npm run build
         env:
-          VERCEL_ORG_ID: team_HKLdr9xPZjuu0iILQU69X4Le
-          VERCEL_PROJECT_ID: prj_KutLhWINSMkrAFtCRTndXbUmkzfC
+          VITE_API_URL: ${{ secrets.VITE_API_URL }}
+          VITE_BASE_DOMAIN: chat.augnovo.com
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Sync to S3
+        run: aws s3 sync apps/widget-host/dist s3://${{ vars.WIDGET_S3_BUCKET || 'augnovo-widget-host' }} --delete
+
+      - name: Invalidate CloudFront cache
+        run: aws cloudfront create-invalidation --distribution-id ${{ vars.WIDGET_CF_DISTRIBUTION_ID }} --paths "/*"

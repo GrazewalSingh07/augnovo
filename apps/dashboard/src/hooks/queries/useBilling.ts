@@ -1,0 +1,56 @@
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import api from '@/services/client';
+
+export const usePlans = () =>
+  useQuery({
+    queryKey: ['plans'],
+    queryFn: () => api.get('/billing/plans').then((r) => r.data),
+  });
+
+export const useSubscription = () =>
+  useQuery({
+    queryKey: ['subscription'],
+    queryFn: () => api.get('/billing/subscription').then((r) => r.data),
+  });
+
+export const usePayments = () =>
+  useQuery({
+    queryKey: ['payments'],
+    queryFn: () => api.get('/billing/payments').then((r) => r.data),
+  });
+
+export const usePaymentMethods = () =>
+  useQuery({
+    queryKey: ['payment-methods'],
+    queryFn: () => api.get('/billing/payment-methods').then((r) => r.data),
+  });
+
+export const useCheckout = () =>
+  useMutation({
+    mutationFn: ({ planId, interval }: { planId: string; interval: string }) =>
+      api.post('/billing/checkout', { planId, interval }).then((r) => r.data),
+  });
+
+export const useCancelSubscription = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.post('/billing/cancel').then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['subscription'] }),
+  });
+};
+
+export const useResumeSubscription = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.post('/billing/resume').then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['subscription'] }),
+  });
+};
+
+export const usePortal = () =>
+  useMutation({
+    mutationFn: () => api.post('/billing/portal').then((r) => r.data),
+    onSuccess: (data) => {
+      if (data.url) window.location.href = data.url;
+    },
+  });

@@ -1,39 +1,172 @@
+import { useState } from 'react';
+import { CreditCard, AlertTriangle, X } from 'lucide-react';
 import Badge from '@/components/ui/Badge';
 import ProgressBar from '@/components/ui/ProgressBar';
-import { CURRENT_PLAN } from '@/constants/billing';
+import { useSubscription, usePaymentMethods, useCancelSubscription, useResumeSubscription } from '@/hooks/queries';
+
+const CANCEL_REASONS = [
+  'Too expensive',
+  'Not using it enough',
+  'Missing features I need',
+  'Switching to a competitor',
+  'Technical issues',
+  'Just testing / temporary project',
+  'Other',
+];
 
 export default function CurrentPlanCard() {
-  const plan = CURRENT_PLAN;
+  const { data: sub, isLoading } = useSubscription();
+  const { data: methods = [] } = usePaymentMethods();
+  const cancel = useCancelSubscription();
+  const resume = useResumeSubscription();
+  const [showCancelModal, setShowCancelModal] = useState(false);
+  const [cancelReason, setCancelReason] = useState('');
+  const [cancelNote, setCancelNote] = useState('');
+
+  if (isLoading) {
+    return <div className="bg-card border border-border rounded-xl p-6 h-40 animate-pulse" />;
+  }
+
+  if (!sub) {
+    return (
+      <div className="bg-card border border-border rounded-xl p-6">
+        <p className="text-muted text-sm">No active subscription. Choose a plan below to get started.</p>
+      </div>
+    );
+  }
+
+  const plan = sub.plan;
+  const usage = [
+    { label: 'Messages', used: sub.usage?.messagesThisMonth?.toLocaleString() || '0', total: plan.limits?.messagesPerMonth?.toLocaleString() || '—', percent: plan.limits?.messagesPerMonth ? Math.round((sub.usage?.messagesThisMonth / plan.limits.messagesPerMonth) * 100) : 0 },
+    { label: 'Bots', used: String(sub.usage?.bots || 0), total: String(plan.limits?.bots || '—'), percent: plan.limits?.bots ? Math.round((sub.usage?.bots / plan.limits.bots) * 100) : 0 },
+  ];
+
+  const renewDate = sub.currentPeriodEnd ? new Date(sub.currentPeriodEnd).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) : null;
+  const defaultCard = methods[0];
+
+  const handleCancel = () => {
+    cancel.mutate(undefined, { onSuccess: () => setShowCancelModal(false) });
+  };
 
   return (
-    <div className="bg-card border border-border rounded-xl p-6">
-      {/* Header */}
-      <div className="flex items-start justify-between mb-2">
-        <div className="flex items-center gap-3">
-          <h2 className="text-white text-xl font-bold">{plan.name}</h2>
-          <Badge variant="green">Active</Badge>
-        </div>
-        <div className="text-right">
-          <span className="text-white text-3xl font-bold">${plan.price}</span>
-          <span className="text-muted text-sm">/{plan.period}</span>
-        </div>
-      </div>
-      <p className="text-muted text-sm mb-6">
-        Your plan automatically renews on {plan.renewalDate}.
-      </p>
-
-      {/* Usage stats */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {plan.usage.map((item) => (
-          <div key={item.label} className="bg-surface border border-border rounded-xl p-4">
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-muted text-xs font-medium">{item.label}</span>
-              <span className="text-muted text-xs">{item.used} / {item.total}</span>
+    <>
+      <div className="space-y-4">
+        {/* Plan card */}
+        <div className="bg-card border border-border rounded-xl p-6">
+          <div className="flex items-start justify-between mb-2">
+            <div className="flex items-center gap-3">
+              <h2 className="text-white text-xl font-bold">{plan.name}</h2>
+              <Badge variant={sub.cancelAtPeriodEnd ? 'yellow' : 'green'}>
+                {sub.cancelAtPeriodEnd ? 'Cancelling' : sub.status}
+              </Badge>
             </div>
-            <ProgressBar value={item.percent} max={100} />
+            <div className="text-right">
+              <span className="text-white text-3xl font-bold">{plan.isFree ? 'Free' : `$${plan.price}`}</span>
+              {!plan.isFree && <span className="text-muted text-sm">/mo</span>}
+            </div>
           </div>
-        ))}
+
+          {sub.cancelAtPeriodEnd ? (
+            <div className="flex items-center gap-2 mb-6">
+              <AlertTriangle size={14} className="text-yellow-400" />
+              <p className="text-yellow-400/80 text-sm">
+                Your plan will cancel on {renewDate}.
+                <button onClick={() => resume.mutate()} disabled={resume.isPending} className="text-accent hover:underline ml-1">
+                  Resume subscription
+                </button>
+              </p>
+            </div>
+          ) : renewDate ? (
+            <p className="text-muted text-sm mb-6">Your plan renews on {renewDate}.</p>
+          ) : <div className="mb-6" />}
+
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            {usage.map((item) => (
+              <div key={item.label} className="bg-surface border border-border rounded-xl p-4">
+                <div className="flex items-center justify-between mb-3">
+                  <span className="text-muted text-xs font-medium">{item.label}</span>
+                  <span className="text-muted text-xs">{item.used} / {item.total}</span>
+                </div>
+                <ProgressBar value={item.percent} max={100} />
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Payment method — only for paid plans */}
+        {!plan.isFree && defaultCard && (
+          <div className="bg-card border border-border rounded-xl p-6">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 bg-surface border border-border rounded-lg flex items-center justify-center">
+                <CreditCard size={16} className="text-muted" />
+              </div>
+              <div>
+                <p className="text-white text-sm font-medium capitalize">{defaultCard.brand} •••• {defaultCard.last4}</p>
+                <p className="text-muted text-xs">Expires {defaultCard.expMonth}/{defaultCard.expYear}</p>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
-    </div>
+
+      {/* Cancel modal */}
+      {showCancelModal && (
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50">
+          <div className="bg-card border border-border rounded-2xl w-[440px] p-6">
+            <div className="flex items-center justify-between mb-5">
+              <h3 className="text-white text-lg font-semibold">Cancel subscription</h3>
+              <button onClick={() => setShowCancelModal(false)} className="text-muted hover:text-white"><X size={18} /></button>
+            </div>
+
+            <p className="text-muted text-sm mb-5">
+              We're sorry to see you go. Your {plan.name} plan will remain active until <span className="text-white font-medium">{renewDate}</span>. You won't be charged again.
+            </p>
+
+            <p className="text-white text-sm font-medium mb-3">Why are you cancelling?</p>
+            <div className="space-y-2 mb-4">
+              {CANCEL_REASONS.map((reason) => (
+                <label key={reason} className="flex items-center gap-3 cursor-pointer group">
+                  <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center transition-colors ${
+                    cancelReason === reason ? 'border-accent bg-accent' : 'border-border group-hover:border-muted'
+                  }`}>
+                    {cancelReason === reason && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
+                  </div>
+                  <span className="text-sm text-gray-300">{reason}</span>
+                </label>
+              ))}
+            </div>
+
+            {cancelReason === 'Other' && (
+              <textarea
+                value={cancelNote}
+                onChange={(e) => setCancelNote(e.target.value)}
+                placeholder="Tell us more (optional)..."
+                rows={3}
+                className="w-full bg-surface border border-border rounded-xl px-4 py-3 text-white text-sm outline-none focus:border-accent/50 resize-none mb-4"
+              />
+            )}
+
+            <div className="flex justify-end gap-3 mt-2">
+              <button onClick={() => setShowCancelModal(false)} className="px-4 py-2.5 text-sm text-muted hover:text-white transition-colors">
+                Keep my plan
+              </button>
+              <button
+                onClick={handleCancel}
+                disabled={!cancelReason || cancel.isPending}
+                className="bg-red-500/10 text-red-400 hover:bg-red-500/20 px-5 py-2.5 rounded-xl text-sm font-medium disabled:opacity-40 transition-colors"
+              >
+                {cancel.isPending ? 'Cancelling...' : 'Cancel subscription'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   );
+}
+
+// Export the trigger for use from settings or other pages
+export function useCancelTrigger() {
+  const [show, setShow] = useState(false);
+  return { showCancelModal: show, openCancel: () => setShow(true), closeCancelHandler: () => setShow(false) };
 }

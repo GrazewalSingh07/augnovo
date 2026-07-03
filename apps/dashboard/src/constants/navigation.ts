@@ -28,5 +28,5 @@ export const SIDEBAR_NAV: NavItem[] = [
       { id: 'billing-history', label: 'Billing History',   path: '/billing/history' },
     ],
   },
-  { id: 'settings',  label: 'Settings',  icon: Settings,       path: '/settings' },
+  { id: 'settings',  label: 'Account & Settings',  icon: Settings, path: '/settings' },
 ];

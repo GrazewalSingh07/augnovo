@@ -8,6 +8,7 @@ import Projects from '@/pages/Projects';
 import ProjectDetail from '@/pages/ProjectDetail';
 import Billing from '@/pages/Billing';
 import BillingHistory from '@/pages/BillingHistory';
+import Checkout from '@/pages/Billing/Checkout';
 import Settings from '@/pages/Settings';
 import BotDetail from '@/pages/BotDetail';
 import Layout from '@/components/layout/Layout';
@@ -28,6 +29,7 @@ export default function App() {
           <Route path="projects"              element={<Projects />} />
           <Route path="projects/:id"          element={<ProjectDetail />} />
           <Route path="billing"               element={<Billing />} />
+          <Route path="billing/checkout"      element={<Checkout />} />
           <Route path="billing/history"       element={<BillingHistory />} />
           <Route path="settings"              element={<Settings />} />
           <Route path="bots/:id"              element={<BotDetail />} />

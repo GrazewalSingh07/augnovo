@@ -1,0 +1,271 @@
+import { useState, useRef, useEffect } from 'react';
+import ReactMarkdown from 'react-markdown';
+
+const API_URL = import.meta.env.VITE_API_URL || 'https://api.augnovo.com';
+
+interface ChatMessage {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+interface BotConfig {
+  botId: string;
+  theme: {
+    primaryColor: string;
+    secondaryColor: string;
+    backgroundColor: string;
+    userBubbleColor: string;
+    botBubbleColor: string;
+    textColor: string;
+    botName: string;
+    welcomeMessage: string;
+    avatarUrl?: string | null;
+  };
+  leadCapture?: {
+    enabled?: boolean;
+    askAfterMessages?: number;
+    fields?: { key: string; label: string; type: string; required: boolean; placeholder?: string }[];
+  };
+  supportEmail?: string;
+}
+
+function BotMessage({ content }: { content: string }) {
+  return (
+    <ReactMarkdown
+      components={{
+        p: ({ children }) => <p className="my-1">{children}</p>,
+        ul: ({ children }) => <ul className="list-disc ml-4 my-1">{children}</ul>,
+        ol: ({ children }) => <ol className="list-decimal ml-4 my-1">{children}</ol>,
+        li: ({ children }) => <li className="my-0.5">{children}</li>,
+        strong: ({ children }) => <strong className="font-semibold">{children}</strong>,
+        code: ({ children }) => <code className="bg-white/10 px-1 py-0.5 rounded text-xs">{children}</code>,
+        pre: ({ children }) => <pre className="bg-white/10 p-2 rounded my-1 overflow-x-auto text-xs">{children}</pre>,
+      }}
+    >
+      {content}
+    </ReactMarkdown>
+  );
+}
+
+export default function EmbedPage() {
+  const [config, setConfig] = useState<BotConfig | null>(null);
+  const [apiKey, setApiKey] = useState('');
+  const [error, setError] = useState('');
+  const [isOpen, setIsOpen] = useState(false);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [input, setInput] = useState('');
+  const [streaming, setStreaming] = useState(false);
+  const [sessionId] = useState(() => `s_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);
+  const [leadSubmitted, setLeadSubmitted] = useState(false);
+  const [showLeadForm, setShowLeadForm] = useState(false);
+  const [leadForm, setLeadForm] = useState<Record<string, string>>({});
+  const bottomRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handler = (e: MessageEvent) => {
+      if (e.data?.type !== 'augnovo:init') return;
+      const key = e.data.key;
+      if (!key) return;
+      setApiKey(key);
+
+      fetch(`${API_URL}/api/widget/embed/validate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ apiKey: key }),
+      })
+        .then((r) => {
+          if (!r.ok) throw new Error('Unauthorized');
+          return r.json();
+        })
+        .then((data) => setConfig(data))
+        .catch(() => setError('Unauthorized'));
+    };
+
+    window.addEventListener('message', handler);
+    return () => window.removeEventListener('message', handler);
+  }, []);
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages, showLeadForm]);
+
+  const userMessageCount = messages.filter((m) => m.role === 'user').length;
+  const shouldShowLead = config?.leadCapture?.enabled && !leadSubmitted && userMessageCount >= (config.leadCapture.askAfterMessages ?? 3);
+
+  useEffect(() => {
+    if (shouldShowLead && !showLeadForm) setShowLeadForm(true);
+  }, [shouldShowLead, showLeadForm]);
+
+  const submitLead = async () => {
+    if (!config || !Object.values(leadForm).some((v) => v.trim())) return;
+    try {
+      await fetch(`${API_URL}/api/widget/${config.botId}/lead`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fields: leadForm, apiKey, sessionId }),
+      });
+    } catch {}
+    setLeadSubmitted(true);
+    setShowLeadForm(false);
+  };
+
+  const sendMessage = async () => {
+    const q = input.trim();
+    if (!q || streaming || !config) return;
+    setInput('');
+    setMessages((m) => [...m, { role: 'user', content: q }, { role: 'assistant', content: '' }]);
+    setStreaming(true);
+
+    try {
+      const res = await fetch(`${API_URL}/api/widget/${config.botId}/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question: q, apiKey, sessionId, history: messages.slice(-8) }),
+      });
+      const reader = res.body?.getReader();
+      const decoder = new TextDecoder();
+      let fullText = '';
+
+      while (reader) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        for (const line of decoder.decode(value).split('\n')) {
+          if (!line.startsWith('data: ')) continue;
+          const data = line.slice(6);
+          if (data === '[DONE]') break;
+          try {
+            const { content } = JSON.parse(data);
+            if (content) {
+              fullText += content;
+              setMessages((m) => {
+                const updated = [...m];
+                updated[updated.length - 1] = { role: 'assistant', content: fullText };
+                return updated;
+              });
+            }
+          } catch {}
+        }
+      }
+    } catch {
+      setMessages((m) => {
+        const updated = [...m];
+        updated[updated.length - 1] = { role: 'assistant', content: 'Something went wrong. Please try again.' };
+        return updated;
+      });
+    } finally {
+      setStreaming(false);
+    }
+  };
+
+  const leadFields = config?.leadCapture?.fields || [
+    { key: 'name', label: 'Name', type: 'text', required: false, placeholder: 'Your name' },
+    { key: 'email', label: 'Email', type: 'email', required: false, placeholder: 'your@email.com' },
+    { key: 'phone', label: 'Phone', type: 'tel', required: false, placeholder: 'Phone number' },
+  ];
+
+  if (!config && !error) return <div className="h-screen bg-transparent" />;
+  if (error) return <div className="h-screen bg-transparent" />;
+
+  const { theme } = config!;
+
+  return (
+    <div className="h-screen flex flex-col items-end justify-end p-4 bg-transparent font-sans">
+      {/* Chat window */}
+      <div
+        className={`rounded-2xl shadow-2xl overflow-hidden flex flex-col w-[370px] origin-bottom-right transition-all duration-300 ease-in-out ${
+          isOpen ? 'scale-100 opacity-100 translate-y-0 mb-4' : 'scale-0 opacity-0 translate-y-4 pointer-events-none h-0'
+        }`}
+        style={{ maxHeight: 520, backgroundColor: theme.backgroundColor, color: theme.textColor }}
+      >
+        {/* Header */}
+        <div className="flex items-center justify-between px-4 py-3 shrink-0" style={{ backgroundColor: theme.primaryColor }}>
+          <div className="flex items-center gap-2">
+            {theme.avatarUrl ? (
+              <img src={theme.avatarUrl} alt="" className="w-7 h-7 rounded-full object-cover" />
+            ) : (
+              <div className="w-7 h-7 rounded-full bg-white/20 flex items-center justify-center text-xs font-bold">
+                {theme.botName?.[0]?.toUpperCase()}
+              </div>
+            )}
+            <span className="text-sm font-semibold">{theme.botName}</span>
+          </div>
+          <div className="flex items-center gap-1">
+            <button onClick={() => setIsOpen(false)} className="opacity-70 hover:opacity-100 p-1 transition-opacity">
+              <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}><path d="M5 12h14" /></svg>
+            </button>
+            <button onClick={() => { setIsOpen(false); setMessages([]); }} className="opacity-70 hover:opacity-100 p-1 transition-opacity">
+              <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}><path d="M18 6L6 18M6 6l12 12" /></svg>
+            </button>
+          </div>
+        </div>
+
+        {/* Messages */}
+        <div className="flex-1 overflow-y-auto p-4 space-y-3" style={{ maxHeight: 380 }}>
+          {messages.length === 0 && <p className="text-center text-sm opacity-50 py-6">{theme.welcomeMessage}</p>}
+          {messages.map((msg, i) => {
+            const isUser = msg.role === 'user';
+            return (
+              <div key={i} className={`max-w-[85%] ${isUser ? 'ml-auto' : ''}`}>
+                <div
+                  className={`rounded-xl px-3 py-2.5 text-sm leading-relaxed ${isUser ? 'rounded-br-sm' : 'rounded-bl-sm'}`}
+                  style={{ backgroundColor: isUser ? theme.userBubbleColor : theme.botBubbleColor, color: theme.textColor }}
+                >
+                  {msg.content ? (
+                    isUser ? msg.content : <BotMessage content={msg.content} />
+                  ) : streaming && !isUser && i === messages.length - 1 ? (
+                    <span className="flex gap-1">
+                      <span className="w-1.5 h-1.5 rounded-full bg-current opacity-40 animate-pulse" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-current opacity-40 animate-pulse [animation-delay:0.2s]" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-current opacity-40 animate-pulse [animation-delay:0.4s]" />
+                    </span>
+                  ) : null}
+                </div>
+              </div>
+            );
+          })}
+          {showLeadForm && (
+            <div className="rounded-xl p-3 space-y-2" style={{ backgroundColor: theme.botBubbleColor }}>
+              <p className="text-xs opacity-70">Want us to follow up? Leave your details (optional)</p>
+              {leadFields.map((field) =>
+                field.type === 'textarea' ? (
+                  <textarea key={field.key} placeholder={field.placeholder || field.label} value={leadForm[field.key] || ''} onChange={(e) => setLeadForm((f) => ({ ...f, [field.key]: e.target.value }))} rows={2} className="w-full bg-white/10 rounded-lg px-3 py-1.5 text-xs outline-none placeholder:opacity-40 resize-none" style={{ color: theme.textColor }} />
+                ) : (
+                  <input key={field.key} type={field.type || 'text'} placeholder={field.placeholder || field.label} value={leadForm[field.key] || ''} onChange={(e) => setLeadForm((f) => ({ ...f, [field.key]: e.target.value }))} className="w-full bg-white/10 rounded-lg px-3 py-1.5 text-xs outline-none placeholder:opacity-40" style={{ color: theme.textColor }} />
+                ),
+              )}
+              <div className="flex gap-2">
+                <button onClick={submitLead} className="flex-1 rounded-lg py-1.5 text-xs font-medium" style={{ backgroundColor: theme.primaryColor, color: theme.textColor }}>Submit</button>
+                <button onClick={() => { setShowLeadForm(false); setLeadSubmitted(true); }} className="rounded-lg py-1.5 px-3 text-xs opacity-50 hover:opacity-80">Skip</button>
+              </div>
+            </div>
+          )}
+          <div ref={bottomRef} />
+        </div>
+
+        {/* Input */}
+        <div className="px-3 py-3 shrink-0 border-t border-white/[0.08]">
+          <form onSubmit={(e) => { e.preventDefault(); sendMessage(); }} className="flex items-center gap-2 rounded-full px-4 py-2.5 bg-white/[0.06]">
+            <input type="text" value={input} onChange={(e) => setInput(e.target.value)} placeholder="Type your message..." className="flex-1 bg-transparent text-sm placeholder:opacity-40 outline-none" style={{ color: theme.textColor }} disabled={streaming} />
+            <button type="submit" disabled={streaming || !input.trim()} className="w-7 h-7 rounded-full flex items-center justify-center disabled:opacity-40 transition-opacity" style={{ backgroundColor: theme.primaryColor }}>
+              <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth={2.5}><path d="M22 2L11 13M22 2L15 22l-4-9-9-4 20-7z" /></svg>
+            </button>
+          </form>
+          {config!.supportEmail && (
+            <div className="text-center mt-1">
+              <a href={`mailto:${config!.supportEmail}`} className="text-[10px] opacity-40 hover:opacity-70 transition-opacity">Need help? Email {config!.supportEmail}</a>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Launcher */}
+      <button onClick={() => setIsOpen(!isOpen)} className="w-14 h-14 rounded-full shadow-xl flex items-center justify-center transition-all duration-200 hover:scale-105" style={{ backgroundColor: theme.primaryColor }}>
+        {isOpen ? (
+          <svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth={2.5}><path d="M18 6L6 18M6 6l12 12" /></svg>
+        ) : (
+          <svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth={2}><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" /></svg>
+        )}
+      </button>
+    </div>
+  );
+}

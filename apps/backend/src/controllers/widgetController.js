@@ -11,8 +11,10 @@ const saveLead = wrapController('widget', async (req, res) => {
   res.json(lead);
 });
 
-const getConfig = wrapController('widget', async (req, res) => {
-  const config = await widgetService.getWidgetConfig(req.params.botId, req.query.apiKey);
+const validateEmbed = wrapController('widget', async (req, res) => {
+  const { apiKey } = req.body;
+  const origin = req.get('origin') || req.get('referer') || '';
+  const config = await widgetService.validateEmbed(apiKey, origin);
   res.json(config);
 });
 
@@ -21,4 +23,4 @@ const getConfigBySlug = wrapController('widget', async (req, res) => {
   res.json(config);
 });
 
-module.exports = { chat, saveLead, getConfig, getConfigBySlug };
+module.exports = { chat, saveLead, validateEmbed, getConfigBySlug };

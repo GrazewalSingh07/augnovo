@@ -2,7 +2,7 @@ import { useState, useRef } from 'react';
 import { Copy, Check, Plus, Trash2, Globe, BookOpen, Code, Layout } from 'lucide-react';
 import type { Bot } from '@/types/bot';
 import Button from '@/components/ui/Button';
-import Widget from 'widget';
+import WidgetPreview from '@/components/WidgetPreview';
 import { useUpdateBot } from '@/hooks/queries';
 import { useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/components/ui/Toast';
@@ -154,9 +154,8 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
     reader.readAsDataURL(file);
   };
 
-  const widgetUrl = 'https://app.augnovo.com/widget.js';
-  const apiBaseUrl = 'https://au-1960823ef7934b98bfca871a8e3235e4.ecs.us-east-1.on.aws';
-  const embedCode = `<script src="${widgetUrl}" data-bot-id="${bot._id}" data-api-key="${bot.apiKey}" data-api-url="${apiBaseUrl}"></script>`;
+  const loaderUrl = 'https://chat.augnovo.com/loader.js';
+  const embedCode = `<script src="${loaderUrl}" data-key="${bot.apiKey}"></script>`;
 
   const copyText = (text: string, key: string) => {
     navigator.clipboard.writeText(text);
@@ -234,7 +233,7 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
 
               {/* Chat widget preview — always open, non-interactive */}
               <div className="absolute bottom-4 right-4">
-                <Widget
+                <WidgetPreview
                   theme={{ primaryColor, secondaryColor, backgroundColor, userBubbleColor, botBubbleColor, textColor, botName: chatbotName, avatarUrl, welcomeMessage }}
                   previewMessages={SAMPLE_MESSAGES.map(m => ({ role: m.role as 'user' | 'bot', content: m.text, time: m.time }))}
                   preview
@@ -327,10 +326,8 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
           <div className="flex-1">
             <div className="bg-[#0a0a14] border border-[#252535] rounded-xl p-6 font-mono text-xs leading-relaxed mb-4">
               <span className="text-gray-500">&lt;</span><span className="text-[#4EC9B0]">script</span>{'\n'}
-              {'  '}<span className="text-[#9CDCFE]">src</span><span className="text-gray-500">=</span><span className="text-[#CE9178]">"{widgetUrl}"</span>{'\n'}
-              {'  '}<span className="text-[#9CDCFE]">data-bot-id</span><span className="text-gray-500">=</span><span className="text-[#CE9178]">"{bot._id}"</span>{'\n'}
-              {'  '}<span className="text-[#9CDCFE]">data-api-key</span><span className="text-gray-500">=</span><span className="text-[#CE9178]">"{bot.apiKey}"</span>{'\n'}
-              {'  '}<span className="text-[#9CDCFE]">data-api-url</span><span className="text-gray-500">=</span><span className="text-[#CE9178]">"{apiBaseUrl}"</span>{'\n'}
+              {'  '}<span className="text-[#9CDCFE]">src</span><span className="text-gray-500">=</span><span className="text-[#CE9178]">"{loaderUrl}"</span>{'\n'}
+              {'  '}<span className="text-[#9CDCFE]">data-key</span><span className="text-gray-500">=</span><span className="text-[#CE9178]">"{bot.apiKey}"</span>{'\n'}
               <span className="text-gray-500">&gt;&lt;/</span><span className="text-[#4EC9B0]">script</span><span className="text-gray-500">&gt;</span>
             </div>
             <div className="flex justify-end">
@@ -367,8 +364,8 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
               {slug && (
                 <div className="flex items-center gap-2 bg-surface border border-border rounded-lg px-4 py-3">
                   <span className="text-muted text-xs">Your bot will be live at:</span>
-                  <code className="text-accent text-xs font-mono">chat.augnovo.com/{slug}</code>
-                  <button type="button" onClick={() => copyText(`https://chat.augnovo.com/${slug}`, 'slug')} className="ml-auto text-muted hover:text-white transition-colors">
+                  <code className="text-accent text-xs font-mono">{slug}.chat.augnovo.com</code>
+                  <button type="button" onClick={() => copyText(`https://${slug}.chat.augnovo.com`, 'slug')} className="ml-auto text-muted hover:text-white transition-colors">
                     {copied === 'slug' ? <Check size={14} className="text-green-400" /> : <Copy size={14} />}
                   </button>
                 </div>

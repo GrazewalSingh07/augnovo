@@ -49,7 +49,8 @@
       "Bash(docker login:*)",
       "Bash(docker build:*)",
       "Bash(aws ecs update-service:*)",
-      "Bash(aws ecs describe-services:*)"
+      "Bash(aws ecs describe-services:*)",
+      "Bash(grep -E '\\\\.\\(ts|tsx|js|json\\)$')"
     ]
   }
 }

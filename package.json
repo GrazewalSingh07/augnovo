@@ -5,14 +5,19 @@
   "workspaces": [
     "apps/dashboard",
     "apps/backend",
-    "apps/widget",
+    "apps/internal/backend",
+    "apps/internal/dashboard",
     "packages/*"
   ],
   "scripts": {
-    "dev": "concurrently \"pnpm --filter backend dev\" \"pnpm --filter dashboard dev\" \"pnpm --filter widget dev\" \"cd apps/ai-service && uvicorn main:app --reload --port 8000\"",
+    "dev": "concurrently \"pnpm --filter backend dev\" \"pnpm --filter dashboard dev\" \"cd apps/ai-service && uvicorn main:app --reload --port 8000\"",
     "dev:backend": "pnpm --filter backend dev",
     "dev:dashboard": "pnpm --filter dashboard dev",
-    "dev:ai": "cd apps/ai-service && uvicorn main:app --reload --port 8000"
+    "dev:ai": "cd apps/ai-service && uvicorn main:app --reload --port 8000",
+    "dev:internal": "concurrently \"pnpm --filter internal-backend dev\" \"pnpm --filter internal-dashboard dev\"",
+    "dev:internal-backend": "pnpm --filter internal-backend dev",
+    "dev:internal-dashboard": "pnpm --filter internal-dashboard dev",
+    "dev:widget-host": "cd apps/widget-host && npm run dev"
   },
   "devDependencies": {
     "concurrently": "^8.2.2"

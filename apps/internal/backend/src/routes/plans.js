@@ -1,0 +1,121 @@
+const express = require('express');
+const Stripe = require('stripe');
+const { Plan } = require('@augnovo/db');
+const { protect } = require('../middleware/auth');
+const { STRIPE_SECRET_KEY } = require('../config');
+
+const router = express.Router();
+router.use(protect);
+
+const getStripe = () => {
+  if (!STRIPE_SECRET_KEY) throw Object.assign(new Error('Stripe not configured'), { status: 500 });
+  return new Stripe(STRIPE_SECRET_KEY);
+};
+
+// List all plans
+router.get('/', async (_req, res) => {
+  const plans = await Plan.find().sort({ sortOrder: 1 }).lean();
+  res.json(plans);
+});
+
+// Create plan — also creates Stripe product + prices
+router.post('/', async (req, res) => {
+  const data = req.body;
+  const stripe = getStripe();
+
+  // Create Stripe product + prices for paid plans
+  if (!data.isFree && data.price > 0) {
+    const product = await stripe.products.create({
+      name: data.name,
+      metadata: { slug: data.slug },
+    });
+
+    const monthlyPrice = await stripe.prices.create({
+      product: product.id,
+      unit_amount: Math.round(data.price * 100),
+      currency: 'usd',
+      recurring: { interval: 'month' },
+    });
+
+    const yearlyPrice = await stripe.prices.create({
+      product: product.id,
+      unit_amount: Math.round(data.price * 12 * 0.8 * 100),
+      currency: 'usd',
+      recurring: { interval: 'year' },
+    });
+
+    data.stripe = {
+      productId: product.id,
+      monthlyPriceId: monthlyPrice.id,
+      yearlyPriceId: yearlyPrice.id,
+    };
+  }
+
+  const plan = await Plan.create(data);
+  res.status(201).json(plan);
+});
+
+// Update plan — updates Stripe product name if changed
+router.put('/:id', async (req, res) => {
+  const existing = await Plan.findById(req.params.id);
+  if (!existing) return res.status(404).json({ message: 'Plan not found' });
+
+  const data = req.body;
+  const stripe = getStripe();
+
+  // If name changed and has Stripe product, update it
+  if (data.name && data.name !== existing.name && existing.stripe?.productId) {
+    await stripe.products.update(existing.stripe.productId, { name: data.name });
+  }
+
+  // If price changed and has Stripe product, create new prices
+  if (data.price && data.price !== existing.price && existing.stripe?.productId && !existing.isFree) {
+    // Archive old prices
+    if (existing.stripe.monthlyPriceId) {
+      await stripe.prices.update(existing.stripe.monthlyPriceId, { active: false });
+    }
+    if (existing.stripe.yearlyPriceId) {
+      await stripe.prices.update(existing.stripe.yearlyPriceId, { active: false });
+    }
+
+    const monthlyPrice = await stripe.prices.create({
+      product: existing.stripe.productId,
+      unit_amount: Math.round(data.price * 100),
+      currency: 'usd',
+      recurring: { interval: 'month' },
+    });
+
+    const yearlyPrice = await stripe.prices.create({
+      product: existing.stripe.productId,
+      unit_amount: Math.round(data.price * 12 * 0.8 * 100),
+      currency: 'usd',
+      recurring: { interval: 'year' },
+    });
+
+    data.stripe = {
+      ...existing.stripe,
+      monthlyPriceId: monthlyPrice.id,
+      yearlyPriceId: yearlyPrice.id,
+    };
+  }
+
+  const plan = await Plan.findByIdAndUpdate(req.params.id, data, { new: true });
+  res.json(plan);
+});
+
+// Deactivate plan — also archives Stripe product
+router.delete('/:id', async (req, res) => {
+  const plan = await Plan.findById(req.params.id);
+  if (!plan) return res.status(404).json({ message: 'Plan not found' });
+
+  if (plan.stripe?.productId) {
+    const stripe = getStripe();
+    await stripe.products.update(plan.stripe.productId, { active: false });
+  }
+
+  plan.isActive = false;
+  await plan.save();
+  res.json({ message: 'Plan deactivated' });
+});
+
+module.exports = router;

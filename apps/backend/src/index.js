@@ -14,6 +14,10 @@ app.use(cors({
   origin: (origin, cb) => cb(null, true),
   credentials: true,
 }));
+
+// Stripe webhook needs raw body — mount before express.json()
+app.post('/api/billing/webhook', express.raw({ type: 'application/json' }), require('./routes/billing').webhookHandler);
+
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
@@ -26,6 +30,7 @@ app.use('/api/bots',     require('./routes/bots'));
 app.use('/api/bots',     require('./routes/documents'));
 app.use('/api/bots',     require('./routes/chat'));
 app.use('/api/widget',   require('./routes/widget'));
+app.use('/api/billing',  require('./routes/billing'));
 
 app.use(errorHandler);
 

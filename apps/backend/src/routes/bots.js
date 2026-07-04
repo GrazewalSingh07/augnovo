@@ -15,5 +15,7 @@ router.get('/:id/leads', botController.getLeads);
 router.get('/:id/sessions', botController.getSessions);
 router.put('/:id/sessions/:sessionId', botController.updateSession);
 router.post('/:id/sessions/:sessionId/summary', botController.generateSummary);
+router.post('/:id/domains', botController.addDomain);
+router.delete('/:id/domains/:domainId', botController.removeDomain);
 
 module.exports = router;

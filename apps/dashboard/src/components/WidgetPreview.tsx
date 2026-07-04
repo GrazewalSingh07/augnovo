@@ -121,7 +121,8 @@ export default function WidgetPreview({
   } as React.CSSProperties;
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    // Scroll within the widget container only, not the whole page
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }, [displayMessages]);
 
   const handleSend = () => {

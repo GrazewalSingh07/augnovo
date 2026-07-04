@@ -1,6 +1,6 @@
 const axios = require('axios');
 const { v4: uuidv4 } = require('uuid');
-const { Bot, Document, Message, Lead, Session } = require('@augnovo/db');
+const { Bot, Document, Message, Lead, Session, botKey } = require('@augnovo/db');
 const { AI_SERVICE_URL } = require('../config');
 
 const syncDocsWithAI = async (botId, docs) => {
@@ -20,10 +20,17 @@ const syncDocsWithAI = async (botId, docs) => {
 };
 
 const streamWidgetChat = async (botId, { question, sessionId = uuidv4(), history = [], apiKey }, res) => {
-  const bot = await Bot.findOne({ _id: botId, apiKey, isActive: true });
+  // Verify apiKey decrypts to this botId
+  const decryptedId = botKey.decrypt(apiKey);
+  if (!decryptedId || decryptedId !== botId) {
+    const err = new Error('Invalid auth key');
+    err.status = 401;
+    throw err;
+  }
+  const bot = await Bot.findOne({ _id: botId, isActive: true });
   if (!bot) {
-    const err = new Error('Invalid bot or API key');
-    err.status = 403;
+    const err = new Error('Bot not found');
+    err.status = 404;
     throw err;
   }
 
@@ -78,10 +85,16 @@ const streamWidgetChat = async (botId, { question, sessionId = uuidv4(), history
 };
 
 const saveLead = async (botId, { sessionId, fields, apiKey }) => {
-  const bot = await Bot.findOne({ _id: botId, apiKey, isActive: true });
+  const decryptedId = botKey.decrypt(apiKey);
+  if (!decryptedId || decryptedId !== botId) {
+    const err = new Error('Invalid auth key');
+    err.status = 401;
+    throw err;
+  }
+  const bot = await Bot.findOne({ _id: botId, isActive: true });
   if (!bot) {
-    const err = new Error('Invalid bot or API key');
-    err.status = 403;
+    const err = new Error('Bot not found');
+    err.status = 404;
     throw err;
   }
   const lead = await Lead.findOneAndUpdate(
@@ -93,21 +106,51 @@ const saveLead = async (botId, { sessionId, fields, apiKey }) => {
 };
 
 const validateEmbed = async (apiKey, origin) => {
-  const bot = await Bot.findOne({ apiKey, isActive: true })
-    .select('theme name leadCapture supportEmail allowedDomains');
-  if (!bot) {
-    const err = new Error('Invalid bot or API key');
-    err.status = 403;
+  if (!apiKey) {
+    const err = new Error('Auth key is required');
+    err.status = 400;
     throw err;
   }
 
-  // Check origin against whitelisted domains
-  if (bot.allowedDomains?.length) {
-    const hostname = origin ? new URL(origin).hostname : null;
-    const allowed = bot.allowedDomains.some(d => hostname === d.domain || hostname?.endsWith('.' + d.domain));
+  // Decrypt the key to get bot ID
+  const botId = botKey.decrypt(apiKey);
+  if (!botId) {
+    const err = new Error('Invalid auth key');
+    err.status = 401;
+    throw err;
+  }
+
+  const bot = await Bot.findOne({ _id: botId, isActive: true })
+    .select('theme name leadCapture supportEmail allowedDomains');
+  if (!bot) {
+    const err = new Error('Bot not found or inactive');
+    err.status = 401;
+    throw err;
+  }
+
+  // Require at least one authorized domain — reject if none configured
+  if (!bot.allowedDomains?.length) {
+    const err = new Error('Unauthorized');
+    err.status = 401;
+    throw err;
+  }
+
+  {
+    let hostname = null;
+    try { hostname = origin ? new URL(origin).hostname : null; } catch {}
+
+    if (!hostname) {
+      const err = new Error('Unauthorized');
+      err.status = 401;
+      throw err;
+    }
+
+    const allowed = bot.allowedDomains.some(d =>
+      hostname === d.domain || hostname.endsWith('.' + d.domain)
+    );
     if (!allowed) {
-      const err = new Error('Domain not authorized');
-      err.status = 403;
+      const err = new Error('Unauthorized');
+      err.status = 401;
       throw err;
     }
   }

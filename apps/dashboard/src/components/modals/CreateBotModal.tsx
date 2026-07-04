@@ -36,7 +36,7 @@ export default function CreateBotModal({ open, onClose, projectId }: CreateBotMo
     setName('');
     setDescription('');
     setType('general');
-    navigate(`/bots/${bot._id}/documents`);
+    navigate(`/bots/${bot._id}?tab=knowledge`);
   };
 
   return (

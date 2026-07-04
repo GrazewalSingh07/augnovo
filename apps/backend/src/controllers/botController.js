@@ -136,4 +136,16 @@ const generateSummary = wrapController('bot', async (req, res) => {
   }
 });
 
-module.exports = { list, create, getById, update, remove, regenerateKey, getLeads, getSessions, updateSession, generateSummary };
+const addDomain = wrapController('bot', async (req, res) => {
+  const { domain } = req.body;
+  if (!domain) return res.status(400).json({ message: 'Domain is required' });
+  const domains = await botService.addDomain(req.params.id, req.user._id, domain.trim().toLowerCase());
+  res.json(domains);
+});
+
+const removeDomain = wrapController('bot', async (req, res) => {
+  const domains = await botService.removeDomain(req.params.id, req.user._id, req.params.domainId);
+  res.json(domains);
+});
+
+module.exports = { list, create, getById, update, remove, regenerateKey, getLeads, getSessions, updateSession, generateSummary, addDomain, removeDomain };

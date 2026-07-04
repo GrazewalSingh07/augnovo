@@ -35,9 +35,10 @@ export function useUpdateBot() {
   return useMutation({
     mutationFn: ({ id, data }: { id: string; data: Partial<any> }) =>
       botApi.updateBot(id, data),
-    onSuccess: (_data, { id }) => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.bots.all() });
-      queryClient.invalidateQueries({ queryKey: queryKeys.bots.detail(id) });
+    onSuccess: (updatedBot, { id }) => {
+      // Update cache in-place — no refetch, no scroll reset
+      queryClient.setQueryData(queryKeys.bots.detail(id), updatedBot);
+      queryClient.invalidateQueries({ queryKey: queryKeys.bots.list() });
     },
   });
 }

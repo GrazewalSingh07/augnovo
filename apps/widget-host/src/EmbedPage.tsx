@@ -225,14 +225,30 @@ export default function EmbedPage() {
           })}
           {showLeadForm && (
             <div className="rounded-xl p-3 space-y-2" style={{ backgroundColor: theme.botBubbleColor }}>
-              <p className="text-xs opacity-70">Want us to follow up? Leave your details (optional)</p>
-              {leadFields.map((field) =>
-                field.type === 'textarea' ? (
-                  <textarea key={field.key} placeholder={field.placeholder || field.label} value={leadForm[field.key] || ''} onChange={(e) => setLeadForm((f) => ({ ...f, [field.key]: e.target.value }))} rows={2} className="w-full bg-white/10 rounded-lg px-3 py-1.5 text-xs outline-none placeholder:opacity-40 resize-none" style={{ color: theme.textColor }} />
-                ) : (
-                  <input key={field.key} type={field.type || 'text'} placeholder={field.placeholder || field.label} value={leadForm[field.key] || ''} onChange={(e) => setLeadForm((f) => ({ ...f, [field.key]: e.target.value }))} className="w-full bg-white/10 rounded-lg px-3 py-1.5 text-xs outline-none placeholder:opacity-40" style={{ color: theme.textColor }} />
-                ),
-              )}
+              <p className="text-xs opacity-70">{config?.leadCapture?.title || 'Want us to follow up? Leave your details (optional)'}</p>
+              {leadFields.map((field) => {
+                const cls = "w-full bg-white/10 rounded-lg px-3 py-1.5 text-xs outline-none placeholder:opacity-40";
+                switch (field.type) {
+                  case 'textarea':
+                    return <textarea key={field.key} placeholder={field.placeholder || field.label} value={leadForm[field.key] || ''} onChange={(e) => setLeadForm((f) => ({ ...f, [field.key]: e.target.value }))} rows={2} className={cls + ' resize-none'} style={{ color: theme.textColor }} />;
+                  case 'select':
+                    return (
+                      <select key={field.key} value={leadForm[field.key] || ''} onChange={(e) => setLeadForm((f) => ({ ...f, [field.key]: e.target.value }))} className={cls} style={{ color: theme.textColor }}>
+                        <option value="">{field.placeholder || field.label}</option>
+                        {(field.options || []).map((opt: string) => <option key={opt} value={opt}>{opt}</option>)}
+                      </select>
+                    );
+                  case 'checkbox':
+                    return (
+                      <label key={field.key} className="flex items-center gap-2 text-xs" style={{ color: theme.textColor }}>
+                        <input type="checkbox" checked={leadForm[field.key] === 'true'} onChange={(e) => setLeadForm((f) => ({ ...f, [field.key]: e.target.checked ? 'true' : 'false' }))} />
+                        {field.label}
+                      </label>
+                    );
+                  default:
+                    return <input key={field.key} type={field.type || 'text'} placeholder={field.placeholder || field.label} value={leadForm[field.key] || ''} onChange={(e) => setLeadForm((f) => ({ ...f, [field.key]: e.target.value }))} className={cls} style={{ color: theme.textColor }} />;
+                }
+              })}
               <div className="flex gap-2">
                 <button onClick={submitLead} className="flex-1 rounded-lg py-1.5 text-xs font-medium" style={{ backgroundColor: theme.primaryColor, color: theme.textColor }}>Submit</button>
                 <button onClick={() => { setShowLeadForm(false); setLeadSubmitted(true); }} className="rounded-lg py-1.5 px-3 text-xs opacity-50 hover:opacity-80">Skip</button>

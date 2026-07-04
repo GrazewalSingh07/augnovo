@@ -4,37 +4,36 @@ import type { Bot } from '@/types/bot';
 import Button from '@/components/ui/Button';
 import WidgetPreview from '@/components/WidgetPreview';
 import { useUpdateBot } from '@/hooks/queries';
-import { useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/components/ui/Toast';
 import api from '@/services/client';
 
-function CustomDomainSection({ bot }: { bot: Bot }) {
-  const [domainInput, setDomainInput] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const qc = useQueryClient();
-  const { toast } = useToast();
-  const projectId = bot.project;
-  const customDomain = (bot as any).customDomain;
 
-  const handleAdd = async () => {
-    if (!domainInput.trim() || !projectId) return;
+function AuthorizedDomains({ bot }: { bot: Bot }) {
+  const [domains, setDomains] = useState<any[]>(bot.allowedDomains || []);
+  const [domainInput, setDomainInput] = useState('');
+  const [showInput, setShowInput] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const { toast } = useToast();
+
+  const addDomain = async () => {
+    const d = domainInput.trim().toLowerCase();
+    if (!d) return;
     setSaving(true);
     try {
-      await api.post(`/projects/${projectId}/domain`, { domain: domainInput.trim() });
-      qc.invalidateQueries({ queryKey: ['bots'] });
-      toast('Domain added. Configure CNAME in your DNS.', 'success');
+      await api.post(`/bots/${bot._id}/domains`, { domain: d });
+      // Update local state immediately
+      setDomains(prev => [...prev, { _id: String(Date.now()), domain: d, addedAt: new Date().toISOString() }]);
       setDomainInput('');
+      toast(`${d} added`, 'success');
     } catch (e: any) {
-      toast(e.response?.data?.message || 'Failed to add domain', 'error');
+      toast(e.response?.data?.message || 'Failed', 'error');
     } finally { setSaving(false); }
   };
 
-  const handleRemove = async () => {
-    if (!projectId || !confirm('Remove custom domain?')) return;
+  const removeDomain = async (domainId: string) => {
     try {
-      await api.delete(`/projects/${projectId}/domain`);
-      qc.invalidateQueries({ queryKey: ['bots'] });
+      await api.delete(`/bots/${bot._id}/domains/${domainId}`);
+      setDomains(prev => prev.filter(x => x._id !== domainId));
       toast('Domain removed', 'success');
     } catch { toast('Failed', 'error'); }
   };
@@ -44,47 +43,53 @@ function CustomDomainSection({ bot }: { bot: Bot }) {
       <div className="flex gap-8">
         <div className="w-64 shrink-0 pt-2">
           <div className="flex items-center gap-2 mb-1">
-            <div className="w-5 h-5 rounded-full bg-purple-500/20 flex items-center justify-center text-[10px] text-purple-400 font-bold">6</div>
-            <h3 className="text-white text-sm font-semibold">Custom Chat Domain</h3>
+            <div className="w-5 h-5 rounded-full bg-yellow-500/20 flex items-center justify-center text-[10px] text-yellow-400 font-bold">5</div>
+            <h3 className="text-white text-sm font-semibold">Authorized Domains</h3>
           </div>
-          <p className="text-muted text-xs leading-relaxed">Use your own domain for the chat page instead of chat.augnovo.com.</p>
+          <p className="text-muted text-xs leading-relaxed">Only these domains can load this chatbot. Leave empty to allow all domains.</p>
         </div>
         <div className="flex-1">
-          {customDomain?.domain ? (
-            <div className="space-y-3">
-              <div className="flex items-center gap-3 bg-surface border border-border rounded-lg px-4 py-3">
-                <code className="text-accent text-sm font-mono flex-1">{customDomain.domain}/{bot.slug || '<slug>'}</code>
-                <button onClick={handleRemove} className="text-muted hover:text-red-400 transition-colors"><Trash2 size={14} /></button>
+          <div className="flex justify-end mb-3">
+            {showInput ? (
+              <div className="flex items-center gap-2 w-full">
+                <input
+                  value={domainInput}
+                  onChange={(e) => setDomainInput(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && addDomain()}
+                  placeholder="e.g. yourcompany.com"
+                  className="flex-1 bg-input-bg border border-input-border rounded-xl px-4 py-2.5 text-white text-sm outline-none focus:border-accent/60"
+                />
+                <Button size="sm" onClick={addDomain} loading={saving}>Add</Button>
+                <button onClick={() => { setShowInput(false); setDomainInput(''); }} className="text-muted hover:text-white text-sm px-2">Cancel</button>
               </div>
-              <div className="bg-surface border border-border rounded-lg p-4">
-                <p className="text-muted text-xs mb-2">Add this CNAME record in your DNS provider:</p>
-                <div className="grid grid-cols-3 gap-3 text-xs">
-                  <div><span className="text-dim block mb-1">Type</span><span className="text-white font-mono">CNAME</span></div>
-                  <div><span className="text-dim block mb-1">Name</span><span className="text-white font-mono">@</span></div>
-                  <div className="flex items-end gap-2">
-                    <div className="flex-1">
-                      <span className="text-dim block mb-1">Value</span>
-                      <span className="text-white font-mono text-[11px] break-all">{customDomain.cname || 'cname.vercel-dns.com'}</span>
-                    </div>
-                    <button onClick={() => { navigator.clipboard.writeText(customDomain.cname || 'cname.vercel-dns.com'); setCopied(true); setTimeout(() => setCopied(false), 2000); }} className="text-muted hover:text-white transition-colors shrink-0">
-                      {copied ? <Check size={12} className="text-green-400" /> : <Copy size={12} />}
-                    </button>
+            ) : (
+              <Button variant="outline" size="sm" onClick={() => setShowInput(true)}><Plus size={14} /> Add Domain</Button>
+            )}
+          </div>
+          <div className="border border-border rounded-xl overflow-hidden">
+            <div className="grid grid-cols-3 gap-4 px-5 py-3 border-b border-border text-xs text-muted font-medium uppercase tracking-wider">
+              <span>Domain</span><span>Added On</span><span>Action</span>
+            </div>
+            {domains.length === 0 ? (
+              <div className="px-5 py-5">
+                <div className="bg-yellow-500/10 border border-yellow-500/20 rounded-lg px-4 py-3 flex items-start gap-3">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-yellow-400 shrink-0 mt-0.5"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0zM12 9v4M12 17h.01"/></svg>
+                  <div>
+                    <p className="text-yellow-400 text-xs font-semibold mb-0.5">No domains configured</p>
+                    <p className="text-yellow-400/70 text-xs">Your bot won't load on any website until you add at least one authorized domain. Add the domains where you want the chatbot to appear.</p>
                   </div>
                 </div>
               </div>
-            </div>
-          ) : (
-            <div className="flex items-center gap-3">
-              <input
-                type="text"
-                value={domainInput}
-                onChange={(e) => setDomainInput(e.target.value)}
-                placeholder="support.yourcompany.com"
-                className="flex-1 bg-input-bg border border-input-border rounded-xl px-4 py-2.5 text-white text-sm outline-none focus:border-accent/60 transition-colors"
-              />
-              <Button onClick={handleAdd} loading={saving} disabled={!domainInput.trim()}>Add Domain</Button>
-            </div>
-          )}
+            ) : (
+              domains.map((d: any) => (
+                <div key={d._id} className="grid grid-cols-3 gap-4 px-5 py-3.5 border-b border-border last:border-0 items-center">
+                  <span className="text-white text-sm">{d.domain}</span>
+                  <span className="text-muted text-sm">{new Date(d.addedAt).toLocaleDateString()}</span>
+                  <button onClick={() => removeDomain(d._id)} className="text-muted hover:text-red-400 transition-colors w-fit"><Trash2 size={14} /></button>
+                </div>
+              ))
+            )}
+          </div>
         </div>
       </div>
     </div>
@@ -340,7 +345,7 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
         <div className="flex justify-end mt-4"><Button>Save Changes</Button></div>
       </div>
 
-      {/* Chat URL (Slug) */}
+      {/* Chat Page URL */}
       <div className="bg-card border border-border rounded-xl p-6">
         <div className="flex gap-8">
           <div className="w-64 shrink-0 pt-2">
@@ -348,21 +353,20 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
               <div className="w-5 h-5 rounded-full bg-cyan-500/20 flex items-center justify-center text-[10px] text-cyan-400 font-bold">4</div>
               <h3 className="text-white text-sm font-semibold">Chat Page URL</h3>
             </div>
-            <p className="text-muted text-xs leading-relaxed">Set a unique slug to give your bot its own dedicated chat page.</p>
+            <p className="text-muted text-xs leading-relaxed">Give your bot a dedicated chat page using our subdomain or your own custom domain.</p>
           </div>
-          <div className="flex-1">
-            <div className="flex flex-col gap-3">
-              <div>
-                <label className="text-muted text-xs font-medium mb-1.5 block">Slug</label>
-                <input
-                  value={slug}
-                  onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))}
-                  className="w-full bg-input-bg border border-input-border rounded-xl px-4 py-3 text-sm text-white outline-none focus:border-accent font-mono"
-                  placeholder="e.g. support-bot"
-                />
-              </div>
+          <div className="flex-1 space-y-5">
+            {/* Our subdomain */}
+            <div>
+              <label className="text-muted text-xs font-medium mb-1.5 block">Subdomain Slug</label>
+              <input
+                value={slug}
+                onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))}
+                className="w-full bg-input-bg border border-input-border rounded-xl px-4 py-3 text-sm text-white outline-none focus:border-accent font-mono"
+                placeholder="e.g. support-bot"
+              />
               {slug && (
-                <div className="flex items-center gap-2 bg-surface border border-border rounded-lg px-4 py-3">
+                <div className="flex items-center gap-2 bg-surface border border-border rounded-lg px-4 py-3 mt-2">
                   <span className="text-muted text-xs">Your bot will be live at:</span>
                   <code className="text-accent text-xs font-mono">{slug}.chat.augnovo.com</code>
                   <button type="button" onClick={() => copyText(`https://${slug}.chat.augnovo.com`, 'slug')} className="ml-auto text-muted hover:text-white transition-colors">
@@ -371,55 +375,53 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
                 </div>
               )}
             </div>
+
+            {/* Divider */}
+            <div className="flex items-center gap-3">
+              <div className="flex-1 h-px bg-border" />
+              <span className="text-dim text-xs">or use your own domain</span>
+              <div className="flex-1 h-px bg-border" />
+            </div>
+
+            {/* Custom domain */}
+            <div>
+              <label className="text-muted text-xs font-medium mb-1.5 block">Custom Domain</label>
+              <p className="text-dim text-xs mb-3">Point your domain to our servers so your bot is accessible at your own URL.</p>
+              <div className="bg-surface border border-border rounded-xl p-4 space-y-3">
+                <div>
+                  <p className="text-muted text-xs mb-1.5">1. Add a CNAME record in your DNS provider:</p>
+                  <div className="grid grid-cols-3 gap-3 text-xs bg-input-bg border border-input-border rounded-lg px-4 py-3">
+                    <div><span className="text-dim block mb-0.5">Type</span><span className="text-white font-mono">CNAME</span></div>
+                    <div><span className="text-dim block mb-0.5">Name</span><span className="text-white font-mono">bot</span> <span className="text-dim">(or your subdomain)</span></div>
+                    <div className="flex items-end gap-2">
+                      <div className="flex-1">
+                        <span className="text-dim block mb-0.5">Value</span>
+                        <span className="text-white font-mono text-[11px]">chat.augnovo.com</span>
+                      </div>
+                      <button onClick={() => copyText('chat.augnovo.com', 'cname')} className="text-muted hover:text-white transition-colors shrink-0 pb-0.5">
+                        {copied === 'cname' ? <Check size={12} className="text-green-400" /> : <Copy size={12} />}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+                <p className="text-dim text-xs">2. After DNS propagation (usually a few minutes), your bot will be accessible at <code className="text-muted">bot.yourdomain.com</code></p>
+                <p className="text-dim text-xs">3. SSL certificate will be provisioned automatically.</p>
+              </div>
+            </div>
           </div>
         </div>
         <div className="flex justify-end mt-4">
           <Button loading={updateBot.isPending} onClick={async () => {
             await updateBot.mutateAsync({ id: bot._id, data: { slug: slug || undefined } });
             toast('Chat URL saved', 'success');
-          }}>Save Slug</Button>
+          }}>Save</Button>
         </div>
       </div>
 
       {/* Authorized Domains — flex layout */}
-      <div className="bg-card border border-border rounded-xl p-6">
-        <div className="flex gap-8">
-          <div className="w-64 shrink-0 pt-2">
-            <div className="flex items-center gap-2 mb-1">
-              <div className="w-5 h-5 rounded-full bg-yellow-500/20 flex items-center justify-center text-[10px] text-yellow-400 font-bold">5</div>
-              <h3 className="text-white text-sm font-semibold">Authorized Domains</h3>
-            </div>
-            <p className="text-muted text-xs leading-relaxed">Only these domains can use this chatbot.</p>
-          </div>
-          <div className="flex-1">
-            <div className="flex justify-end mb-3">
-              <Button variant="outline" size="sm"><Plus size={14} /> Add Domain</Button>
-            </div>
-            <div className="border border-border rounded-xl overflow-hidden">
-              <div className="grid grid-cols-3 gap-4 px-5 py-3 border-b border-border text-xs text-muted font-medium uppercase tracking-wider">
-                <span>Domain</span><span>Added On</span><span>Action</span>
-              </div>
-              {(bot.allowedDomains || []).length === 0 ? (
-                <div className="px-5 py-6 text-center text-muted text-sm">No domains configured.</div>
-              ) : (
-                bot.allowedDomains.map((d) => (
-                  <div key={d._id} className="grid grid-cols-3 gap-4 px-5 py-3.5 border-b border-border last:border-0 items-center">
-                    <span className="text-white text-sm">{d.domain}</span>
-                    <span className="text-muted text-sm">{new Date(d.addedAt).toLocaleDateString()}</span>
-                    <button className="text-muted hover:text-red-400 transition-colors w-fit"><Trash2 size={14} /></button>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-        </div>
-        <div className="flex justify-end mt-4"><Button>Save Changes</Button></div>
-      </div>
+      <AuthorizedDomains bot={bot} />
 
-      {/* Custom Chat Domain — flex layout */}
-      <CustomDomainSection bot={bot} />
-
-      {/* Installation Guides — flex layout */}
+      {/* Installation Guides */}
       <div className="bg-card border border-border rounded-xl p-6">
         <div className="flex gap-8">
           <div className="w-64 shrink-0 pt-2">
@@ -440,7 +442,6 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
             ))}
           </div>
         </div>
-        <div className="flex justify-end mt-4"><Button>Publish Bot</Button></div>
       </div>
     </div>
   );

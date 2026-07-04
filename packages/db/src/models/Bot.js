@@ -1,5 +1,5 @@
 const { mongoose } = require('../connection');
-const { v4: uuidv4 } = require('uuid');
+const { encrypt } = require('../botKey');
 
 const themeSchema = new mongoose.Schema({
   primaryColor:    { type: String, default: '#7C3AED' },
@@ -35,15 +35,17 @@ const botSchema = new mongoose.Schema({
   customInstructions: { type: String, trim: true, default: '', maxlength: 2000 },
   supportEmail:  { type: String, trim: true, lowercase: true },
   leadCapture: {
-    enabled:        { type: Boolean, default: true },
+    enabled:          { type: Boolean, default: true },
     askAfterMessages: { type: Number, default: 3 },
+    title:            { type: String, default: 'Want us to follow up? Leave your details (optional)' },
     fields: {
       type: [{
         key:         { type: String, required: true },
         label:       { type: String, required: true },
-        type:        { type: String, enum: ['text', 'email', 'tel', 'textarea'], default: 'text' },
+        type:        { type: String, enum: ['text', 'email', 'tel', 'textarea', 'number', 'date', 'select', 'checkbox'], default: 'text' },
         required:    { type: Boolean, default: false },
         placeholder: { type: String },
+        options:     [{ type: String }],
       }],
       default: [
         { key: 'name', label: 'Name', type: 'text', required: false, placeholder: 'Your name' },
@@ -53,10 +55,18 @@ const botSchema = new mongoose.Schema({
     },
   },
   theme:       { type: themeSchema, default: () => ({}) },
-  apiKey:      { type: String, default: () => uuidv4(), unique: true },
+  apiKey:      { type: String, unique: true },
   isActive:    { type: Boolean, default: true },
   allowedDomains: [{ domain: String, addedAt: { type: Date, default: Date.now } }],
 }, { timestamps: true });
+
+// Generate encrypted apiKey from bot ID on create
+botSchema.pre('save', function (next) {
+  if (this.isNew && !this.apiKey) {
+    this.apiKey = encrypt(this._id.toString());
+  }
+  next();
+});
 
 const Bot = mongoose.models.Bot || mongoose.model('Bot', botSchema);
 module.exports = Bot;

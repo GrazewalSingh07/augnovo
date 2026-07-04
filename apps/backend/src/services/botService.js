@@ -12,6 +12,20 @@ const list = async (userId) => {
 };
 
 const create = async (userId, { name, slug, description, projectId, type, customInstructions }) => {
+  if (slug) {
+    const existing = await Bot.findOne({ slug });
+    if (existing) {
+      // Suggest alternatives
+      let suggestion = slug;
+      for (let i = 1; i <= 10; i++) {
+        const candidate = `${slug}-${i}`;
+        if (!(await Bot.findOne({ slug: candidate }))) { suggestion = candidate; break; }
+      }
+      const err = new Error(`Slug "${slug}" is already taken. Try "${suggestion}" instead.`);
+      err.status = 400;
+      throw err;
+    }
+  }
   return Bot.create({
     owner: userId, name, slug: slug || undefined, description,
     project: projectId || undefined,
@@ -29,7 +43,22 @@ const update = async (botId, userId, updates) => {
   const bot = await getById(botId, userId);
   const { name, slug, description, theme, isActive, type, customInstructions, leadCapture, supportEmail } = updates;
   if (name) bot.name = name;
-  if (slug !== undefined) bot.slug = slug || undefined;
+  if (slug !== undefined) {
+    if (slug) {
+      const existing = await Bot.findOne({ slug, _id: { $ne: botId } });
+      if (existing) {
+        let suggestion = slug;
+        for (let i = 1; i <= 10; i++) {
+          const candidate = `${slug}-${i}`;
+          if (!(await Bot.findOne({ slug: candidate }))) { suggestion = candidate; break; }
+        }
+        const err = new Error(`Slug "${slug}" is already taken. Try "${suggestion}" instead.`);
+        err.status = 400;
+        throw err;
+      }
+    }
+    bot.slug = slug || undefined;
+  }
   if (description !== undefined) bot.description = description;
   if (theme) bot.theme = { ...bot.theme.toObject(), ...theme };
   if (isActive !== undefined) bot.isActive = isActive;

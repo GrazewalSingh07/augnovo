@@ -144,11 +144,6 @@ export default function CheckoutPage() {
     })
       .then((res) => {
         if (!res) return;
-        // Instant upgrade — no checkout needed, just go to billing
-        if (res.data.upgraded) {
-          nav('/billing?success=true', { replace: true });
-          return;
-        }
         setClientSecret(res.data.clientSecret);
         setPlan(res.data.plan);
       })

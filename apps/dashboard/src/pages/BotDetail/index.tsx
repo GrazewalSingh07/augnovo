@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
 import { useBot, useDocuments } from '@/hooks/queries';
 import BotHeader from './components/BotHeader';
 import OverviewTab from './components/OverviewTab';
@@ -24,9 +24,16 @@ interface ChatMessage {
 
 export default function BotDetail() {
   const { id } = useParams<{ id: string }>();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { data: bot, isLoading } = useBot(id!);
   const { data: docs = [] } = useDocuments(id!);
-  const [activeTab, setActiveTab] = useState<TabId>('overview');
+  const tabParam = searchParams.get('tab') as TabId | null;
+  const [activeTab, setActiveTabState] = useState<TabId>(TABS.some(t => t.id === tabParam) ? tabParam! : 'overview');
+
+  const setActiveTab = (tab: TabId) => {
+    setActiveTabState(tab);
+    setSearchParams({ tab }, { replace: true });
+  };
   const [chatOpen, setChatOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [streaming, setStreaming] = useState(false);

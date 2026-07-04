@@ -10,5 +10,6 @@ const Plan         = require('./models/Plan');
 const Subscription = require('./models/Subscription');
 const Payment      = require('./models/Payment');
 const SalesLead    = require('./models/SalesLead');
+const botKey       = require('./botKey');
 
-module.exports = { connectDB, mongoose, User, Project, Bot, Document, Message, Lead, Session, Plan, Subscription, Payment, SalesLead };
+module.exports = { connectDB, mongoose, User, Project, Bot, Document, Message, Lead, Session, Plan, Subscription, Payment, SalesLead, botKey };

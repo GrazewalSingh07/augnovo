@@ -32,7 +32,18 @@ const getSubscription = async (userId) => {
     try {
       const stripeSub = await stripe.subscriptions.retrieve(sub.stripe.subscriptionId);
       cancelAtPeriodEnd = stripeSub.cancel_at_period_end;
-    } catch {}
+      // Mark stale expired subscriptions
+      if (['canceled', 'incomplete_expired'].includes(stripeSub.status)) {
+        await Subscription.findByIdAndUpdate(sub._id, { status: 'cancelled', cancelledAt: new Date() });
+        return null;
+      }
+    } catch (err) {
+      // Stripe customer/subscription doesn't exist — clean up stale record
+      if (err.code === 'resource_missing') {
+        await Subscription.findByIdAndUpdate(sub._id, { status: 'cancelled', cancelledAt: new Date() });
+        return null;
+      }
+    }
   }
 
   return {
@@ -58,30 +69,19 @@ const createCheckoutSession = async (userId, planId, interval = 'monthly') => {
 
   const planData = { name: plan.name, price: plan.price, limits: plan.limits, features: plan.features };
 
-  // Check if user already has an active Stripe subscription — upgrade in place
-  const activeSub = await Subscription.findOne({ user: userId, status: 'active', 'stripe.subscriptionId': { $ne: null } });
-  if (activeSub?.stripe?.subscriptionId) {
-    const stripeSub = await stripe.subscriptions.retrieve(activeSub.stripe.subscriptionId);
-    const updated = await stripe.subscriptions.update(stripeSub.id, {
-      items: [{ id: stripeSub.items.data[0].id, price: priceId }],
-      proration_behavior: 'create_prorations',
-      metadata: { userId: userId.toString(), planId: planId.toString() },
-    });
-
-    activeSub.plan = planId;
-    activeSub.currentPeriodStart = new Date(updated.current_period_start * 1000);
-    activeSub.currentPeriodEnd = new Date(updated.current_period_end * 1000);
-    await activeSub.save();
-
-    return { upgraded: true, plan: planData };
-  }
-
   // Find or create Stripe customer
   let customerId;
   const anySub = await Subscription.findOne({ user: userId, 'stripe.customerId': { $ne: null } });
   if (anySub?.stripe?.customerId) {
-    customerId = anySub.stripe.customerId;
-  } else {
+    // Verify customer still exists on Stripe
+    try {
+      await stripe.customers.retrieve(anySub.stripe.customerId);
+      customerId = anySub.stripe.customerId;
+    } catch {
+      customerId = null;
+    }
+  }
+  if (!customerId) {
     const customer = await stripe.customers.create({
       email: user.email,
       name: user.name,
@@ -90,7 +90,21 @@ const createCheckoutSession = async (userId, planId, interval = 'monthly') => {
     customerId = customer.id;
   }
 
-  // New subscription — collect payment
+  // Cancel existing Stripe subscription if upgrading/changing plan
+  const activeSub = await Subscription.findOne({ user: userId, status: 'active', 'stripe.subscriptionId': { $ne: null } });
+  if (activeSub?.stripe?.subscriptionId) {
+    try {
+      await stripe.subscriptions.cancel(activeSub.stripe.subscriptionId, { prorate: true });
+    } catch {}
+    activeSub.status = 'cancelled';
+    activeSub.cancelledAt = new Date();
+    await activeSub.save();
+  }
+
+  // Clear default payment method so Stripe doesn't auto-charge
+  await stripe.customers.update(customerId, { invoice_settings: { default_payment_method: null } });
+
+  // Create new subscription — always goes through checkout so customer can review/change card
   const subscription = await stripe.subscriptions.create({
     customer: customerId,
     items: [{ price: priceId }],
@@ -113,8 +127,15 @@ const cancelSubscription = async (userId) => {
   const sub = await Subscription.findOne({ user: userId, status: 'active', 'stripe.subscriptionId': { $ne: null } });
   if (!sub) throw Object.assign(new Error('No active subscription found'), { status: 404 });
 
-  // Cancel at period end so user keeps access until billing cycle ends
-  await stripe.subscriptions.update(sub.stripe.subscriptionId, { cancel_at_period_end: true });
+  try {
+    await stripe.subscriptions.update(sub.stripe.subscriptionId, { cancel_at_period_end: true });
+  } catch (err) {
+    // Subscription already gone on Stripe — just mark cancelled locally
+    sub.status = 'cancelled';
+    sub.cancelledAt = new Date();
+    await sub.save();
+    return { message: 'Subscription cancelled' };
+  }
 
   return { message: 'Subscription will cancel at end of billing period', cancelAt: sub.currentPeriodEnd };
 };
@@ -125,7 +146,11 @@ const resumeSubscription = async (userId) => {
   const sub = await Subscription.findOne({ user: userId, status: 'active', 'stripe.subscriptionId': { $ne: null } });
   if (!sub) throw Object.assign(new Error('No active subscription found'), { status: 404 });
 
-  await stripe.subscriptions.update(sub.stripe.subscriptionId, { cancel_at_period_end: false });
+  try {
+    await stripe.subscriptions.update(sub.stripe.subscriptionId, { cancel_at_period_end: false });
+  } catch (err) {
+    throw Object.assign(new Error('Unable to resume subscription'), { status: 400 });
+  }
 
   return { message: 'Subscription resumed' };
 };
@@ -136,15 +161,19 @@ const getPaymentMethods = async (userId) => {
   const sub = await Subscription.findOne({ user: userId, 'stripe.customerId': { $ne: null } });
   if (!sub?.stripe?.customerId) return [];
 
-  const methods = await stripe.paymentMethods.list({ customer: sub.stripe.customerId, type: 'card' });
-  return methods.data.map(m => ({
-    id: m.id,
-    brand: m.card.brand,
-    last4: m.card.last4,
-    expMonth: m.card.exp_month,
-    expYear: m.card.exp_year,
-    isDefault: false,
-  }));
+  try {
+    const methods = await stripe.paymentMethods.list({ customer: sub.stripe.customerId, type: 'card' });
+    return methods.data.map(m => ({
+      id: m.id,
+      brand: m.card.brand,
+      last4: m.card.last4,
+      expMonth: m.card.exp_month,
+      expYear: m.card.exp_year,
+      isDefault: false,
+    }));
+  } catch {
+    return [];
+  }
 };
 
 const confirmSubscription = async (userId, paymentIntentId) => {

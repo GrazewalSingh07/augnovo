@@ -4,13 +4,13 @@ const { JWT_SECRET } = require('../config');
 
 const signToken = (id) => jwt.sign({ id }, JWT_SECRET, { expiresIn: '30d' });
 
-const register = async ({ name, email, password }) => {
+const register = async ({ name, email, phone, password }) => {
   if (await User.findOne({ email })) {
     const err = new Error('Email already registered');
     err.status = 400;
     throw err;
   }
-  const user = await User.create({ name, email, password });
+  const user = await User.create({ name, email, phone: phone || '', password });
 
   // Auto-assign free plan
   const freePlan = await Plan.findOne({ isFree: true, isActive: true });
@@ -20,7 +20,7 @@ const register = async ({ name, email, password }) => {
 
   return {
     token: signToken(user._id),
-    user: { id: user._id, name: user.name, email: user.email },
+    user: { id: user._id, name: user.name, email: user.email, phone: user.phone },
   };
 };
 
@@ -33,7 +33,7 @@ const login = async ({ email, password }) => {
   }
   return {
     token: signToken(user._id),
-    user: { id: user._id, name: user.name, email: user.email },
+    user: { id: user._id, name: user.name, email: user.email, phone: user.phone },
   };
 };
 
@@ -44,7 +44,7 @@ const getMe = async (userId) => {
     err.status = 404;
     throw err;
   }
-  return { id: user._id, name: user.name, email: user.email };
+  return { id: user._id, name: user.name, email: user.email, phone: user.phone };
 };
 
 module.exports = { register, login, getMe };

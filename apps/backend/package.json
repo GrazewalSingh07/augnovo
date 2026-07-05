@@ -9,6 +9,7 @@
   "dependencies": {
     "@augnovo/db": "*",
     "@aws-sdk/client-s3": "^3.1072.0",
+    "@aws-sdk/client-ses": "^3.1079.0",
     "axios": "^1.7.2",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
@@ -18,7 +19,8 @@
     "form-data": "^4.0.0",
     "jsonwebtoken": "^9.0.2",
     "multer": "^1.4.5-lts.1",
-    "stripe": "^17.7.0"
+    "stripe": "^17.7.0",
+    "twilio": "^5.13.1"
   },
   "devDependencies": {
     "nodemon": "^3.1.3"

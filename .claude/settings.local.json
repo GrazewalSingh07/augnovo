@@ -67,7 +67,9 @@
       "Bash(xxd)",
       "WebFetch(domain:docs.litellm.ai)",
       "WebFetch(domain:ai-sdk.dev)",
-      "WebFetch(domain:openrouter.ai)"
+      "WebFetch(domain:openrouter.ai)",
+      "Bash(aws sesv2 create-email-identity:*)",
+      "Bash(aws sesv2:*)"
     ]
   }
 }

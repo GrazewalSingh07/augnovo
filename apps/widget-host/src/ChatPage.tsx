@@ -53,9 +53,17 @@ export default function ChatPage() {
   const [sessionId] = useState(() => `s_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);
   const bottomRef = useRef<HTMLDivElement>(null);
 
+  // Block direct browser access — only allow inside iframe
+  const isIframe = window.self !== window.top;
+
   useEffect(() => {
+    if (!isIframe) {
+      setError('This page can only be loaded through the chatbot widget.');
+      return;
+    }
+
     if (!slug) {
-      setError('Bot not found. Check the URL and try again.');
+      setError('Bot not found.');
       return;
     }
 
@@ -65,8 +73,8 @@ export default function ChatPage() {
         return r.json();
       })
       .then((data) => setConfig(data))
-      .catch(() => setError('Bot not found. Check the URL and try again.'));
-  }, [slug]);
+      .catch(() => setError('Bot not found.'));
+  }, [slug, isIframe]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });

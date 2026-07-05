@@ -64,7 +64,9 @@ export default function Register() {
         <form onSubmit={e => { e.preventDefault(); if (agreed) register(form); }} className="flex flex-col gap-5">
           <LightInput icon={User} label="Full Name" placeholder="Enter your full name" value={form.name} onChange={set('name')} required />
           <LightInput icon={Mail} label="Email" type="email" placeholder="name@company.com" value={form.email} onChange={set('email')} required />
-          <LightInput icon={Phone} label="Phone Number" type="tel" placeholder="+91 98765 43210" value={form.phone} onChange={set('phone')} required />
+          <LightInput icon={Phone} label="Phone Number" type="tel" placeholder="+91 98765 43210" value={form.phone}
+            onChange={e => setForm(f => ({ ...f, phone: e.target.value.replace(/[^\d+\-\s()]/g, '') }))}
+            pattern="[\d\s+\-()]{8,15}" title="Enter a valid phone number" required />
           <LightInput icon={Lock} label="Password" type="password" placeholder="Create a strong password" value={form.password} onChange={set('password')} required />
 
           <label className="flex items-center gap-3 cursor-pointer select-none">

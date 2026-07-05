@@ -1,46 +1,72 @@
 import { useState } from 'react';
-import { Zap, Send, ExternalLink, Key } from 'lucide-react';
-import { FEATURE_TABS, FEATURE_CARDS, HERO, CHAT_PREVIEW } from '@/constants/auth';
+import { Zap, BookOpen, BarChart3, FileText, Code, MessageSquare, Shield } from 'lucide-react';
 import Logo from '@/components/ui/Logo';
+
+const TABS = [
+  { id: 'integration', label: 'Integration', icon: Zap },
+  { id: 'knowledge', label: 'Knowledge Store', icon: BookOpen },
+  { id: 'analytics', label: 'Analytics', icon: BarChart3 },
+];
+
+const TAB_CONTENT: Record<string, { icon: any; title: string; description: string }[]> = {
+  integration: [
+    { icon: Code, title: 'One-Line Embed', description: 'Add a single script tag to any website — React, WordPress, HTML' },
+    { icon: Shield, title: 'Domain Whitelisting', description: 'Control exactly which websites can load your chatbot' },
+    { icon: MessageSquare, title: 'Encrypted Auth Keys', description: 'Each bot gets a unique encrypted key — no credentials exposed' },
+    { icon: FileText, title: 'Custom Domains', description: 'Use your own domain for the hosted chat page' },
+  ],
+  knowledge: [
+    { icon: FileText, title: 'PDF & Document Upload', description: 'Upload PDFs, text files, and markdown — auto-indexed by AI' },
+    { icon: BookOpen, title: 'Tree-Structured Retrieval', description: 'PageIndex builds a navigable tree from your documents for precise answers' },
+    { icon: Zap, title: 'Real-Time Indexing', description: 'Upload a document, bot learns it instantly — no retraining needed' },
+    { icon: Shield, title: 'Knowledge Isolation', description: 'Each bot has its own knowledge base — no data leaks between bots' },
+  ],
+  analytics: [
+    { icon: BarChart3, title: 'Token Usage Tracking', description: 'See exactly how many tokens each bot and project consumes' },
+    { icon: MessageSquare, title: 'Conversation History', description: 'Review every chat session with full message history' },
+    { icon: BookOpen, title: 'Lead Capture', description: 'Collect visitor details automatically during conversations' },
+    { icon: Zap, title: 'Usage Limits & Billing', description: 'Token-based billing with clear usage dashboards' },
+  ],
+};
+
+const STATS = [
+  { value: '5 min', label: 'Setup Time' },
+  { value: '0', label: 'Code Required' },
+  { value: 'Free', label: 'To Start' },
+];
 
 export default function LeftPanel() {
   const [activeTab, setActiveTab] = useState('integration');
-  const [searchQuery, setSearchQuery] = useState('');
 
   return (
     <div className="flex flex-col h-full px-10 py-10 overflow-y-auto">
-      {/* Logo */}
       <div className="mb-12">
         <Logo size="md" />
       </div>
 
-      {/* Hero — centered, larger text */}
+      {/* Hero */}
       <div className="mb-8 text-center">
         <h1 className="text-[42px] font-bold leading-[1.1] mb-4">
-          <span className="text-white">{HERO.line1}</span>
+          <span className="text-white">Build Intelligent</span>
           <br />
-          <span className="text-accent-text">{HERO.line2Accent}</span>
-          <span className="text-white">{HERO.line2Rest}</span>
+          <span className="text-accent-text">Chatbots </span>
+          <span className="text-white">That Scale</span>
         </h1>
-        <p className="text-muted text-[15px] leading-relaxed max-w-lg mx-auto">{HERO.subtitle}</p>
+        <p className="text-muted text-[15px] leading-relaxed max-w-lg mx-auto">
+          Create, customize, and deploy AI-powered chat experiences across your websites, products, and customer support channels.
+        </p>
       </div>
 
-      {/* Feature Tabs — gradient active, white inactive */}
+      {/* Tabs */}
       <div className="flex items-center justify-center gap-3 mb-8 flex-wrap">
-        {FEATURE_TABS.map(tab => {
+        {TABS.map(tab => {
           const Icon = tab.icon;
           const active = activeTab === tab.id;
           return (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
-              className={[
-                'flex items-center gap-2 px-6 py-3 rounded-full text-sm font-medium transition-all',
-                active
-                  ? 'bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574] text-white'
-                  : 'bg-white text-gray-800',
-              ].join(' ')}
-            >
+            <button key={tab.id} onClick={() => setActiveTab(tab.id)}
+              className={`flex items-center gap-2 px-6 py-3 rounded-full text-sm font-medium transition-all ${
+                active ? 'bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574] text-white' : 'bg-white text-gray-800'
+              }`}>
               <Icon size={14} />
               {tab.label}
             </button>
@@ -48,65 +74,32 @@ export default function LeftPanel() {
         })}
       </div>
 
-      {/* Chat Preview — dark gradient bg */}
+      {/* Quick Links */}
       <div className="rounded-2xl p-5 mb-6 bg-gradient-to-br from-[#151835] to-[#0e1028] border border-[#252952]">
-        {/* Ask bar — interactive input */}
-        <div className="flex items-center gap-2.5 mb-4">
-          <Zap size={16} className="text-accent shrink-0" />
-          <input
-            type="text"
-            placeholder={CHAT_PREVIEW.placeholder}
-            className="bg-transparent text-sm text-white placeholder:text-muted outline-none w-full"
-          />
-        </div>
-
-        {/* Question textarea — interactive with send button */}
-        <div className="relative bg-[#1a1e3a] border border-[#2a2f55] rounded-xl px-4 pt-4 pb-12 mb-4">
-          <textarea
-            placeholder={CHAT_PREVIEW.sampleQuestion}
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="bg-transparent text-sm text-white placeholder:text-muted/80 outline-none w-full resize-none min-h-[60px]"
-          />
-          <button className="absolute bottom-3 right-3 w-9 h-9 rounded-lg bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574] flex items-center justify-center hover:opacity-90 transition-opacity">
-            <Send size={15} className="text-white" />
-          </button>
-        </div>
-
-        {/* API card */}
-        <div className="bg-[#1a1e3a] border border-[#2a2f55] rounded-xl px-4 py-3.5 mb-4 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg bg-accent/20 flex items-center justify-center shrink-0">
-              <Key size={14} className="text-accent" />
+        <div className="space-y-2">
+          {(TAB_CONTENT[activeTab] || []).map((item) => (
+            <div key={item.title}
+              className="flex items-center gap-3 bg-[#1a1e3a] border border-[#2a2f55] rounded-xl px-4 py-3">
+              <div className="w-8 h-8 rounded-lg bg-accent/10 flex items-center justify-center shrink-0">
+                <item.icon size={14} className="text-accent" />
+              </div>
+              <div>
+                <p className="text-white text-sm font-medium">{item.title}</p>
+                <p className="text-muted text-xs">{item.description}</p>
+              </div>
             </div>
-            <div>
-              <p className="text-white text-sm font-semibold">{CHAT_PREVIEW.apiCardTitle}</p>
-              <p className="text-muted text-xs">{CHAT_PREVIEW.apiCardSub}</p>
-            </div>
-          </div>
-          <button className="flex items-center gap-1.5 text-white text-xs font-medium border border-[#3a3f65] rounded-full px-4 py-2 hover:bg-white/5 transition-colors whitespace-nowrap shrink-0">
-            {CHAT_PREVIEW.apiDocsLabel}
-            <ExternalLink size={11} />
-          </button>
+          ))}
         </div>
-
-        <p className="text-muted text-xs text-center">{CHAT_PREVIEW.footerText}</p>
       </div>
 
-      {/* Feature Cards */}
+      {/* Stats */}
       <div className="grid grid-cols-3 gap-4">
-        {FEATURE_CARDS.map(card => {
-          const Icon = card.icon;
-          return (
-            <div key={card.id} className="bg-[#151835] border border-[#252952] rounded-xl p-4">
-              <div className="w-9 h-9 rounded-lg bg-accent/15 flex items-center justify-center mb-3">
-                <Icon size={18} className="text-accent" />
-              </div>
-              <p className="text-white text-sm font-semibold mb-1.5 leading-tight">{card.title}</p>
-              <p className="text-muted text-xs leading-relaxed">{card.description}</p>
-            </div>
-          );
-        })}
+        {STATS.map(stat => (
+          <div key={stat.label} className="bg-[#151835] border border-[#252952] rounded-xl p-4 text-center">
+            <p className="text-accent text-2xl font-bold mb-1">{stat.value}</p>
+            <p className="text-muted text-xs">{stat.label}</p>
+          </div>
+        ))}
       </div>
     </div>
   );

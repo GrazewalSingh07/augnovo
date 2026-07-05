@@ -65,13 +65,14 @@ export default function EmbedPage() {
     const handler = (e: MessageEvent) => {
       if (e.data?.type !== 'augnovo:init') return;
       const key = e.data.key;
+      const parentOrigin = e.data.origin || '';
       if (!key) return;
       setApiKey(key);
 
       fetch(`${API_URL}/api/widget/embed/validate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ apiKey: key }),
+        body: JSON.stringify({ apiKey: key, origin: parentOrigin }),
       })
         .then((r) => {
           if (!r.ok) throw new Error('Unauthorized');

@@ -83,8 +83,13 @@ const regenerateKey = async (botId, userId) => {
 };
 
 const addDomain = async (botId, userId, domain) => {
+  // Strip protocol, port, path — keep only hostname
+  let hostname = domain;
+  try { hostname = new URL(domain.includes('://') ? domain : `https://${domain}`).hostname; } catch {}
+  hostname = hostname.replace(/^www\./, '');
+
   const bot = await getById(botId, userId);
-  bot.allowedDomains.push({ domain });
+  bot.allowedDomains.push({ domain: hostname });
   await bot.save();
   return bot.allowedDomains;
 };

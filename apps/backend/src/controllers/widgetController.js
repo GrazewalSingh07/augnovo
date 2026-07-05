@@ -12,8 +12,8 @@ const saveLead = wrapController('widget', async (req, res) => {
 });
 
 const validateEmbed = wrapController('widget', async (req, res) => {
-  const { apiKey } = req.body;
-  const origin = req.get('origin') || req.get('referer') || '';
+  const { apiKey, origin: parentOrigin } = req.body;
+  const origin = parentOrigin || req.get('origin') || req.get('referer') || '';
   const config = await widgetService.validateEmbed(apiKey, origin);
   res.json(config);
 });

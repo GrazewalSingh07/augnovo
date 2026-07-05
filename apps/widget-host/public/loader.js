@@ -9,6 +9,7 @@
   }
 
   var host = script.src.replace(/\/loader\.js.*$/, '');
+  var parentOrigin = window.location.origin;
 
   var iframe = document.createElement('iframe');
   iframe.src = host + '/embed';
@@ -18,7 +19,7 @@
   document.body.appendChild(iframe);
 
   iframe.onload = function () {
-    iframe.contentWindow.postMessage({ type: 'augnovo:init', key: key }, host);
+    iframe.contentWindow.postMessage({ type: 'augnovo:init', key: key, origin: parentOrigin }, host);
     iframe.style.pointerEvents = 'auto';
   };
 })();

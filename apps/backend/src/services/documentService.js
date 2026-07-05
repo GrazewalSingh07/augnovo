@@ -2,7 +2,7 @@ const path = require('path');
 const fs = require('fs');
 const axios = require('axios');
 const FormData = require('form-data');
-const { Bot, Document } = require('@augnovo/db');
+const { Bot, Document, TokenUsage } = require('@augnovo/db');
 const { AI_SERVICE_URL } = require('../config');
 const { uploadToS3 } = require('../utils/s3');
 
@@ -71,6 +71,24 @@ const processDocument = async (doc, file, botId) => {
       docTitle: data.doc_title,
       indexedData: data.indexed_data || null,
     });
+
+    // Record indexing token usage from AI service
+    const tokensUsed = data.tokens_used;
+    if (tokensUsed && (tokensUsed.input > 0 || tokensUsed.output > 0)) {
+      const bot = await Bot.findById(doc.bot);
+      if (bot) {
+        await TokenUsage.create({
+          user: bot.owner,
+          bot: bot._id,
+          project: bot.project,
+          inputTokens: tokensUsed.input,
+          outputTokens: tokensUsed.output,
+          totalTokens: tokensUsed.total,
+          model: '',
+          source: 'api',
+        });
+      }
+    }
   } catch (err) {
     await Document.findByIdAndUpdate(doc._id, {
       status: 'failed',

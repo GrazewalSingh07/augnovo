@@ -69,11 +69,14 @@ const createCheckoutSession = async (userId, planId, interval = 'monthly') => {
 
   const planData = { name: plan.name, price: plan.price, limits: plan.limits, features: plan.features };
 
+  // Get current plan info for upgrade display
+  const currentSub = await Subscription.findOne({ user: userId, status: 'active' }).populate('plan', 'name price').lean();
+  const currentPlan = currentSub?.plan ? { name: currentSub.plan.name, price: currentSub.plan.price } : null;
+
   // Find or create Stripe customer
   let customerId;
   const anySub = await Subscription.findOne({ user: userId, 'stripe.customerId': { $ne: null } });
   if (anySub?.stripe?.customerId) {
-    // Verify customer still exists on Stripe
     try {
       await stripe.customers.retrieve(anySub.stripe.customerId);
       customerId = anySub.stripe.customerId;
@@ -90,7 +93,7 @@ const createCheckoutSession = async (userId, planId, interval = 'monthly') => {
     customerId = customer.id;
   }
 
-  // Cancel existing Stripe subscription if upgrading/changing plan
+  // Cancel existing Stripe subscription if upgrading
   const activeSub = await Subscription.findOne({ user: userId, status: 'active', 'stripe.subscriptionId': { $ne: null } });
   if (activeSub?.stripe?.subscriptionId) {
     try {
@@ -101,15 +104,14 @@ const createCheckoutSession = async (userId, planId, interval = 'monthly') => {
     await activeSub.save();
   }
 
-  // Clear default payment method so Stripe doesn't auto-charge
-  await stripe.customers.update(customerId, { invoice_settings: { default_payment_method: null } });
-
-  // Create new subscription — always goes through checkout so customer can review/change card
+  // Create new subscription — don't clear default payment method so saved cards show
   const subscription = await stripe.subscriptions.create({
     customer: customerId,
     items: [{ price: priceId }],
     payment_behavior: 'default_incomplete',
-    payment_settings: { save_default_payment_method: 'on_subscription' },
+    payment_settings: {
+      save_default_payment_method: 'on_subscription',
+    },
     expand: ['latest_invoice.payment_intent'],
     metadata: { userId: userId.toString(), planId: planId.toString() },
   });
@@ -118,6 +120,7 @@ const createCheckoutSession = async (userId, planId, interval = 'monthly') => {
     subscriptionId: subscription.id,
     clientSecret: subscription.latest_invoice.payment_intent.client_secret,
     plan: planData,
+    currentPlan,
   };
 };
 

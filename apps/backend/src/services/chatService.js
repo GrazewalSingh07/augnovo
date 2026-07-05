@@ -1,5 +1,5 @@
 const axios = require('axios');
-const { Bot, Document, Message, Session } = require('@augnovo/db');
+const { Bot, Document, Message, Session, TokenUsage } = require('@augnovo/db');
 const { AI_SERVICE_URL } = require('../config');
 
 const ensureBotOwnership = async (botId, userId) => {
@@ -40,6 +40,7 @@ const streamChat = async (bot, { question, sessionId = 'preview', history = [] }
   res.setHeader('Connection', 'keep-alive');
 
   let fullAnswer = '';
+  let tokenData = null;
   try {
     const aiRes = await axios.post(
       `${AI_SERVICE_URL}/chat`,
@@ -53,6 +54,12 @@ const streamChat = async (bot, { question, sessionId = 'preview', history = [] }
     );
     aiRes.data.on('data', (chunk) => {
       const text = chunk.toString();
+      if (text.includes('[TOKENS]')) {
+        const parts = text.split('[TOKENS]');
+        if (parts[0]) { fullAnswer += parts[0]; res.write(`data: ${JSON.stringify({ content: parts[0] })}\n\n`); }
+        try { tokenData = JSON.parse(parts[1]); } catch {}
+        return;
+      }
       fullAnswer += text;
       res.write(`data: ${JSON.stringify({ content: text })}\n\n`);
     });
@@ -65,6 +72,15 @@ const streamChat = async (bot, { question, sessionId = 'preview', history = [] }
             { bot: bot._id, sessionId, role: 'user', content: question },
             { bot: bot._id, sessionId, role: 'assistant', content: fullAnswer },
           ]);
+          const inputTokens = tokenData?.input || 0;
+          const outputTokens = tokenData?.output || 0;
+          if (inputTokens > 0 || outputTokens > 0) {
+            await TokenUsage.create({
+              user: bot.owner, bot: bot._id, project: bot.project, sessionId,
+              inputTokens, outputTokens, totalTokens: inputTokens + outputTokens,
+              model: tokenData?.model || '', source: sessionId === 'preview' ? 'preview' : 'api',
+            });
+          }
           await Session.findOneAndUpdate(
             { bot: bot._id, sessionId },
             { $setOnInsert: { source: sessionId === 'preview' ? 'preview' : 'api', tags: sessionId === 'preview' ? ['test'] : [] } },

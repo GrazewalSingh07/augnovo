@@ -47,6 +47,12 @@ export const useResumeSubscription = () => {
   });
 };
 
+export const useTokenUsage = () =>
+  useQuery({
+    queryKey: ['token-usage'],
+    queryFn: () => api.get('/billing/token-usage').then((r) => r.data),
+  });
+
 export const usePortal = () =>
   useMutation({
     mutationFn: () => api.post('/billing/portal').then((r) => r.data),

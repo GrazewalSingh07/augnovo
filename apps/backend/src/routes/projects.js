@@ -1,4 +1,5 @@
 const express = require('express');
+const { TokenUsage } = require('@augnovo/db');
 const { protect } = require('../middleware/auth');
 const projectController = require('../controllers/projectController');
 
@@ -22,5 +23,26 @@ router.delete('/:projectId/bots/:botId/domains/:domainId', projectController.rem
 router.put('/:projectId/bots/:botId', projectController.updateBot);
 router.delete('/:projectId/bots/:botId', projectController.deleteBot);
 router.post('/:projectId/bots/:botId/regenerate-key', projectController.regenerateKey);
+
+// Project token usage
+router.get('/:id/token-usage', async (req, res) => {
+  const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+  const projectId = require('mongoose').Types.ObjectId.createFromHexString(req.params.id);
+  const [total, perBot] = await Promise.all([
+    TokenUsage.aggregate([
+      { $match: { project: projectId, createdAt: { $gte: monthStart } } },
+      { $group: { _id: null, input: { $sum: '$inputTokens' }, output: { $sum: '$outputTokens' }, total: { $sum: '$totalTokens' }, requests: { $sum: 1 } } },
+    ]),
+    TokenUsage.aggregate([
+      { $match: { project: projectId, createdAt: { $gte: monthStart } } },
+      { $group: { _id: '$bot', total: { $sum: '$totalTokens' }, requests: { $sum: 1 } } },
+      { $sort: { total: -1 } },
+      { $lookup: { from: 'bots', localField: '_id', foreignField: '_id', as: 'bot' } },
+      { $unwind: { path: '$bot', preserveNullAndEmptyArrays: true } },
+      { $project: { total: 1, requests: 1, botName: '$bot.name' } },
+    ]),
+  ]);
+  res.json({ month: total[0] || { input: 0, output: 0, total: 0, requests: 0 }, perBot });
+});
 
 module.exports = router;

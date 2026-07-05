@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { CreditCard, AlertTriangle, X } from 'lucide-react';
 import Badge from '@/components/ui/Badge';
 import ProgressBar from '@/components/ui/ProgressBar';
-import { useSubscription, usePaymentMethods, useCancelSubscription, useResumeSubscription } from '@/hooks/queries';
+import { useSubscription, usePaymentMethods, useCancelSubscription, useResumeSubscription, useTokenUsage } from '@/hooks/queries';
 
 const CANCEL_REASONS = [
   'Too expensive',
@@ -14,9 +14,17 @@ const CANCEL_REASONS = [
   'Other',
 ];
 
+function fmtTokens(n: number) {
+  if (!n || n >= 999999999) return 'Unlimited';
+  if (n >= 1000000) return (n / 1000000).toFixed(1).replace(/\.0$/, '') + 'M';
+  if (n >= 1000) return (n / 1000).toFixed(1).replace(/\.0$/, '') + 'K';
+  return String(n);
+}
+
 export default function CurrentPlanCard() {
   const { data: sub, isLoading } = useSubscription();
   const { data: methods = [] } = usePaymentMethods();
+  const { data: tokenUsage } = useTokenUsage();
   const cancel = useCancelSubscription();
   const resume = useResumeSubscription();
   const [showCancelModal, setShowCancelModal] = useState(false);
@@ -36,9 +44,16 @@ export default function CurrentPlanCard() {
   }
 
   const plan = sub.plan;
+  const tokensUsed = tokenUsage?.month?.total || 0;
+  const tokensLimit = plan.limits?.tokensPerMonth || 0;
+  const tokensPercent = tokensLimit > 0 && tokensLimit < 999999999 ? Math.round((tokensUsed / tokensLimit) * 100) : 0;
+  const botsUsed = sub.usage?.bots || 0;
+  const botsLimit = plan.limits?.bots || 0;
+  const botsPercent = botsLimit > 0 && botsLimit < 999999 ? Math.round((botsUsed / botsLimit) * 100) : 0;
+
   const usage = [
-    { label: 'Messages', used: sub.usage?.messagesThisMonth?.toLocaleString() || '0', total: plan.limits?.messagesPerMonth?.toLocaleString() || '—', percent: plan.limits?.messagesPerMonth ? Math.round((sub.usage?.messagesThisMonth / plan.limits.messagesPerMonth) * 100) : 0 },
-    { label: 'Bots', used: String(sub.usage?.bots || 0), total: String(plan.limits?.bots || '—'), percent: plan.limits?.bots ? Math.round((sub.usage?.bots / plan.limits.bots) * 100) : 0 },
+    { label: 'Tokens', used: tokensUsed > 0 ? fmtTokens(tokensUsed) : '0', total: tokensLimit > 0 && tokensLimit < 999999999 ? fmtTokens(tokensLimit) : 'Unlimited', percent: Math.min(tokensPercent, 100) },
+    { label: 'Bots', used: String(botsUsed), total: botsLimit > 99999 ? 'Unlimited' : String(botsLimit), percent: Math.min(botsPercent, 100) },
   ];
 
   const renewDate = sub.currentPeriodEnd ? new Date(sub.currentPeriodEnd).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) : null;
@@ -80,7 +95,7 @@ export default function CurrentPlanCard() {
             <p className="text-muted text-sm mb-6">Your plan renews on {renewDate}.</p>
           ) : <div className="mb-6" />}
 
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-3 gap-4">
             {usage.map((item) => (
               <div key={item.label} className="bg-surface border border-border rounded-xl p-4">
                 <div className="flex items-center justify-between mb-3">
@@ -91,6 +106,24 @@ export default function CurrentPlanCard() {
               </div>
             ))}
           </div>
+
+          {/* Per-bot token breakdown */}
+          {tokenUsage?.perBot?.length > 0 && (
+            <div className="mt-5 pt-5 border-t border-border">
+              <p className="text-muted text-xs font-medium uppercase tracking-wider mb-3">Usage by bot</p>
+              <div className="space-y-2">
+                {tokenUsage.perBot.map((b: any) => (
+                  <div key={b.botId} className="flex items-center justify-between text-sm">
+                    <span className="text-white">{b.botName}</span>
+                    <div className="flex items-center gap-3">
+                      <span className="text-muted text-xs">{b.requests} requests</span>
+                      <span className="text-accent text-xs font-mono">{fmtTokens(b.total)}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Payment method — only for paid plans */}

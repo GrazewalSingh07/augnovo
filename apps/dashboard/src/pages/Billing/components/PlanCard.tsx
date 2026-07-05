@@ -9,15 +9,17 @@ interface PlanCardProps {
   period: string;
   isCurrent: boolean;
   isFree: boolean;
+  isEnterprise?: boolean;
   features: string[];
   interval: string;
 }
 
-export default function PlanCard({ planId, name, description, price, period, isCurrent, isFree, features, interval }: PlanCardProps) {
+export default function PlanCard({ planId, name, description, price, period, isCurrent, isFree, isEnterprise, features, interval }: PlanCardProps) {
   const nav = useNavigate();
 
   const handleClick = () => {
     if (isCurrent || isFree) return;
+    if (isEnterprise) return; // handled by Talk to Sales CTA
     nav(`/billing/checkout?plan=${planId}&interval=${interval}`);
   };
 
@@ -35,14 +37,16 @@ export default function PlanCard({ planId, name, description, price, period, isC
 
       <button
         onClick={handleClick}
-        disabled={isCurrent}
+        disabled={isCurrent || isFree}
         className={`w-full py-2.5 rounded-xl text-sm font-semibold transition-all mb-6 disabled:opacity-50 ${
           isCurrent
             ? 'bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574] text-white'
-            : 'border border-border text-muted hover:text-white hover:border-accent/50'
+            : isEnterprise
+              ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white hover:opacity-90'
+              : 'border border-border text-muted hover:text-white hover:border-accent/50'
         }`}
       >
-        {isCurrent ? 'Current Plan' : 'Get Started'}
+        {isCurrent ? 'Current Plan' : isEnterprise ? 'Talk to Sales' : 'Get Started'}
       </button>
 
       <div>

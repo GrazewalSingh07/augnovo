@@ -1,5 +1,5 @@
 const express = require('express');
-const { User, Bot, Subscription } = require('@augnovo/db');
+const { User, Bot, Subscription, TokenUsage } = require('@augnovo/db');
 const { protect } = require('../middleware/auth');
 
 const router = express.Router();
@@ -37,12 +37,31 @@ router.get('/:id', async (req, res) => {
   const user = await User.findById(req.params.id).select('-password').lean();
   if (!user) return res.status(404).json({ message: 'User not found' });
 
-  const [bots, subscription] = await Promise.all([
+  const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+  const [bots, subscription, tokenStats, perBot] = await Promise.all([
     Bot.find({ owner: user._id }).select('name slug isActive createdAt').lean(),
     Subscription.findOne({ user: user._id, status: 'active' }).populate('plan').lean(),
+    TokenUsage.aggregate([
+      { $match: { user: user._id, createdAt: { $gte: monthStart } } },
+      { $group: { _id: null, input: { $sum: '$inputTokens' }, output: { $sum: '$outputTokens' }, total: { $sum: '$totalTokens' }, requests: { $sum: 1 } } },
+    ]),
+    TokenUsage.aggregate([
+      { $match: { user: user._id, createdAt: { $gte: monthStart } } },
+      { $group: { _id: '$bot', total: { $sum: '$totalTokens' }, requests: { $sum: 1 } } },
+      { $sort: { total: -1 } },
+      { $lookup: { from: 'bots', localField: '_id', foreignField: '_id', as: 'bot' } },
+      { $unwind: { path: '$bot', preserveNullAndEmptyArrays: true } },
+      { $project: { total: 1, requests: 1, botName: '$bot.name' } },
+    ]),
   ]);
 
-  res.json({ ...user, bots, subscription });
+  res.json({
+    ...user, bots, subscription,
+    tokenUsage: {
+      month: tokenStats[0] || { input: 0, output: 0, total: 0, requests: 0 },
+      perBot,
+    },
+  });
 });
 
 // Deactivate all bots for a user

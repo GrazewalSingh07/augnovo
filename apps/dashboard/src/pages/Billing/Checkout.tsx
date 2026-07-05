@@ -119,6 +119,7 @@ export default function CheckoutPage() {
   const nav = useNavigate();
   const [clientSecret, setClientSecret] = useState('');
   const [plan, setPlan] = useState<any>(null);
+  const [currentPlan, setCurrentPlan] = useState<any>(null);
   const [error, setError] = useState('');
 
   const planId = params.get('plan') || '';
@@ -146,8 +147,9 @@ export default function CheckoutPage() {
         if (!res) return;
         setClientSecret(res.data.clientSecret);
         setPlan(res.data.plan);
+        if (res.data.currentPlan) setCurrentPlan(res.data.currentPlan);
       })
-      .catch((err) => setError(err.response?.data?.message || 'Failed to start checkout'));
+      .catch(() => setError('Unable to start checkout. Please try again.'));
   }, [planId, interval]);
 
   if (error) {
@@ -185,11 +187,22 @@ export default function CheckoutPage() {
               <Lottie animationData={paymentAnimation} loop />
             </div>
 
-            {/* Plan badge */}
-            <div className="inline-flex items-center gap-2 bg-accent/10 border border-accent/20 rounded-full px-3 py-1 mb-5 w-fit">
-              <div className="w-2 h-2 rounded-full bg-accent" />
-              <span className="text-accent text-xs font-medium">{plan.name} Plan</span>
-            </div>
+            {/* Upgrade badge */}
+            {currentPlan ? (
+              <div className="flex items-center gap-2 mb-5">
+                <span className="text-gray-500 text-xs line-through">{currentPlan.name} ${currentPlan.price}/mo</span>
+                <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="text-accent"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+                <div className="inline-flex items-center gap-2 bg-accent/10 border border-accent/20 rounded-full px-3 py-1">
+                  <div className="w-2 h-2 rounded-full bg-accent" />
+                  <span className="text-accent text-xs font-medium">{plan.name} Plan</span>
+                </div>
+              </div>
+            ) : (
+              <div className="inline-flex items-center gap-2 bg-accent/10 border border-accent/20 rounded-full px-3 py-1 mb-5 w-fit">
+                <div className="w-2 h-2 rounded-full bg-accent" />
+                <span className="text-accent text-xs font-medium">{plan.name} Plan</span>
+              </div>
+            )}
 
             {interval === 'yearly' ? (
               <>

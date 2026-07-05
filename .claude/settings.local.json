@@ -53,7 +53,21 @@
       "Bash(grep -E '\\\\.\\(ts|tsx|js|json\\)$')",
       "Bash(npm run:*)",
       "Bash(node -e \"require\\('./src/services/billingService'\\); console.log\\('OK'\\)\")",
-      "Bash(node:*)"
+      "Bash(node:*)",
+      "Bash(aws acm request-certificate:*)",
+      "Bash(aws acm describe-certificate:*)",
+      "Bash(sed -i '' 's/\"ResponseCode\": 200/\"ResponseCode\": \"200\"/' /tmp/cf-config.json)",
+      "Bash(aws cloudfront:*)",
+      "Bash(VITE_API_URL=https://api.augnovo.com npm run build)",
+      "Bash(aws s3 sync:*)",
+      "Bash(aws s3api put-bucket-policy:*)",
+      "Bash(aws s3api put-public-access-block:*)",
+      "Bash(dig:*)",
+      "Bash(aws acm:*)",
+      "Bash(xxd)",
+      "WebFetch(domain:docs.litellm.ai)",
+      "WebFetch(domain:ai-sdk.dev)",
+      "WebFetch(domain:openrouter.ai)"
     ]
   }
 }

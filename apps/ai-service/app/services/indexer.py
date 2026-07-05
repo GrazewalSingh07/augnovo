@@ -25,9 +25,31 @@ def get_client(bot_id: str) -> PageIndexClient:
 
 async def index_document(bot_id: str, file_path: str, filename: str) -> dict:
     """Index a document with PageIndex, then store in ConDB and compile to KB."""
+    import litellm
+
+    # Track tokens used during indexing via litellm callback
+    index_tokens = {"input": 0, "output": 0, "calls": 0}
+
+    def token_tracker(kwargs, completion_response, start_time, end_time):
+        try:
+            usage = getattr(completion_response, 'usage', None)
+            if usage:
+                index_tokens["input"] += getattr(usage, 'prompt_tokens', 0) or 0
+                index_tokens["output"] += getattr(usage, 'completion_tokens', 0) or 0
+                index_tokens["calls"] += 1
+                logger.info(f"Token callback: +{usage.prompt_tokens}in +{usage.completion_tokens}out (call #{index_tokens['calls']})")
+        except Exception as e:
+            logger.warning(f"Token tracker error: {e}")
+
+    prev_callbacks = litellm.success_callback.copy() if isinstance(litellm.success_callback, list) else []
+    litellm.success_callback = [token_tracker]
+
     client = get_client(bot_id)
     loop = asyncio.get_event_loop()
     doc_id = await loop.run_in_executor(None, client.index, file_path)
+
+    litellm.success_callback = prev_callbacks
+    logger.info(f"Indexing done. Total tokens: {index_tokens['input']}in + {index_tokens['output']}out from {index_tokens['calls']} calls")
 
     # Store tree in ConDB for optimized retrieval
     try:
@@ -99,6 +121,11 @@ async def index_document(bot_id: str, file_path: str, filename: str) -> dict:
         "doc_title": doc_title,
         "status": "indexed",
         "indexed_data": indexed_data,
+        "tokens_used": {
+            "input": index_tokens["input"],
+            "output": index_tokens["output"],
+            "total": index_tokens["input"] + index_tokens["output"],
+        },
     }
 
 

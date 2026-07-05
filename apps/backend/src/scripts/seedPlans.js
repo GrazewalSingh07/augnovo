@@ -1,50 +1,82 @@
 require('dotenv').config();
+const Stripe = require('stripe');
 const { connectDB, Plan } = require('@augnovo/db');
 
 const plans = [
   {
-    name: 'Basic',
-    slug: 'basic',
-    price: 0,
-    isFree: true,
-    sortOrder: 0,
-    limits: { bots: 1, messagesPerMonth: 1000, knowledgeSources: 5 },
-    features: { analytics: 'basic', prioritySupport: false, slaGuarantee: false, dedicatedSuccessManager: false, customBranding: false },
+    name: 'Free', slug: 'free', price: 0, isFree: true, sortOrder: 0,
+    limits: { bots: 1, tokensPerMonth: 50000, knowledgeSources: 3, storageMB: 5, teamMembers: 1 },
+    features: { model: 'haiku', analytics: 'none', support: 'community', slaGuarantee: false, customBranding: false, apiAccess: false },
   },
   {
-    name: 'Starter',
-    slug: 'starter',
-    price: 20,
-    sortOrder: 1,
-    limits: { bots: 5, messagesPerMonth: 10000, knowledgeSources: 50 },
-    features: { analytics: 'basic', prioritySupport: false, slaGuarantee: false, dedicatedSuccessManager: false, customBranding: false },
+    name: 'Starter', slug: 'starter', price: 19, sortOrder: 1,
+    limits: { bots: 3, tokensPerMonth: 500000, knowledgeSources: 10, storageMB: 50, teamMembers: 2 },
+    features: { model: 'haiku', analytics: 'basic', support: 'email', slaGuarantee: false, customBranding: false, apiAccess: false },
   },
   {
-    name: 'Growth',
-    slug: 'growth',
-    price: 499,
-    sortOrder: 2,
-    limits: { bots: 20, messagesPerMonth: 100000, knowledgeSources: 999999 },
-    features: { analytics: 'advanced', prioritySupport: true, slaGuarantee: false, dedicatedSuccessManager: false, customBranding: true },
+    name: 'Pro', slug: 'pro', price: 49, sortOrder: 2,
+    limits: { bots: 10, tokensPerMonth: 3000000, knowledgeSources: 50, storageMB: 500, teamMembers: 5 },
+    features: { model: 'sonnet', analytics: 'advanced', support: 'priority', slaGuarantee: false, customBranding: true, apiAccess: true },
   },
   {
-    name: 'Enterprise',
-    slug: 'enterprise',
-    price: 0,
-    sortOrder: 3,
-    limits: { bots: 999999, messagesPerMonth: 999999, knowledgeSources: 999999 },
-    features: { analytics: 'advanced', prioritySupport: true, slaGuarantee: true, dedicatedSuccessManager: true, customBranding: true },
+    name: 'Business', slug: 'business', price: 199, sortOrder: 3,
+    limits: { bots: 50, tokensPerMonth: 20000000, knowledgeSources: 999999, storageMB: 5120, teamMembers: 20 },
+    features: { model: 'sonnet', analytics: 'advanced', support: 'dedicated', slaGuarantee: false, customBranding: true, apiAccess: true },
+  },
+  {
+    name: 'Enterprise', slug: 'enterprise', price: 0, isEnterprise: true, sortOrder: 4, tokenRate: 10,
+    limits: { bots: 999999, tokensPerMonth: 999999999, knowledgeSources: 999999, storageMB: 999999, teamMembers: 999999 },
+    features: { model: 'sonnet', analytics: 'custom', support: 'dedicated', slaGuarantee: true, customBranding: true, apiAccess: true },
   },
 ];
 
 async function seed() {
   await connectDB();
-  for (const plan of plans) {
-    await Plan.findOneAndUpdate({ slug: plan.slug }, plan, { upsert: true, new: true });
-    console.log(`  ✓ ${plan.name}`);
+  const stripe = process.env.STRIPE_SECRET_KEY ? new Stripe(process.env.STRIPE_SECRET_KEY) : null;
+
+  // Remove old plans not in the new list
+  const newSlugs = plans.map(p => p.slug);
+  const oldPlans = await Plan.find({ slug: { $nin: newSlugs } });
+  for (const old of oldPlans) {
+    if (old.stripe?.productId && stripe) {
+      try { await stripe.products.update(old.stripe.productId, { active: false }); } catch {}
+    }
+    await Plan.deleteOne({ _id: old._id });
+    console.log(`  Removed: ${old.name}`);
   }
-  console.log('\nPlans seeded. Add Stripe price IDs via the internal dashboard.');
+
+  // Upsert new plans + create Stripe products/prices for paid plans
+  for (const plan of plans) {
+    const existing = await Plan.findOne({ slug: plan.slug });
+
+    if (existing) {
+      // Update fields but keep stripe IDs
+      Object.assign(existing, { ...plan, stripe: existing.stripe });
+      await existing.save();
+      console.log(`  Updated: ${plan.name} (kept Stripe IDs)`);
+      continue;
+    }
+
+    // New plan — create Stripe product + prices if paid and not enterprise
+    let stripeData = { productId: null, monthlyPriceId: null, yearlyPriceId: null };
+    if (!plan.isFree && !plan.isEnterprise && plan.price > 0 && stripe) {
+      const product = await stripe.products.create({ name: plan.name, metadata: { slug: plan.slug } });
+      const monthly = await stripe.prices.create({
+        product: product.id, unit_amount: Math.round(plan.price * 100), currency: 'usd', recurring: { interval: 'month' },
+      });
+      const yearly = await stripe.prices.create({
+        product: product.id, unit_amount: Math.round(plan.price * 12 * 0.8 * 100), currency: 'usd', recurring: { interval: 'year' },
+      });
+      stripeData = { productId: product.id, monthlyPriceId: monthly.id, yearlyPriceId: yearly.id };
+      console.log(`  Created Stripe: ${plan.name} → ${product.id}`);
+    }
+
+    await Plan.create({ ...plan, stripe: stripeData });
+    console.log(`  Created: ${plan.name}`);
+  }
+
+  console.log('\nDone.');
   process.exit(0);
 }
 
-seed().catch((e) => { console.error(e); process.exit(1); });
+seed().catch(e => { console.error(e); process.exit(1); });

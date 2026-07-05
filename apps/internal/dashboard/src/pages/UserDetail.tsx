@@ -2,6 +2,13 @@ import { useParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '@/services/api';
 
+function fmtTokens(n: number) {
+  if (!n) return '0';
+  if (n >= 1000000) return (n / 1000000).toFixed(1).replace(/\.0$/, '') + 'M';
+  if (n >= 1000) return (n / 1000).toFixed(1).replace(/\.0$/, '') + 'K';
+  return String(n);
+}
+
 export default function UserDetail() {
   const { id } = useParams();
   const qc = useQueryClient();
@@ -41,6 +48,45 @@ export default function UserDetail() {
         </button>
       </div>
 
+      {/* Token Usage This Month */}
+      <div className="bg-[#111122] border border-white/10 rounded-xl p-5 mb-6">
+        <h2 className="text-white font-semibold mb-3">Token Usage This Month</h2>
+        <div className="grid grid-cols-4 gap-4 mb-4">
+          <div>
+            <p className="text-gray-500 text-xs mb-1">Total Tokens</p>
+            <p className="text-orange-400 text-xl font-bold font-mono">{fmtTokens(user.tokenUsage?.month?.total || 0)}</p>
+          </div>
+          <div>
+            <p className="text-gray-500 text-xs mb-1">Input</p>
+            <p className="text-sky-400 text-xl font-bold font-mono">{fmtTokens(user.tokenUsage?.month?.input || 0)}</p>
+          </div>
+          <div>
+            <p className="text-gray-500 text-xs mb-1">Output</p>
+            <p className="text-pink-400 text-xl font-bold font-mono">{fmtTokens(user.tokenUsage?.month?.output || 0)}</p>
+          </div>
+          <div>
+            <p className="text-gray-500 text-xs mb-1">Requests</p>
+            <p className="text-white text-xl font-bold">{user.tokenUsage?.month?.requests || 0}</p>
+          </div>
+        </div>
+        {user.tokenUsage?.perBot?.length > 0 && (
+          <div className="border-t border-white/10 pt-3">
+            <p className="text-gray-500 text-xs mb-2">By bot</p>
+            <div className="space-y-1.5">
+              {user.tokenUsage.perBot.map((b: any, i: number) => (
+                <div key={i} className="flex items-center justify-between text-sm">
+                  <span className="text-white">{b.botName || 'Unknown'}</span>
+                  <div className="flex items-center gap-3">
+                    <span className="text-gray-500 text-xs">{b.requests} req</span>
+                    <span className="text-orange-400 text-xs font-mono">{fmtTokens(b.total)}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
       <div className="grid grid-cols-2 gap-6">
         {/* Subscription */}
         <div className="bg-[#111122] border border-white/10 rounded-xl p-5">
@@ -50,6 +96,9 @@ export default function UserDetail() {
               <div className="flex justify-between"><span className="text-gray-400">Plan</span><span className="text-white">{user.subscription.plan?.name}</span></div>
               <div className="flex justify-between"><span className="text-gray-400">Status</span><span className="text-green-400">{user.subscription.status}</span></div>
               <div className="flex justify-between"><span className="text-gray-400">Since</span><span className="text-white">{new Date(user.subscription.currentPeriodStart).toLocaleDateString()}</span></div>
+              {user.subscription.plan?.limits?.tokensPerMonth && (
+                <div className="flex justify-between"><span className="text-gray-400">Token Limit</span><span className="text-white">{fmtTokens(user.subscription.plan.limits.tokensPerMonth)}/mo</span></div>
+              )}
             </div>
           ) : (
             <p className="text-gray-500 text-sm">No active subscription</p>

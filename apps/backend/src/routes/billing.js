@@ -1,6 +1,6 @@
 const express = require('express');
 const Stripe = require('stripe');
-const { SalesLead } = require('@augnovo/db');
+const { SalesLead, TokenUsage, Bot } = require('@augnovo/db');
 const { protect } = require('../middleware/auth');
 const billingService = require('../services/billingService');
 const { STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET } = require('../config');
@@ -62,6 +62,40 @@ router.get('/payment-methods', async (req, res) => {
 router.get('/payments', async (req, res) => {
   const payments = await billingService.getPayments(req.user.id);
   res.json(payments);
+});
+
+// Token usage — current user
+router.get('/token-usage', async (req, res) => {
+  const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+  const userId = req.user._id;
+
+  const [monthlyTotal, perBot] = await Promise.all([
+    TokenUsage.aggregate([
+      { $match: { user: userId, createdAt: { $gte: monthStart } } },
+      { $group: { _id: null, input: { $sum: '$inputTokens' }, output: { $sum: '$outputTokens' }, total: { $sum: '$totalTokens' }, count: { $sum: 1 } } },
+    ]),
+    TokenUsage.aggregate([
+      { $match: { user: userId, createdAt: { $gte: monthStart } } },
+      { $group: { _id: '$bot', total: { $sum: '$totalTokens' }, count: { $sum: 1 } } },
+      { $sort: { total: -1 } },
+      { $limit: 20 },
+    ]),
+  ]);
+
+  // Get bot names
+  const botIds = perBot.map(b => b._id);
+  const bots = await Bot.find({ _id: { $in: botIds } }).select('name').lean();
+  const botMap = Object.fromEntries(bots.map(b => [b._id.toString(), b.name]));
+
+  res.json({
+    month: {
+      input: monthlyTotal[0]?.input || 0,
+      output: monthlyTotal[0]?.output || 0,
+      total: monthlyTotal[0]?.total || 0,
+      requests: monthlyTotal[0]?.count || 0,
+    },
+    perBot: perBot.map(b => ({ botId: b._id, botName: botMap[b._id.toString()] || 'Unknown', total: b.total, requests: b.count })),
+  });
 });
 
 module.exports = router;

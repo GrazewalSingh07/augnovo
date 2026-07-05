@@ -1,7 +1,7 @@
 import { COMPARE_FEATURES } from '@/constants/billing';
 
-const COLUMNS = ['Feature', 'Free', 'Starter', 'Growth', 'Enterprise'] as const;
-const COL_KEYS = ['feature', 'free', 'starter', 'growth', 'enterprise'] as const;
+const COLUMNS = ['Feature', 'Free', 'Starter ($19)', 'Pro ($49)', 'Business ($199)'] as const;
+const COL_KEYS = ['feature', 'free', 'starter', 'pro', 'business'] as const;
 
 export default function CompareFeatures() {
   return (
@@ -27,13 +27,13 @@ export default function CompareFeatures() {
             {COL_KEYS.map((key) => {
               const val = row[key];
               const isFeatureCol = key === 'feature';
-              const isGrowth = key === 'growth';
+              const isBusiness = key === 'business';
               return (
                 <p
                   key={key}
                   className={`text-sm ${
                     isFeatureCol ? 'text-muted' :
-                    isGrowth ? 'text-white font-semibold' :
+                    isBusiness ? 'text-white font-semibold' :
                     val === '✓' ? 'text-accent' :
                     val === '—' ? 'text-dim' :
                     'text-muted'

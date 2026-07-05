@@ -22,6 +22,7 @@ export interface DashboardStats {
   totalBots: number;
   totalConversations: number;
   totalDocuments: number;
+  totalTokens: number;
 }
 
 export interface CreateProjectPayload {

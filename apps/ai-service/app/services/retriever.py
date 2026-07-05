@@ -88,6 +88,10 @@ async def chat_stream(
     """
     client = get_client(bot_id)
 
+    # Token counters — exact from API responses
+    total_input_tokens = 0
+    total_output_tokens = 0
+
     if not client.documents:
         yield "I'm not set up with any knowledge yet. Please contact the site owner for assistance."
         return
@@ -152,6 +156,10 @@ async def chat_stream(
                 messages.append({"role": role, "content": h.get("content", "")})
         messages.append({"role": "user", "content": question})
 
+        # Track token usage across all LLM calls
+        total_input_tokens = 0
+        total_output_tokens = 0
+
         # Agentic loop — LLM navigates PageIndex tree via tool calls
         max_iterations = 10
         for _ in range(max_iterations):
@@ -165,6 +173,11 @@ async def chat_stream(
             except Exception as e:
                 yield f"Error calling LLM: {str(e)}"
                 return
+
+            # Track retrieval tokens
+            if hasattr(response, 'usage') and response.usage:
+                total_input_tokens += response.usage.prompt_tokens or 0
+                total_output_tokens += response.usage.completion_tokens or 0
 
             choice = response.choices[0]
 
@@ -182,7 +195,7 @@ async def chat_stream(
                 continue
             break
 
-    # Stream the final answer and capture full text for CTree
+    # Stream the final answer — capture exact tokens from final chunk
     full_answer = ""
     try:
         stream_response = await litellm.acompletion(
@@ -190,15 +203,25 @@ async def chat_stream(
             messages=messages,
             temperature=0.3,
             stream=True,
+            stream_options={"include_usage": True},
         )
         async for chunk in stream_response:
-            delta = chunk.choices[0].delta
-            if delta.content:
-                full_answer += delta.content
-                yield delta.content
+            # Content chunks
+            if chunk.choices and chunk.choices[0].delta and chunk.choices[0].delta.content:
+                full_answer += chunk.choices[0].delta.content
+                yield chunk.choices[0].delta.content
+
+            # Final usage chunk (empty choices, has usage)
+            if hasattr(chunk, 'usage') and chunk.usage:
+                total_input_tokens += getattr(chunk.usage, 'prompt_tokens', 0) or 0
+                total_output_tokens += getattr(chunk.usage, 'completion_tokens', 0) or 0
     except Exception as e:
         yield f"Error generating response: {str(e)}"
         return
+
+    # Send exact token usage as final marker
+    import json as _json
+    yield f"\n[TOKENS]{_json.dumps({'input': total_input_tokens, 'output': total_output_tokens, 'total': total_input_tokens + total_output_tokens, 'model': LLM_MODEL})}"
 
     # Save the exchange to CTree for future conversation memory
     if full_answer:

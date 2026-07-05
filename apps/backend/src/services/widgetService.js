@@ -1,7 +1,25 @@
 const axios = require('axios');
 const { v4: uuidv4 } = require('uuid');
-const { Bot, Document, Message, Lead, Session, botKey } = require('@augnovo/db');
+const { Bot, Document, Message, Lead, Session, TokenUsage, Subscription, botKey } = require('@augnovo/db');
 const { AI_SERVICE_URL } = require('../config');
+
+// Check if user has exceeded their token limit
+const checkTokenLimit = async (userId) => {
+  const sub = await Subscription.findOne({ user: userId, status: 'active' }).populate('plan');
+  if (!sub?.plan) return { allowed: true };
+
+  const limit = sub.plan.limits?.tokensPerMonth;
+  if (!limit || limit >= 999999999) return { allowed: true };
+
+  const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+  const usage = await TokenUsage.aggregate([
+    { $match: { user: userId, createdAt: { $gte: monthStart } } },
+    { $group: { _id: null, total: { $sum: '$totalTokens' } } },
+  ]);
+  const used = usage[0]?.total || 0;
+
+  return { allowed: used < limit, used, limit, remaining: Math.max(0, limit - used) };
+};
 
 const syncDocsWithAI = async (botId, docs) => {
   const docsWithData = docs.filter(d => d.aiDocId && d.indexedData);
@@ -34,10 +52,17 @@ const streamWidgetChat = async (botId, { question, sessionId = uuidv4(), history
     throw err;
   }
 
+  // Check token limit
+  const tokenCheck = await checkTokenLimit(bot.owner);
+  if (!tokenCheck.allowed) {
+    const err = new Error('Token limit exceeded for this billing period');
+    err.status = 429;
+    throw err;
+  }
+
   const docs = await Document.find({ bot: bot._id, status: 'ready' });
   const docIds = docs.map(d => d.aiDocId).filter(Boolean);
 
-  // Ensure AI service has the indexed data loaded
   await syncDocsWithAI(bot._id, docs);
 
   res.setHeader('Content-Type', 'text/event-stream');
@@ -45,6 +70,7 @@ const streamWidgetChat = async (botId, { question, sessionId = uuidv4(), history
   res.setHeader('Connection', 'keep-alive');
 
   let fullAnswer = '';
+  let tokenData = null;
   try {
     const aiRes = await axios.post(
       `${AI_SERVICE_URL}/chat`,
@@ -58,6 +84,14 @@ const streamWidgetChat = async (botId, { question, sessionId = uuidv4(), history
     );
     aiRes.data.on('data', (chunk) => {
       const text = chunk.toString();
+
+      if (text.includes('[TOKENS]')) {
+        const parts = text.split('[TOKENS]');
+        if (parts[0]) { fullAnswer += parts[0]; res.write(`data: ${JSON.stringify({ content: parts[0] })}\n\n`); }
+        try { tokenData = JSON.parse(parts[1]); } catch {}
+        return;
+      }
+
       fullAnswer += text;
       res.write(`data: ${JSON.stringify({ content: text })}\n\n`);
     });
@@ -68,6 +102,24 @@ const streamWidgetChat = async (botId, { question, sessionId = uuidv4(), history
         { bot: bot._id, sessionId, role: 'user', content: question },
         { bot: bot._id, sessionId, role: 'assistant', content: fullAnswer },
       ]);
+
+      // Record exact token usage from AI service
+      const inputTokens = tokenData?.input || 0;
+      const outputTokens = tokenData?.output || 0;
+      if (inputTokens > 0 || outputTokens > 0) {
+        await TokenUsage.create({
+          user: bot.owner,
+          bot: bot._id,
+          project: bot.project,
+          sessionId,
+          inputTokens,
+          outputTokens,
+          totalTokens: inputTokens + outputTokens,
+          model: tokenData?.model || '',
+          source: 'widget',
+        });
+      }
+
       await Session.findOneAndUpdate(
         { bot: bot._id, sessionId },
         { $setOnInsert: { source: 'widget', tags: [] } },

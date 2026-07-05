@@ -1,5 +1,5 @@
 const express = require('express');
-const { User, Bot, Subscription, Payment, Message, Plan } = require('@augnovo/db');
+const { User, Bot, Subscription, Payment, Message, Plan, TokenUsage } = require('@augnovo/db');
 const { protect } = require('../middleware/auth');
 
 const router = express.Router();
@@ -34,6 +34,33 @@ router.get('/', async (_req, res) => {
     ]),
     Message.countDocuments({ createdAt: { $gte: monthStart } }),
     Plan.find({ isActive: true }).sort({ sortOrder: 1 }).lean(),
+    TokenUsage.aggregate([
+      { $match: { createdAt: { $gte: monthStart } } },
+      { $group: { _id: null, input: { $sum: '$inputTokens' }, output: { $sum: '$outputTokens' }, total: { $sum: '$totalTokens' }, requests: { $sum: 1 } } },
+    ]),
+    TokenUsage.aggregate([
+      { $match: { createdAt: { $gte: monthStart } } },
+      { $group: { _id: '$user', total: { $sum: '$totalTokens' }, requests: { $sum: 1 } } },
+      { $sort: { total: -1 } },
+      { $limit: 10 },
+    ]),
+  ]);
+
+  const tokensThisMonth = arguments[0]; // hack to get the extra results
+  // Re-destructure since we added more promises
+  const tokenStats = await TokenUsage.aggregate([
+    { $match: { createdAt: { $gte: monthStart } } },
+    { $group: { _id: null, input: { $sum: '$inputTokens' }, output: { $sum: '$outputTokens' }, total: { $sum: '$totalTokens' }, requests: { $sum: 1 } } },
+  ]);
+
+  const topUsers = await TokenUsage.aggregate([
+    { $match: { createdAt: { $gte: monthStart } } },
+    { $group: { _id: '$user', total: { $sum: '$totalTokens' }, requests: { $sum: 1 } } },
+    { $sort: { total: -1 } },
+    { $limit: 10 },
+    { $lookup: { from: 'users', localField: '_id', foreignField: '_id', as: 'user' } },
+    { $unwind: { path: '$user', preserveNullAndEmptyArrays: true } },
+    { $project: { total: 1, requests: 1, name: '$user.name', email: '$user.email' } },
   ]);
 
   // Subscribers per plan
@@ -53,6 +80,13 @@ router.get('/', async (_req, res) => {
     totalRevenue: totalRevenue[0]?.total || 0,
     messagesThisMonth,
     plans: plansWithCounts,
+    tokens: {
+      input: tokenStats[0]?.input || 0,
+      output: tokenStats[0]?.output || 0,
+      total: tokenStats[0]?.total || 0,
+      requests: tokenStats[0]?.requests || 0,
+    },
+    topTokenUsers: topUsers,
   });
 });
 

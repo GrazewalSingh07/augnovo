@@ -55,14 +55,16 @@ export const PLANS = [
 ] as const;
 
 export const COMPARE_FEATURES = [
-  { feature: 'Chatbots', free: '1', starter: '5', growth: 'Unlimited', enterprise: 'Unlimited' },
-  { feature: 'Messages / mo', free: '1,000', starter: '10,000', growth: '100,000', enterprise: 'Custom' },
-  { feature: 'Knowledge Sources', free: '5', starter: '50', growth: 'Unlimited', enterprise: 'Unlimited' },
-  { feature: 'API Access', free: '—', starter: 'Standard', growth: 'Advanced', enterprise: 'Dedicated Edge' },
-  { feature: 'Analytics', free: '—', starter: 'Basic', growth: 'Advanced', enterprise: 'Custom Dashboards' },
-  { feature: 'Custom Branding', free: '—', starter: '—', growth: '✓', enterprise: '✓' },
-  { feature: 'Team Members', free: '1', starter: '3', growth: '10', enterprise: 'Unlimited' },
-  { feature: 'Security', free: 'Standard TLS', starter: 'Standard TLS', growth: 'Role Based Access', enterprise: 'SSO / SAML / VPC' },
+  { feature: 'Tokens / mo', free: '50K', starter: '500K', pro: '3M', business: '20M' },
+  { feature: 'Chatbots', free: '1', starter: '3', pro: '10', business: '30' },
+  { feature: 'Knowledge Sources', free: '3', starter: '10', pro: '50', business: 'Unlimited' },
+  { feature: 'Storage', free: '5MB', starter: '50MB', pro: '500MB', business: '2GB' },
+  { feature: 'Team Members', free: '1', starter: '2', pro: '5', business: '20' },
+  { feature: 'AI Model', free: 'Haiku', starter: 'Haiku', pro: 'Sonnet', business: 'Sonnet' },
+  { feature: 'Analytics', free: '—', starter: 'Basic', pro: 'Advanced', business: 'Advanced' },
+  { feature: 'Support', free: 'Community', starter: 'Email', pro: 'Priority', business: 'Dedicated' },
+  { feature: 'Custom Branding', free: '—', starter: '—', pro: '✓', business: '✓' },
+  { feature: 'API Access', free: '—', starter: '—', pro: '✓', business: '✓' },
 ] as const;
 
 export const CUSTOM_SOLUTION = {

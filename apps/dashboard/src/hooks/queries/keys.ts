@@ -12,6 +12,7 @@ export const queryKeys = {
     all: () => ['bots'] as const,
     list: () => ['bots', 'list'] as const,
     detail: (id: string) => ['bots', 'detail', id] as const,
+    templates: () => ['bots', 'templates'] as const,
   },
   documents: {
     list: (botId: string) => ['bots', botId, 'documents'] as const,

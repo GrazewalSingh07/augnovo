@@ -64,3 +64,36 @@ export function useRegenerateApiKey() {
     },
   });
 }
+
+export function useCloneBot() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, data }: { id: string; data: { name?: string; projectId?: string } }) =>
+      botApi.cloneBot(id, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.bots.all() });
+      queryClient.invalidateQueries({ queryKey: queryKeys.projects.all() });
+      queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.stats() });
+    },
+  });
+}
+
+export function useTemplates() {
+  return useQuery({
+    queryKey: queryKeys.bots.templates(),
+    queryFn: botApi.getTemplates,
+  });
+}
+
+export function useCreateFromTemplate() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ templateId, data }: { templateId: string; data: { name: string; projectId?: string } }) =>
+      botApi.createFromTemplate(templateId, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.bots.all() });
+      queryClient.invalidateQueries({ queryKey: queryKeys.projects.all() });
+      queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.stats() });
+    },
+  });
+}

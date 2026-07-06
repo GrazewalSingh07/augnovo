@@ -6,6 +6,7 @@ import app.config  # noqa: F401
 
 from app.routes.index_route import router as index_router
 from app.routes.chat_route import router as chat_router
+from app.routes.crawl_route import router as crawl_router
 
 app = FastAPI(title="Augnovo AI Service")
 
@@ -18,6 +19,7 @@ app.add_middleware(
 
 app.include_router(index_router)
 app.include_router(chat_router)
+app.include_router(crawl_router)
 
 
 @app.get("/")

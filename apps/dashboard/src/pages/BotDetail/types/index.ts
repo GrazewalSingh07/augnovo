@@ -3,6 +3,7 @@ import type { Bot } from '@/types/bot';
 export interface BotHeaderProps {
   bot: Bot;
   onTestBot: () => void;
+  onClone: () => void;
 }
 
 export interface OverviewTabProps {

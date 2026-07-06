@@ -12,6 +12,7 @@ const planSchema = new mongoose.Schema({
   limits: {
     bots:             { type: Number, default: 1 },
     tokensPerMonth:   { type: Number, default: 50000 },
+    creditsPerMonth:  { type: Number, default: 50 },  // = tokensPerMonth / 1000
     knowledgeSources: { type: Number, default: 3 },
     storageMB:        { type: Number, default: 5 },
     teamMembers:      { type: Number, default: 1 },

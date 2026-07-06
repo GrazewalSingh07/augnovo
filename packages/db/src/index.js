@@ -13,7 +13,13 @@ const SalesLead      = require('./models/SalesLead');
 const TokenUsage     = require('./models/TokenUsage');
 const DailyAnalytics       = require('./models/DailyAnalytics');
 const BotAnalyticsSnapshot = require('./models/BotAnalyticsSnapshot');
+const CrawlJob             = require('./models/CrawlJob');
+const CrawledPage          = require('./models/CrawledPage');
 const Otp                  = require('./models/Otp');
+const PortalLink           = require('./models/PortalLink');
+const BotTemplate          = require('./models/BotTemplate');
+const TeamMember           = require('./models/TeamMember');
+const TeamInvite           = require('./models/TeamInvite');
 const botKey               = require('./botKey');
 
-module.exports = { connectDB, mongoose, User, Project, Bot, Document, Message, Lead, Session, Plan, Subscription, Payment, SalesLead, TokenUsage, DailyAnalytics, BotAnalyticsSnapshot, Otp, botKey };
+module.exports = { connectDB, mongoose, User, Project, Bot, Document, Message, Lead, Session, Plan, Subscription, Payment, SalesLead, TokenUsage, DailyAnalytics, BotAnalyticsSnapshot, CrawlJob, CrawledPage, Otp, PortalLink, BotTemplate, TeamMember, TeamInvite, botKey };

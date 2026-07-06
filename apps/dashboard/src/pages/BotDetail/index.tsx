@@ -10,6 +10,7 @@ import ChatbotEmbedTab from './components/ChatbotEmbedTab';
 import KnowledgeBaseTab from './components/KnowledgeBaseTab';
 import LeadsTab from './components/LeadsTab';
 import WidgetPreview from '@/components/WidgetPreview';
+import CloneBotModal from '@/components/modals/CloneBotModal';
 
 export default function BotDetail() {
   const { id } = useParams<{ id: string }>();
@@ -17,6 +18,7 @@ export default function BotDetail() {
   const { data: docs = [] } = useDocuments(id!);
   const { TABS, activeTab, setActiveTab } = useBotDetailTabs();
   const [chatOpen, setChatOpen] = useState(false);
+  const [cloneOpen, setCloneOpen] = useState(false);
   const { messages, streaming, sendMessage, clearMessages } = useChat(bot?._id);
 
   if (isLoading) {
@@ -42,7 +44,7 @@ export default function BotDetail() {
 
   return (
     <div className="px-7 py-5 flex flex-col gap-8 relative">
-      <BotHeader bot={bot} onTestBot={() => setChatOpen(true)} />
+      <BotHeader bot={bot} onTestBot={() => setChatOpen(true)} onClone={() => setCloneOpen(true)} />
 
       {/* Tabs */}
       <div className="border-b border-border">
@@ -94,6 +96,13 @@ export default function BotDetail() {
         onMinimize={() => setChatOpen(false)}
         onClose={() => { setChatOpen(false); clearMessages(); }}
         onSend={sendMessage}
+      />
+
+      <CloneBotModal
+        open={cloneOpen}
+        onClose={() => setCloneOpen(false)}
+        botId={bot._id}
+        botName={bot.name}
       />
     </div>
   );

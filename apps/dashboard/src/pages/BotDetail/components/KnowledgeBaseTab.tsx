@@ -1,16 +1,18 @@
 import { useState, useRef } from 'react';
-import { Upload, FileText, Trash2, CheckCircle, XCircle, Loader, Eye, RefreshCw, Search, CloudUpload, AlignLeft } from 'lucide-react';
+import { Upload, FileText, Trash2, CheckCircle, XCircle, Loader, Eye, RefreshCw, Search, CloudUpload, AlignLeft, Globe } from 'lucide-react';
 import { useDocuments, useUploadDocument, useReprocessDocument, useDeleteDocument } from '@/hooks/queries';
 import { useToast } from '@/components/ui/Toast';
 import Button from '@/components/ui/Button';
 import Badge from '@/components/ui/Badge';
 import AddTextContentModal from '@/components/modals/AddTextContentModal';
+import WebsiteCrawlModal from './WebsiteCrawlModal';
 import type { KnowledgeBaseTabProps } from '../types';
 
 export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
   const [dragOver, setDragOver] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [showTextModal, setShowTextModal] = useState(false);
+  const [showCrawlModal, setShowCrawlModal] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const { data: docs = [], isLoading } = useDocuments(botId);
   const uploadDoc = useUploadDocument();
@@ -97,6 +99,10 @@ export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
             <Button variant="outline" onClick={() => setShowTextModal(true)}>
               <AlignLeft size={14} /> Add Text Content
             </Button>
+            <span className="text-dim text-xs">OR</span>
+            <Button variant="outline" onClick={() => setShowCrawlModal(true)}>
+              <Globe size={14} /> Crawl Website
+            </Button>
           </div>
         </div>
       </div>
@@ -105,6 +111,16 @@ export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
         open={showTextModal}
         onClose={() => setShowTextModal(false)}
         botId={botId}
+      />
+
+      <WebsiteCrawlModal
+        open={showCrawlModal}
+        onClose={() => setShowCrawlModal(false)}
+        botId={botId}
+        onComplete={() => {
+          // Refetch documents after crawl indexing
+          window.location.reload();
+        }}
       />
 
       {/* Uploaded Files */}

@@ -1,8 +1,8 @@
-import { Plus, Bot } from 'lucide-react';
+import { Plus, Bot, LayoutTemplate } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import type { WelcomeSectionProps } from '../types';
 
-export default function WelcomeSection({ userName, onNewProject, onCreateChatbot }: WelcomeSectionProps) {
+export default function WelcomeSection({ userName, onNewProject, onCreateChatbot, onUseTemplate }: WelcomeSectionProps) {
   const firstName = userName.split(' ')[0];
 
   return (
@@ -19,6 +19,10 @@ export default function WelcomeSection({ userName, onNewProject, onCreateChatbot
         <Button variant="outline" onClick={onNewProject}>
           <Plus size={16} />
           New Project
+        </Button>
+        <Button variant="outline" onClick={onUseTemplate}>
+          <LayoutTemplate size={16} />
+          Use Template
         </Button>
         <Button onClick={onCreateChatbot}>
           <Bot size={16} />

@@ -100,4 +100,21 @@ const removeDomain = async (botId, userId, domainId) => {
   return bot.allowedDomains;
 };
 
-module.exports = { list, create, getById, update, remove, regenerateKey, addDomain, removeDomain };
+const clone = async (botId, userId, { name, projectId }) => {
+  const source = await getById(botId, userId);
+  const cloned = await Bot.create({
+    owner: userId,
+    project: projectId || source.project,
+    name: name || `${source.name} (Copy)`,
+    description: source.description,
+    type: source.type,
+    customInstructions: source.customInstructions,
+    supportEmail: source.supportEmail,
+    leadCapture: source.leadCapture,
+    theme: source.theme.toObject(),
+    isActive: false,
+  });
+  return cloned;
+};
+
+module.exports = { list, create, getById, update, remove, regenerateKey, addDomain, removeDomain, clone };

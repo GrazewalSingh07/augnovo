@@ -2,6 +2,7 @@ const axios = require('axios');
 const { Bot, Document, Message, Session, TokenUsage } = require('@augnovo/db');
 const { AI_SERVICE_URL } = require('../config');
 const { estimateCost } = require('../utils/tokenCost');
+const { tokensToCredits } = require('../utils/credits');
 
 const ensureBotOwnership = async (botId, userId) => {
   const bot = await Bot.findOne({ _id: botId, owner: userId });
@@ -82,6 +83,7 @@ const streamChat = async (bot, { question, sessionId = 'preview', history = [] }
             await TokenUsage.create({
               user: bot.owner, bot: bot._id, project: bot.project, sessionId,
               inputTokens, outputTokens, totalTokens: inputTokens + outputTokens,
+              credits: tokensToCredits(inputTokens + outputTokens),
               model, source: sessionId === 'preview' ? 'preview' : 'api',
               estimatedCostUsd: estimateCost(inputTokens, outputTokens, model),
               latencyMs,

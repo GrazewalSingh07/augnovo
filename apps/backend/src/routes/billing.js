@@ -64,7 +64,7 @@ router.get('/payments', async (req, res) => {
   res.json(payments);
 });
 
-// Token usage — current user
+// Usage stats — current user
 router.get('/token-usage', async (req, res) => {
   const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
   const userId = req.user._id;
@@ -72,11 +72,11 @@ router.get('/token-usage', async (req, res) => {
   const [monthlyTotal, perBot] = await Promise.all([
     TokenUsage.aggregate([
       { $match: { user: userId, createdAt: { $gte: monthStart } } },
-      { $group: { _id: null, input: { $sum: '$inputTokens' }, output: { $sum: '$outputTokens' }, total: { $sum: '$totalTokens' }, count: { $sum: 1 } } },
+      { $group: { _id: null, input: { $sum: '$inputTokens' }, output: { $sum: '$outputTokens' }, total: { $sum: '$totalTokens' }, credits: { $sum: '$credits' }, count: { $sum: 1 } } },
     ]),
     TokenUsage.aggregate([
       { $match: { user: userId, createdAt: { $gte: monthStart } } },
-      { $group: { _id: '$bot', total: { $sum: '$totalTokens' }, count: { $sum: 1 } } },
+      { $group: { _id: '$bot', total: { $sum: '$totalTokens' }, credits: { $sum: '$credits' }, count: { $sum: 1 } } },
       { $sort: { total: -1 } },
       { $limit: 20 },
     ]),
@@ -92,9 +92,10 @@ router.get('/token-usage', async (req, res) => {
       input: monthlyTotal[0]?.input || 0,
       output: monthlyTotal[0]?.output || 0,
       total: monthlyTotal[0]?.total || 0,
+      credits: monthlyTotal[0]?.credits || 0,
       requests: monthlyTotal[0]?.count || 0,
     },
-    perBot: perBot.map(b => ({ botId: b._id, botName: botMap[b._id.toString()] || 'Unknown', total: b.total, requests: b.count })),
+    perBot: perBot.map(b => ({ botId: b._id, botName: botMap[b._id.toString()] || 'Unknown', total: b.total, credits: b.credits, requests: b.count })),
   });
 });
 

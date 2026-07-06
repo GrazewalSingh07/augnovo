@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import {
   AreaChart, Area, BarChart, Bar, PieChart, Pie, Cell,
   XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
 } from 'recharts';
 import {
   Zap, MessageSquare, Users, ThumbsUp, ThumbsDown, Clock, DollarSign, TrendingUp, HelpCircle,
+  Download, ChevronDown,
 } from 'lucide-react';
 import {
   useBotAnalyticsOverview,
@@ -13,8 +14,10 @@ import {
   useBotFeedbackStats,
   useBotTopQuestions,
 } from '@/hooks/queries';
-import { fmtTokens, fmtCost, fmtDuration } from '@/utils/formatters';
+import { fmtTokens, fmtCredits, fmtCost, fmtDuration } from '@/utils/formatters';
 import { CHART_COLORS, RANGE_OPTIONS } from '@/constants/analytics';
+import { useAuthStore } from '@/store/authStore';
+import api from '@/services/client';
 
 function StatCard({ label, value, sub, icon: Icon, color }: {
   label: string; value: string; sub?: string; icon: any; color: string;
@@ -36,6 +39,68 @@ function ChartCard({ title, children, className = '' }: { title: string; childre
     <div className={`bg-card border border-border rounded-xl p-5 ${className}`}>
       <h3 className="text-white text-sm font-semibold mb-4">{title}</h3>
       {children}
+    </div>
+  );
+}
+
+function downloadFile(url: string, filename: string) {
+  const token = useAuthStore.getState().token;
+  fetch(`${api.defaults.baseURL}${url}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+    .then(r => r.blob())
+    .then(blob => {
+      const blobUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(blobUrl);
+    });
+}
+
+function ExportDropdown({ botId, days }: { botId: string; days: number }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handler = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, []);
+
+  const items = [
+    { label: 'Download Sessions CSV', action: () => downloadFile(`/exports/bots/${botId}/sessions.csv?days=${days}`, `sessions-${botId}.csv`) },
+    { label: 'Download Leads CSV', action: () => downloadFile(`/exports/bots/${botId}/leads.csv`, `leads-${botId}.csv`) },
+    { label: 'Download Analytics CSV', action: () => downloadFile(`/exports/bots/${botId}/analytics.csv?days=${days}`, `analytics-${botId}.csv`) },
+    { label: 'Download Report JSON', action: () => downloadFile(`/exports/bots/${botId}/report.json?days=${days}`, `report-${botId}.json`) },
+  ];
+
+  return (
+    <div className="relative" ref={ref}>
+      <button
+        onClick={() => setOpen(!open)}
+        className="flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium bg-card border border-border text-muted hover:text-white transition-colors"
+      >
+        <Download size={13} />
+        Export
+        <ChevronDown size={12} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && (
+        <div className="absolute right-0 top-full mt-1 z-50 bg-card border border-border rounded-lg shadow-xl py-1 min-w-[200px]">
+          {items.map((item, i) => (
+            <button
+              key={i}
+              onClick={() => { item.action(); setOpen(false); }}
+              className="w-full text-left px-3 py-2 text-xs text-muted hover:text-white hover:bg-white/5 transition-colors"
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -79,7 +144,7 @@ export default function AnalyticsTab({ botId }: { botId: string }) {
 
   return (
     <div className="space-y-6">
-      {/* Date range selector */}
+      {/* Date range selector + export */}
       <div className="flex items-center gap-2">
         <span className="text-muted text-xs">Period:</span>
         {RANGE_OPTIONS.map(opt => (
@@ -95,6 +160,9 @@ export default function AnalyticsTab({ botId }: { botId: string }) {
             {opt.label}
           </button>
         ))}
+        <div className="ml-auto">
+          <ExportDropdown botId={botId} days={days} />
+        </div>
       </div>
 
       {/* Top-level stat cards */}
@@ -107,8 +175,8 @@ export default function AnalyticsTab({ botId }: { botId: string }) {
           color="text-purple-400"
         />
         <StatCard
-          label="Tokens Used"
-          value={fmtTokens(overview?.tokens?.total || 0)}
+          label="Credits Used"
+          value={fmtCredits(overview?.tokens?.total || 0)}
           sub={`${overview?.tokens?.requests || 0} requests`}
           icon={Zap}
           color="text-orange-400"
@@ -159,16 +227,16 @@ export default function AnalyticsTab({ botId }: { botId: string }) {
 
       {/* Charts row 1: Usage over time */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <ChartCard title="Token Usage Over Time">
+        <ChartCard title="Credit Usage Over Time">
           <ResponsiveContainer width="100%" height={260}>
             <AreaChart data={usageData || []}>
               <CartesianGrid strokeDasharray="3 3" stroke="#333" />
               <XAxis dataKey="date" tick={{ fill: '#888', fontSize: 11 }} tickFormatter={(d) => d?.slice(5)} />
-              <YAxis tick={{ fill: '#888', fontSize: 11 }} tickFormatter={fmtTokens} />
+              <YAxis tick={{ fill: '#888', fontSize: 11 }} tickFormatter={(v) => fmtCredits(Number(v))} />
               <Tooltip
                 contentStyle={{ backgroundColor: '#1a1a2e', border: '1px solid #333', borderRadius: 8 }}
                 labelStyle={{ color: '#fff' }}
-                formatter={((v: any, name: any) => [fmtTokens(Number(v)), name]) as any}
+                formatter={((v: any, name: any) => [fmtCredits(Number(v)), name]) as any}
               />
               <Area type="monotone" dataKey="inputTokens" stackId="1" stroke="#7B6FFF" fill="#7B6FFF" fillOpacity={0.4} name="Input" />
               <Area type="monotone" dataKey="outputTokens" stackId="1" stroke="#3ECF8E" fill="#3ECF8E" fillOpacity={0.4} name="Output" />

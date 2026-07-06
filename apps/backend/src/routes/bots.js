@@ -1,5 +1,5 @@
 const express = require('express');
-const { TokenUsage, Message } = require('@augnovo/db');
+const { TokenUsage, Message, BotTemplate, Bot } = require('@augnovo/db');
 const { protect } = require('../middleware/auth');
 const botController = require('../controllers/botController');
 const botService = require('../services/botService');
@@ -7,8 +7,40 @@ const botService = require('../services/botService');
 const router = express.Router();
 router.use(protect);
 
+// --- Templates (must come before /:id to avoid matching "templates" as an id) ---
+router.get('/templates', async (req, res) => {
+  const templates = await BotTemplate.find({ isActive: true }).sort({ sortOrder: 1, name: 1 });
+  res.json(templates);
+});
+
+router.post('/from-template/:templateId', async (req, res) => {
+  const template = await BotTemplate.findById(req.params.templateId);
+  if (!template) return res.status(404).json({ message: 'Template not found' });
+
+  const { name, projectId } = req.body;
+  const bot = await Bot.create({
+    owner: req.user._id,
+    project: projectId || undefined,
+    name: name || template.name,
+    description: template.description,
+    type: template.type || 'general',
+    customInstructions: template.customInstructions || '',
+    theme: template.theme || {},
+    leadCapture: template.leadCapture || undefined,
+    isActive: true,
+  });
+  res.status(201).json(bot);
+});
+
 router.get('/', botController.list);
 router.post('/', botController.create);
+
+// --- Clone ---
+router.post('/:id/clone', async (req, res) => {
+  const bot = await botService.clone(req.params.id, req.user._id, req.body);
+  res.status(201).json(bot);
+});
+
 router.get('/:id', botController.getById);
 router.put('/:id', botController.update);
 router.delete('/:id', botController.remove);

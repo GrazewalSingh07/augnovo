@@ -2,7 +2,7 @@ import { useState } from 'react';
 import Badge from '@/components/ui/Badge';
 import PlanCard from './PlanCard';
 import { usePlans, useSubscription } from '@/hooks/queries';
-import { fmtTokens, fmtStorage } from '@/utils/formatters';
+import { fmtCreditCount, fmtStorage } from '@/utils/formatters';
 
 export default function AvailablePlans() {
   const [billing, setBilling] = useState<'monthly' | 'annually'>('monthly');
@@ -58,7 +58,7 @@ export default function AvailablePlans() {
             isFree={plan.isFree}
             isEnterprise={plan.isEnterprise}
             features={[
-              `${fmtTokens(plan.limits?.tokensPerMonth)} tokens/mo`,
+              `${fmtCreditCount(plan.limits?.creditsPerMonth)} credits/mo`,
               `${plan.limits?.bots > 99999 ? 'Unlimited' : plan.limits?.bots} bot${plan.limits?.bots === 1 ? '' : 's'}`,
               `${plan.limits?.knowledgeSources > 99999 ? 'Unlimited' : plan.limits?.knowledgeSources} knowledge sources`,
               `${fmtStorage(plan.limits?.storageMB)} storage`,

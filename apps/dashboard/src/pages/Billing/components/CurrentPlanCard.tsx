@@ -3,7 +3,7 @@ import { CreditCard, AlertTriangle, X } from 'lucide-react';
 import Badge from '@/components/ui/Badge';
 import ProgressBar from '@/components/ui/ProgressBar';
 import { useSubscription, usePaymentMethods, useCancelSubscription, useResumeSubscription, useTokenUsage } from '@/hooks/queries';
-import { fmtTokens } from '@/utils/formatters';
+import { fmtCreditCount } from '@/utils/formatters';
 import { CANCEL_REASONS } from '@/constants/settings';
 
 export default function CurrentPlanCard() {
@@ -29,15 +29,15 @@ export default function CurrentPlanCard() {
   }
 
   const plan = sub.plan;
-  const tokensUsed = tokenUsage?.month?.total || 0;
-  const tokensLimit = plan.limits?.tokensPerMonth || 0;
-  const tokensPercent = tokensLimit > 0 && tokensLimit < 999999999 ? Math.round((tokensUsed / tokensLimit) * 100) : 0;
+  const tokensUsed = tokenUsage?.month?.credits || 0;
+  const tokensLimit = plan.limits?.creditsPerMonth || 0;
+  const tokensPercent = tokensLimit > 0 && tokensLimit < 999999 ? Math.round((tokensUsed / tokensLimit) * 100) : 0;
   const botsUsed = sub.usage?.bots || 0;
   const botsLimit = plan.limits?.bots || 0;
   const botsPercent = botsLimit > 0 && botsLimit < 999999 ? Math.round((botsUsed / botsLimit) * 100) : 0;
 
   const usage = [
-    { label: 'Tokens', used: tokensUsed > 0 ? fmtTokens(tokensUsed) : '0', total: tokensLimit > 0 && tokensLimit < 999999999 ? fmtTokens(tokensLimit) : 'Unlimited', percent: Math.min(tokensPercent, 100) },
+    { label: 'AI Credits', used: tokensUsed > 0 ? fmtCreditCount(tokensUsed) : '0', total: tokensLimit > 0 && tokensLimit < 999999 ? fmtCreditCount(tokensLimit) : 'Unlimited', percent: Math.min(tokensPercent, 100) },
     { label: 'Bots', used: String(botsUsed), total: botsLimit > 99999 ? 'Unlimited' : String(botsLimit), percent: Math.min(botsPercent, 100) },
   ];
 
@@ -102,7 +102,7 @@ export default function CurrentPlanCard() {
                     <span className="text-white">{b.botName}</span>
                     <div className="flex items-center gap-3">
                       <span className="text-muted text-xs">{b.requests} requests</span>
-                      <span className="text-accent text-xs font-mono">{fmtTokens(b.total)}</span>
+                      <span className="text-accent text-xs font-mono">{fmtCreditCount(b.credits || 0)}</span>
                     </div>
                   </div>
                 ))}

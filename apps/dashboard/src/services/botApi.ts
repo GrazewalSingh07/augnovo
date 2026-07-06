@@ -18,3 +18,12 @@ export const deleteBot = (id: string) =>
 
 export const regenerateApiKey = (id: string) =>
   api.post<{ apiKey: string }>(`/bots/${id}/regenerate-key`).then((r) => r.data);
+
+export const cloneBot = (id: string, data: { name?: string; projectId?: string }) =>
+  api.post(`/bots/${id}/clone`, data).then((r) => r.data);
+
+export const getTemplates = () =>
+  api.get('/bots/templates').then((r) => r.data);
+
+export const createFromTemplate = (templateId: string, data: { name: string; projectId?: string }) =>
+  api.post(`/bots/from-template/${templateId}`, data).then((r) => r.data);

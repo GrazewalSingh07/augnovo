@@ -98,13 +98,20 @@ async def chat_stream(
 
     target_docs = doc_ids if doc_ids else list(client.documents.keys())
 
-    # Build available docs context
+    # Build available docs context — group large doc sets to save tokens
     doc_list = []
     for doc_id in target_docs:
         if doc_id in client.documents:
             doc = client.documents[doc_id]
             doc_list.append(f"- doc_id: {doc_id} | name: {doc.get('doc_name', 'Unknown')}")
-    docs_context = "\n".join(doc_list)
+
+    # If too many docs, summarize to avoid bloating the system prompt
+    if len(doc_list) > 30:
+        docs_context = f"You have access to {len(doc_list)} documents. Here are the first 30:\n"
+        docs_context += "\n".join(doc_list[:30])
+        docs_context += f"\n... and {len(doc_list) - 30} more. Use get_document_structure to explore any doc_id."
+    else:
+        docs_context = "\n".join(doc_list)
 
     # ── Step 1: Try ConDB optimized retrieval first ──────────────────────
     condb_results = []

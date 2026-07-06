@@ -6,6 +6,26 @@ export function fmtTokens(n: number): string {
   return String(n);
 }
 
+export const TOKENS_PER_CREDIT = 1000;
+
+export function fmtCredits(tokens: number): string {
+  if (!tokens) return '0';
+  const credits = Math.ceil(tokens / TOKENS_PER_CREDIT);
+  if (credits >= 999_999) return 'Unlimited';
+  if (credits >= 1_000_000) return (credits / 1_000_000).toFixed(1).replace(/\.0$/, '') + 'M';
+  if (credits >= 1_000) return (credits / 1_000).toFixed(1).replace(/\.0$/, '') + 'K';
+  return String(credits);
+}
+
+// Takes credit count directly (not tokens)
+export function fmtCreditCount(credits: number): string {
+  if (!credits) return '0';
+  if (credits >= 999_999) return 'Unlimited';
+  if (credits >= 1_000_000) return (credits / 1_000_000).toFixed(1).replace(/\.0$/, '') + 'M';
+  if (credits >= 1_000) return (credits / 1_000).toFixed(1).replace(/\.0$/, '') + 'K';
+  return String(credits);
+}
+
 export function fmtStorage(mb: number): string {
   if (!mb || mb >= 999_999) return 'Unlimited';
   if (mb >= 1024) return (mb / 1024) + 'GB';

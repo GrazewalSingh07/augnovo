@@ -3,7 +3,7 @@ import { Shield, FileText, MessageSquare, Zap } from 'lucide-react';
 import ProgressBar from '@/components/ui/ProgressBar';
 import { useSubscription } from '@/hooks/queries';
 import api from '@/services/client';
-import { fmtTokens } from '@/utils/formatters';
+import { fmtCredits } from '@/utils/formatters';
 import type { OverviewTabProps } from '../types';
 
 export default function OverviewTab({ bot, docCount, messageCount }: OverviewTabProps) {
@@ -56,11 +56,11 @@ export default function OverviewTab({ bot, docCount, messageCount }: OverviewTab
         {/* Token Usage */}
         <div className="bg-card border border-border rounded-xl p-5">
           <div className="flex items-center justify-between mb-4">
-            <span className="text-muted text-xs font-medium">Tokens (This Bot)</span>
+            <span className="text-muted text-xs font-medium">Credits (This Bot)</span>
             <Zap size={16} className="text-orange-400" />
           </div>
           <div className="flex items-baseline gap-1.5">
-            <span className="text-orange-400 text-2xl font-bold font-mono">{fmtTokens(botTokens)}</span>
+            <span className="text-orange-400 text-2xl font-bold font-mono">{fmtCredits(botTokens)}</span>
           </div>
           <p className="text-muted text-xs mt-1">{tokenUsage?.requests || 0} requests this month</p>
         </div>
@@ -70,13 +70,13 @@ export default function OverviewTab({ bot, docCount, messageCount }: OverviewTab
       {tokensLimit > 0 && tokensLimit < 999999999 && (
         <div className="bg-card border border-border rounded-xl p-5">
           <div className="flex items-center justify-between mb-2">
-            <span className="text-white text-sm font-medium">Account Token Usage</span>
-            <span className="text-muted text-xs">{fmtTokens(tokensLimit)} limit ({sub?.plan?.name})</span>
+            <span className="text-white text-sm font-medium">Account Credit Usage</span>
+            <span className="text-muted text-xs">{fmtCredits(tokensLimit)} limit ({sub?.plan?.name})</span>
           </div>
           <ProgressBar value={Math.min(Math.round((botTokens / tokensLimit) * 100), 100)} max={100} />
           <div className="flex justify-between mt-2">
-            <span className="text-muted text-xs">{fmtTokens(botTokens)} used by this bot</span>
-            <span className="text-muted text-xs">{fmtTokens(Math.max(0, tokensLimit - botTokens))} remaining</span>
+            <span className="text-muted text-xs">{fmtCredits(botTokens)} used by this bot</span>
+            <span className="text-muted text-xs">{fmtCredits(Math.max(0, tokensLimit - botTokens))} remaining</span>
           </div>
         </div>
       )}

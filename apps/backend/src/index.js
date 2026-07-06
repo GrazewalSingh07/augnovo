@@ -32,6 +32,10 @@ app.use('/api/bots',     require('./routes/chat'));
 app.use('/api/widget',    require('./routes/widget'));
 app.use('/api/billing',   require('./routes/billing'));
 app.use('/api/analytics', require('./routes/analytics'));
+app.use('/api/exports',   require('./routes/exports'));
+app.use('/api/bots',      require('./routes/crawl'));
+app.use('/api/portal',    require('./routes/portal'));
+app.use('/api',           require('./routes/team'));
 
 app.use(errorHandler);
 
@@ -74,6 +78,10 @@ app.listen(PORT, () => {
       console.error('[cron] Hourly today-rollup failed:', e.message);
     }
   });
+
+  // Seed bot templates (idempotent — skips if already populated)
+  const { seedBotTemplates } = require('./seeds/botTemplates');
+  seedBotTemplates().catch(e => console.error('[seed] Bot templates failed:', e.message));
 
   // Run initial snapshot + today rollup 30s after startup
   setTimeout(async () => {

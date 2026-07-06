@@ -5,7 +5,7 @@ import {
 } from 'recharts';
 import { Zap, MessageSquare, DollarSign, Users } from 'lucide-react';
 import { useProjectAnalyticsOverview, useProjectUsageOverTime } from '@/hooks/queries';
-import { fmtTokens, fmtCost } from '@/utils/formatters';
+import { fmtCredits, fmtCost } from '@/utils/formatters';
 import { RANGE_OPTIONS } from '@/constants/analytics';
 
 export default function ProjectAnalytics({ projectId }: { projectId: string }) {
@@ -51,10 +51,10 @@ export default function ProjectAnalytics({ projectId }: { projectId: string }) {
         </div>
         <div className="bg-card border border-border rounded-xl p-4">
           <div className="flex items-center justify-between mb-2">
-            <span className="text-muted text-xs font-medium">Tokens</span>
+            <span className="text-muted text-xs font-medium">Credits</span>
             <Zap size={14} className="text-orange-400" />
           </div>
-          <p className="text-white text-xl font-bold">{fmtTokens(overview.totals.tokens)}</p>
+          <p className="text-white text-xl font-bold">{fmtCredits(overview.totals.tokens)}</p>
           <p className="text-muted text-xs mt-1">{overview.totals.requests} requests</p>
         </div>
         <div className="bg-card border border-border rounded-xl p-4">
@@ -81,16 +81,16 @@ export default function ProjectAnalytics({ projectId }: { projectId: string }) {
       {/* Charts */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="bg-card border border-border rounded-xl p-5">
-          <h3 className="text-white text-sm font-semibold mb-4">Token Usage Over Time</h3>
+          <h3 className="text-white text-sm font-semibold mb-4">Credit Usage Over Time</h3>
           <ResponsiveContainer width="100%" height={220}>
             <AreaChart data={usageData || []}>
               <CartesianGrid strokeDasharray="3 3" stroke="#333" />
               <XAxis dataKey="date" tick={{ fill: '#888', fontSize: 11 }} tickFormatter={(d) => d?.slice(5)} />
-              <YAxis tick={{ fill: '#888', fontSize: 11 }} tickFormatter={fmtTokens} />
+              <YAxis tick={{ fill: '#888', fontSize: 11 }} tickFormatter={(v) => fmtCredits(Number(v))} />
               <Tooltip
                 contentStyle={{ backgroundColor: '#1a1a2e', border: '1px solid #333', borderRadius: 8 }}
                 labelStyle={{ color: '#fff' }}
-                formatter={((v: any) => [fmtTokens(Number(v)), 'Tokens']) as any}
+                formatter={((v: any) => [fmtCredits(Number(v)), 'Credits']) as any}
               />
               <Area type="monotone" dataKey="tokens" stroke="#7B6FFF" fill="#7B6FFF" fillOpacity={0.3} />
             </AreaChart>
@@ -123,7 +123,7 @@ export default function ProjectAnalytics({ projectId }: { projectId: string }) {
               <tr className="text-left text-muted text-xs border-b border-border">
                 <th className="pb-2 font-medium">Bot</th>
                 <th className="pb-2 font-medium text-right">Sessions</th>
-                <th className="pb-2 font-medium text-right">Tokens</th>
+                <th className="pb-2 font-medium text-right">Credits</th>
                 <th className="pb-2 font-medium text-right">Cost</th>
                 <th className="pb-2 font-medium text-right">Requests</th>
                 <th className="pb-2 font-medium text-right">Avg Latency</th>
@@ -134,7 +134,7 @@ export default function ProjectAnalytics({ projectId }: { projectId: string }) {
                 <tr key={b.botId} className="text-sm border-b border-border/50">
                   <td className="py-2.5 text-white font-medium">{b.botName}</td>
                   <td className="py-2.5 text-muted text-right">{b.sessions}</td>
-                  <td className="py-2.5 text-muted text-right font-mono">{fmtTokens(b.tokens)}</td>
+                  <td className="py-2.5 text-muted text-right font-mono">{fmtCredits(b.tokens)}</td>
                   <td className="py-2.5 text-muted text-right font-mono">{fmtCost(b.cost)}</td>
                   <td className="py-2.5 text-muted text-right">{b.requests}</td>
                   <td className="py-2.5 text-muted text-right">{b.avgLatency}ms</td>

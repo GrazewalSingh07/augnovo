@@ -3,19 +3,20 @@ const { v4: uuidv4 } = require('uuid');
 const { Bot, Document, Message, Lead, Session, TokenUsage, Subscription, botKey } = require('@augnovo/db');
 const { AI_SERVICE_URL } = require('../config');
 const { estimateCost } = require('../utils/tokenCost');
+const { tokensToCredits } = require('../utils/credits');
 
-// Check if user has exceeded their token limit
+// Check if user has exceeded their credit limit
 const checkTokenLimit = async (userId) => {
   const sub = await Subscription.findOne({ user: userId, status: 'active' }).populate('plan');
   if (!sub?.plan) return { allowed: true };
 
-  const limit = sub.plan.limits?.tokensPerMonth;
+  const limit = sub.plan.limits?.creditsPerMonth;
   if (!limit || limit >= 999999999) return { allowed: true };
 
   const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
   const usage = await TokenUsage.aggregate([
     { $match: { user: userId, createdAt: { $gte: monthStart } } },
-    { $group: { _id: null, total: { $sum: '$totalTokens' } } },
+    { $group: { _id: null, total: { $sum: '$credits' } } },
   ]);
   const used = usage[0]?.total || 0;
 
@@ -122,6 +123,7 @@ const streamWidgetChat = async (botId, { question, sessionId = uuidv4(), history
           inputTokens,
           outputTokens,
           totalTokens: inputTokens + outputTokens,
+          credits: tokensToCredits(inputTokens + outputTokens),
           model,
           source: 'widget',
           estimatedCostUsd: estimateCost(inputTokens, outputTokens, model),

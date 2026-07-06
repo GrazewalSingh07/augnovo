@@ -9,6 +9,7 @@ const tokenUsageSchema = new mongoose.Schema({
   outputTokens:     { type: Number, required: true, default: 0 },
   totalTokens:      { type: Number, required: true, default: 0 },
   model:            { type: String, default: '' },
+  credits:          { type: Number, default: 0 },
   source:           { type: String, enum: ['widget', 'preview', 'api'], default: 'widget' },
 
   // Analytics fields

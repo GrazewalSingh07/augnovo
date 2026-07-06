@@ -8,6 +8,8 @@ import ProjectHeader from './components/ProjectHeader';
 import ProjectStatsCards from './components/ProjectStatsCards';
 import ProjectAnalytics from './components/ProjectAnalytics';
 import BotGrid from './components/BotGrid';
+import ClientPortalSection from './components/ClientPortalSection';
+import TeamSection from './components/TeamSection';
 import CreateBotModal from '@/components/modals/CreateBotModal';
 import type { Bot } from '@/types/bot';
 
@@ -90,6 +92,12 @@ export default function ProjectDetail() {
           onDeleteBot={handleDeleteBot}
         />
       </div>
+
+      {/* Team Members */}
+      <TeamSection projectId={id!} />
+
+      {/* Client Portal */}
+      <ClientPortalSection projectId={id!} />
 
       <CreateBotModal
         open={showCreateBot}

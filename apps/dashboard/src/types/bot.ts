@@ -49,6 +49,22 @@ export interface Bot {
   updatedAt: string;
 }
 
+export interface BotTemplate {
+  _id: string;
+  name: string;
+  description?: string;
+  category: string;
+  icon?: string;
+  type?: string;
+  customInstructions?: string;
+  theme?: Partial<BotTheme>;
+  leadCapture?: Record<string, unknown>;
+  isActive: boolean;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface BotDocument {
   _id: string;
   bot: string;

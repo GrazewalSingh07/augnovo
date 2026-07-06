@@ -156,23 +156,36 @@ def get_kb_context(bot_id: str, question: str) -> str:
         return ""
 
     context_parts = []
+    total_chars = 0
+    max_context_chars = 6000  # ~1500 tokens — keeps costs bounded
 
     # Read index
     index_path = wiki_dir / "index.md"
     if index_path.exists():
-        context_parts.append(f"## Knowledge Base Index\n{index_path.read_text()}")
+        idx_text = index_path.read_text()
+        context_parts.append(f"## Knowledge Base Index\n{idx_text}")
+        total_chars += len(idx_text)
 
-    # Read all summaries (they're small)
+    # Read summaries (most relevant first — sort by size, smaller = more focused)
     summaries_dir = wiki_dir / "summaries"
     if summaries_dir.exists():
-        for f in summaries_dir.glob("*.md"):
-            context_parts.append(f.read_text())
+        files = sorted(summaries_dir.glob("*.md"), key=lambda f: f.stat().st_size)
+        for f in files:
+            text = f.read_text()
+            if total_chars + len(text) > max_context_chars:
+                break
+            context_parts.append(text)
+            total_chars += len(text)
 
-    # Read all concepts
+    # Read concepts if there's room
     concepts_dir = wiki_dir / "concepts"
-    if concepts_dir.exists():
+    if concepts_dir.exists() and total_chars < max_context_chars:
         for f in concepts_dir.glob("*.md"):
-            context_parts.append(f.read_text())
+            text = f.read_text()
+            if total_chars + len(text) > max_context_chars:
+                break
+            context_parts.append(text)
+            total_chars += len(text)
 
     return "\n\n---\n\n".join(context_parts) if context_parts else ""
 

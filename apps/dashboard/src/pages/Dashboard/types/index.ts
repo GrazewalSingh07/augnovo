@@ -14,4 +14,5 @@ export interface WelcomeSectionProps {
   userName: string;
   onNewProject: () => void;
   onCreateChatbot: () => void;
+  onUseTemplate: () => void;
 }

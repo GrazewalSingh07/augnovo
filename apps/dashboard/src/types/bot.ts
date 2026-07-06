@@ -60,6 +60,8 @@ export interface BotDocument {
   docTitle?: string;
   size?: number;
   mimeType?: string;
+  fileUrl?: string;
+  s3Key?: string;
   errorMessage?: string;
   createdAt: string;
 }
@@ -67,4 +69,26 @@ export interface BotDocument {
 export interface ChatMessage {
   role: 'user' | 'assistant';
   content: string;
+}
+
+export interface Session {
+  sessionId: string;
+  messageCount: number;
+  firstMessage: string;
+  lastMessage: string;
+  lastContent: string;
+  lastRole: string;
+  tags: string[];
+  source: string;
+  summary: string;
+  lead: Record<string, string> | null;
+}
+
+export interface Message {
+  _id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  feedback?: 'thumbs_up' | 'thumbs_down' | null;
+  latencyMs?: number;
+  createdAt: string;
 }

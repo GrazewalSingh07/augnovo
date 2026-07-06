@@ -12,5 +12,8 @@ export const uploadDocument = (botId: string, file: File) => {
   }).then((r) => r.data);
 };
 
+export const reprocessDocument = (botId: string, docId: string) =>
+  api.post(`/bots/${botId}/documents/${docId}/reprocess`).then((r) => r.data);
+
 export const deleteDocument = (botId: string, docId: string) =>
   api.delete(`/bots/${botId}/documents/${docId}`).then((r) => r.data);

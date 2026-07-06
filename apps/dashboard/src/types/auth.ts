@@ -8,6 +8,7 @@ export interface AuthState {
   token: string | null;
   user: User | null;
   setAuth: (token: string, user: User) => void;
+  setUser: (user: User) => void;
   logout: () => void;
 }
 
@@ -19,6 +20,7 @@ export interface LoginPayload {
 export interface RegisterPayload {
   name: string;
   email: string;
+  phone?: string;
   password: string;
 }
 

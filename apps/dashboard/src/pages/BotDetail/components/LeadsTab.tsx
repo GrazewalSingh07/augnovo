@@ -1,37 +1,13 @@
-import { useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { Mail, Phone, User, MessageSquare, ChevronLeft, Search, Tag, X, Plus, Calendar, ArrowUpDown, Sparkles } from 'lucide-react';
 import api from '@/services/client';
 import ReactMarkdown from 'react-markdown';
-
-interface Session {
-  sessionId: string;
-  messageCount: number;
-  firstMessage: string;
-  lastMessage: string;
-  lastContent: string;
-  lastRole: string;
-  tags: string[];
-  source: string;
-  summary: string;
-  lead: Record<string, string> | null;
-}
-
-interface Message {
-  _id: string;
-  role: 'user' | 'assistant';
-  content: string;
-  createdAt: string;
-}
+import type { Message } from '@/types/bot';
+import { useLeadsSessions } from '../hooks/useLeadsSessions';
+import { TAG_COLORS } from '../constants';
 
 function TagBadge({ tag, onRemove }: { tag: string; onRemove?: () => void }) {
-  const colors: Record<string, string> = {
-    test: 'bg-yellow-500/20 text-yellow-400',
-    hot: 'bg-red-500/20 text-red-400',
-    resolved: 'bg-green-500/20 text-green-400',
-    followup: 'bg-blue-500/20 text-blue-400',
-  };
-  const cls = colors[tag] || 'bg-white/10 text-muted';
+  const cls = TAG_COLORS[tag] || 'bg-white/10 text-muted';
   return (
     <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium ${cls}`}>
       {tag}
@@ -45,73 +21,36 @@ function TagBadge({ tag, onRemove }: { tag: string; onRemove?: () => void }) {
 }
 
 export default function LeadsTab({ botId }: { botId: string }) {
-  const [selectedSession, setSelectedSession] = useState<Session | null>(null);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [tagFilter, setTagFilter] = useState('');
-  const [sortBy, setSortBy] = useState('newest');
-  const [dateFrom, setDateFrom] = useState('');
-  const [dateTo, setDateTo] = useState('');
-  const [newTag, setNewTag] = useState('');
-  const [summarizing, setSummarizing] = useState(false);
-  const qc = useQueryClient();
-
-  const generateSummary = async (session: Session) => {
-    setSummarizing(true);
-    try {
-      const { data } = await api.post(`/bots/${botId}/sessions/${session.sessionId}/summary`);
-      qc.invalidateQueries({ queryKey: ['sessions', botId] });
-      if (selectedSession?.sessionId === session.sessionId) {
-        setSelectedSession({ ...session, summary: data.summary });
-      }
-    } catch {} finally { setSummarizing(false); }
-  };
-
-  // Build query params
-  const params = new URLSearchParams();
-  if (tagFilter) params.set('tag', tagFilter);
-  if (dateFrom) params.set('from', dateFrom);
-  if (dateTo) params.set('to', dateTo);
-  if (sortBy) params.set('sort', sortBy);
-
-  const { data: sessions = [], isLoading } = useQuery<Session[]>({
-    queryKey: ['sessions', botId, tagFilter, dateFrom, dateTo, sortBy],
-    queryFn: () => api.get(`/bots/${botId}/sessions?${params.toString()}`).then(r => r.data),
-  });
+  const {
+    selectedSession,
+    setSelectedSession,
+    searchQuery,
+    setSearchQuery,
+    tagFilter,
+    setTagFilter,
+    sortBy,
+    setSortBy,
+    dateFrom,
+    setDateFrom,
+    dateTo,
+    setDateTo,
+    newTag,
+    setNewTag,
+    summarizing,
+    sessions,
+    isLoading,
+    allTags,
+    filtered,
+    generateSummary,
+    addTag,
+    removeTag,
+  } = useLeadsSessions(botId);
 
   const { data: chatMessages = [], isLoading: chatLoading } = useQuery<Message[]>({
     queryKey: ['chat-history', botId, selectedSession?.sessionId],
     queryFn: () => api.get(`/bots/${botId}/chat/history?sessionId=${selectedSession!.sessionId}&limit=200`).then(r => r.data),
     enabled: !!selectedSession,
   });
-
-  // Collect all unique tags for the filter dropdown
-  const allTags = [...new Set(sessions.flatMap(s => s.tags))].sort();
-
-  const filtered = sessions.filter(s => {
-    if (!searchQuery) return true;
-    const q = searchQuery.toLowerCase();
-    const leadValues = s.lead ? Object.values(s.lead).join(' ').toLowerCase() : '';
-    return leadValues.includes(q) || (s.lastContent?.toLowerCase().includes(q));
-  });
-
-  const addTag = async (session: Session, tag: string) => {
-    if (!tag.trim() || session.tags.includes(tag.trim().toLowerCase())) return;
-    const updated = [...session.tags, tag.trim().toLowerCase()];
-    await api.put(`/bots/${botId}/sessions/${session.sessionId}`, { tags: updated });
-    qc.invalidateQueries({ queryKey: ['sessions', botId] });
-    if (selectedSession?.sessionId === session.sessionId) {
-      setSelectedSession({ ...session, tags: updated });
-    }
-  };
-
-  const removeTag = async (session: Session, tag: string) => {
-    const updated = session.tags.filter(t => t !== tag);
-    await api.put(`/bots/${botId}/sessions/${session.sessionId}`, { tags: updated });
-    qc.invalidateQueries({ queryKey: ['sessions', botId] });
-    if (selectedSession?.sessionId === session.sessionId) {
-      setSelectedSession({ ...session, tags: updated });
-    }
-  };
 
   // Chat history view
   if (selectedSession) {

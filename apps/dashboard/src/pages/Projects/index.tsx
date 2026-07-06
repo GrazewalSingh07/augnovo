@@ -1,7 +1,8 @@
-import { useState, useMemo } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useProjects, useDashboardStats, useDeleteProject } from '@/hooks/queries';
 import { useToast } from '@/components/ui/Toast';
+import useProjectsFilter from './hooks/useProjectsFilter';
 import ProjectsHeader from './components/ProjectsHeader';
 import ProjectStatsRow from './components/ProjectStatsRow';
 import ProjectFilters from './components/ProjectFilters';
@@ -17,10 +18,7 @@ export default function Projects() {
   const deleteProject = useDeleteProject();
   const { toast, confirm } = useToast();
 
-  const [search, setSearch] = useState('');
-  const [status, setStatus] = useState('');
-  const [sort, setSort] = useState('updatedAt');
-  const [view, setView] = useState<'grid' | 'list'>('grid');
+  const { search, setSearch, status, setStatus, sort, setSort, view, setView, filtered } = useProjectsFilter(projects);
 
   const handleEdit = (project: Project) => {
     navigate(`/projects/${project._id}`);
@@ -31,31 +29,6 @@ export default function Projects() {
     await deleteProject.mutateAsync(project._id);
     toast(`"${project.name}" has been deleted.`, 'success');
   };
-
-  const filtered = useMemo(() => {
-    let result = [...projects];
-
-    if (search) {
-      const q = search.toLowerCase();
-      result = result.filter(
-        (p) =>
-          p.name.toLowerCase().includes(q) ||
-          p.clientName?.toLowerCase().includes(q)
-      );
-    }
-
-    if (status) {
-      result = result.filter((p) => p.status === status);
-    }
-
-    result.sort((a, b) => {
-      if (sort === 'name') return a.name.localeCompare(b.name);
-      if (sort === 'createdAt') return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
-      return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
-    });
-
-    return result;
-  }, [projects, search, status, sort]);
 
   return (
     <div className="px-7 py-5 flex flex-col gap-8">

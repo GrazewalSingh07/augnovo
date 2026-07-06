@@ -2,12 +2,7 @@ import { ArrowLeft, Play, Zap, Copy, Check } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useState } from 'react';
 import Button from '@/components/ui/Button';
-import type { Bot } from '@/types/bot';
-
-interface BotHeaderProps {
-  bot: Bot;
-  onTestBot: () => void;
-}
+import type { BotHeaderProps } from '../types';
 
 export default function BotHeader({ bot, onTestBot }: BotHeaderProps) {
   const navigate = useNavigate();

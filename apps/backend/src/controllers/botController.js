@@ -35,12 +35,19 @@ const regenerateKey = wrapController('bot', async (req, res) => {
 
 const getLeads = wrapController('bot', async (req, res) => {
   await botService.getById(req.params.id, req.user._id);
-  const leads = await Lead.find({ bot: req.params.id }).sort({ createdAt: -1 });
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const limit = Math.min(Number(req.query.limit) || 50, 200);
+  const skip = (page - 1) * limit;
+
+  const [leads, total] = await Promise.all([
+    Lead.find({ bot: req.params.id }).sort({ createdAt: -1 }).skip(skip).limit(limit),
+    Lead.countDocuments({ bot: req.params.id }),
+  ]);
   const results = await Promise.all(leads.map(async (lead) => {
     const msgCount = await Message.countDocuments({ bot: req.params.id, sessionId: lead.sessionId });
     return { ...lead.toObject(), messageCount: msgCount };
   }));
-  res.json(results);
+  res.json({ leads: results, total, page, pages: Math.ceil(total / limit) });
 });
 
 const getSessions = wrapController('bot', async (req, res) => {

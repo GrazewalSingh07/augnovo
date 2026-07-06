@@ -1,18 +1,6 @@
 import { Check } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-
-interface PlanCardProps {
-  planId: string;
-  name: string;
-  description: string;
-  price: string;
-  period: string;
-  isCurrent: boolean;
-  isFree: boolean;
-  isEnterprise?: boolean;
-  features: string[];
-  interval: string;
-}
+import type { PlanCardProps } from '../types';
 
 export default function PlanCard({ planId, name, description, price, period, isCurrent, isFree, isEnterprise, features, interval }: PlanCardProps) {
   const nav = useNavigate();

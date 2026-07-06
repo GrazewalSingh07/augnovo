@@ -1,43 +1,12 @@
-import { useEffect, useState } from 'react';
 import { CheckCircle, Loader2 } from 'lucide-react';
-import { useSearchParams } from 'react-router-dom';
-import { useQueryClient } from '@tanstack/react-query';
+import usePaymentConfirmation from './hooks/usePaymentConfirmation';
 import CurrentPlanCard from './components/CurrentPlanCard';
 import AvailablePlans from './components/AvailablePlans';
 import CompareFeatures from './components/CompareFeatures';
 import CustomSolutionCTA from './components/CustomSolutionCTA';
-import api from '@/services/client';
 
 export default function Billing() {
-  const [params, setParams] = useSearchParams();
-  const [status, setStatus] = useState<'idle' | 'confirming' | 'success'>('idle');
-  const qc = useQueryClient();
-
-  useEffect(() => {
-    const paymentIntent = params.get('payment_intent');
-    const success = params.get('success');
-
-    if (paymentIntent || success) {
-      setParams({}, { replace: true });
-      setStatus('confirming');
-
-      const confirm = paymentIntent
-        ? api.post('/billing/confirm', { paymentIntentId: paymentIntent })
-        : Promise.resolve();
-
-      confirm
-        .then(() => {
-          setStatus('success');
-          qc.invalidateQueries({ queryKey: ['subscription'] });
-          setTimeout(() => setStatus('idle'), 5000);
-        })
-        .catch(() => {
-          setStatus('success');
-          qc.invalidateQueries({ queryKey: ['subscription'] });
-          setTimeout(() => setStatus('idle'), 5000);
-        });
-    }
-  }, []);
+  const { status } = usePaymentConfirmation();
 
   return (
     <div className="px-7 py-5 flex flex-col gap-10">

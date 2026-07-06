@@ -1,9 +1,6 @@
 import { Plus } from 'lucide-react';
 import Button from '@/components/ui/Button';
-
-interface ProjectsHeaderProps {
-  onNewProject: () => void;
-}
+import type { ProjectsHeaderProps } from '../types';
 
 export default function ProjectsHeader({ onNewProject }: ProjectsHeaderProps) {
   return (

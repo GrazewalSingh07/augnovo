@@ -8,6 +8,7 @@ export const useAuthStore = create<AuthState>()(
       token: null,
       user: null,
       setAuth: (token: string, user: User) => set({ token, user }),
+      setUser: (user: User) => set({ user }),
       logout: () => set({ token: null, user: null }),
     }),
     { name: 'augnovo-auth' }

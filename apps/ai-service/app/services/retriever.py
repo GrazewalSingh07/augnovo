@@ -120,10 +120,32 @@ async def chat_stream(
     relevant_history = await get_relevant_history(bot_id, session_id, question)
 
     # ── Step 4: Build messages ───────────────────────────────────────────
+    # Helper: build history messages (limit to 4, truncate long ones)
+    def _build_history(history_list):
+        msgs = []
+        for h in history_list[-4:]:
+            role = h.get("role", "user")
+            if role in ("user", "assistant"):
+                content = h.get("content", "")
+                if len(content) > 500:
+                    content = content[:500] + "..."
+                msgs.append({"role": role, "content": content})
+        return msgs
+
     if condb_results:
         # ConDB found results — skip agentic loop, answer from context
         logger.info(f"ConDB returned {len(condb_results)} chunks, skipping agentic loop")
-        context_text = "\n\n".join(str(c) for c in condb_results)
+
+        # Token budget: cap context at ~3000 chars (~750 tokens)
+        context_text = ""
+        for c in condb_results:
+            chunk = str(c)
+            if len(context_text) + len(chunk) > 3000:
+                remaining = 3000 - len(context_text)
+                if remaining > 200:
+                    context_text += chunk[:remaining] + "..."
+                break
+            context_text += chunk + "\n\n"
 
         system_content = build_system_prompt(
             bot_type=bot_type,
@@ -131,13 +153,10 @@ async def chat_stream(
             docs_context=docs_context,
             kb_context=kb_context,
         )
-        system_content += f"\n\n## Retrieved Document Context\n{context_text}"
+        system_content += f"\n\n## Context\n{context_text}"
 
         messages = [{"role": "system", "content": system_content}]
-        for h in relevant_history:
-            role = h.get("role", "user")
-            if role in ("user", "assistant"):
-                messages.append({"role": role, "content": h.get("content", "")})
+        messages.extend(_build_history(relevant_history))
         messages.append({"role": "user", "content": question})
     else:
         # No ConDB results — use agentic PageIndex retrieval
@@ -150,10 +169,7 @@ async def chat_stream(
         )
 
         messages = [{"role": "system", "content": system_content}]
-        for h in relevant_history:
-            role = h.get("role", "user")
-            if role in ("user", "assistant"):
-                messages.append({"role": role, "content": h.get("content", "")})
+        messages.extend(_build_history(relevant_history))
         messages.append({"role": "user", "content": question})
 
         # Track token usage across all LLM calls
@@ -194,6 +210,15 @@ async def chat_stream(
                     })
                 continue
             break
+
+    # Enable prompt caching on system message (Anthropic/OpenRouter)
+    if messages and messages[0]["role"] == "system":
+        messages[0] = {
+            "role": "system",
+            "content": [
+                {"type": "text", "text": messages[0]["content"], "cache_control": {"type": "ephemeral"}}
+            ],
+        }
 
     # Stream the final answer — capture exact tokens from final chunk
     full_answer = ""

@@ -1,11 +1,13 @@
 import { useState, useRef } from 'react';
-import { Copy, Check, Plus, Trash2, Globe, BookOpen, Code, Layout } from 'lucide-react';
+import { Copy, Check, Plus, Trash2 } from 'lucide-react';
 import type { Bot } from '@/types/bot';
 import Button from '@/components/ui/Button';
 import WidgetPreview from '@/components/WidgetPreview';
 import { useUpdateBot } from '@/hooks/queries';
 import { useToast } from '@/components/ui/Toast';
 import api from '@/services/client';
+import type { ChatbotEmbedTabProps } from '../types';
+import { INSTALLATION_GUIDES, SAMPLE_MESSAGES } from '../constants';
 
 
 function AuthorizedDomains({ bot }: { bot: Bot }) {
@@ -95,23 +97,6 @@ function AuthorizedDomains({ bot }: { bot: Bot }) {
     </div>
   );
 }
-
-interface ChatbotEmbedTabProps {
-  bot: Bot;
-}
-
-const INSTALLATION_GUIDES = [
-  { icon: Globe, title: 'WordPress', description: 'Step by step guide to install on WordPress.', color: 'text-blue-400' },
-  { icon: BookOpen, title: 'MERN Stack', description: 'Guide to install on MERN stack apps.', color: 'text-green-400' },
-  { icon: Code, title: 'HTML Website', description: 'Add chatbot to your static HTML site.', color: 'text-orange-400' },
-  { icon: Layout, title: 'React', description: 'Install chatbot on your React app.', color: 'text-purple-400' },
-];
-
-const SAMPLE_MESSAGES = [
-  { role: 'bot', text: 'Hi! How can I help you today?', time: '10:30 AM' },
-  { role: 'user', text: 'What can you help me with?', time: '10:31 AM' },
-  { role: 'bot', text: 'I can answer questions based on the documents and knowledge base that has been uploaded to this bot.', time: '10:31 AM' },
-];
 
 export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
   const [copied, setCopied] = useState<string | null>(null);

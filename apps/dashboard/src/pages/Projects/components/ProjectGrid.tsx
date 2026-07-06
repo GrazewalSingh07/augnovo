@@ -1,13 +1,5 @@
 import ProjectCard from './ProjectCard';
-import type { Project } from '@/types/project';
-
-interface ProjectGridProps {
-  projects: Project[];
-  view: 'grid' | 'list';
-  isLoading: boolean;
-  onEdit: (project: Project) => void;
-  onDelete: (project: Project) => void;
-}
+import type { ProjectGridProps } from '../types';
 
 export default function ProjectGrid({ projects, view, isLoading, onEdit, onDelete }: ProjectGridProps) {
   if (isLoading) {

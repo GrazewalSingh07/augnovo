@@ -1,47 +1,16 @@
-import { useState, useRef, useEffect } from 'react';
-import { MoreHorizontal, MessageSquare, FolderOpen, FileCode, Pencil, Trash2 } from 'lucide-react';
-import type { Bot } from '@/types/bot';
-import type { LucideIcon } from 'lucide-react';
-
-const BOT_ICONS: LucideIcon[] = [MessageSquare, FolderOpen, FileCode];
-
-interface BotCardProps {
-  bot: Bot;
-  projectId: string;
-  index: number;
-  onSelect: (bot: Bot) => void;
-  onEdit: (bot: Bot) => void;
-  onDelete: (bot: Bot) => void;
-}
-
-function formatTimeAgo(dateString: string): string {
-  const diff = Date.now() - new Date(dateString).getTime();
-  const minutes = Math.floor(diff / 60000);
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} hour${hours > 1 ? 's' : ''} ago`;
-  const days = Math.floor(hours / 24);
-  if (days === 1) return 'Yesterday';
-  return `${days} days ago`;
-}
-
-const MENU_ITEMS = [
-  { id: 'edit', label: 'Edit Bot', icon: Pencil },
-  { id: 'delete', label: 'Delete Bot', icon: Trash2, danger: true },
-] as const;
+import { useState, useRef } from 'react';
+import { MoreHorizontal } from 'lucide-react';
+import { formatTimeAgo } from '@/utils/formatters';
+import { useClickOutside } from '@/hooks/useClickOutside';
+import type { BotCardProps } from '../types';
+import { BOT_ICONS, MENU_ITEMS } from '../constants';
 
 export default function BotCard({ bot, projectId, index, onSelect, onEdit, onDelete }: BotCardProps) {
   const Icon = BOT_ICONS[index % BOT_ICONS.length];
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    const handler = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
-    };
-    if (menuOpen) document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
-  }, [menuOpen]);
+  useClickOutside(menuRef, () => setMenuOpen(false), menuOpen);
 
   const handleMenuAction = (action: string) => {
     setMenuOpen(false);

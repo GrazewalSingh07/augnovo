@@ -1,19 +1,7 @@
 import { MessageSquare, MessagesSquare, Zap } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-
-function fmtTokens(n: number) {
-  if (!n) return '0';
-  if (n >= 1000000) return (n / 1000000).toFixed(1).replace(/\.0$/, '') + 'M';
-  if (n >= 1000) return (n / 1000).toFixed(1).replace(/\.0$/, '') + 'K';
-  return String(n);
-}
-
-interface ProjectStatsCardsProps {
-  botCount: number;
-  messageCount: number;
-  conversationCount: number;
-  tokenUsage?: { total: number; requests: number };
-}
+import { fmtTokens } from '@/utils/formatters';
+import type { ProjectStatsCardsProps } from '../types';
 
 export default function ProjectStatsCards({ botCount, messageCount, conversationCount, tokenUsage }: ProjectStatsCardsProps) {
   const cards: { label: string; value: string; sub?: string; icon: LucideIcon; gradient: string; iconColor: string }[] = [

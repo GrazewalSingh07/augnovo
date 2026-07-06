@@ -2,6 +2,7 @@ const axios = require('axios');
 const { v4: uuidv4 } = require('uuid');
 const { Bot, Document, Message, Lead, Session, TokenUsage, Subscription, botKey } = require('@augnovo/db');
 const { AI_SERVICE_URL } = require('../config');
+const { estimateCost } = require('../utils/tokenCost');
 
 // Check if user has exceeded their token limit
 const checkTokenLimit = async (userId) => {
@@ -37,7 +38,7 @@ const syncDocsWithAI = async (botId, docs) => {
   }
 };
 
-const streamWidgetChat = async (botId, { question, sessionId = uuidv4(), history = [], apiKey }, res) => {
+const streamWidgetChat = async (botId, { question, sessionId = uuidv4(), history = [], apiKey, visitorId, pageUrl, referrerUrl, deviceType, browser }, res) => {
   // Verify apiKey decrypts to this botId
   const decryptedId = botKey.decrypt(apiKey);
   if (!decryptedId || decryptedId !== botId) {
@@ -65,12 +66,16 @@ const streamWidgetChat = async (botId, { question, sessionId = uuidv4(), history
 
   await syncDocsWithAI(bot._id, docs);
 
+  // Derive country from request headers if available (set by CDN/proxy)
+  const country = res.req?.headers?.['cf-ipcountry'] || res.req?.headers?.['x-vercel-ip-country'] || null;
+
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache');
   res.setHeader('Connection', 'keep-alive');
 
   let fullAnswer = '';
   let tokenData = null;
+  const startTime = Date.now();
   try {
     const aiRes = await axios.post(
       `${AI_SERVICE_URL}/chat`,
@@ -96,17 +101,19 @@ const streamWidgetChat = async (botId, { question, sessionId = uuidv4(), history
       res.write(`data: ${JSON.stringify({ content: text })}\n\n`);
     });
     aiRes.data.on('end', async () => {
+      const latencyMs = Date.now() - startTime;
       res.write('data: [DONE]\n\n');
       res.end();
       await Message.create([
         { bot: bot._id, sessionId, role: 'user', content: question },
-        { bot: bot._id, sessionId, role: 'assistant', content: fullAnswer },
+        { bot: bot._id, sessionId, role: 'assistant', content: fullAnswer, latencyMs },
       ]);
 
       // Record exact token usage from AI service
       const inputTokens = tokenData?.input || 0;
       const outputTokens = tokenData?.output || 0;
       if (inputTokens > 0 || outputTokens > 0) {
+        const model = tokenData?.model || '';
         await TokenUsage.create({
           user: bot.owner,
           bot: bot._id,
@@ -115,14 +122,30 @@ const streamWidgetChat = async (botId, { question, sessionId = uuidv4(), history
           inputTokens,
           outputTokens,
           totalTokens: inputTokens + outputTokens,
-          model: tokenData?.model || '',
+          model,
           source: 'widget',
+          estimatedCostUsd: estimateCost(inputTokens, outputTokens, model),
+          latencyMs,
         });
       }
 
+      // Upsert session with visitor metadata
+      const sessionUpdate = {
+        $setOnInsert: { source: 'widget', tags: [] },
+        $inc: { messageCount: 2 },
+        $set: { endedAt: new Date() },
+      };
+      // Only set visitor metadata on first message (insert)
+      if (visitorId) sessionUpdate.$setOnInsert.visitorId = visitorId;
+      if (pageUrl) sessionUpdate.$setOnInsert.pageUrl = pageUrl;
+      if (referrerUrl) sessionUpdate.$setOnInsert.referrerUrl = referrerUrl;
+      if (deviceType) sessionUpdate.$setOnInsert.deviceType = deviceType;
+      if (browser) sessionUpdate.$setOnInsert.browser = browser;
+      if (country) sessionUpdate.$setOnInsert.country = country;
+
       await Session.findOneAndUpdate(
         { bot: bot._id, sessionId },
-        { $setOnInsert: { source: 'widget', tags: [] } },
+        sessionUpdate,
         { upsert: true },
       );
     });
@@ -217,7 +240,7 @@ const validateEmbed = async (apiKey, origin) => {
 };
 
 const getWidgetConfigBySlug = async (slug) => {
-  const bot = await Bot.findOne({ slug, isActive: true }).select('theme name apiKey');
+  const bot = await Bot.findOne({ slug, isActive: true }).select('theme name apiKey leadCapture supportEmail');
   if (!bot) {
     const err = new Error('Bot not found');
     err.status = 404;
@@ -226,4 +249,42 @@ const getWidgetConfigBySlug = async (slug) => {
   return { botId: bot._id, apiKey: bot.apiKey, theme: bot.theme, name: bot.name, leadCapture: bot.leadCapture, supportEmail: bot.supportEmail };
 };
 
-module.exports = { streamWidgetChat, saveLead, validateEmbed, getWidgetConfigBySlug };
+const submitFeedback = async (botId, { messageId, sessionId, feedback, apiKey }) => {
+  const decryptedId = botKey.decrypt(apiKey);
+  if (!decryptedId || decryptedId !== botId) {
+    const err = new Error('Invalid auth key');
+    err.status = 401;
+    throw err;
+  }
+
+  if (!['thumbs_up', 'thumbs_down'].includes(feedback)) {
+    const err = new Error('Invalid feedback value');
+    err.status = 400;
+    throw err;
+  }
+
+  // Find the assistant message to update - either by ID or by session (last assistant message)
+  let msg;
+  if (messageId) {
+    msg = await Message.findOneAndUpdate(
+      { _id: messageId, bot: botId, role: 'assistant' },
+      { feedback },
+      { new: true },
+    );
+  } else if (sessionId) {
+    msg = await Message.findOneAndUpdate(
+      { bot: botId, sessionId, role: 'assistant' },
+      { feedback },
+      { new: true, sort: { createdAt: -1 } },
+    );
+  }
+
+  if (!msg) {
+    const err = new Error('Message not found');
+    err.status = 404;
+    throw err;
+  }
+  return { success: true, feedback };
+};
+
+module.exports = { streamWidgetChat, saveLead, validateEmbed, getWidgetConfigBySlug, submitFeedback };

@@ -109,4 +109,51 @@ const remove = async (docId, botId, userId) => {
   }
 };
 
-module.exports = { list, create, remove, uploadDir };
+const reprocess = async (docId, botId, userId) => {
+  await ensureBotOwnership(botId, userId);
+  const doc = await Document.findOne({ _id: docId, bot: botId });
+  if (!doc) {
+    const err = new Error('Document not found');
+    err.status = 404;
+    throw err;
+  }
+  if (!doc.s3Key && !doc.fileUrl) {
+    const err = new Error('No file available for reprocessing');
+    err.status = 400;
+    throw err;
+  }
+
+  // Reset status
+  doc.status = 'processing';
+  doc.aiDocId = null;
+  doc.pageCount = 0;
+  doc.indexedData = null;
+  await doc.save();
+
+  // Re-index via AI service using S3 URL
+  (async () => {
+    try {
+      const { data } = await axios.post(`${AI_SERVICE_URL}/index-url`, {
+        url: doc.fileUrl,
+        bot_id: botId.toString(),
+        filename: doc.originalName,
+      }, { timeout: 300000 });
+      await Document.findByIdAndUpdate(doc._id, {
+        status: 'ready',
+        aiDocId: data.doc_id,
+        pageCount: data.page_count,
+        docTitle: data.doc_title,
+        indexedData: data.indexed_data || null,
+      });
+    } catch (err) {
+      await Document.findByIdAndUpdate(doc._id, {
+        status: 'failed',
+        errorMessage: err.message,
+      });
+    }
+  })();
+
+  return doc;
+};
+
+module.exports = { list, create, remove, reprocess, uploadDir };

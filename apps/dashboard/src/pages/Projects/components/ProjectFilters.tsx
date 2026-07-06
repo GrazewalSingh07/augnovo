@@ -2,17 +2,7 @@ import SearchInput from '@/components/ui/SearchInput';
 import Select from '@/components/ui/Select';
 import ViewToggle from '@/components/ui/ViewToggle';
 import { STATUS_OPTIONS, SORT_OPTIONS } from '@/constants/project';
-
-interface ProjectFiltersProps {
-  search: string;
-  onSearchChange: (value: string) => void;
-  status: string;
-  onStatusChange: (value: string) => void;
-  sort: string;
-  onSortChange: (value: string) => void;
-  view: 'grid' | 'list';
-  onViewChange: (view: 'grid' | 'list') => void;
-}
+import type { ProjectFiltersProps } from '../types';
 
 export default function ProjectFilters({
   search, onSearchChange,

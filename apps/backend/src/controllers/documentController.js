@@ -30,4 +30,9 @@ const remove = wrapController('document', async (req, res) => {
   res.json({ message: 'Document deleted' });
 });
 
-module.exports = { upload, list, uploadDoc, remove };
+const reprocess = wrapController('document', async (req, res) => {
+  const doc = await documentService.reprocess(req.params.docId, req.params.botId, req.user._id);
+  res.json(doc);
+});
+
+module.exports = { upload, list, uploadDoc, remove, reprocess };

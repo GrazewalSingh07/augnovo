@@ -3,23 +3,8 @@ import { CreditCard, AlertTriangle, X } from 'lucide-react';
 import Badge from '@/components/ui/Badge';
 import ProgressBar from '@/components/ui/ProgressBar';
 import { useSubscription, usePaymentMethods, useCancelSubscription, useResumeSubscription, useTokenUsage } from '@/hooks/queries';
-
-const CANCEL_REASONS = [
-  'Too expensive',
-  'Not using it enough',
-  'Missing features I need',
-  'Switching to a competitor',
-  'Technical issues',
-  'Just testing / temporary project',
-  'Other',
-];
-
-function fmtTokens(n: number) {
-  if (!n || n >= 999999999) return 'Unlimited';
-  if (n >= 1000000) return (n / 1000000).toFixed(1).replace(/\.0$/, '') + 'M';
-  if (n >= 1000) return (n / 1000).toFixed(1).replace(/\.0$/, '') + 'K';
-  return String(n);
-}
+import { fmtTokens } from '@/utils/formatters';
+import { CANCEL_REASONS } from '@/constants/settings';
 
 export default function CurrentPlanCard() {
   const { data: sub, isLoading } = useSubscription();

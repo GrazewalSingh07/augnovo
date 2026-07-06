@@ -27,6 +27,17 @@ export function useUploadDocument() {
   });
 }
 
+export function useReprocessDocument() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ botId, docId }: { botId: string; docId: string }) =>
+      documentApi.reprocessDocument(botId, docId),
+    onSuccess: (_data, { botId }) => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.documents.list(botId) });
+    },
+  });
+}
+
 export function useDeleteDocument() {
   const queryClient = useQueryClient();
   return useMutation({

@@ -6,6 +6,7 @@ import { useToast } from '@/components/ui/Toast';
 import api from '@/services/client';
 import ProjectHeader from './components/ProjectHeader';
 import ProjectStatsCards from './components/ProjectStatsCards';
+import ProjectAnalytics from './components/ProjectAnalytics';
 import BotGrid from './components/BotGrid';
 import CreateBotModal from '@/components/modals/CreateBotModal';
 import type { Bot } from '@/types/bot';
@@ -30,8 +31,12 @@ export default function ProjectDetail() {
 
   const handleDeleteBot = async (bot: Bot) => {
     if (!(await confirm(`Are you sure you want to delete "${bot.name}"? This action cannot be undone.`))) return;
-    await deleteBot.mutateAsync(bot._id);
-    toast(`"${bot.name}" has been deleted.`, 'success');
+    try {
+      await deleteBot.mutateAsync(bot._id);
+      toast(`"${bot.name}" has been deleted.`, 'success');
+    } catch {
+      toast('Failed to delete bot', 'error');
+    }
   };
 
   if (projectLoading) {
@@ -64,6 +69,9 @@ export default function ProjectDetail() {
         conversationCount={project.conversationCount || 0}
         tokenUsage={tokenUsage?.month}
       />
+
+      {/* Analytics */}
+      <ProjectAnalytics projectId={id!} />
 
       {/* Bots section */}
       <div>

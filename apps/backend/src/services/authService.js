@@ -47,4 +47,35 @@ const getMe = async (userId) => {
   return { id: user._id, name: user.name, email: user.email, phone: user.phone };
 };
 
-module.exports = { register, login, getMe };
+const updateProfile = async (userId, { name, phone }) => {
+  const user = await User.findById(userId);
+  if (!user) {
+    const err = new Error('User not found');
+    err.status = 404;
+    throw err;
+  }
+  if (name !== undefined) user.name = name;
+  if (phone !== undefined) user.phone = phone;
+  await user.save();
+  return { id: user._id, name: user.name, email: user.email, phone: user.phone };
+};
+
+const changePassword = async (userId, { currentPassword, newPassword }) => {
+  const user = await User.findById(userId);
+  if (!user) {
+    const err = new Error('User not found');
+    err.status = 404;
+    throw err;
+  }
+  const isMatch = await user.matchPassword(currentPassword);
+  if (!isMatch) {
+    const err = new Error('Current password is incorrect');
+    err.status = 400;
+    throw err;
+  }
+  user.password = newPassword;
+  await user.save();
+  return { message: 'Password updated successfully' };
+};
+
+module.exports = { register, login, getMe, updateProfile, changePassword };

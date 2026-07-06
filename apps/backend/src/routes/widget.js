@@ -32,6 +32,7 @@ const leadLimiter = rateLimit({
 router.post('/embed/validate', validateLimiter, widgetController.validateEmbed);
 router.post('/:botId/chat', chatLimiter, widgetController.chat);
 router.post('/:botId/lead', leadLimiter, widgetController.saveLead);
+router.post('/:botId/feedback', leadLimiter, widgetController.submitFeedback);
 router.get('/slug/:slug/config', validateLimiter, widgetController.getConfigBySlug);
 
 module.exports = router;

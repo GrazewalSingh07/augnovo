@@ -1,11 +1,40 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useCallback } from 'react';
 import ReactMarkdown from 'react-markdown';
 
 const API_URL = import.meta.env.VITE_API_URL || 'https://api.augnovo.com';
 
+// Generate or retrieve a stable anonymous visitor ID
+function getVisitorId(): string {
+  const key = 'augnovo_vid';
+  let vid = localStorage.getItem(key);
+  if (!vid) {
+    vid = `v_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    localStorage.setItem(key, vid);
+  }
+  return vid;
+}
+
+function getDeviceType(): 'desktop' | 'mobile' | 'tablet' {
+  const ua = navigator.userAgent;
+  if (/tablet|ipad|playbook|silk/i.test(ua)) return 'tablet';
+  if (/mobile|iphone|ipod|android.*mobile|windows phone/i.test(ua)) return 'mobile';
+  return 'desktop';
+}
+
+function getBrowser(): string {
+  const ua = navigator.userAgent;
+  if (ua.includes('Firefox/')) return 'Firefox';
+  if (ua.includes('Edg/')) return 'Edge';
+  if (ua.includes('Chrome/')) return 'Chrome';
+  if (ua.includes('Safari/')) return 'Safari';
+  if (ua.includes('Opera') || ua.includes('OPR/')) return 'Opera';
+  return 'Other';
+}
+
 interface ChatMessage {
   role: 'user' | 'assistant';
   content: string;
+  feedback?: 'thumbs_up' | 'thumbs_down' | null;
 }
 
 interface BotConfig {
@@ -110,6 +139,23 @@ export default function EmbedPage() {
     setShowLeadForm(false);
   };
 
+  const submitFeedback = useCallback(async (index: number, feedback: 'thumbs_up' | 'thumbs_down') => {
+    if (!config) return;
+    setMessages((m) => {
+      const updated = [...m];
+      // Toggle: if same feedback clicked again, remove it
+      updated[index] = { ...updated[index], feedback: updated[index].feedback === feedback ? null : feedback };
+      return updated;
+    });
+    try {
+      await fetch(`${API_URL}/api/widget/${config.botId}/feedback`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId, feedback, apiKey }),
+      });
+    } catch {}
+  }, [config, sessionId, apiKey]);
+
   const sendMessage = async () => {
     const q = input.trim();
     if (!q || streaming || !config) return;
@@ -121,7 +167,15 @@ export default function EmbedPage() {
       const res = await fetch(`${API_URL}/api/widget/${config.botId}/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question: q, apiKey, sessionId, history: messages.slice(-8) }),
+        body: JSON.stringify({
+          question: q, apiKey, sessionId,
+          history: messages.slice(-4),
+          visitorId: getVisitorId(),
+          pageUrl: window.parent !== window ? document.referrer : window.location.href,
+          referrerUrl: document.referrer,
+          deviceType: getDeviceType(),
+          browser: getBrowser(),
+        }),
       });
       const reader = res.body?.getReader();
       const decoder = new TextDecoder();
@@ -205,6 +259,8 @@ export default function EmbedPage() {
           {messages.length === 0 && <p className="text-center text-sm opacity-50 py-6">{theme.welcomeMessage}</p>}
           {messages.map((msg, i) => {
             const isUser = msg.role === 'user';
+            const isLastBot = !isUser && i === messages.length - 1;
+            const showFeedback = !isUser && msg.content && !(streaming && isLastBot);
             return (
               <div key={i} className={`max-w-[85%] ${isUser ? 'ml-auto' : ''}`}>
                 <div
@@ -213,7 +269,7 @@ export default function EmbedPage() {
                 >
                   {msg.content ? (
                     isUser ? msg.content : <BotMessage content={msg.content} />
-                  ) : streaming && !isUser && i === messages.length - 1 ? (
+                  ) : streaming && isLastBot ? (
                     <span className="flex gap-1">
                       <span className="w-1.5 h-1.5 rounded-full bg-current opacity-40 animate-pulse" />
                       <span className="w-1.5 h-1.5 rounded-full bg-current opacity-40 animate-pulse [animation-delay:0.2s]" />
@@ -221,6 +277,28 @@ export default function EmbedPage() {
                     </span>
                   ) : null}
                 </div>
+                {showFeedback && (
+                  <div className="flex gap-1 mt-1 ml-1">
+                    <button
+                      onClick={() => submitFeedback(i, 'thumbs_up')}
+                      className={`p-1 rounded transition-opacity ${msg.feedback === 'thumbs_up' ? 'opacity-100' : 'opacity-30 hover:opacity-70'}`}
+                      title="Helpful"
+                    >
+                      <svg width={12} height={12} viewBox="0 0 24 24" fill={msg.feedback === 'thumbs_up' ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={2}>
+                        <path d="M14 9V5a3 3 0 00-3-3l-4 9v11h11.28a2 2 0 002-1.7l1.38-9a2 2 0 00-2-2.3H14zM7 22H4a2 2 0 01-2-2v-7a2 2 0 012-2h3" />
+                      </svg>
+                    </button>
+                    <button
+                      onClick={() => submitFeedback(i, 'thumbs_down')}
+                      className={`p-1 rounded transition-opacity ${msg.feedback === 'thumbs_down' ? 'opacity-100' : 'opacity-30 hover:opacity-70'}`}
+                      title="Not helpful"
+                    >
+                      <svg width={12} height={12} viewBox="0 0 24 24" fill={msg.feedback === 'thumbs_down' ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={2}>
+                        <path d="M10 15v4a3 3 0 003 3l4-9V2H5.72a2 2 0 00-2 1.7l-1.38 9a2 2 0 002 2.3H10zM17 2h2.67A2.31 2.31 0 0122 4v7a2.31 2.31 0 01-2.33 2H17" />
+                      </svg>
+                    </button>
+                  </div>
+                )}
               </div>
             );
           })}

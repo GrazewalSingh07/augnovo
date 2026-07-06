@@ -5,8 +5,15 @@ const messageSchema = new mongoose.Schema({
   sessionId: { type: String, required: true },
   role:      { type: String, enum: ['user', 'assistant'], required: true },
   content:   { type: String, required: true },
+
+  // Analytics fields
+  feedback:    { type: String, enum: ['thumbs_up', 'thumbs_down', null], default: null },
+  latencyMs:   { type: Number, default: null },
+  sourcesUsed: [{ type: String }],
+  isFallback:  { type: Boolean, default: false },
 }, { timestamps: true });
 
 messageSchema.index({ bot: 1, sessionId: 1, createdAt: 1 });
+messageSchema.index({ bot: 1, feedback: 1, createdAt: -1 });
 
 module.exports = mongoose.models.Message || mongoose.model('Message', messageSchema);

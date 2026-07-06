@@ -6,11 +6,7 @@ import Select from '@/components/ui/Select';
 import Button from '@/components/ui/Button';
 import { useCreateProject } from '@/hooks/queries';
 import { INDUSTRY_OPTIONS } from '@/constants/project';
-
-interface CreateProjectModalProps {
-  open: boolean;
-  onClose: () => void;
-}
+import type { CreateProjectModalProps } from '../types';
 
 export default function CreateProjectModal({ open, onClose }: CreateProjectModalProps) {
   const [name, setName] = useState('');

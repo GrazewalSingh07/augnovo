@@ -23,4 +23,9 @@ const getConfigBySlug = wrapController('widget', async (req, res) => {
   res.json(config);
 });
 
-module.exports = { chat, saveLead, validateEmbed, getConfigBySlug };
+const submitFeedback = wrapController('widget', async (req, res) => {
+  const result = await widgetService.submitFeedback(req.params.botId, req.body);
+  res.json(result);
+});
+
+module.exports = { chat, saveLead, validateEmbed, getConfigBySlug, submitFeedback };

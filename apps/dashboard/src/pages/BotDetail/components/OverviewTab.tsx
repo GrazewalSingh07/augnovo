@@ -3,20 +3,8 @@ import { Shield, FileText, MessageSquare, Zap } from 'lucide-react';
 import ProgressBar from '@/components/ui/ProgressBar';
 import { useSubscription } from '@/hooks/queries';
 import api from '@/services/client';
-import type { Bot } from '@/types/bot';
-
-function fmtTokens(n: number) {
-  if (!n) return '0';
-  if (n >= 1000000) return (n / 1000000).toFixed(1).replace(/\.0$/, '') + 'M';
-  if (n >= 1000) return (n / 1000).toFixed(1).replace(/\.0$/, '') + 'K';
-  return String(n);
-}
-
-interface OverviewTabProps {
-  bot: Bot;
-  docCount: number;
-  messageCount: number;
-}
+import { fmtTokens } from '@/utils/formatters';
+import type { OverviewTabProps } from '../types';
 
 export default function OverviewTab({ bot, docCount, messageCount }: OverviewTabProps) {
   const { data: tokenUsage } = useQuery({

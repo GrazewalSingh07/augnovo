@@ -29,9 +29,60 @@ app.use('/api/projects', require('./routes/projects'));
 app.use('/api/bots',     require('./routes/bots'));
 app.use('/api/bots',     require('./routes/documents'));
 app.use('/api/bots',     require('./routes/chat'));
-app.use('/api/widget',   require('./routes/widget'));
-app.use('/api/billing',  require('./routes/billing'));
+app.use('/api/widget',    require('./routes/widget'));
+app.use('/api/billing',   require('./routes/billing'));
+app.use('/api/analytics', require('./routes/analytics'));
 
 app.use(errorHandler);
 
-app.listen(PORT, () => console.log(`Backend running on port ${PORT}`));
+app.listen(PORT, () => {
+  console.log(`Backend running on port ${PORT}`);
+
+  // Analytics cron jobs
+  const cron = require('node-cron');
+  const { aggregateDay, refreshSnapshots } = require('./jobs/aggregateDailyAnalytics');
+
+  // Refresh bot analytics snapshots every 10 minutes
+  // This is what the dashboard reads — zero aggregation at query time
+  cron.schedule('*/10 * * * *', async () => {
+    try {
+      const count = await refreshSnapshots();
+      console.log(`[cron] Refreshed ${count} analytics snapshots`);
+    } catch (e) {
+      console.error('[cron] Snapshot refresh failed:', e.message);
+    }
+  });
+
+  // Nightly daily rollup at 2 AM — aggregates yesterday into DailyAnalytics
+  // for historical time-series charts
+  cron.schedule('0 2 * * *', async () => {
+    try {
+      const yesterday = new Date();
+      yesterday.setDate(yesterday.getDate() - 1);
+      const count = await aggregateDay(yesterday);
+      console.log(`[cron] Daily rollup: ${count} bot-days aggregated`);
+    } catch (e) {
+      console.error('[cron] Daily rollup failed:', e.message);
+    }
+  });
+
+  // Also aggregate today every hour so time-series charts stay current
+  cron.schedule('5 * * * *', async () => {
+    try {
+      await aggregateDay(new Date());
+    } catch (e) {
+      console.error('[cron] Hourly today-rollup failed:', e.message);
+    }
+  });
+
+  // Run initial snapshot + today rollup 30s after startup
+  setTimeout(async () => {
+    try {
+      await refreshSnapshots();
+      await aggregateDay(new Date());
+      console.log('[cron] Initial analytics refresh complete');
+    } catch (e) {
+      console.error('[cron] Initial refresh failed:', e.message);
+    }
+  }, 30000);
+});

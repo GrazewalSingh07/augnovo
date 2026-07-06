@@ -1,11 +1,6 @@
 import { Plus, Bot } from 'lucide-react';
 import Button from '@/components/ui/Button';
-
-interface WelcomeSectionProps {
-  userName: string;
-  onNewProject: () => void;
-  onCreateChatbot: () => void;
-}
+import type { WelcomeSectionProps } from '../types';
 
 export default function WelcomeSection({ userName, onNewProject, onCreateChatbot }: WelcomeSectionProps) {
   const firstName = userName.split(' ')[0];

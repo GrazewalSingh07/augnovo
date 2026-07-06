@@ -1,14 +1,11 @@
 import { useState, useRef } from 'react';
 import { Upload, FileText, Trash2, CheckCircle, XCircle, Loader, Eye, RefreshCw, Search, CloudUpload, AlignLeft } from 'lucide-react';
-import { useDocuments, useUploadDocument, useDeleteDocument } from '@/hooks/queries';
+import { useDocuments, useUploadDocument, useReprocessDocument, useDeleteDocument } from '@/hooks/queries';
 import { useToast } from '@/components/ui/Toast';
 import Button from '@/components/ui/Button';
 import Badge from '@/components/ui/Badge';
 import AddTextContentModal from '@/components/modals/AddTextContentModal';
-
-interface KnowledgeBaseTabProps {
-  botId: string;
-}
+import type { KnowledgeBaseTabProps } from '../types';
 
 export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
   const [dragOver, setDragOver] = useState(false);
@@ -17,6 +14,7 @@ export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
   const fileRef = useRef<HTMLInputElement>(null);
   const { data: docs = [], isLoading } = useDocuments(botId);
   const uploadDoc = useUploadDocument();
+  const reprocessDoc = useReprocessDocument();
   const deleteDoc = useDeleteDocument();
   const { toast, confirm } = useToast();
 
@@ -173,9 +171,23 @@ export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
                     </div>
                     <span className="text-muted text-xs">{new Date(doc.createdAt).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}</span>
                     <div className="flex items-center gap-2">
-                      <button className="text-muted hover:text-white transition-colors"><Eye size={14} /></button>
-                      <button className="text-muted hover:text-white transition-colors"><RefreshCw size={14} /></button>
-                      <button onClick={() => handleDelete(doc._id)} className="text-muted hover:text-red-400 transition-colors"><Trash2 size={14} /></button>
+                      {doc.fileUrl && (
+                        <a href={doc.fileUrl} target="_blank" rel="noopener noreferrer" className="text-muted hover:text-white transition-colors" title="View file"><Eye size={14} /></a>
+                      )}
+                      <button
+                        onClick={async () => {
+                          try {
+                            await reprocessDoc.mutateAsync({ botId, docId: doc._id });
+                            toast('Reprocessing started', 'success');
+                          } catch { toast('Failed to reprocess', 'error'); }
+                        }}
+                        disabled={doc.status === 'processing'}
+                        className="text-muted hover:text-white transition-colors disabled:opacity-30"
+                        title="Reprocess document"
+                      >
+                        <RefreshCw size={14} className={doc.status === 'processing' ? 'animate-spin' : ''} />
+                      </button>
+                      <button onClick={() => handleDelete(doc._id)} className="text-muted hover:text-red-400 transition-colors" title="Delete"><Trash2 size={14} /></button>
                     </div>
                   </div>
                 );

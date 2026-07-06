@@ -1,70 +1,30 @@
-import { useState } from 'react';
 import { Camera, AlertTriangle, X } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
-import { useSubscription, useCancelSubscription, useResumeSubscription } from '@/hooks/queries';
+import { useSubscription, useResumeSubscription } from '@/hooks/queries';
 import Button from '@/components/ui/Button';
-
-const PROFILE_FIELDS = [
-  { key: 'name', label: 'Full Name', placeholder: 'Enter your full name' },
-  { key: 'email', label: 'Email Address', placeholder: 'Enter your email' },
-  { key: 'jobTitle', label: 'Job Title', placeholder: 'Enter your job title' },
-  { key: 'location', label: 'Location', placeholder: 'Enter your location' },
-] as const;
-
-const PASSWORD_FIELDS = [
-  { key: 'current', label: 'Current Password', placeholder: '••••••••' },
-  { key: 'new', label: 'New Password', placeholder: '••••••••' },
-  { key: 'confirm', label: 'Confirm New', placeholder: '••••••••' },
-] as const;
-
-const CANCEL_REASONS = [
-  'Too expensive',
-  'Not using it enough',
-  'Missing features I need',
-  'Switching to a competitor',
-  'Technical issues',
-  'Just testing / temporary project',
-  'Other',
-];
+import { PROFILE_FIELDS, PASSWORD_FIELDS, CANCEL_REASONS } from '@/constants/settings';
+import { useProfileEdit } from './hooks/useProfileEdit';
+import { usePasswordChange } from './hooks/usePasswordChange';
+import { useSubscriptionCancel } from './hooks/useSubscriptionCancel';
 
 export default function Settings() {
   const user = useAuthStore((s) => s.user);
   const { data: sub } = useSubscription();
-  const cancelSub = useCancelSubscription();
   const resumeSub = useResumeSubscription();
 
-  const [profile, setProfile] = useState({
-    name: user?.name || '',
-    email: user?.email || '',
-    jobTitle: '',
-    location: '',
-  });
-
-  const [passwords, setPasswords] = useState({ current: '', new: '', confirm: '' });
-  const [showCancelModal, setShowCancelModal] = useState(false);
-  const [cancelReason, setCancelReason] = useState('');
-  const [cancelNote, setCancelNote] = useState('');
-
-  const updateProfile = (key: string, value: string) =>
-    setProfile((prev) => ({ ...prev, [key]: value }));
-
-  const updatePassword = (key: string, value: string) =>
-    setPasswords((prev) => ({ ...prev, [key]: value }));
+  const { profile, profileSaving, updateProfile, handleSaveProfile } = useProfileEdit(user);
+  const { passwords, passwordSaving, updatePassword, handleChangePassword } = usePasswordChange();
+  const {
+    showCancelModal, setShowCancelModal,
+    cancelReason, setCancelReason,
+    cancelNote, setCancelNote,
+    handleCancel, isPending: cancelPending,
+  } = useSubscriptionCancel();
 
   const hasPaidPlan = sub?.plan && !sub.plan.isFree;
   const renewDate = sub?.currentPeriodEnd
     ? new Date(sub.currentPeriodEnd).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
     : null;
-
-  const handleCancel = () => {
-    cancelSub.mutate(undefined, {
-      onSuccess: () => {
-        setShowCancelModal(false);
-        setCancelReason('');
-        setCancelNote('');
-      },
-    });
-  };
 
   return (
     <div className="px-7 py-5 flex flex-col gap-8">
@@ -105,7 +65,7 @@ export default function Settings() {
           ))}
         </div>
         <div className="flex justify-end">
-          <Button>Save Changes</Button>
+          <Button onClick={handleSaveProfile} loading={profileSaving}>Save Changes</Button>
         </div>
       </div>
 
@@ -125,7 +85,7 @@ export default function Settings() {
               />
             </div>
           ))}
-          <Button className="shrink-0">Update</Button>
+          <Button className="shrink-0" onClick={handleChangePassword} loading={passwordSaving}>Update</Button>
         </div>
       </div>
 
@@ -221,10 +181,10 @@ export default function Settings() {
               </button>
               <button
                 onClick={handleCancel}
-                disabled={!cancelReason || cancelSub.isPending}
+                disabled={!cancelReason || cancelPending}
                 className="bg-red-500/10 text-red-400 hover:bg-red-500/20 px-5 py-2.5 rounded-xl text-sm font-medium disabled:opacity-40 transition-colors"
               >
-                {cancelSub.isPending ? 'Cancelling...' : 'Cancel subscription'}
+                {cancelPending ? 'Cancelling...' : 'Cancel subscription'}
               </button>
             </div>
           </div>

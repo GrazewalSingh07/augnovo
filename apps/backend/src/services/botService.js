@@ -1,5 +1,4 @@
-const { v4: uuidv4 } = require('uuid');
-const { Bot } = require('@augnovo/db');
+const { Bot, botKey } = require('@augnovo/db');
 
 const notFound = () => {
   const err = new Error('Bot not found');
@@ -8,7 +7,7 @@ const notFound = () => {
 };
 
 const list = async (userId) => {
-  return Bot.find({ owner: userId }).sort({ createdAt: -1 });
+  return Bot.find({ owner: userId }).select('-apiKey').sort({ createdAt: -1 });
 };
 
 const create = async (userId, { name, slug, description, projectId, type, customInstructions }) => {
@@ -77,7 +76,7 @@ const remove = async (botId, userId) => {
 
 const regenerateKey = async (botId, userId) => {
   const bot = await getById(botId, userId);
-  bot.apiKey = uuidv4();
+  bot.apiKey = botKey.encrypt(bot._id.toString());
   await bot.save();
   return { apiKey: bot.apiKey };
 };

@@ -1,51 +1,19 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { MessageSquare, FileText, Link2, MessagesSquare, MoreHorizontal, Pencil, Trash2 } from 'lucide-react';
+import { MessageSquare, FileText, Link2, MessagesSquare, MoreHorizontal } from 'lucide-react';
 import Avatar from '@/components/ui/Avatar';
 import Badge from '@/components/ui/Badge';
-import type { Project } from '@/types/project';
-
-interface ProjectCardProps {
-  project: Project;
-  onEdit: (project: Project) => void;
-  onDelete: (project: Project) => void;
-}
-
-function formatTimeAgo(dateString: string): string {
-  const diff = Date.now() - new Date(dateString).getTime();
-  const minutes = Math.floor(diff / 60000);
-  if (minutes < 60) return `Updated ${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `Updated ${hours} hour${hours > 1 ? 's' : ''} ago`;
-  const days = Math.floor(hours / 24);
-  if (days === 1) return 'Updated yesterday';
-  return `Updated ${days} days ago`;
-}
-
-function formatCount(n: number | undefined): string {
-  if (!n) return '0';
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
-  return String(n);
-}
-
-const MENU_ITEMS = [
-  { id: 'edit', label: 'Edit Project', icon: Pencil },
-  { id: 'delete', label: 'Delete Project', icon: Trash2, danger: true },
-] as const;
+import { formatTimeAgo, formatCount } from '@/utils/formatters';
+import { useClickOutside } from '@/hooks/useClickOutside';
+import type { ProjectCardProps } from '../types';
+import { MENU_ITEMS } from '../constants';
 
 export default function ProjectCard({ project, onEdit, onDelete }: ProjectCardProps) {
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    const handler = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
-    };
-    if (menuOpen) document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
-  }, [menuOpen]);
+  useClickOutside(menuRef, () => setMenuOpen(false), menuOpen);
 
   const handleMenuAction = (action: string) => {
     setMenuOpen(false);

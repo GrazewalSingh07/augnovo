@@ -18,4 +18,15 @@ const getMe = wrapController('auth', async (req, res) => {
   res.json(user);
 });
 
-module.exports = { register, login, getMe };
+const updateProfile = wrapController('auth', async (req, res) => {
+  const result = await authService.updateProfile(req.user._id, req.body);
+  res.json(result);
+});
+
+const changePassword = wrapController('auth', async (req, res) => {
+  if (!requireFields(req.body, ['currentPassword', 'newPassword'], res)) return;
+  const result = await authService.changePassword(req.user._id, req.body);
+  res.json(result);
+});
+
+module.exports = { register, login, getMe, updateProfile, changePassword };

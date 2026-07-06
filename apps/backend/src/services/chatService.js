@@ -1,6 +1,7 @@
 const axios = require('axios');
 const { Bot, Document, Message, Session, TokenUsage } = require('@augnovo/db');
 const { AI_SERVICE_URL } = require('../config');
+const { estimateCost } = require('../utils/tokenCost');
 
 const ensureBotOwnership = async (botId, userId) => {
   const bot = await Bot.findOne({ _id: botId, owner: userId });
@@ -41,6 +42,7 @@ const streamChat = async (bot, { question, sessionId = 'preview', history = [] }
 
   let fullAnswer = '';
   let tokenData = null;
+  const startTime = Date.now();
   try {
     const aiRes = await axios.post(
       `${AI_SERVICE_URL}/chat`,
@@ -64,26 +66,34 @@ const streamChat = async (bot, { question, sessionId = 'preview', history = [] }
       res.write(`data: ${JSON.stringify({ content: text })}\n\n`);
     });
     aiRes.data.on('end', async () => {
+      const latencyMs = Date.now() - startTime;
       res.write('data: [DONE]\n\n');
       res.end();
       if (question && fullAnswer) {
         try {
           await Message.create([
             { bot: bot._id, sessionId, role: 'user', content: question },
-            { bot: bot._id, sessionId, role: 'assistant', content: fullAnswer },
+            { bot: bot._id, sessionId, role: 'assistant', content: fullAnswer, latencyMs },
           ]);
           const inputTokens = tokenData?.input || 0;
           const outputTokens = tokenData?.output || 0;
           if (inputTokens > 0 || outputTokens > 0) {
+            const model = tokenData?.model || '';
             await TokenUsage.create({
               user: bot.owner, bot: bot._id, project: bot.project, sessionId,
               inputTokens, outputTokens, totalTokens: inputTokens + outputTokens,
-              model: tokenData?.model || '', source: sessionId === 'preview' ? 'preview' : 'api',
+              model, source: sessionId === 'preview' ? 'preview' : 'api',
+              estimatedCostUsd: estimateCost(inputTokens, outputTokens, model),
+              latencyMs,
             });
           }
           await Session.findOneAndUpdate(
             { bot: bot._id, sessionId },
-            { $setOnInsert: { source: sessionId === 'preview' ? 'preview' : 'api', tags: sessionId === 'preview' ? ['test'] : [] } },
+            {
+              $setOnInsert: { source: sessionId === 'preview' ? 'preview' : 'api', tags: sessionId === 'preview' ? ['test'] : [] },
+              $inc: { messageCount: 2 },
+              $set: { endedAt: new Date() },
+            },
             { upsert: true },
           );
         } catch (e) {
@@ -105,7 +115,8 @@ const getHistory = async (botId, userId, { sessionId, limit = 50 }) => {
   await ensureBotOwnership(botId, userId);
   const query = { bot: botId };
   if (sessionId) query.sessionId = sessionId;
-  const messages = await Message.find(query).sort({ createdAt: -1 }).limit(Number(limit));
+  const cappedLimit = Math.min(Number(limit) || 50, 200);
+  const messages = await Message.find(query).sort({ createdAt: -1 }).limit(cappedLimit);
   return messages.reverse();
 };
 

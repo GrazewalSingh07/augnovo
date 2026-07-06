@@ -1,7 +1,8 @@
 const express = require('express');
-const { TokenUsage } = require('@augnovo/db');
+const { TokenUsage, Message } = require('@augnovo/db');
 const { protect } = require('../middleware/auth');
 const botController = require('../controllers/botController');
+const botService = require('../services/botService');
 
 const router = express.Router();
 router.use(protect);
@@ -18,6 +19,22 @@ router.put('/:id/sessions/:sessionId', botController.updateSession);
 router.post('/:id/sessions/:sessionId/summary', botController.generateSummary);
 router.post('/:id/domains', botController.addDomain);
 router.delete('/:id/domains/:domainId', botController.removeDomain);
+
+// Message feedback (from dashboard)
+router.post('/:id/messages/:messageId/feedback', async (req, res) => {
+  await botService.getById(req.params.id, req.user._id);
+  const { feedback } = req.body;
+  if (!['thumbs_up', 'thumbs_down', null].includes(feedback)) {
+    return res.status(400).json({ message: 'Invalid feedback value' });
+  }
+  const msg = await Message.findOneAndUpdate(
+    { _id: req.params.messageId, bot: req.params.id },
+    { feedback },
+    { new: true },
+  );
+  if (!msg) return res.status(404).json({ message: 'Message not found' });
+  res.json({ success: true, feedback });
+});
 
 // Bot token usage
 router.get('/:id/token-usage', async (req, res) => {

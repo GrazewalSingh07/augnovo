@@ -2,19 +2,7 @@ import { useState } from 'react';
 import Badge from '@/components/ui/Badge';
 import PlanCard from './PlanCard';
 import { usePlans, useSubscription } from '@/hooks/queries';
-
-function fmtTokens(n: number) {
-  if (!n || n >= 999999999) return 'Unlimited';
-  if (n >= 1000000) return (n / 1000000) + 'M';
-  if (n >= 1000) return (n / 1000) + 'K';
-  return String(n);
-}
-
-function fmtStorage(mb: number) {
-  if (!mb || mb >= 999999) return 'Unlimited';
-  if (mb >= 1024) return (mb / 1024) + 'GB';
-  return mb + 'MB';
-}
+import { fmtTokens, fmtStorage } from '@/utils/formatters';
 
 export default function AvailablePlans() {
   const [billing, setBilling] = useState<'monthly' | 'annually'>('monthly');

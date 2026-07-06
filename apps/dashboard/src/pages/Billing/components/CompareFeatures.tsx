@@ -1,7 +1,5 @@
 import { COMPARE_FEATURES } from '@/constants/billing';
-
-const COLUMNS = ['Feature', 'Free', 'Starter ($19)', 'Pro ($49)', 'Business ($199)'] as const;
-const COL_KEYS = ['feature', 'free', 'starter', 'pro', 'business'] as const;
+import { COLUMNS, COL_KEYS } from '../constants';
 
 export default function CompareFeatures() {
   return (

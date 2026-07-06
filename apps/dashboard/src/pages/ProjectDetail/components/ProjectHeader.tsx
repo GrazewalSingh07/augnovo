@@ -3,20 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import Avatar from '@/components/ui/Avatar';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
-import type { Project } from '@/types/project';
-
-interface ProjectHeaderProps {
-  project: Project;
-  onCreateBot: () => void;
-}
-
-function formatDate(dateString: string): string {
-  return new Date(dateString).toLocaleDateString('en-US', {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-  });
-}
+import { formatDate } from '@/utils/formatters';
+import type { ProjectHeaderProps } from '../types';
 
 export default function ProjectHeader({ project, onCreateBot }: ProjectHeaderProps) {
   const navigate = useNavigate();

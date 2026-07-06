@@ -1,16 +1,6 @@
 import { Plus } from 'lucide-react';
 import BotCard from './BotCard';
-import type { Bot } from '@/types/bot';
-
-interface BotGridProps {
-  bots: Bot[];
-  projectId: string;
-  isLoading: boolean;
-  onCreateBot: () => void;
-  onSelectBot: (bot: Bot) => void;
-  onEditBot: (bot: Bot) => void;
-  onDeleteBot: (bot: Bot) => void;
-}
+import type { BotGridProps } from '../types';
 
 export default function BotGrid({ bots, projectId, isLoading, onCreateBot, onSelectBot, onEditBot, onDeleteBot }: BotGridProps) {
   if (isLoading) {

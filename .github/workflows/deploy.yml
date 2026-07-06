@@ -129,4 +129,4 @@ jobs:
         run: aws s3 sync apps/widget-host/dist s3://${{ vars.WIDGET_S3_BUCKET || 'augnovo-widget-host' }} --delete
 
       - name: Invalidate CloudFront cache
-        run: aws cloudfront create-invalidation --distribution-id ${{ vars.WIDGET_CF_DISTRIBUTION_ID }} --paths "/*"
+        run: aws cloudfront create-invalidation --distribution-id E35DSXZ9LS5XR8 --paths "/*"

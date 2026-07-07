@@ -144,7 +144,9 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
     reader.readAsDataURL(file);
   };
 
-  const loaderUrl = 'https://chat.augnovo.com/loader.js';
+  const loaderUrl = bot.slug
+    ? `https://${bot.slug}.chat.augnovo.com/loader.js`
+    : 'https://chat.augnovo.com/loader.js';
   const embedCode = `<script src="${loaderUrl}" data-key="${bot.apiKey}"></script>`;
 
   const copyText = (text: string, key: string) => {

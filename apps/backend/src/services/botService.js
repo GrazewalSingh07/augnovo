@@ -11,6 +11,11 @@ const list = async (userId) => {
 };
 
 const create = async (userId, { name, slug, description, projectId, type, customInstructions }) => {
+  if (!projectId) {
+    const err = new Error('A bot must belong to a project');
+    err.status = 400;
+    throw err;
+  }
   if (slug) {
     const existing = await Bot.findOne({ slug });
     if (existing) {
@@ -81,11 +86,19 @@ const regenerateKey = async (botId, userId) => {
   return { apiKey: bot.apiKey };
 };
 
+const BLOCKED_DOMAINS = ['localhost', '127.0.0.1', '0.0.0.0', '::1'];
+
 const addDomain = async (botId, userId, domain) => {
   // Strip protocol, port, path — keep only hostname
   let hostname = domain;
   try { hostname = new URL(domain.includes('://') ? domain : `https://${domain}`).hostname; } catch {}
   hostname = hostname.replace(/^www\./, '');
+
+  if (BLOCKED_DOMAINS.includes(hostname)) {
+    const err = new Error('localhost and loopback addresses cannot be whitelisted. Use the dashboard preview to test your bot.');
+    err.status = 400;
+    throw err;
+  }
 
   const bot = await getById(botId, userId);
   bot.allowedDomains.push({ domain: hostname });

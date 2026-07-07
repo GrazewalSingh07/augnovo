@@ -18,9 +18,10 @@ router.post('/from-template/:templateId', async (req, res) => {
   if (!template) return res.status(404).json({ message: 'Template not found' });
 
   const { name, projectId } = req.body;
+  if (!projectId) return res.status(400).json({ message: 'A bot must belong to a project' });
   const bot = await Bot.create({
     owner: req.user._id,
-    project: projectId || undefined,
+    project: projectId,
     name: name || template.name,
     description: template.description,
     type: template.type || 'general',

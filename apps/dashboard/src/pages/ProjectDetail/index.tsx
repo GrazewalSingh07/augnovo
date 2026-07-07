@@ -10,7 +10,7 @@ import ProjectAnalytics from './components/ProjectAnalytics';
 import BotGrid from './components/BotGrid';
 import ClientPortalSection from './components/ClientPortalSection';
 import TeamSection from './components/TeamSection';
-import CreateBotModal from '@/components/modals/CreateBotModal';
+import TemplatesModal from '@/components/modals/TemplatesModal';
 import type { Bot } from '@/types/bot';
 
 export default function ProjectDetail() {
@@ -99,7 +99,7 @@ export default function ProjectDetail() {
       {/* Client Portal */}
       <ClientPortalSection projectId={id!} />
 
-      <CreateBotModal
+      <TemplatesModal
         open={showCreateBot}
         onClose={() => setShowCreateBot(false)}
         projectId={id}

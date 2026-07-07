@@ -1,8 +1,8 @@
-import { Plus, Bot, LayoutTemplate } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import type { WelcomeSectionProps } from '../types';
 
-export default function WelcomeSection({ userName, onNewProject, onCreateChatbot, onUseTemplate }: WelcomeSectionProps) {
+export default function WelcomeSection({ userName, onNewProject }: WelcomeSectionProps) {
   const firstName = userName.split(' ')[0];
 
   return (
@@ -16,17 +16,9 @@ export default function WelcomeSection({ userName, onNewProject, onCreateChatbot
         </p>
       </div>
       <div className="flex items-center gap-3">
-        <Button variant="outline" onClick={onNewProject}>
+        <Button onClick={onNewProject}>
           <Plus size={16} />
           New Project
-        </Button>
-        <Button variant="outline" onClick={onUseTemplate}>
-          <LayoutTemplate size={16} />
-          Use Template
-        </Button>
-        <Button onClick={onCreateChatbot}>
-          <Bot size={16} />
-          Create Chatbot
         </Button>
       </div>
     </div>

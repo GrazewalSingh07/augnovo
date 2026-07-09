@@ -1,6 +1,7 @@
 const express = require('express');
 const { TokenUsage } = require('@augnovo/db');
 const { protect } = require('../middleware/auth');
+const { requireFeature, requireQuota } = require('../middleware/entitlements');
 const projectController = require('../controllers/projectController');
 
 const router = express.Router();
@@ -8,15 +9,16 @@ router.use(protect);
 
 router.get('/stats', projectController.getStats);
 router.get('/', projectController.list);
-router.post('/', projectController.create);
+router.post('/', requireQuota('projects', 1), projectController.create);
 router.get('/:id', projectController.getById);
+router.get('/:id/delete-impact', projectController.getDeleteImpact);
 router.put('/:id', projectController.update);
 router.delete('/:id', projectController.remove);
 
-router.post('/:id/domain', projectController.setDomain);
+router.post('/:id/domain', requireFeature('customDomain'), projectController.setDomain);
 router.delete('/:id/domain', projectController.removeDomainFromProject);
 router.get('/:id/bots', projectController.listBots);
-router.post('/:id/bots', projectController.createBot);
+router.post('/:id/bots', requireQuota('bots', 1), projectController.createBot);
 
 router.post('/:projectId/bots/:botId/domains', projectController.addDomain);
 router.delete('/:projectId/bots/:botId/domains/:domainId', projectController.removeDomain);

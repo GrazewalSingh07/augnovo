@@ -180,10 +180,32 @@ export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
                       <br />
                       <span className="text-muted text-xs">{doc.size ? `${(doc.size / (1024 * 1024)).toFixed(1)} MB` : '—'}</span>
                     </div>
-                    <div>
+                    <div className="flex flex-col gap-1">
                       {doc.status === 'ready' && <Badge variant="green">Processed</Badge>}
                       {doc.status === 'processing' && <Badge variant="yellow">Processing</Badge>}
-                      {doc.status === 'failed' && <Badge variant="red">Failed</Badge>}
+                      {doc.status === 'failed' && (
+                        <>
+                          <Badge variant="red">Failed</Badge>
+                          <button
+                            onClick={async () => {
+                              try {
+                                await reprocessDoc.mutateAsync({ botId, docId: doc._id });
+                                toast('Retrying — this may take a minute', 'success');
+                              } catch { toast('Failed to reprocess', 'error'); }
+                            }}
+                            disabled={reprocessDoc.isPending}
+                            className="text-accent text-[11px] font-medium hover:underline flex items-center gap-1 disabled:opacity-50"
+                          >
+                            <RefreshCw size={10} className={reprocessDoc.isPending ? 'animate-spin' : ''} />
+                            Retry processing
+                          </button>
+                          {doc.errorMessage && (
+                            <p className="text-red-400/70 text-[10px] truncate max-w-[200px]" title={doc.errorMessage}>
+                              {doc.errorMessage}
+                            </p>
+                          )}
+                        </>
+                      )}
                     </div>
                     <span className="text-muted text-xs">{new Date(doc.createdAt).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}</span>
                     <div className="flex items-center gap-2">

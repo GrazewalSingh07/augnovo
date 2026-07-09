@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { useAuthStore } from '@/store/authStore';
 import { useApiStatus } from '@/store/apiStatus';
+import { useUpgradeModal } from '@/store/upgradeModalStore';
 
 const api = axios.create({ baseURL: import.meta.env.VITE_API_URL || '/api' });
 
@@ -20,6 +21,8 @@ api.interceptors.response.use(
     if (err.response?.status === 401) {
       useAuthStore.getState().logout();
       window.location.href = '/login';
+    } else if (err.response?.status === 402 && err.response?.data?.code === 'PLAN_LIMIT_EXCEEDED') {
+      useUpgradeModal.getState().openModal(err.response.data);
     } else if (!err.response) {
       // Network error — API is down
       useApiStatus.getState().setDown(true);

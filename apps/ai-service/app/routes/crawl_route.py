@@ -1,5 +1,6 @@
 import json
 import logging
+import re
 from pathlib import Path
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
@@ -9,6 +10,7 @@ from typing import Optional
 from app.config import WORKSPACE_ROOT
 from app.services.crawler import crawl_website, discover_sitemap_urls
 from app.services.indexer import index_document
+from app.services.site_assembler import PageInput, build_site_markdown
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -26,6 +28,18 @@ class IndexPageRequest(BaseModel):
     url: str
     title: str = ""
     markdown: str
+
+
+class SitePage(BaseModel):
+    url: str
+    title: str = ""
+    markdown: str = ""
+
+
+class IndexSiteRequest(BaseModel):
+    bot_id: str
+    site_url: str
+    pages: list[SitePage]
 
 
 @router.post("/crawl")
@@ -76,3 +90,46 @@ async def index_crawled_page(req: IndexPageRequest):
         }
     except Exception as e:
         raise HTTPException(500, f"Indexing failed: {str(e)}")
+
+
+@router.post("/crawl/index-site")
+async def index_crawled_site(req: IndexSiteRequest):
+    """
+    Assemble N crawled pages into a single structured markdown document
+    (URL-derived hierarchy), then hand it to PageIndex as one document
+    so the whole site is navigable as one tree instead of N flat docs.
+    """
+    if not req.pages:
+        raise HTTPException(400, "No pages provided")
+
+    page_inputs = [
+        PageInput(url=p.url, title=p.title, markdown=p.markdown)
+        for p in req.pages
+        if p.markdown.strip()
+    ]
+    if not page_inputs:
+        raise HTTPException(400, "All provided pages have empty markdown")
+
+    site_title, assembled = build_site_markdown(req.site_url, page_inputs)
+
+    upload_dir = WORKSPACE_ROOT / req.bot_id / "uploads"
+    upload_dir.mkdir(parents=True, exist_ok=True)
+    safe_host = re.sub(r"[^a-zA-Z0-9.-]+", "_", site_title)[:80] or "site"
+    filename = f"site-{safe_host}.md"
+    file_path = upload_dir / filename
+    file_path.write_text(assembled, encoding="utf-8")
+
+    try:
+        result = await index_document(req.bot_id, str(file_path), filename)
+        return {
+            "doc_id": result["doc_id"],
+            "status": "ready",
+            "page_count": result.get("page_count", 0),
+            "doc_title": result.get("doc_title", site_title),
+            "indexed_data": result.get("indexed_data"),
+            "tokens_used": result.get("tokens_used"),
+            "pages_indexed": len(page_inputs),
+            "pages_skipped": len(req.pages) - len(page_inputs),
+        }
+    except Exception as e:
+        raise HTTPException(500, f"Site indexing failed: {str(e)}")

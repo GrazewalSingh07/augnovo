@@ -2,6 +2,9 @@ const axios = require('axios');
 const { v4: uuidv4 } = require('uuid');
 const { Bot, Document, Message, Lead, Session, TokenUsage, Subscription, botKey } = require('@augnovo/db');
 const { AI_SERVICE_URL } = require('../config');
+const { chatModelForUser } = require('../utils/planModel');
+const { sendEmail, escapeHtml } = require('../utils/email');
+const { User } = require('@augnovo/db');
 const { estimateCost } = require('../utils/tokenCost');
 const { tokensToCredits } = require('../utils/credits');
 
@@ -78,13 +81,16 @@ const streamWidgetChat = async (botId, { question, sessionId = uuidv4(), history
   let tokenData = null;
   const startTime = Date.now();
   try {
+    const chat_model = await chatModelForUser(bot.owner);
     const aiRes = await axios.post(
       `${AI_SERVICE_URL}/chat`,
       {
         question, doc_ids: docIds, history,
         bot_id: bot._id.toString(),
         bot_type: bot.type,
+        bot_name: bot.theme?.botName || bot.name,
         custom_instructions: bot.customInstructions,
+        chat_model,
       },
       { responseType: 'stream', timeout: 120000 },
     );
@@ -174,12 +180,63 @@ const saveLead = async (botId, { sessionId, fields, apiKey }) => {
     err.status = 404;
     throw err;
   }
-  const lead = await Lead.findOneAndUpdate(
+  const result = await Lead.findOneAndUpdate(
     { bot: bot._id, sessionId },
     { fields },
-    { upsert: true, new: true },
+    { upsert: true, new: true, includeResultMetadata: true },
   );
+  const lead = result.value;
+  const wasCreated = !!result.lastErrorObject?.upserted;
+
+  // Fire-and-forget email notification on genuinely new leads only —
+  // re-submissions in the same session update the doc and don't re-notify.
+  if (wasCreated) {
+    notifyLead(bot, lead).catch((e) => console.error('[lead] notify failed:', e.message));
+  }
+
   return lead;
+};
+
+const notifyLead = async (bot, lead) => {
+  let recipient = bot.supportEmail;
+  if (!recipient) {
+    const owner = await User.findById(bot.owner).select('email').lean();
+    recipient = owner?.email;
+  }
+  if (!recipient) return; // nothing to notify
+
+  const rows = Object.entries(lead.fields || {})
+    .map(([k, v]) => `
+      <tr>
+        <td style="padding: 6px 12px 6px 0; color: #666; font-size: 13px; vertical-align: top;">${escapeHtml(k)}</td>
+        <td style="padding: 6px 0; color: #1a1a2e; font-size: 14px;">${escapeHtml(v || '')}</td>
+      </tr>`)
+    .join('');
+
+  // Prefer the visitor's own email in Reply-To so the bot owner can just hit reply.
+  const visitorEmail =
+    lead.fields?.email || lead.fields?.Email || lead.fields?.email_address || null;
+
+  const html = `
+    <div style="font-family: system-ui, -apple-system, sans-serif; max-width: 560px; margin: 0 auto; padding: 32px 20px; color: #1a1a2e;">
+      <h2 style="margin: 0 0 4px 0; font-size: 20px;">New lead from ${escapeHtml(bot.name)}</h2>
+      <p style="color: #666; font-size: 13px; margin: 0 0 20px 0;">Someone chatting with your bot just left their details.</p>
+      <div style="background: #f5f5f7; border-radius: 12px; padding: 16px 20px; margin-bottom: 20px;">
+        <table style="width: 100%; border-collapse: collapse;">${rows}</table>
+      </div>
+      <p style="color: #999; font-size: 12px;">
+        Session: <code>${escapeHtml(lead.sessionId || '')}</code><br/>
+        View full conversation in your Augnovo dashboard.
+      </p>
+    </div>
+  `;
+
+  await sendEmail({
+    to: recipient,
+    subject: `New lead from "${bot.name}"`,
+    html,
+    replyTo: visitorEmail || undefined,
+  });
 };
 
 const validateEmbed = async (apiKey, origin) => {

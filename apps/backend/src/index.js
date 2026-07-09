@@ -34,6 +34,7 @@ app.use('/api/billing',   require('./routes/billing'));
 app.use('/api/analytics', require('./routes/analytics'));
 app.use('/api/exports',   require('./routes/exports'));
 app.use('/api/bots',      require('./routes/crawl'));
+app.use('/api/bots/:botId/gdpr', require('./routes/gdpr'));
 app.use('/api/portal',    require('./routes/portal'));
 app.use('/api',           require('./routes/team'));
 
@@ -45,6 +46,7 @@ app.listen(PORT, () => {
   // Analytics cron jobs
   const cron = require('node-cron');
   const { aggregateDay, refreshSnapshots } = require('./jobs/aggregateDailyAnalytics');
+  const { summarizeIdleSessions } = require('./jobs/summarizeSessions');
 
   // Refresh bot analytics snapshots every 10 minutes
   // This is what the dashboard reads — zero aggregation at query time
@@ -76,6 +78,17 @@ app.listen(PORT, () => {
       await aggregateDay(new Date());
     } catch (e) {
       console.error('[cron] Hourly today-rollup failed:', e.message);
+    }
+  });
+
+  // Summarize idle sessions every 5 minutes — keeps the Leads & Chats tab
+  // useful (each finished conversation gets a 1-2 sentence overview).
+  cron.schedule('*/5 * * * *', async () => {
+    try {
+      const { processed } = await summarizeIdleSessions();
+      if (processed > 0) console.log(`[cron] Summarized ${processed} session(s)`);
+    } catch (e) {
+      console.error('[cron] Session summarization failed:', e.message);
     }
   });
 

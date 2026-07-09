@@ -1,6 +1,7 @@
 const express = require('express');
 const { TokenUsage, Message, BotTemplate, Bot } = require('@augnovo/db');
 const { protect } = require('../middleware/auth');
+const { requireQuota } = require('../middleware/entitlements');
 const botController = require('../controllers/botController');
 const botService = require('../services/botService');
 
@@ -13,7 +14,7 @@ router.get('/templates', async (req, res) => {
   res.json(templates);
 });
 
-router.post('/from-template/:templateId', async (req, res) => {
+router.post('/from-template/:templateId', requireQuota('bots', 1), async (req, res) => {
   const template = await BotTemplate.findById(req.params.templateId);
   if (!template) return res.status(404).json({ message: 'Template not found' });
 
@@ -34,10 +35,10 @@ router.post('/from-template/:templateId', async (req, res) => {
 });
 
 router.get('/', botController.list);
-router.post('/', botController.create);
+router.post('/', requireQuota('bots', 1), botController.create);
 
 // --- Clone ---
-router.post('/:id/clone', async (req, res) => {
+router.post('/:id/clone', requireQuota('bots', 1), async (req, res) => {
   const bot = await botService.clone(req.params.id, req.user._id, req.body);
   res.status(201).json(bot);
 });

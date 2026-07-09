@@ -69,7 +69,9 @@
       "WebFetch(domain:ai-sdk.dev)",
       "WebFetch(domain:openrouter.ai)",
       "Bash(aws sesv2 create-email-identity:*)",
-      "Bash(aws sesv2:*)"
+      "Bash(aws sesv2:*)",
+      "Bash(.venv/bin/python3 -c ' *)",
+      "Bash(.venv/bin/python3 *)"
     ]
   }
 }

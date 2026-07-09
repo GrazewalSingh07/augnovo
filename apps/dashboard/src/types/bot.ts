@@ -30,6 +30,24 @@ export const BOT_TYPE_OPTIONS: { value: BotType; label: string }[] = [
   { value: 'hr', label: 'Human Resources' },
 ];
 
+export type LeadFieldType = 'text' | 'email' | 'tel' | 'textarea' | 'number' | 'date' | 'select' | 'checkbox';
+
+export interface LeadField {
+  key: string;
+  label: string;
+  type: LeadFieldType;
+  required: boolean;
+  placeholder?: string;
+  options?: string[];
+}
+
+export interface LeadCapture {
+  enabled: boolean;
+  askAfterMessages: number;
+  title: string;
+  fields: LeadField[];
+}
+
 export interface Bot {
   _id: string;
   project?: string;
@@ -43,6 +61,7 @@ export interface Bot {
   apiKey: string;
   isActive: boolean;
   allowedDomains: AllowedDomain[];
+  leadCapture?: LeadCapture;
   docCount?: number;
   msgCount?: number;
   createdAt: string;

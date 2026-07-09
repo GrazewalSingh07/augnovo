@@ -4,6 +4,7 @@ const crawledPageSchema = new mongoose.Schema({
   bot:          { type: mongoose.Schema.Types.ObjectId, ref: 'Bot', required: true },
   url:          { type: String, required: true },
   title:        { type: String, default: '' },
+  markdown:     { type: String, default: '' },
   contentHash:  { type: String, default: '' },
   status:       { type: String, enum: ['discovered', 'crawled', 'indexed', 'failed', 'excluded'], default: 'discovered' },
   pageCount:    { type: Number, default: 1 },

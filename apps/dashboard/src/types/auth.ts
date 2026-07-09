@@ -1,3 +1,5 @@
+import type { Entitlements } from './entitlements';
+
 export interface User {
   id: string;
   name: string;
@@ -7,8 +9,10 @@ export interface User {
 export interface AuthState {
   token: string | null;
   user: User | null;
+  entitlements: Entitlements | null;
   setAuth: (token: string, user: User) => void;
   setUser: (user: User) => void;
+  setEntitlements: (e: Entitlements | null) => void;
   logout: () => void;
 }
 

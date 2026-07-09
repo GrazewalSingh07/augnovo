@@ -26,6 +26,7 @@ export function useCreateBot() {
       queryClient.invalidateQueries({ queryKey: queryKeys.bots.all() });
       queryClient.invalidateQueries({ queryKey: queryKeys.projects.all() });
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.stats() });
+      queryClient.invalidateQueries({ queryKey: queryKeys.me() });
     },
   });
 }
@@ -51,6 +52,7 @@ export function useDeleteBot() {
       queryClient.invalidateQueries({ queryKey: queryKeys.bots.all() });
       queryClient.invalidateQueries({ queryKey: queryKeys.projects.all() });
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.stats() });
+      queryClient.invalidateQueries({ queryKey: queryKeys.me() });
     },
   });
 }
@@ -74,6 +76,7 @@ export function useCloneBot() {
       queryClient.invalidateQueries({ queryKey: queryKeys.bots.all() });
       queryClient.invalidateQueries({ queryKey: queryKeys.projects.all() });
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.stats() });
+      queryClient.invalidateQueries({ queryKey: queryKeys.me() });
     },
   });
 }
@@ -94,6 +97,7 @@ export function useCreateFromTemplate() {
       queryClient.invalidateQueries({ queryKey: queryKeys.bots.all() });
       queryClient.invalidateQueries({ queryKey: queryKeys.projects.all() });
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.stats() });
+      queryClient.invalidateQueries({ queryKey: queryKeys.me() });
     },
   });
 }

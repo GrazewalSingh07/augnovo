@@ -2,10 +2,12 @@ const express = require('express');
 const mongoose = require('mongoose');
 const { DailyAnalytics, BotAnalyticsSnapshot, Bot, Project } = require('@augnovo/db');
 const { protect } = require('../middleware/auth');
+const { requireFeature } = require('../middleware/entitlements');
 const botService = require('../services/botService');
 
 const router = express.Router();
 router.use(protect);
+router.use(requireFeature('analytics'));
 
 // ============================================================
 // BOT-LEVEL ANALYTICS — all reads from pre-computed snapshots

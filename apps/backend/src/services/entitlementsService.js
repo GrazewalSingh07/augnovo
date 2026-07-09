@@ -1,0 +1,122 @@
+const { Subscription, Plan, Project, Bot, Document, CrawledPage, TeamMember } = require('@augnovo/db');
+
+// Free-tier defaults used as a safety net. If the Free plan is missing from the
+// DB (fresh install, seed skipped, DB unreachable at boot), the app still works
+// — no user gets accidentally upgraded and no user gets accidentally locked out.
+const FREE_DEFAULTS = {
+  plan: { slug: 'free', name: 'Free', price: 0 },
+  limits: {
+    projects: 1,
+    bots: 1,
+    tokensPerMonth: 50000,
+    knowledgeSources: 3,
+    storageMB: 10,
+    pagesPerCrawl: 10,
+    teamMembers: 1,
+  },
+  features: {
+    model: 'haiku',
+    analytics: 'none',
+    support: 'community',
+    slaGuarantee: false,
+    customBranding: false,
+    apiAccess: false,
+    customDomain: false,
+    clientPortal: false,
+    teamEnabled: false,
+  },
+};
+
+const _cache = new Map();
+const CACHE_TTL_MS = 30_000;
+const _cacheGet = (k) => {
+  const e = _cache.get(k);
+  if (!e) return null;
+  if (Date.now() - e.at > CACHE_TTL_MS) { _cache.delete(k); return null; }
+  return e.value;
+};
+const _cacheSet = (k, v) => _cache.set(k, { value: v, at: Date.now() });
+const invalidateEntitlements = (userId) => _cache.delete(String(userId));
+
+const _resolvePlanForUser = async (userId) => {
+  try {
+    const sub = await Subscription.findOne({ user: userId, status: 'active' }).lean();
+    if (sub) {
+      const plan = await Plan.findById(sub.plan).lean();
+      if (plan) return plan;
+    }
+    // Fall back to the Free plan in DB
+    const free = await Plan.findOne({ slug: 'free', isActive: true }).lean();
+    if (free) return free;
+  } catch (e) {
+    console.error('entitlements: plan lookup failed, using hardcoded Free defaults:', e.message);
+  }
+  return null; // signal caller to use FREE_DEFAULTS
+};
+
+const _usageForUser = async (userId) => {
+  const [projects, bots, storageAgg, teamMembers] = await Promise.all([
+    Project.countDocuments({ owner: userId }),
+    Bot.countDocuments({ owner: userId }),
+    Document.aggregate([
+      { $lookup: { from: 'bots', localField: 'bot', foreignField: '_id', as: 'botInfo' } },
+      { $match: { 'botInfo.owner': userId } },
+      { $group: { _id: null, totalBytes: { $sum: { $ifNull: ['$size', 0] } } } },
+    ]),
+    TeamMember.countDocuments({ owner: userId, status: { $ne: 'removed' } }).catch(() => 0),
+  ]);
+  const storageMB = storageAgg[0]?.totalBytes ? Math.ceil(storageAgg[0].totalBytes / (1024 * 1024)) : 0;
+  return { projects, bots, storageMB, teamMembers };
+};
+
+// Cache only the plan/limits/features half (rarely changes). Usage is always
+// counted live so deleting a bot immediately frees the quota slot — no waiting
+// on a 30s cache TTL for the sidebar / gates to reflect reality.
+const _resolvePlanShape = async (userId) => {
+  const planDoc = await _resolvePlanForUser(userId);
+  return planDoc
+    ? {
+      plan: { slug: planDoc.slug, name: planDoc.name, price: planDoc.price, isEnterprise: !!planDoc.isEnterprise },
+      limits: { ...FREE_DEFAULTS.limits, ...(planDoc.limits || {}) },
+      features: { ...FREE_DEFAULTS.features, ...(planDoc.features || {}) },
+    }
+    : { plan: FREE_DEFAULTS.plan, limits: FREE_DEFAULTS.limits, features: FREE_DEFAULTS.features };
+};
+
+const getForUser = async (userId) => {
+  if (!userId) return { ...FREE_DEFAULTS, usage: { projects: 0, bots: 0, storageMB: 0, teamMembers: 0 } };
+
+  const cacheKey = String(userId);
+  let shape = _cacheGet(cacheKey);
+  if (!shape) {
+    shape = await _resolvePlanShape(userId);
+    _cacheSet(cacheKey, shape);
+  }
+  const usage = await _usageForUser(userId);
+  return { ...shape, usage };
+};
+
+/**
+ * Return the slug of the cheapest plan whose feature/limit satisfies the check.
+ * Used in PlanLimitError payloads so the frontend can nudge users to the right
+ * upgrade instead of showing a generic "upgrade" CTA.
+ */
+const requiredPlanFor = async ({ feature, resource, needed }) => {
+  const paidPlans = await Plan.find({ isActive: true, isFree: false, isEnterprise: false })
+    .sort({ price: 1 })
+    .lean();
+  for (const p of paidPlans) {
+    if (feature) {
+      const v = p.features?.[feature];
+      if (feature === 'analytics') { if (v && v !== 'none') return p.slug; }
+      else if (v === true) return p.slug;
+    }
+    if (resource && needed != null) {
+      const limit = p.limits?.[resource];
+      if (limit && limit >= needed) return p.slug;
+    }
+  }
+  return 'business';
+};
+
+module.exports = { getForUser, invalidateEntitlements, requiredPlanFor, FREE_DEFAULTS };

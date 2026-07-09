@@ -8,7 +8,7 @@ import json
 import logging
 from pathlib import Path
 
-from app.config import LLM_MODEL, WORKSPACE_ROOT
+from app.config import INDEXING_MODEL, WORKSPACE_ROOT
 
 logger = logging.getLogger(__name__)
 
@@ -32,7 +32,7 @@ def _ensure_kb_structure(bot_id: str) -> Path:
     if not config_path.exists():
         import yaml
         config = {
-            "model": LLM_MODEL,
+            "model": INDEXING_MODEL,
             "language": "en",
             "pageindex_threshold": 20,
         }
@@ -71,7 +71,7 @@ async def compile_document(bot_id: str, doc_name: str, doc_content: str, is_long
                 summary_prompt += f"\n\nContent preview:\n{doc_content[:3000]}"
 
             response = await litellm.acompletion(
-                model=LLM_MODEL,
+                model=INDEXING_MODEL,
                 messages=[{"role": "user", "content": summary_prompt}],
                 temperature=0.3,
             )
@@ -84,7 +84,7 @@ async def compile_document(bot_id: str, doc_name: str, doc_content: str, is_long
             # Generate summary
             import litellm
             response = await litellm.acompletion(
-                model=LLM_MODEL,
+                model=INDEXING_MODEL,
                 messages=[{
                     "role": "user",
                     "content": f"Write a concise summary of this document:\n\n{doc_content[:5000]}"
@@ -99,7 +99,7 @@ async def compile_document(bot_id: str, doc_name: str, doc_content: str, is_long
 
         # Extract concepts
         response = await litellm.acompletion(
-            model=LLM_MODEL,
+            model=INDEXING_MODEL,
             messages=[{
                 "role": "user",
                 "content": f"""From this document summary, extract 3-5 key concepts.

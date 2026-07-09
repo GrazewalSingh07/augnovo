@@ -1,4 +1,4 @@
-const { Project, Bot, Document, Message, Session, TokenUsage } = require('@augnovo/db');
+const { Project, Bot, Document, Message, Session, TokenUsage, Lead, CrawledPage, CrawlJob } = require('@augnovo/db');
 
 const getStats = async (userId) => {
   const botIds = await Bot.distinct('_id', { owner: userId });
@@ -112,9 +112,47 @@ const removeDomainFromProject = async (projectId, userId) => {
   return project;
 };
 
+/**
+ * Return counts of everything a project-delete would cascade to. Used by the
+ * dashboard confirmation modal so users see what they're about to lose.
+ * TokenUsage rows are intentionally excluded — those are historical billing
+ * data and shouldn't disappear when someone tidies up projects.
+ */
+const getDeleteImpact = async (projectId, userId) => {
+  const project = await getById(projectId, userId);
+  const botIds = await Bot.distinct('_id', { project: project._id });
+  const [bots, documents, messages, sessions, leads, crawledPages, crawlJobs] = await Promise.all([
+    botIds.length,
+    botIds.length ? Document.countDocuments({ bot: { $in: botIds } }) : 0,
+    botIds.length ? Message.countDocuments({ bot: { $in: botIds } }) : 0,
+    botIds.length ? Session.countDocuments({ bot: { $in: botIds } }) : 0,
+    botIds.length ? Lead.countDocuments({ bot: { $in: botIds } }) : 0,
+    botIds.length ? CrawledPage.countDocuments({ bot: { $in: botIds } }) : 0,
+    botIds.length ? CrawlJob.countDocuments({ bot: { $in: botIds } }) : 0,
+  ]);
+  return {
+    project: { _id: project._id, name: project.name },
+    counts: { bots, documents, messages, sessions, leads, crawledPages, crawlJobs },
+  };
+};
+
 const remove = async (projectId, userId) => {
   const project = await getById(projectId, userId);
-  await Bot.deleteMany({ project: project._id });
+  const botIds = await Bot.distinct('_id', { project: project._id });
+
+  // Cascade in parallel — nothing here depends on anything else surviving.
+  // TokenUsage is retained (historical billing/analytics record).
+  if (botIds.length) {
+    await Promise.all([
+      Document.deleteMany({ bot: { $in: botIds } }),
+      Message.deleteMany({ bot: { $in: botIds } }),
+      Session.deleteMany({ bot: { $in: botIds } }),
+      Lead.deleteMany({ bot: { $in: botIds } }),
+      CrawledPage.deleteMany({ bot: { $in: botIds } }),
+      CrawlJob.deleteMany({ bot: { $in: botIds } }),
+    ]);
+    await Bot.deleteMany({ _id: { $in: botIds } });
+  }
   await project.deleteOne();
 };
 
@@ -135,4 +173,4 @@ const createBot = async (userId, projectId, { name, description }) => {
   return Bot.create({ owner: userId, project: projectId, name, description });
 };
 
-module.exports = { getStats, list, create, getById, update, remove, listBots, createBot, setDomain, removeDomainFromProject };
+module.exports = { getStats, list, create, getById, update, remove, listBots, createBot, setDomain, removeDomainFromProject, getDeleteImpact };

@@ -3,6 +3,7 @@ const { Bot, Document, Message, Session, TokenUsage } = require('@augnovo/db');
 const { AI_SERVICE_URL } = require('../config');
 const { estimateCost } = require('../utils/tokenCost');
 const { tokensToCredits } = require('../utils/credits');
+const { chatModelForUser } = require('../utils/planModel');
 
 const ensureBotOwnership = async (botId, userId) => {
   const bot = await Bot.findOne({ _id: botId, owner: userId });
@@ -45,13 +46,16 @@ const streamChat = async (bot, { question, sessionId = 'preview', history = [] }
   let tokenData = null;
   const startTime = Date.now();
   try {
+    const chat_model = await chatModelForUser(bot.owner);
     const aiRes = await axios.post(
       `${AI_SERVICE_URL}/chat`,
       {
         question, doc_ids: docIds, history,
         bot_id: bot._id.toString(), session_id: sessionId,
         bot_type: bot.type,
+        bot_name: bot.theme?.botName || bot.name,
         custom_instructions: bot.customInstructions,
+        chat_model,
       },
       { responseType: 'stream', timeout: 120000 },
     );

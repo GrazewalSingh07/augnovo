@@ -1,4 +1,5 @@
 export const queryKeys = {
+  me: () => ['auth', 'me'] as const,
   dashboard: {
     stats: () => ['dashboard', 'stats'] as const,
   },

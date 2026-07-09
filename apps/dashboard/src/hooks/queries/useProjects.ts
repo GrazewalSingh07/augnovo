@@ -25,6 +25,7 @@ export function useCreateProject() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.projects.all() });
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.stats() });
+      queryClient.invalidateQueries({ queryKey: queryKeys.me() });
     },
   });
 }
@@ -48,6 +49,7 @@ export function useDeleteProject() {
       queryClient.invalidateQueries({ queryKey: queryKeys.projects.all() });
       queryClient.invalidateQueries({ queryKey: queryKeys.bots.all() });
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.stats() });
+      queryClient.invalidateQueries({ queryKey: queryKeys.me() });
     },
   });
 }
@@ -57,5 +59,27 @@ export function useProjectBots(projectId: string) {
     queryKey: queryKeys.projects.bots(projectId),
     queryFn: () => projectApi.getProjectBots(projectId),
     enabled: !!projectId,
+  });
+}
+
+export function useSetProjectDomain() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, domain }: { id: string; domain: string }) => projectApi.setProjectDomain(id, domain),
+    onSuccess: (_data, { id }) => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.projects.detail(id) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.projects.list() });
+    },
+  });
+}
+
+export function useRemoveProjectDomain() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => projectApi.removeProjectDomain(id),
+    onSuccess: (_data, id) => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.projects.detail(id) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.projects.list() });
+    },
   });
 }

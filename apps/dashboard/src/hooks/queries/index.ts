@@ -1,6 +1,6 @@
 export { queryKeys } from './keys';
 export { useDashboardStats } from './useDashboard';
-export { useProjects, useProject, useCreateProject, useUpdateProject, useDeleteProject, useProjectBots } from './useProjects';
+export { useProjects, useProject, useCreateProject, useUpdateProject, useDeleteProject, useProjectBots, useSetProjectDomain, useRemoveProjectDomain } from './useProjects';
 export { useBots, useBot, useCreateBot, useUpdateBot, useDeleteBot, useRegenerateApiKey, useCloneBot, useTemplates, useCreateFromTemplate } from './useBots';
 export { useDocuments, useUploadDocument, useReprocessDocument, useDeleteDocument } from './useDocuments';
 export { usePlans, useSubscription, usePayments, usePaymentMethods, useCheckout, usePortal, useCancelSubscription, useResumeSubscription, useTokenUsage } from './useBilling';

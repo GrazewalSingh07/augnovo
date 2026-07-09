@@ -6,7 +6,23 @@ from dotenv import load_dotenv
 load_dotenv()
 
 MONGODB_URI = os.getenv("MONGODB_URI", "mongodb://localhost:27017/augnovo")
+
+# Model routing — different stages of the pipeline use different tiers of model.
+# LLM_MODEL is kept as a backward-compat fallback for any legacy caller.
 LLM_MODEL = os.getenv("LLM_MODEL", "openrouter/google/gemini-2.5-flash")
+
+# Bulk background work — per-page summaries, KB compilation, condb tree building,
+# short summarization. Cost-sensitive, quality-tolerant.
+INDEXING_MODEL = os.getenv("INDEXING_MODEL", "openrouter/anthropic/claude-haiku-4.5")
+
+# Chat-time TOC/tree navigation — the LLM that walks the PageIndex tree via tool
+# calls to pick which section to descend into. Reasoning-critical.
+NAVIGATION_MODEL = os.getenv("NAVIGATION_MODEL", "openrouter/anthropic/claude-sonnet-4.6")
+
+# Chat-time final answer generation. Default is Haiku; the backend passes a
+# per-request override based on the user's plan tier (Plan.features.model).
+CHAT_MODEL_DEFAULT = os.getenv("CHAT_MODEL", "openrouter/anthropic/claude-haiku-4.5")
+
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "")
 WORKSPACE_ROOT = Path(os.getenv("WORKSPACE_ROOT", "./workspaces"))
 

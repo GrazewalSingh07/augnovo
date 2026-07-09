@@ -7,7 +7,7 @@ import logging
 from pathlib import Path
 from typing import List, Dict, Optional
 
-from app.config import LLM_MODEL, WORKSPACE_ROOT
+from app.config import INDEXING_MODEL, WORKSPACE_ROOT
 from ctree import CTree, TopicNode, MessageNode
 from retrieval.llm_tools import ChatIndexTools
 
@@ -36,7 +36,7 @@ def get_tree(bot_id: str, session_id: str) -> CTree:
         tree = CTree(
             max_children=8,
             api_key="dummy",  # not used, LiteLLM handles auth
-            model=LLM_MODEL,
+            model=INDEXING_MODEL,
             auto_save_path=save_path,
         )
         # Load existing tree if it exists
@@ -136,7 +136,7 @@ Start by viewing the root node, drill into relevant topics, then retrieve messag
     for _ in range(8):  # max 8 navigation turns
         try:
             response = await litellm.acompletion(
-                model=LLM_MODEL,
+                model=INDEXING_MODEL,
                 messages=messages,
                 tools=litellm_tools,
                 temperature=0,

@@ -23,6 +23,9 @@ export function useUploadDocument() {
       documentApi.uploadDocument(botId, file),
     onSuccess: (_data, { botId }) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.documents.list(botId) });
+      // Uploads consume storage quota — refresh entitlements so the sidebar
+      // and gates reflect the new used-MB immediately.
+      queryClient.invalidateQueries({ queryKey: queryKeys.me() });
     },
   });
 }
@@ -45,6 +48,7 @@ export function useDeleteDocument() {
       documentApi.deleteDocument(botId, docId),
     onSuccess: (_data, { botId }) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.documents.list(botId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.me() });
     },
   });
 }

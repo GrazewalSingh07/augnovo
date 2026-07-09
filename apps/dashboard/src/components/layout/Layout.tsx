@@ -3,9 +3,14 @@ import { WifiOff } from 'lucide-react';
 import Sidebar from './Sidebar';
 import TopBar from './TopBar';
 import { useApiStatus } from '@/store/apiStatus';
+import { useMe } from '@/hooks/queries/useMe';
+import UpgradeModal from '@/components/modals/UpgradeModal';
 
 export default function Layout() {
   const isDown = useApiStatus((s) => s.isDown);
+  // Hydrates user + entitlements into the auth store, and stays cache-warm
+  // so mutations can invalidate this to refresh gates instantly.
+  useMe();
 
   return (
     <div className="flex h-screen overflow-hidden bg-surface">
@@ -22,6 +27,7 @@ export default function Layout() {
           <Outlet />
         </main>
       </div>
+      <UpgradeModal />
     </div>
   );
 }

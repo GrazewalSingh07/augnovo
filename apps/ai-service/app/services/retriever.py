@@ -1,7 +1,7 @@
 import json
 import logging
 import litellm
-from app.config import LLM_MODEL
+from app.config import NAVIGATION_MODEL, CHAT_MODEL_DEFAULT
 from app.services.indexer import get_client
 from app.services.conversation import get_relevant_history, add_exchange
 from app.services.condb_store import query_tree as condb_query
@@ -81,6 +81,8 @@ async def chat_stream(
     session_id: str = "default",
     bot_type: str = "general",
     custom_instructions: str = "",
+    chat_model: str = None,
+    bot_name: str = "",
 ):
     """
     Agentic retrieval: LLM autonomously navigates the document tree using tool calls,
@@ -156,11 +158,12 @@ async def chat_stream(
 
         system_content = build_system_prompt(
             bot_type=bot_type,
+            bot_name=bot_name,
             custom_instructions=custom_instructions,
             docs_context=docs_context,
             kb_context=kb_context,
         )
-        system_content += f"\n\n## Context\n{context_text}"
+        system_content += f"\n\n## Internal notes — additional context\n{context_text}"
 
         messages = [{"role": "system", "content": system_content}]
         messages.extend(_build_history(relevant_history))
@@ -169,6 +172,7 @@ async def chat_stream(
         # No ConDB results — use agentic PageIndex retrieval
         system_content = build_system_prompt(
             bot_type=bot_type,
+            bot_name=bot_name,
             custom_instructions=custom_instructions,
             docs_context=docs_context,
             kb_context=kb_context,
@@ -188,7 +192,7 @@ async def chat_stream(
         for _ in range(max_iterations):
             try:
                 response = await litellm.acompletion(
-                    model=LLM_MODEL,
+                    model=NAVIGATION_MODEL,
                     messages=messages,
                     tools=RETRIEVAL_TOOLS,
                     temperature=0.2,
@@ -230,8 +234,9 @@ async def chat_stream(
     # Stream the final answer — capture exact tokens from final chunk
     full_answer = ""
     try:
+        answer_model = chat_model or CHAT_MODEL_DEFAULT
         stream_response = await litellm.acompletion(
-            model=LLM_MODEL,
+            model=answer_model,
             messages=messages,
             temperature=0.3,
             stream=True,
@@ -253,7 +258,7 @@ async def chat_stream(
 
     # Send exact token usage as final marker
     import json as _json
-    yield f"\n[TOKENS]{_json.dumps({'input': total_input_tokens, 'output': total_output_tokens, 'total': total_input_tokens + total_output_tokens, 'model': LLM_MODEL})}"
+    yield f"\n[TOKENS]{_json.dumps({'input': total_input_tokens, 'output': total_output_tokens, 'total': total_input_tokens + total_output_tokens, 'model': answer_model})}"
 
     # Save the exchange to CTree for future conversation memory
     if full_answer:

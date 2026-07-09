@@ -8,15 +8,24 @@ import ProjectStatsRow from './components/ProjectStatsRow';
 import ProjectFilters from './components/ProjectFilters';
 import ProjectGrid from './components/ProjectGrid';
 import CreateProjectModal from '@/pages/Dashboard/components/CreateProjectModal';
+import DeleteProjectModal from '@/components/modals/DeleteProjectModal';
+import { useEntitlements } from '@/hooks/useEntitlements';
 import type { Project } from '@/types/project';
 
 export default function Projects() {
   const { data: projects = [], isLoading } = useProjects();
   const { data: stats, isLoading: statsLoading } = useDashboardStats();
   const [showCreateProject, setShowCreateProject] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<Project | null>(null);
   const navigate = useNavigate();
   const deleteProject = useDeleteProject();
-  const { toast, confirm } = useToast();
+  const { toast } = useToast();
+  const { hasQuotaFor, promptUpgrade } = useEntitlements();
+
+  const requestCreateProject = () => {
+    if (!hasQuotaFor('projects', 1)) return promptUpgrade({ resource: 'projects' });
+    setShowCreateProject(true);
+  };
 
   const { search, setSearch, status, setStatus, sort, setSort, view, setView, filtered } = useProjectsFilter(projects);
 
@@ -24,15 +33,20 @@ export default function Projects() {
     navigate(`/projects/${project._id}`);
   };
 
-  const handleDelete = async (project: Project) => {
-    if (!(await confirm(`Are you sure you want to delete "${project.name}"? All bots and documents in this project will also be deleted.`))) return;
-    await deleteProject.mutateAsync(project._id);
-    toast(`"${project.name}" has been deleted.`, 'success');
+  const handleDelete = (project: Project) => {
+    setPendingDelete(project);
+  };
+
+  const confirmDelete = async () => {
+    if (!pendingDelete) return;
+    await deleteProject.mutateAsync(pendingDelete._id);
+    toast(`"${pendingDelete.name}" has been deleted.`, 'success');
+    setPendingDelete(null);
   };
 
   return (
     <div className="px-7 py-5 flex flex-col gap-8">
-      <ProjectsHeader onNewProject={() => setShowCreateProject(true)} />
+      <ProjectsHeader onNewProject={requestCreateProject} />
       <ProjectStatsRow stats={stats} isLoading={statsLoading} />
       <ProjectFilters
         search={search}
@@ -55,6 +69,14 @@ export default function Projects() {
       <CreateProjectModal
         open={showCreateProject}
         onClose={() => setShowCreateProject(false)}
+      />
+
+      <DeleteProjectModal
+        open={!!pendingDelete}
+        projectId={pendingDelete?._id || null}
+        projectName={pendingDelete?.name}
+        onClose={() => setPendingDelete(null)}
+        onConfirm={confirmDelete}
       />
     </div>
   );

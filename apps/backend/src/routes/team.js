@@ -2,9 +2,11 @@ const express = require('express');
 const { Project, TeamMember, TeamInvite, User } = require('@augnovo/db');
 const { protect } = require('../middleware/auth');
 const { requireProjectRole } = require('../middleware/teamAuth');
+const { requireFeature } = require('../middleware/entitlements');
 
 const router = express.Router();
 router.use(protect);
+router.use(requireFeature('teamEnabled'));
 
 // ──────────────────────────────────────────────
 // Team Management (project owner / admin only)

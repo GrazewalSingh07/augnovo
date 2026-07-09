@@ -166,7 +166,7 @@ export default function CheckoutPage() {
   const price = plan ? (interval === 'yearly' ? Math.round(plan.price * 0.8) : plan.price) : 0;
 
   const features = plan ? [
-    { icon: Zap, text: `${plan.limits.messagesPerMonth?.toLocaleString()} messages/mo` },
+    { icon: Zap, text: `${(plan.limits.tokensPerMonth || 0).toLocaleString()} tokens/mo` },
     { icon: BarChart3, text: `${plan.limits.bots} bot${plan.limits.bots === 1 ? '' : 's'}` },
     { icon: Shield, text: `${plan.limits.knowledgeSources > 9999 ? 'Unlimited' : plan.limits.knowledgeSources} knowledge sources` },
     { icon: BarChart3, text: `${plan.features.analytics === 'advanced' ? 'Advanced' : 'Basic'} analytics` },
@@ -242,8 +242,14 @@ export default function CheckoutPage() {
                     <p className="text-gray-500 text-[10px]">Bots</p>
                   </div>
                   <div className="bg-white/5 rounded-lg px-3 py-2 text-center">
-                    <p className="text-white text-sm font-bold">{plan.limits.messagesPerMonth > 9999 ? (plan.limits.messagesPerMonth / 1000) + 'K' : plan.limits.messagesPerMonth}</p>
-                    <p className="text-gray-500 text-[10px]">Msgs/mo</p>
+                    <p className="text-white text-sm font-bold">{
+                      plan.limits.tokensPerMonth >= 1_000_000
+                        ? (plan.limits.tokensPerMonth / 1_000_000) + 'M'
+                        : plan.limits.tokensPerMonth >= 1000
+                          ? (plan.limits.tokensPerMonth / 1000) + 'K'
+                          : plan.limits.tokensPerMonth
+                    }</p>
+                    <p className="text-gray-500 text-[10px]">Tokens/mo</p>
                   </div>
                   <div className="bg-white/5 rounded-lg px-3 py-2 text-center">
                     <p className="text-white text-sm font-bold">{plan.limits.knowledgeSources > 9999 ? '∞' : plan.limits.knowledgeSources}</p>

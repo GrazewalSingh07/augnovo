@@ -5,7 +5,9 @@ export const TABS = [
   { id: 'analytics', label: 'Analytics' },
   { id: 'embed', label: 'Chatbot & Embed' },
   { id: 'knowledge', label: 'Knowledge Base' },
+  { id: 'lead-form', label: 'Lead Form' },
   { id: 'leads', label: 'Leads & Chats' },
+  { id: 'privacy', label: 'Privacy' },
 ] as const;
 
 export const INSTALLATION_GUIDES = [

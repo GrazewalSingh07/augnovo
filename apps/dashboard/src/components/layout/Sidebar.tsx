@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { ChevronUp, ChevronDown, LogOut } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
+import { useEntitlements } from '@/hooks/useEntitlements';
 import { SIDEBAR_NAV } from '@/constants/navigation';
 import Avatar from '@/components/ui/Avatar';
 import ProgressBar from '@/components/ui/ProgressBar';
@@ -11,6 +12,7 @@ const navBase = 'flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-med
 
 export default function Sidebar() {
   const { user, logout } = useAuthStore();
+  const { plan, usage, limits } = useEntitlements();
   const navigate = useNavigate();
   const location = useLocation();
   const [expanded, setExpanded] = useState<string | null>(() => {
@@ -96,14 +98,27 @@ export default function Sidebar() {
       {/* Plan Card */}
       <div className="mx-1 rounded-xl border border-border bg-card p-4">
         <div className="flex items-center justify-between mb-3">
-          <span className="text-white text-xs font-semibold">Free Plan</span>
-          <button onClick={() => navigate('/billing')} className="text-accent text-xs font-medium hover:underline">Upgrade</button>
+          <span className="text-white text-xs font-semibold">{plan?.name || 'Free'} Plan</span>
+          {plan?.slug !== 'business' && plan?.slug !== 'enterprise' && (
+            <button onClick={() => navigate('/billing')} className="text-accent text-xs font-medium hover:underline">Upgrade</button>
+          )}
         </div>
-        <div className="flex items-center justify-between mb-2">
-          <span className="text-muted text-xs">Token Usage</span>
-          <span className="text-muted text-xs">—</span>
-        </div>
-        <ProgressBar value={0} max={100} />
+        {usage && limits ? (
+          <>
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-muted text-xs">Bots</span>
+              <span className="text-muted text-xs">{usage.bots}/{limits.bots}</span>
+            </div>
+            <ProgressBar value={usage.bots} max={limits.bots} />
+            <div className="flex items-center justify-between mt-3 mb-2">
+              <span className="text-muted text-xs">Projects</span>
+              <span className="text-muted text-xs">{usage.projects}/{limits.projects}</span>
+            </div>
+            <ProgressBar value={usage.projects} max={limits.projects} />
+          </>
+        ) : (
+          <div className="text-muted text-xs">Loading usage…</div>
+        )}
       </div>
 
       {/* User Profile */}

@@ -3,7 +3,7 @@ import json
 import logging
 import shutil
 from pathlib import Path
-from app.config import LLM_MODEL, WORKSPACE_ROOT
+from app.config import INDEXING_MODEL, NAVIGATION_MODEL, WORKSPACE_ROOT
 
 from pageindex import PageIndexClient
 
@@ -16,8 +16,8 @@ def get_client(bot_id: str) -> PageIndexClient:
         workspace = WORKSPACE_ROOT / bot_id
         workspace.mkdir(parents=True, exist_ok=True)
         _clients[bot_id] = PageIndexClient(
-            model=LLM_MODEL,
-            retrieve_model=LLM_MODEL,
+            model=INDEXING_MODEL,
+            retrieve_model=NAVIGATION_MODEL,
             workspace=str(workspace),
         )
     return _clients[bot_id]

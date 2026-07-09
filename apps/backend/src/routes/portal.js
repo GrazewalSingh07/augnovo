@@ -1,15 +1,20 @@
 const express = require('express');
 const { PortalLink, Project, Bot, BotAnalyticsSnapshot, Session, Lead } = require('@augnovo/db');
 const { protect } = require('../middleware/auth');
+const { requireFeature } = require('../middleware/entitlements');
 
 const router = express.Router();
+// Portal management (create/list/toggle/delete links) is gated by the
+// `clientPortal` feature. Public token access below is intentionally NOT gated
+// so existing links keep serving even if the owner later downgrades.
+const portalGate = [protect, requireFeature('clientPortal')];
 
 // ============================================================
 // PROTECTED ROUTES — for generating / managing portal links
 // ============================================================
 
 // POST /api/portal/links — create a portal link
-router.post('/links', protect, async (req, res) => {
+router.post('/links', portalGate, async (req, res) => {
   const { projectId, name, expiresAt } = req.body;
   if (!projectId || !name) {
     return res.status(400).json({ message: 'projectId and name are required' });
@@ -29,7 +34,7 @@ router.post('/links', protect, async (req, res) => {
 });
 
 // GET /api/portal/links/:projectId — list portal links for a project
-router.get('/links/:projectId', protect, async (req, res) => {
+router.get('/links/:projectId', portalGate, async (req, res) => {
   // Verify project ownership
   const project = await Project.findOne({ _id: req.params.projectId, owner: req.user._id });
   if (!project) return res.status(404).json({ message: 'Project not found' });
@@ -42,7 +47,7 @@ router.get('/links/:projectId', protect, async (req, res) => {
 });
 
 // PATCH /api/portal/links/:linkId — toggle active status
-router.patch('/links/:linkId', protect, async (req, res) => {
+router.patch('/links/:linkId', portalGate, async (req, res) => {
   const link = await PortalLink.findById(req.params.linkId);
   if (!link) return res.status(404).json({ message: 'Link not found' });
 
@@ -58,7 +63,7 @@ router.patch('/links/:linkId', protect, async (req, res) => {
 });
 
 // DELETE /api/portal/links/:linkId — delete a portal link
-router.delete('/links/:linkId', protect, async (req, res) => {
+router.delete('/links/:linkId', portalGate, async (req, res) => {
   const link = await PortalLink.findById(req.params.linkId);
   if (!link) return res.status(404).json({ message: 'Link not found' });
 

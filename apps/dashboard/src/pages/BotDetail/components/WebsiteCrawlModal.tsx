@@ -1,8 +1,9 @@
-import { useState, useRef, useCallback } from 'react';
+import { useState, useRef, useCallback, useMemo } from 'react';
 import { Globe, Loader, CheckCircle, XCircle, Search, ArrowRight } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import api from '@/services/client';
+import { useEntitlements } from '@/hooks/useEntitlements';
 
 interface CrawledPage {
   url: string;
@@ -23,9 +24,15 @@ interface WebsiteCrawlModalProps {
 type Step = 'input' | 'crawling' | 'select' | 'indexing' | 'done';
 
 export default function WebsiteCrawlModal({ open, onClose, botId, onComplete }: WebsiteCrawlModalProps) {
+  const { limits, plan } = useEntitlements();
+  const planCap = limits?.pagesPerCrawl ?? 10;
+  const pageOptions = useMemo(
+    () => [10, 25, 50, 100, 200, 500, 1000].filter((n) => n <= planCap),
+    [planCap],
+  );
   const [step, setStep] = useState<Step>('input');
   const [url, setUrl] = useState('');
-  const [maxPages, setMaxPages] = useState(50);
+  const [maxPages, setMaxPages] = useState(Math.min(50, planCap));
   const [pages, setPages] = useState<CrawledPage[]>([]);
   const [progress, setProgress] = useState({ crawled: 0, total: 0 });
   const [indexProgress, setIndexProgress] = useState({ done: 0, total: 0 });
@@ -171,12 +178,14 @@ export default function WebsiteCrawlModal({ open, onClose, botId, onComplete }: 
                 onChange={(e) => setMaxPages(Number(e.target.value))}
                 className="bg-input-bg border border-input-border rounded-lg px-3 py-2.5 text-sm text-white outline-none focus:border-accent"
               >
-                <option value={10}>10 pages</option>
-                <option value={25}>25 pages</option>
-                <option value={50}>50 pages</option>
-                <option value={100}>100 pages</option>
-                <option value={200}>200 pages</option>
+                {pageOptions.map((n) => (
+                  <option key={n} value={n}>{n} pages</option>
+                ))}
               </select>
+              <p className="text-dim text-[11px] mt-1.5">
+                Your <span className="text-white">{plan?.name || 'Free'}</span> plan caps crawls at {planCap} pages.
+                {planCap < 1000 && <span className="text-accent"> Upgrade to crawl more.</span>}
+              </p>
             </div>
             <div className="flex justify-end">
               <Button onClick={startCrawl} disabled={!url.trim()}>

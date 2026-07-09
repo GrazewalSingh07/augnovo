@@ -9,8 +9,11 @@ import ProjectStatsCards from './components/ProjectStatsCards';
 import ProjectAnalytics from './components/ProjectAnalytics';
 import BotGrid from './components/BotGrid';
 import ClientPortalSection from './components/ClientPortalSection';
+import CustomDomainSection from './components/CustomDomainSection';
 import TeamSection from './components/TeamSection';
 import TemplatesModal from '@/components/modals/TemplatesModal';
+import Gate from '@/components/Gate';
+import { useEntitlements } from '@/hooks/useEntitlements';
 import type { Bot } from '@/types/bot';
 
 export default function ProjectDetail() {
@@ -26,6 +29,12 @@ export default function ProjectDetail() {
   const navigate = useNavigate();
   const deleteBot = useDeleteBot();
   const { toast, confirm } = useToast();
+  const { hasQuotaFor, promptUpgrade, can } = useEntitlements();
+
+  const requestCreateBot = () => {
+    if (!hasQuotaFor('bots', 1)) return promptUpgrade({ resource: 'bots' });
+    setShowCreateBot(true);
+  };
 
   const handleEditBot = (bot: Bot) => {
     navigate(`/bots/${bot._id}`);
@@ -62,7 +71,7 @@ export default function ProjectDetail() {
     <div className="px-7 py-5 flex flex-col gap-8">
       <ProjectHeader
         project={project}
-        onCreateBot={() => setShowCreateBot(true)}
+        onCreateBot={requestCreateBot}
       />
 
       <ProjectStatsCards
@@ -72,8 +81,10 @@ export default function ProjectDetail() {
         tokenUsage={tokenUsage?.month}
       />
 
-      {/* Analytics */}
-      <ProjectAnalytics projectId={id!} />
+      {/* Analytics — gated */}
+      <Gate feature="analytics" featureLabel="Analytics">
+        <ProjectAnalytics projectId={id!} />
+      </Gate>
 
       {/* Bots section */}
       <div>
@@ -86,18 +97,27 @@ export default function ProjectDetail() {
           bots={bots}
           projectId={id!}
           isLoading={botsLoading}
-          onCreateBot={() => setShowCreateBot(true)}
+          onCreateBot={requestCreateBot}
           onSelectBot={(bot) => navigate(`/bots/${bot._id}`)}
           onEditBot={handleEditBot}
           onDeleteBot={handleDeleteBot}
         />
       </div>
 
-      {/* Team Members */}
-      <TeamSection projectId={id!} />
+      {/* Team Members — gated */}
+      <Gate feature="teamEnabled" featureLabel="Team collaboration">
+        <TeamSection projectId={id!} />
+      </Gate>
 
-      {/* Client Portal */}
-      <ClientPortalSection projectId={id!} />
+      {/* Client Portal — gated */}
+      <Gate feature="clientPortal" featureLabel="Client portal">
+        <ClientPortalSection projectId={id!} />
+      </Gate>
+
+      {/* Custom Domain — gated */}
+      <Gate feature="customDomain" featureLabel="Custom domain">
+        <CustomDomainSection project={project} />
+      </Gate>
 
       <TemplatesModal
         open={showCreateBot}

@@ -33,6 +33,11 @@ const remove = wrapController('project', async (req, res) => {
   res.json({ message: 'Project deleted' });
 });
 
+const getDeleteImpact = wrapController('project', async (req, res) => {
+  const impact = await projectService.getDeleteImpact(req.params.id, req.user._id);
+  res.json(impact);
+});
+
 const listBots = wrapController('project', async (req, res) => {
   const bots = await projectService.listBots(req.params.id, req.user._id);
   res.json(bots);
@@ -82,7 +87,7 @@ const regenerateKey = wrapController('project', async (req, res) => {
 });
 
 module.exports = {
-  getStats, list, create, getById, update, remove,
+  getStats, list, create, getById, update, remove, getDeleteImpact,
   listBots, createBot, addDomain, removeDomain, updateBot, deleteBot, regenerateKey,
   setDomain, removeDomainFromProject,
 };

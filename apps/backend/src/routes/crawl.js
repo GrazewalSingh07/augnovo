@@ -2,6 +2,7 @@ const express = require('express');
 const axios = require('axios');
 const { CrawlJob, CrawledPage, Document, Bot } = require('@augnovo/db');
 const { protect } = require('../middleware/auth');
+const { getForUser } = require('../services/entitlementsService');
 const botService = require('../services/botService');
 const { AI_SERVICE_URL } = require('../config');
 const { estimateCost } = require('../utils/tokenCost');
@@ -17,11 +18,17 @@ router.post('/:botId/crawl', async (req, res) => {
 
   if (!url) return res.status(400).json({ message: 'URL is required' });
 
+  // Silently clamp maxPages by the user's plan. Frontend already caps the
+  // dropdown to the plan limit; this is defense-in-depth for API abuse.
+  const ent = await getForUser(req.user._id);
+  const planCap = ent.limits?.pagesPerCrawl || 10;
+  const effectiveMax = Math.min(maxPages, planCap);
+
   // Create crawl job
   const job = await CrawlJob.create({
     bot: bot._id,
     url,
-    maxPages: Math.min(maxPages, 200),
+    maxPages: effectiveMax,
     maxDepth: Math.min(maxDepth, 5),
     status: 'crawling',
   });
@@ -32,6 +39,10 @@ router.post('/:botId/crawl', async (req, res) => {
   res.setHeader('Connection', 'keep-alive');
 
   try {
+    // Tell the client up front what cap is being applied — so a Free user who
+    // requested 100 pages knows we're only crawling their plan limit.
+    res.write(JSON.stringify({ type: 'status', message: `Crawling up to ${effectiveMax} pages…`, planCap, requested: maxPages }) + '\n');
+
     const aiRes = await axios.post(`${AI_SERVICE_URL}/crawl`, {
       url,
       bot_id: bot._id.toString(),
@@ -54,11 +65,12 @@ router.post('/:botId/crawl', async (req, res) => {
 
           if (data.type === 'page' && data.status === 'crawled') {
             pagesFound++;
-            // Save discovered page
+            // Save discovered page with markdown so indexing has real content to work with
             await CrawledPage.findOneAndUpdate(
               { bot: bot._id, url: data.url },
               {
                 title: data.title || '',
+                markdown: data.markdown || '',
                 contentHash: data.content_hash || '',
                 wordCount: data.word_count || 0,
                 status: 'crawled',
@@ -74,8 +86,9 @@ router.post('/:botId/crawl', async (req, res) => {
             );
           }
 
-          // Forward to client
-          res.write(JSON.stringify(data) + '\n');
+          // Forward to client — strip markdown to save bandwidth (UI doesn't need it)
+          const { markdown: _md, ...clientData } = data;
+          res.write(JSON.stringify(clientData) + '\n');
         } catch {}
       }
     });
@@ -121,7 +134,7 @@ router.get('/:botId/crawl/jobs', async (req, res) => {
   res.json(jobs);
 });
 
-// POST /api/bots/:botId/crawl/index — Index selected crawled pages
+// POST /api/bots/:botId/crawl/index — Index selected crawled pages as ONE structured site document
 router.post('/:botId/crawl/index', async (req, res) => {
   const bot = await botService.getById(req.params.botId, req.user._id);
   const { pageIds } = req.body;
@@ -134,67 +147,74 @@ router.post('/:botId/crawl/index', async (req, res) => {
     status: 'crawled',
   });
 
-  const results = [];
-  for (const page of pages) {
-    try {
-      // Re-crawl the page to get markdown (we don't store it to save DB space)
-      const { data } = await axios.post(`${AI_SERVICE_URL}/crawl/index-page`, {
-        bot_id: bot._id.toString(),
-        url: page.url,
-        title: page.title,
-        markdown: '', // AI service will re-fetch
-      }, { timeout: 120000 });
-
-      // Create a Document record so it appears in Knowledge Base
-      await Document.create({
-        bot: bot._id,
-        filename: `crawl-${page.url.replace(/[^a-zA-Z0-9]/g, '_').slice(0, 60)}.md`,
-        originalName: page.title || page.url,
-        mimeType: 'text/markdown',
-        status: 'ready',
-        aiDocId: data.doc_id,
-        pageCount: data.page_count || 1,
-        docTitle: data.doc_title || page.title,
-        indexedData: data.indexed_data || null,
-      });
-
-      // Update crawled page status
-      await CrawledPage.findByIdAndUpdate(page._id, {
-        status: 'indexed',
-        aiDocId: data.doc_id,
-        indexedData: data.indexed_data,
-      });
-
-      // Track token usage
-      const tokensUsed = data.tokens_used;
-      if (tokensUsed && (tokensUsed.input > 0 || tokensUsed.output > 0)) {
-        await TokenUsage.create({
-          user: bot.owner, bot: bot._id, project: bot.project,
-          inputTokens: tokensUsed.input, outputTokens: tokensUsed.output,
-          totalTokens: tokensUsed.total || (tokensUsed.input + tokensUsed.output),
-          model: '', source: 'api',
-          estimatedCostUsd: estimateCost(tokensUsed.input, tokensUsed.output, ''),
-        });
-      }
-
-      results.push({ url: page.url, status: 'indexed', docId: data.doc_id });
-    } catch (err) {
-      await CrawledPage.findByIdAndUpdate(page._id, { status: 'failed', errorMessage: err.message });
-      results.push({ url: page.url, status: 'failed', error: err.message });
-    }
+  const usable = pages.filter(p => (p.markdown || '').trim().length > 0);
+  if (!usable.length) {
+    return res.status(400).json({
+      message: 'No selected pages have crawled content. Re-crawl the site and try again.',
+    });
   }
 
-  // Update crawl job counts
-  const indexedCount = results.filter(r => r.status === 'indexed').length;
-  if (indexedCount > 0) {
+  // Site URL = the base of the first selected page's URL (host + scheme)
+  const sample = new URL(usable[0].url);
+  const siteUrl = `${sample.protocol}//${sample.host}`;
+  const siteHost = sample.host;
+
+  try {
+    const { data } = await axios.post(`${AI_SERVICE_URL}/crawl/index-site`, {
+      bot_id: bot._id.toString(),
+      site_url: siteUrl,
+      pages: usable.map(p => ({ url: p.url, title: p.title, markdown: p.markdown })),
+    }, { timeout: 600000 });
+
+    // One Document per site (per index run), replaces the N-per-page flow
+    await Document.create({
+      bot: bot._id,
+      filename: `site-${siteHost}.md`,
+      originalName: `${siteHost} (website)`,
+      mimeType: 'text/markdown',
+      status: 'ready',
+      aiDocId: data.doc_id,
+      pageCount: data.page_count || usable.length,
+      docTitle: data.doc_title || siteHost,
+      indexedData: data.indexed_data || null,
+    });
+
+    // Point every included CrawledPage at the same site-level doc
+    await CrawledPage.updateMany(
+      { _id: { $in: usable.map(p => p._id) } },
+      { status: 'indexed', aiDocId: data.doc_id },
+    );
+
+    const tokensUsed = data.tokens_used;
+    if (tokensUsed && (tokensUsed.input > 0 || tokensUsed.output > 0)) {
+      await TokenUsage.create({
+        user: bot.owner, bot: bot._id, project: bot.project,
+        inputTokens: tokensUsed.input, outputTokens: tokensUsed.output,
+        totalTokens: tokensUsed.total || (tokensUsed.input + tokensUsed.output),
+        model: '', source: 'api',
+        estimatedCostUsd: estimateCost(tokensUsed.input, tokensUsed.output, ''),
+      });
+    }
+
     await CrawlJob.findOneAndUpdate(
       { bot: bot._id, status: 'completed' },
-      { $inc: { pagesIndexed: indexedCount } },
+      { $inc: { pagesIndexed: usable.length } },
       { sort: { createdAt: -1 } },
     );
-  }
 
-  res.json({ results, indexed: indexedCount, failed: results.length - indexedCount });
+    res.json({
+      indexed: usable.length,
+      skipped: pages.length - usable.length,
+      docId: data.doc_id,
+    });
+  } catch (err) {
+    const msg = err.response?.data?.detail || err.message;
+    await CrawledPage.updateMany(
+      { _id: { $in: usable.map(p => p._id) } },
+      { errorMessage: msg },
+    );
+    res.status(500).json({ message: `Site indexing failed: ${msg}` });
+  }
 });
 
 // DELETE /api/bots/:botId/crawl/pages — Remove crawled pages

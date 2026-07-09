@@ -6,7 +6,7 @@ import json
 import logging
 from pathlib import Path
 
-from app.config import LLM_MODEL, OPENROUTER_API_KEY, WORKSPACE_ROOT
+from app.config import INDEXING_MODEL, OPENROUTER_API_KEY, WORKSPACE_ROOT
 
 logger = logging.getLogger(__name__)
 
@@ -24,7 +24,7 @@ def _get_db(bot_id: str):
             db = ConDB(str(db_path))
             db.set_llm(
                 provider="openai",
-                model=LLM_MODEL,
+                model=INDEXING_MODEL,
                 api_key=OPENROUTER_API_KEY,
             )
             _dbs[bot_id] = db

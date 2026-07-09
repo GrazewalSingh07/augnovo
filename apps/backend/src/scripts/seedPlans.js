@@ -5,28 +5,28 @@ const { connectDB, Plan } = require('@augnovo/db');
 const plans = [
   {
     name: 'Free', slug: 'free', price: 0, isFree: true, sortOrder: 0,
-    limits: { bots: 1, tokensPerMonth: 50000, knowledgeSources: 3, storageMB: 5, teamMembers: 1 },
-    features: { model: 'haiku', analytics: 'none', support: 'community', slaGuarantee: false, customBranding: false, apiAccess: false },
+    limits: { projects: 1, bots: 1, tokensPerMonth: 50000, knowledgeSources: 3, storageMB: 10, pagesPerCrawl: 10, teamMembers: 1 },
+    features: { model: 'haiku', analytics: 'none', support: 'community', slaGuarantee: false, customBranding: false, apiAccess: false, customDomain: false, clientPortal: false, teamEnabled: false },
   },
   {
     name: 'Starter', slug: 'starter', price: 19, sortOrder: 1,
-    limits: { bots: 3, tokensPerMonth: 500000, knowledgeSources: 10, storageMB: 50, teamMembers: 2 },
-    features: { model: 'haiku', analytics: 'basic', support: 'email', slaGuarantee: false, customBranding: false, apiAccess: false },
+    limits: { projects: 3, bots: 3, tokensPerMonth: 500000, knowledgeSources: 10, storageMB: 50, pagesPerCrawl: 100, teamMembers: 2 },
+    features: { model: 'haiku', analytics: 'basic', support: 'email', slaGuarantee: false, customBranding: false, apiAccess: false, customDomain: false, clientPortal: false, teamEnabled: true },
   },
   {
     name: 'Pro', slug: 'pro', price: 49, sortOrder: 2,
-    limits: { bots: 10, tokensPerMonth: 3000000, knowledgeSources: 50, storageMB: 500, teamMembers: 5 },
-    features: { model: 'sonnet', analytics: 'advanced', support: 'priority', slaGuarantee: false, customBranding: true, apiAccess: true },
+    limits: { projects: 10, bots: 10, tokensPerMonth: 3000000, knowledgeSources: 50, storageMB: 500, pagesPerCrawl: 500, teamMembers: 5 },
+    features: { model: 'sonnet', analytics: 'advanced', support: 'priority', slaGuarantee: false, customBranding: true, apiAccess: true, customDomain: true, clientPortal: true, teamEnabled: true },
   },
   {
     name: 'Business', slug: 'business', price: 199, sortOrder: 3,
-    limits: { bots: 50, tokensPerMonth: 20000000, knowledgeSources: 999999, storageMB: 5120, teamMembers: 20 },
-    features: { model: 'sonnet', analytics: 'advanced', support: 'dedicated', slaGuarantee: false, customBranding: true, apiAccess: true },
+    limits: { projects: 30, bots: 50, tokensPerMonth: 20000000, knowledgeSources: 999999, storageMB: 5120, pagesPerCrawl: 1000, teamMembers: 20 },
+    features: { model: 'sonnet', analytics: 'advanced', support: 'dedicated', slaGuarantee: false, customBranding: true, apiAccess: true, customDomain: true, clientPortal: true, teamEnabled: true },
   },
   {
     name: 'Enterprise', slug: 'enterprise', price: 0, isEnterprise: true, sortOrder: 4, tokenRate: 10,
-    limits: { bots: 999999, tokensPerMonth: 999999999, knowledgeSources: 999999, storageMB: 999999, teamMembers: 999999 },
-    features: { model: 'sonnet', analytics: 'custom', support: 'dedicated', slaGuarantee: true, customBranding: true, apiAccess: true },
+    limits: { projects: 999999, bots: 999999, tokensPerMonth: 999999999, knowledgeSources: 999999, storageMB: 999999, pagesPerCrawl: 999999, teamMembers: 999999 },
+    features: { model: 'sonnet', analytics: 'custom', support: 'dedicated', slaGuarantee: true, customBranding: true, apiAccess: true, customDomain: true, clientPortal: true, teamEnabled: true },
   },
 ];
 

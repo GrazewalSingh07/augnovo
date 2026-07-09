@@ -8,9 +8,12 @@ import OverviewTab from './components/OverviewTab';
 import AnalyticsTab from './components/AnalyticsTab';
 import ChatbotEmbedTab from './components/ChatbotEmbedTab';
 import KnowledgeBaseTab from './components/KnowledgeBaseTab';
+import LeadFormTab from './components/LeadFormTab';
 import LeadsTab from './components/LeadsTab';
+import PrivacyTab from './components/PrivacyTab';
 import WidgetPreview from '@/components/WidgetPreview';
 import CloneBotModal from '@/components/modals/CloneBotModal';
+import Gate from '@/components/Gate';
 
 export default function BotDetail() {
   const { id } = useParams<{ id: string }>();
@@ -70,10 +73,16 @@ export default function BotDetail() {
       {activeTab === 'overview' && (
         <OverviewTab bot={bot} docCount={docs.length} messageCount={bot.msgCount || 0} />
       )}
-      {activeTab === 'analytics' && <AnalyticsTab botId={bot._id} />}
+      {activeTab === 'analytics' && (
+        <Gate feature="analytics" featureLabel="Analytics">
+          <AnalyticsTab botId={bot._id} />
+        </Gate>
+      )}
       {activeTab === 'embed' && <ChatbotEmbedTab bot={bot} />}
       {activeTab === 'knowledge' && <KnowledgeBaseTab botId={bot._id} />}
+      {activeTab === 'lead-form' && <LeadFormTab bot={bot} />}
       {activeTab === 'leads' && <LeadsTab botId={bot._id} />}
+      {activeTab === 'privacy' && <PrivacyTab botId={bot._id} />}
 
       {/* Floating test chat widget */}
       <WidgetPreview

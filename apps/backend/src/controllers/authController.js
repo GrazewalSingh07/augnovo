@@ -1,5 +1,6 @@
 const { wrapController, requireFields } = require('../utils/controllerWrapper');
 const authService = require('../services/authService');
+const { getForUser } = require('../services/entitlementsService');
 
 const register = wrapController('auth', async (req, res) => {
   if (!requireFields(req.body, ['name', 'email', 'password'], res)) return;
@@ -14,8 +15,11 @@ const login = wrapController('auth', async (req, res) => {
 });
 
 const getMe = wrapController('auth', async (req, res) => {
-  const user = await authService.getMe(req.user._id);
-  res.json(user);
+  const [user, entitlements] = await Promise.all([
+    authService.getMe(req.user._id),
+    getForUser(req.user._id),
+  ]);
+  res.json({ ...user, entitlements });
 });
 
 const updateProfile = wrapController('auth', async (req, res) => {

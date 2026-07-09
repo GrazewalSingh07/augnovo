@@ -10,11 +10,13 @@ const planSchema = new mongoose.Schema({
   isEnterprise: { type: Boolean, default: false },
   sortOrder:   { type: Number, default: 0 },
   limits: {
+    projects:         { type: Number, default: 1 },
     bots:             { type: Number, default: 1 },
     tokensPerMonth:   { type: Number, default: 50000 },
     creditsPerMonth:  { type: Number, default: 50 },  // = tokensPerMonth / 1000
     knowledgeSources: { type: Number, default: 3 },
-    storageMB:        { type: Number, default: 5 },
+    storageMB:        { type: Number, default: 10 },
+    pagesPerCrawl:    { type: Number, default: 10 },
     teamMembers:      { type: Number, default: 1 },
   },
   features: {
@@ -24,6 +26,9 @@ const planSchema = new mongoose.Schema({
     slaGuarantee:           { type: Boolean, default: false },
     customBranding:         { type: Boolean, default: false },
     apiAccess:              { type: Boolean, default: false },
+    customDomain:           { type: Boolean, default: false },
+    clientPortal:           { type: Boolean, default: false },
+    teamEnabled:            { type: Boolean, default: false },
   },
   tokenRate:   { type: Number, default: null }, // $/1M tokens for enterprise pay-per-use
   stripe: {

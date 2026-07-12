@@ -46,17 +46,17 @@ export default function BotDetail() {
   const secondaryColor = bot.theme?.secondaryColor || '#1a1a2e';
 
   return (
-    <div className="px-7 py-5 flex flex-col gap-8 relative">
+    <div className="px-4 md:px-7 py-4 md:py-5 flex flex-col gap-6 md:gap-8 relative">
       <BotHeader bot={bot} onTestBot={() => setChatOpen(true)} onClone={() => setCloneOpen(true)} />
 
-      {/* Tabs */}
-      <div className="border-b border-border">
-        <div className="flex items-center gap-6">
+      {/* Tabs — horizontal scroll on mobile so all 7 tabs remain reachable */}
+      <div className="border-b border-border -mx-4 md:mx-0 px-4 md:px-0">
+        <div className="flex items-center gap-5 md:gap-6 overflow-x-auto no-scrollbar whitespace-nowrap">
           {TABS.map((tab) => (
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`pb-3 text-sm font-medium transition-colors relative ${
+              className={`pb-3 text-sm font-medium transition-colors relative shrink-0 ${
                 activeTab === tab.id ? 'text-white' : 'text-muted hover:text-white'
               }`}
             >

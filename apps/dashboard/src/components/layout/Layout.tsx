@@ -15,11 +15,13 @@ export default function Layout() {
 
   return (
     <div className="flex h-screen overflow-hidden bg-surface">
+      {/* Sidebar handles its own mobile drawer + backdrop; from md up it's
+          a normal flex child taking its 220px slot. */}
       <Sidebar />
-      <div className="flex-1 flex flex-col overflow-hidden">
+      <div className="flex-1 flex flex-col overflow-hidden min-w-0">
         <TopBar />
         {isDown && (
-          <div className="bg-red-500/10 border-b border-red-500/20 px-6 py-3 flex items-center justify-center gap-3 shrink-0">
+          <div className="bg-red-500/10 border-b border-red-500/20 px-4 md:px-6 py-3 flex items-center justify-center gap-3 shrink-0">
             <WifiOff size={16} className="text-red-400" />
             <p className="text-red-400 text-sm">Something went wrong. Please check back in a moment.</p>
           </div>

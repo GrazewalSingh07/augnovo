@@ -9,6 +9,88 @@ import api from '@/services/client';
 
 const stripePromise = loadStripe(import.meta.env.VITE_STRIPE_PUBLIC_KEY || '');
 
+const formatTokens = (n: number) =>
+  n >= 1_000_000 ? `${n / 1_000_000}M` : n >= 1000 ? `${n / 1000}K` : String(n);
+
+/**
+ * Compact plan summary shown only below the `lg` breakpoint. The desktop
+ * layout renders a full-height marketing panel with a Lottie animation; on
+ * mobile we drop the illustration entirely and lead with the numbers so the
+ * payment form is above the fold.
+ */
+function MobilePlanCard({
+  plan,
+  interval,
+  price,
+  currentPlan,
+}: {
+  plan: any;
+  interval: string;
+  price: number;
+  currentPlan?: any;
+}) {
+  return (
+    <div className="lg:hidden w-full bg-gradient-to-br from-[#12122a] to-[#0a0a18] px-5 pt-6 pb-5 border-b border-white/5">
+      {/* Plan chip + optional "upgrading from" badge */}
+      <div className="flex items-center gap-2 flex-wrap mb-3">
+        {currentPlan && (
+          <>
+            <span className="text-gray-500 text-[11px] line-through">
+              {currentPlan.name} ${currentPlan.price}/mo
+            </span>
+            <svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="text-accent">
+              <path d="M5 12h14M13 6l6 6-6 6" />
+            </svg>
+          </>
+        )}
+        <div className="inline-flex items-center gap-2 bg-accent/10 border border-accent/20 rounded-full px-3 py-1">
+          <div className="w-1.5 h-1.5 rounded-full bg-accent" />
+          <span className="text-accent text-xs font-medium">{plan.name} Plan</span>
+        </div>
+      </div>
+
+      {/* Price */}
+      {interval === 'yearly' ? (
+        <div className="flex items-baseline gap-2 mb-3">
+          <h1 className="text-white text-3xl font-bold">
+            ${Math.round(plan.price * 12 * 0.8).toLocaleString()}
+          </h1>
+          <span className="text-gray-500 text-sm">/year</span>
+          <span className="text-green-400 text-xs ml-auto">Save 20%</span>
+        </div>
+      ) : (
+        <div className="flex items-baseline gap-2 mb-3">
+          <h1 className="text-white text-3xl font-bold">${price}</h1>
+          <span className="text-gray-500 text-sm">/month</span>
+        </div>
+      )}
+
+      {/* Numbers strip */}
+      <div className="grid grid-cols-3 gap-2 mb-3">
+        <MetricCell value={plan.limits.bots > 9999 ? '∞' : plan.limits.bots} label="Bots" />
+        <MetricCell value={formatTokens(plan.limits.tokensPerMonth || 0)} label="Tokens/mo" />
+        <MetricCell value={plan.limits.knowledgeSources > 9999 ? '∞' : plan.limits.knowledgeSources} label="Sources" />
+      </div>
+
+      {/* Trust badges — small, inline */}
+      <div className="flex items-center gap-3 flex-wrap text-[11px] text-gray-500">
+        <span className="inline-flex items-center gap-1"><Shield size={11} className="text-green-500" /> SSL</span>
+        <span className="inline-flex items-center gap-1"><Check size={11} className="text-green-500" /> Cancel anytime</span>
+        <span className="inline-flex items-center gap-1"><Zap size={11} className="text-green-500" /> Instant access</span>
+      </div>
+    </div>
+  );
+}
+
+function MetricCell({ value, label }: { value: React.ReactNode; label: string }) {
+  return (
+    <div className="bg-white/5 rounded-lg px-2.5 py-2 text-center">
+      <p className="text-white text-sm font-bold">{value}</p>
+      <p className="text-gray-500 text-[10px]">{label}</p>
+    </div>
+  );
+}
+
 function PaymentForm({ plan, interval }: { plan: any; interval: string }) {
   const stripe = useStripe();
   const elements = useElements();
@@ -177,9 +259,19 @@ export default function CheckoutPage() {
   ] : [];
 
   return (
-    <div className="fixed inset-0 z-50 flex bg-[#0a0a14]">
-      {/* Left — plan summary */}
-      <div className="w-1/2 bg-gradient-to-br from-[#12122a] to-[#0a0a18] overflow-y-auto flex flex-col">
+    <div className="fixed inset-0 z-50 flex flex-col lg:flex-row bg-[#0a0a14] overflow-y-auto lg:overflow-hidden">
+      {/* ── Mobile plan summary — compact card, only shown below lg ──────── */}
+      {plan && (
+        <MobilePlanCard
+          plan={plan}
+          interval={interval}
+          price={price}
+          currentPlan={currentPlan}
+        />
+      )}
+
+      {/* ── Desktop left panel (lg+): full plan summary + illustration ──── */}
+      <div className="hidden lg:flex lg:w-1/2 bg-gradient-to-br from-[#12122a] to-[#0a0a18] overflow-y-auto flex-col">
         {plan ? (
           <div className="flex-1 flex flex-col justify-center max-w-[400px] ml-auto mr-16">
             {/* Lottie animation */}
@@ -294,8 +386,8 @@ export default function CheckoutPage() {
       </div>
 
       {/* Right — payment form */}
-      <div className="w-1/2 overflow-y-auto bg-[#0e0e1c] border-l border-white/5">
-        <div className="max-w-[420px] mr-auto ml-16 py-14">
+      <div className="w-full lg:w-1/2 lg:overflow-y-auto bg-[#0e0e1c] border-t lg:border-t-0 lg:border-l border-white/5">
+        <div className="max-w-[420px] mx-auto lg:mr-auto lg:ml-16 px-5 lg:px-0 py-6 lg:py-14">
           <h2 className="text-white text-lg font-semibold mb-1">Payment details</h2>
           <p className="text-gray-500 text-sm mb-8">Complete your subscription setup.</p>
 

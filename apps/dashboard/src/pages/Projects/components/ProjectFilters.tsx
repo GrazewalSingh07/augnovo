@@ -11,24 +11,26 @@ export default function ProjectFilters({
   view, onViewChange,
 }: ProjectFiltersProps) {
   return (
-    <div className="flex items-center gap-4 flex-wrap">
+    <div className="flex flex-col md:flex-row md:items-center gap-3 md:gap-4">
       <SearchInput
         value={search}
         onChange={onSearchChange}
         placeholder="Search projects..."
-        className="flex-1 min-w-[250px]"
+        className="w-full md:flex-1 md:min-w-[250px]"
       />
-      <Select
-        options={STATUS_OPTIONS}
-        value={status}
-        onChange={(e) => onStatusChange(e.target.value)}
-      />
-      <Select
-        options={SORT_OPTIONS}
-        value={sort}
-        onChange={(e) => onSortChange(e.target.value)}
-      />
-      <ViewToggle view={view} onChange={onViewChange} />
+      <div className="flex items-center gap-2 md:gap-3 flex-wrap">
+        <Select
+          options={STATUS_OPTIONS}
+          value={status}
+          onChange={(e) => onStatusChange(e.target.value)}
+        />
+        <Select
+          options={SORT_OPTIONS}
+          value={sort}
+          onChange={(e) => onSortChange(e.target.value)}
+        />
+        <ViewToggle view={view} onChange={onViewChange} />
+      </div>
     </div>
   );
 }

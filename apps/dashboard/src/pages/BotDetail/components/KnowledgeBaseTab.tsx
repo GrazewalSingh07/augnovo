@@ -128,26 +128,30 @@ export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
         <h3 className="text-white text-sm font-semibold mb-4">Uploaded Files</h3>
         <div className="bg-card border border-border rounded-xl overflow-hidden">
           {/* Table header */}
-          <div className="flex items-center justify-between px-5 py-4 border-b border-border">
-            <div className="flex items-center gap-2">
-              <FileText size={14} className="text-accent" />
-              <span className="text-white text-sm font-semibold">Knowledge Sources</span>
-              <span className="text-muted text-xs">View and manage all the content sources your chatbot can use.</span>
+          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 px-4 md:px-5 py-4 border-b border-border">
+            <div className="flex items-center gap-2 min-w-0">
+              <FileText size={14} className="text-accent shrink-0" />
+              <span className="text-white text-sm font-semibold shrink-0">Knowledge Sources</span>
+              <span className="text-muted text-xs hidden lg:inline truncate">View and manage all the content sources your chatbot can use.</span>
             </div>
             <div className="flex items-center gap-3">
-              <div className="relative">
+              <div className="relative flex-1 md:flex-initial">
                 <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
                 <input
                   type="text"
                   placeholder="Search sources..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="bg-input-bg border border-input-border rounded-lg pl-9 pr-3 py-2 text-xs text-white outline-none focus:border-accent w-44"
+                  className="bg-input-bg border border-input-border rounded-lg pl-9 pr-3 py-2 text-xs text-white outline-none focus:border-accent w-full md:w-44"
                 />
               </div>
             </div>
           </div>
 
+          {/* Table body — horizontal-scroll wrapper so the multi-column layout
+              stays intact on narrow viewports (thumb-scroll to see actions). */}
+          <div className="overflow-x-auto">
+          <div className="min-w-[720px]">
           {/* Column headers */}
           <div className="grid grid-cols-[2fr_0.8fr_1fr_1fr_1.2fr_0.8fr] gap-2 px-5 py-3 border-b border-border text-xs text-muted font-medium">
             <span>Name</span>
@@ -232,6 +236,8 @@ export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
               })
           )}
         </div>
+          </div>{/* end min-w */}
+          </div>{/* end overflow-x-auto */}
       </div>
     </div>
   );

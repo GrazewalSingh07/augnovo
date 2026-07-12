@@ -11,13 +11,13 @@ export default function Dashboard() {
   const [showCreateProject, setShowCreateProject] = useState(false);
 
   return (
-    <div className="px-7 py-5">
+    <div className="px-4 md:px-7 py-4 md:py-5">
       <WelcomeSection
         userName={user?.name || 'User'}
         onNewProject={() => setShowCreateProject(true)}
       />
 
-      <div className="mt-10">
+      <div className="mt-6 md:mt-10">
         <StatsGrid stats={stats} isLoading={isLoading} />
       </div>
 

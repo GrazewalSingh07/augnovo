@@ -15,12 +15,12 @@ export default function ProjectHeader({ project, onCreateBot }: ProjectHeaderPro
         <ArrowLeft size={18} />
       </button>
 
-      <div className="flex items-start justify-between">
-        <div className="flex items-center gap-4">
+      <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
+        <div className="flex items-start md:items-center gap-3 md:gap-4 min-w-0">
           <Avatar name={project.name} size="lg" />
-          <div>
-            <div className="flex items-center gap-3">
-              <h1 className="text-2xl font-bold text-white">{project.name}</h1>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2 md:gap-3">
+              <h1 className="text-xl md:text-2xl font-bold text-white truncate">{project.name}</h1>
               <Badge variant={project.status === 'active' ? 'green' : 'gray'}>
                 {project.status === 'active' ? 'Active' : 'Inactive'}
               </Badge>
@@ -39,7 +39,7 @@ export default function ProjectHeader({ project, onCreateBot }: ProjectHeaderPro
           </div>
         </div>
 
-        <Button onClick={onCreateBot}>
+        <Button onClick={onCreateBot} className="w-full md:w-auto shrink-0">
           <Bot size={14} />
           create chatbot
         </Button>

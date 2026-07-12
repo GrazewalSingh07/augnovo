@@ -8,7 +8,7 @@ const formatValue = (value: number | undefined) => value === undefined ? '—' :
 export default function StatsGrid({ stats, isLoading }: StatsGridProps) {
   if (isLoading) {
     return (
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-5">
         {STAT_CARDS.map((card) => (
           <div key={card.key} className="rounded-xl border border-border bg-card min-h-[190px] animate-pulse" />
         ))}
@@ -17,7 +17,7 @@ export default function StatsGrid({ stats, isLoading }: StatsGridProps) {
   }
 
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-5">
       {STAT_CARDS.map((card) => (
         <GradientStatCard
           key={card.key}

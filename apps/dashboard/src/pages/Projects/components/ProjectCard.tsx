@@ -78,7 +78,7 @@ export default function ProjectCard({ project, onEdit, onDelete }: ProjectCardPr
       </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-4 gap-3 mb-5">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
         {stats.map((stat) => (
           <div key={stat.label}>
             <div className="flex items-center gap-1.5 mb-1">

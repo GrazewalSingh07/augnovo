@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { NavLink, useNavigate, useLocation } from 'react-router-dom';
-import { ChevronUp, ChevronDown, LogOut } from 'lucide-react';
+import { ChevronUp, ChevronDown, LogOut, X } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
 import { useEntitlements } from '@/hooks/useEntitlements';
+import { useSidebar } from '@/store/sidebarStore';
 import { SIDEBAR_NAV } from '@/constants/navigation';
 import Avatar from '@/components/ui/Avatar';
 import ProgressBar from '@/components/ui/ProgressBar';
@@ -13,12 +14,17 @@ const navBase = 'flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-med
 export default function Sidebar() {
   const { user, logout } = useAuthStore();
   const { plan, usage, limits } = useEntitlements();
+  const { isOpen, close } = useSidebar();
   const navigate = useNavigate();
   const location = useLocation();
   const [expanded, setExpanded] = useState<string | null>(() => {
     const match = SIDEBAR_NAV.find(item => item.children && location.pathname.startsWith(item.path));
     return match?.id || null;
   });
+
+  // Any route change closes the mobile drawer — tapping a link shouldn't
+  // leave the drawer covering the destination page.
+  useEffect(() => { close(); }, [location.pathname, close]);
 
   const handleLogout = () => { logout(); navigate('/login'); };
 
@@ -27,10 +33,30 @@ export default function Sidebar() {
   };
 
   return (
-    <aside className="w-[220px] flex-shrink-0 flex flex-col p-3 gap-2 bg-surface">
-      {/* Logo */}
-      <div className="px-3 py-4 mb-1">
+    <>
+      {/* Mobile backdrop — click-anywhere-to-close */}
+      {isOpen && (
+        <div
+          className="fixed inset-0 z-30 bg-black/60 backdrop-blur-sm md:hidden"
+          onClick={close}
+        />
+      )}
+
+      <aside
+        className={`fixed md:static top-0 left-0 z-40 h-full md:h-auto w-[240px] md:w-[220px] flex-shrink-0 flex flex-col p-3 gap-2 bg-surface border-r border-border md:border-0 transition-transform duration-200 ${
+          isOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
+        }`}
+      >
+      {/* Logo + mobile close button */}
+      <div className="px-3 py-4 mb-1 flex items-center justify-between">
         <Logo size="md" />
+        <button
+          onClick={close}
+          className="md:hidden text-muted hover:text-white transition-colors -mr-1"
+          aria-label="Close menu"
+        >
+          <X size={20} />
+        </button>
       </div>
 
       {/* Navigation */}
@@ -136,6 +162,7 @@ export default function Sidebar() {
           <LogOut size={14} />
         </button>
       </div>
-    </aside>
+      </aside>
+    </>
   );
 }

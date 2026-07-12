@@ -41,7 +41,7 @@ export default function ProjectAnalytics({ projectId }: { projectId: string }) {
       </div>
 
       {/* Summary cards */}
-      <div className="grid grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4">
         <div className="bg-card border border-border rounded-xl p-4">
           <div className="flex items-center justify-between mb-2">
             <span className="text-muted text-xs font-medium">Sessions</span>

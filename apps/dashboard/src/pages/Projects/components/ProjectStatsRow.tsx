@@ -13,7 +13,7 @@ const formatValue = (value: number | undefined) => value === undefined ? '—' :
 export default function ProjectStatsRow({ stats, isLoading }: ProjectStatsRowProps) {
   if (isLoading) {
     return (
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
         {STATS_CARDS.map((c) => (
           <div key={c.key} className="rounded-xl border border-border bg-card h-24 animate-pulse" />
         ))}
@@ -22,7 +22,7 @@ export default function ProjectStatsRow({ stats, isLoading }: ProjectStatsRowPro
   }
 
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
       {STATS_CARDS.map((card) => (
         <StatCard
           key={card.key}

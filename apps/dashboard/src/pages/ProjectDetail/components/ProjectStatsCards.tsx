@@ -37,7 +37,7 @@ export default function ProjectStatsCards({ botCount, messageCount, conversation
   ];
 
   return (
-    <div className="grid grid-cols-4 gap-4">
+    <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4">
       {cards.map((card) => (
         <div key={card.label} className={`${card.gradient} border border-border rounded-xl p-5 min-h-[120px] flex flex-col justify-end`}>
           <div className={`w-8 h-8 rounded-lg bg-white/10 flex items-center justify-center mb-3 ${card.iconColor}`}>

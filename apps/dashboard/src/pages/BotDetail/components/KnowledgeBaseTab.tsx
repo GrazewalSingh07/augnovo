@@ -46,7 +46,7 @@ export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
       </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 md:gap-4">
         <div className="bg-card border border-border rounded-xl p-5 flex items-center gap-4">
           <div className="w-10 h-10 rounded-lg bg-accent/15 flex items-center justify-center">
             <FileText size={18} className="text-accent" />

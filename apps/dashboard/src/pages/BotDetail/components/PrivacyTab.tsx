@@ -137,7 +137,7 @@ export default function PrivacyTab({ botId }: { botId: string }) {
       {/* Result */}
       {result && (
         <div className="mt-4 bg-card border border-border rounded-2xl p-5">
-          <div className="grid grid-cols-3 gap-3 mb-4">
+          <div className="grid grid-cols-3 gap-2 md:gap-3 mb-4">
             <StatCard label="Leads" value={result.counts.leads} />
             <StatCard label="Sessions" value={result.counts.sessions} />
             <StatCard label="Messages" value={result.counts.messages} />

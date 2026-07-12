@@ -69,6 +69,8 @@ function AuthorizedDomains({ bot }: { bot: Bot }) {
             )}
           </div>
           <div className="border border-border rounded-xl overflow-hidden">
+          <div className="overflow-x-auto">
+          <div className="min-w-[480px]">
             <div className="grid grid-cols-3 gap-4 px-5 py-3 border-b border-border text-xs text-muted font-medium uppercase tracking-wider">
               <span>Domain</span><span>Added On</span><span>Action</span>
             </div>
@@ -91,6 +93,8 @@ function AuthorizedDomains({ bot }: { bot: Bot }) {
                 </div>
               ))
             )}
+          </div>{/* end min-w */}
+          </div>{/* end overflow-x-auto */}
           </div>
         </div>
       </div>
@@ -185,10 +189,10 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
       </div>
 
       {/* Live Preview — flex layout */}
-      <div className="bg-card border border-border rounded-xl p-6">
-        <div className="flex gap-8">
-          {/* Left — description */}
-          <div className="w-64 shrink-0 pt-2">
+      <div className="bg-card border border-border rounded-xl p-4 md:p-6">
+        <div className="flex flex-col md:flex-row gap-4 md:gap-8">
+          {/* Left — description (becomes top header on mobile) */}
+          <div className="md:w-64 md:shrink-0 pt-2">
             <div className="flex items-center gap-2 mb-1">
               <div className="w-5 h-5 rounded-full bg-green-500/20 flex items-center justify-center text-[10px] text-green-400 font-bold">1</div>
               <h3 className="text-white text-sm font-semibold">Live Preview</h3>
@@ -238,10 +242,10 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
       </div>
 
       {/* Appearance — flex layout */}
-      <div className="bg-card border border-border rounded-xl p-6">
-        <div className="flex gap-8">
-          {/* Left — description */}
-          <div className="w-64 shrink-0 pt-2">
+      <div className="bg-card border border-border rounded-xl p-4 md:p-6">
+        <div className="flex flex-col md:flex-row gap-4 md:gap-8">
+          {/* Left — description (becomes top header on mobile) */}
+          <div className="md:w-64 md:shrink-0 pt-2">
             <div className="flex items-center gap-2 mb-1">
               <div className="w-5 h-5 rounded-full bg-accent/20 flex items-center justify-center text-[10px] text-accent font-bold">2</div>
               <h3 className="text-white text-sm font-semibold">Appearance</h3>
@@ -250,8 +254,8 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
           </div>
 
           {/* Right — form */}
-          <div className="flex-1 bg-surface border border-border rounded-xl p-6">
-            <div className="grid grid-cols-2 gap-x-6 gap-y-5 mb-6">
+          <div className="flex-1 bg-surface border border-border rounded-xl p-4 md:p-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-5 mb-6">
               <div className="flex flex-col gap-2">
                 <label className="text-white text-sm font-medium">Chatbot Name</label>
                 <input value={chatbotName} onChange={(e) => setChatbotName(e.target.value)} className="w-full bg-input-bg border border-input-border rounded-xl px-4 py-3 text-sm text-white outline-none focus:border-accent" />
@@ -263,7 +267,7 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
             </div>
 
             <p className="text-muted text-xs font-medium uppercase tracking-wider mb-3">Colors</p>
-            <div className="grid grid-cols-3 gap-4 mb-6">
+            <div className="grid grid-cols-2 md:grid-cols-3 gap-3 md:gap-4 mb-6">
               {[
                 { label: 'Header Color', value: primaryColor, set: setPrimaryColor },
                 { label: 'Header Text', value: secondaryColor, set: setSecondaryColor },
@@ -306,9 +310,9 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
       </div>
 
       {/* Embed Code — flex layout */}
-      <div className="bg-card border border-border rounded-xl p-6">
-        <div className="flex gap-8">
-          <div className="w-64 shrink-0 pt-2">
+      <div className="bg-card border border-border rounded-xl p-4 md:p-6">
+        <div className="flex flex-col md:flex-row gap-4 md:gap-8">
+          <div className="md:w-64 md:shrink-0 pt-2">
             <div className="flex items-center gap-2 mb-1">
               <div className="w-5 h-5 rounded-full bg-green-500/20 flex items-center justify-center text-[10px] text-green-400 font-bold">3</div>
               <h3 className="text-white text-sm font-semibold">Embed on Your Website</h3>
@@ -333,9 +337,9 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
       </div>
 
       {/* Chat Page URL */}
-      <div className="bg-card border border-border rounded-xl p-6">
-        <div className="flex gap-8">
-          <div className="w-64 shrink-0 pt-2">
+      <div className="bg-card border border-border rounded-xl p-4 md:p-6">
+        <div className="flex flex-col md:flex-row gap-4 md:gap-8">
+          <div className="md:w-64 md:shrink-0 pt-2">
             <div className="flex items-center gap-2 mb-1">
               <div className="w-5 h-5 rounded-full bg-cyan-500/20 flex items-center justify-center text-[10px] text-cyan-400 font-bold">4</div>
               <h3 className="text-white text-sm font-semibold">Chat Page URL</h3>
@@ -377,7 +381,7 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
               <div className="bg-surface border border-border rounded-xl p-4 space-y-3">
                 <div>
                   <p className="text-muted text-xs mb-1.5">1. Add a CNAME record in your DNS provider:</p>
-                  <div className="grid grid-cols-3 gap-3 text-xs bg-input-bg border border-input-border rounded-lg px-4 py-3">
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs bg-input-bg border border-input-border rounded-lg px-4 py-3">
                     <div><span className="text-dim block mb-0.5">Type</span><span className="text-white font-mono">CNAME</span></div>
                     <div><span className="text-dim block mb-0.5">Name</span><span className="text-white font-mono">bot</span> <span className="text-dim">(or your subdomain)</span></div>
                     <div className="flex items-end gap-2">
@@ -409,16 +413,16 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
       <AuthorizedDomains bot={bot} />
 
       {/* Installation Guides */}
-      <div className="bg-card border border-border rounded-xl p-6">
-        <div className="flex gap-8">
-          <div className="w-64 shrink-0 pt-2">
+      <div className="bg-card border border-border rounded-xl p-4 md:p-6">
+        <div className="flex flex-col md:flex-row gap-4 md:gap-8">
+          <div className="md:w-64 md:shrink-0 pt-2">
             <div className="flex items-center gap-2 mb-1">
               <div className="w-5 h-5 rounded-full bg-blue-500/20 flex items-center justify-center text-[10px] text-blue-400 font-bold">6</div>
               <h3 className="text-white text-sm font-semibold">Installation Guides</h3>
             </div>
             <p className="text-muted text-xs leading-relaxed">Learn how to install the chatbot on different platforms.</p>
           </div>
-          <div className="flex-1 grid grid-cols-4 gap-4">
+          <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 md:gap-4">
             {INSTALLATION_GUIDES.map((guide) => (
               <div key={guide.title} className="bg-surface border border-border rounded-xl p-4">
                 <guide.icon size={22} className={`${guide.color} mb-3`} />

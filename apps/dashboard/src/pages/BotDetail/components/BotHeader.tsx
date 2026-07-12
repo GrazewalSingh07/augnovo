@@ -1,10 +1,10 @@
-import { ArrowLeft, Play, Zap, Copy, Check, CopyPlus } from 'lucide-react';
+import { ArrowLeft, Zap, Copy, Check, CopyPlus } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useState } from 'react';
 import Button from '@/components/ui/Button';
 import type { BotHeaderProps } from '../types';
 
-export default function BotHeader({ bot, onTestBot, onClone }: BotHeaderProps) {
+export default function BotHeader({ bot, onClone }: BotHeaderProps) {
   const navigate = useNavigate();
   const [copied, setCopied] = useState(false);
   const shortId = `bot_prod_${bot._id.slice(-5)}`;
@@ -41,10 +41,6 @@ export default function BotHeader({ bot, onTestBot, onClone }: BotHeaderProps) {
           <Button variant="ghost" onClick={onClone} title="Clone Bot">
             <CopyPlus size={14} />
             <span className="hidden sm:inline">Clone</span>
-          </Button>
-          <Button variant="outline" onClick={onTestBot}>
-            <Play size={14} />
-            Test Bot
           </Button>
           <Button>
             <Zap size={14} />

@@ -19,11 +19,29 @@ export interface WidgetTheme {
   welcomeMessage?: string;
 }
 
+export interface LeadFieldConfig {
+  key: string;
+  label: string;
+  type: string;
+  required: boolean;
+  placeholder?: string;
+  options?: string[];
+}
+
+export interface LeadCaptureConfig {
+  enabled?: boolean;
+  askAfterMessages?: number;
+  title?: string;
+  fields?: LeadFieldConfig[];
+}
+
 export interface WidgetPreviewProps {
   messages?: ChatMessage[];
   streaming?: boolean;
+  status?: string; // Backend-driven loading label ("Reading 3 sections…" etc)
   onSend?: (message: string) => void;
   theme?: WidgetTheme;
+  leadCapture?: LeadCaptureConfig;
   previewMessages?: ChatMessage[];
   preview?: boolean;
   alwaysOpen?: boolean;
@@ -79,8 +97,10 @@ const SendIcon = ({ color = 'white' }: { color?: string }) => (
 export default function WidgetPreview({
   messages: externalMessages,
   streaming: externalStreaming,
+  status,
   onSend,
   theme: themeProp,
+  leadCapture,
   previewMessages,
   preview = false,
   alwaysOpen = false,
@@ -92,11 +112,22 @@ export default function WidgetPreview({
 }: WidgetPreviewProps) {
   const [internalOpen, setInternalOpen] = useState(alwaysOpen);
   const [input, setInput] = useState('');
+  const [leadFields, setLeadFields] = useState<Record<string, string>>({});
+  const [leadSubmitted, setLeadSubmitted] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   const isOpen = alwaysOpen || (externalOpen !== undefined ? externalOpen : internalOpen);
   const streaming = externalStreaming ?? false;
   const displayMessages = previewMessages || externalMessages || [];
+
+  // Match widget-host EmbedPage's trigger: once the visitor has sent enough
+  // messages (default 3), reveal the lead form once. Preview mode also honors
+  // this so bot creators can test the form flow from the dashboard.
+  const userMessageCount = displayMessages.filter((m) => m.role === 'user').length;
+  const shouldShowLead =
+    !!leadCapture?.enabled &&
+    !leadSubmitted &&
+    userMessageCount >= (leadCapture.askAfterMessages ?? 3);
 
   const theme = useMemo<Required<WidgetTheme>>(() => ({
     primaryColor: '#6366F1',
@@ -121,8 +152,12 @@ export default function WidgetPreview({
   } as React.CSSProperties;
 
   useEffect(() => {
-    // Scroll within the widget container only, not the whole page
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    // Scroll ONLY the messages list to its bottom — using scrollIntoView here
+    // (even with block: 'nearest') can trigger the whole page to scroll when
+    // the widget is first mounted below the fold, yanking the viewport to
+    // the preview section. Setting scrollTop on the parent avoids that.
+    const parent = bottomRef.current?.parentElement;
+    if (parent) parent.scrollTop = parent.scrollHeight;
   }, [displayMessages]);
 
   const handleSend = () => {
@@ -220,10 +255,13 @@ export default function WidgetPreview({
                       isUser ? msg.content : <BotMessage content={msg.content} />
                     ) : (
                       streaming && !isUser && i === displayMessages.length - 1 ? (
-                        <span className="flex gap-1">
-                          <span className="w-1.5 h-1.5 rounded-full bg-current opacity-40 animate-pulse" />
-                          <span className="w-1.5 h-1.5 rounded-full bg-current opacity-40 animate-pulse [animation-delay:0.2s]" />
-                          <span className="w-1.5 h-1.5 rounded-full bg-current opacity-40 animate-pulse [animation-delay:0.4s]" />
+                        <span className="flex items-center gap-2">
+                          <span className="flex gap-1">
+                            <span className="w-1.5 h-1.5 rounded-full bg-current opacity-40 animate-pulse" />
+                            <span className="w-1.5 h-1.5 rounded-full bg-current opacity-40 animate-pulse [animation-delay:0.2s]" />
+                            <span className="w-1.5 h-1.5 rounded-full bg-current opacity-40 animate-pulse [animation-delay:0.4s]" />
+                          </span>
+                          {status && <span className="text-xs opacity-70">{status}</span>}
                         </span>
                       ) : null
                     )}
@@ -247,6 +285,98 @@ export default function WidgetPreview({
               </div>
             );
           })}
+          {/* Lead capture form — mirrors what widget-host shows on real sites so
+              creators can test the form UX end-to-end from the dashboard. */}
+          {shouldShowLead && leadCapture?.fields && leadCapture.fields.length > 0 && (
+            <div
+              className="rounded-xl p-3 mt-2"
+              style={{ backgroundColor: 'var(--aw-bot-bubble)', color: 'var(--aw-text)' }}
+            >
+              <p className="text-xs font-semibold mb-1">{leadCapture.title || 'Leave your details'}</p>
+              <p className="text-[11px] opacity-60 mb-3">Fill in what applies — we'll get back to you.</p>
+              <form
+                onSubmit={(e) => { e.preventDefault(); setLeadSubmitted(true); setLeadFields({}); }}
+                className="space-y-2"
+              >
+                {leadCapture.fields.map((f) => (
+                  <div key={f.key}>
+                    <label className="text-[10px] opacity-70 block mb-0.5">
+                      {f.label}{f.required && <span className="text-red-400"> *</span>}
+                    </label>
+                    {f.type === 'textarea' ? (
+                      <textarea
+                        rows={2}
+                        placeholder={f.placeholder}
+                        value={leadFields[f.key] || ''}
+                        onChange={(e) => setLeadFields((s) => ({ ...s, [f.key]: e.target.value }))}
+                        required={f.required}
+                        className="w-full bg-white/10 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs outline-none placeholder:opacity-40"
+                        style={{ color: 'var(--aw-text)' }}
+                      />
+                    ) : f.type === 'select' ? (
+                      <select
+                        value={leadFields[f.key] || ''}
+                        onChange={(e) => setLeadFields((s) => ({ ...s, [f.key]: e.target.value }))}
+                        required={f.required}
+                        className="w-full bg-white/10 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs outline-none"
+                        style={{ color: 'var(--aw-text)' }}
+                      >
+                        <option value="">{f.placeholder || 'Select…'}</option>
+                        {(f.options || []).map((o) => (
+                          <option key={o} value={o}>{o}</option>
+                        ))}
+                      </select>
+                    ) : f.type === 'checkbox' ? (
+                      <label className="flex items-center gap-2 text-xs">
+                        <input
+                          type="checkbox"
+                          checked={!!leadFields[f.key]}
+                          onChange={(e) => setLeadFields((s) => ({ ...s, [f.key]: e.target.checked ? 'yes' : '' }))}
+                          required={f.required}
+                        />
+                        {f.placeholder || 'Yes'}
+                      </label>
+                    ) : (
+                      <input
+                        type={f.type}
+                        placeholder={f.placeholder}
+                        value={leadFields[f.key] || ''}
+                        onChange={(e) => setLeadFields((s) => ({ ...s, [f.key]: e.target.value }))}
+                        required={f.required}
+                        className="w-full bg-white/10 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs outline-none placeholder:opacity-40"
+                        style={{ color: 'var(--aw-text)' }}
+                      />
+                    )}
+                  </div>
+                ))}
+                <div className="flex gap-2 mt-1">
+                  <button
+                    type="submit"
+                    className="flex-1 text-xs font-medium py-1.5 rounded-lg"
+                    style={{ backgroundColor: 'var(--aw-primary)', color: 'var(--aw-text)' }}
+                  >
+                    Submit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setLeadSubmitted(true); setLeadFields({}); }}
+                    className="rounded-lg py-1.5 px-3 text-xs opacity-50 hover:opacity-80"
+                    style={{ color: 'var(--aw-text)' }}
+                  >
+                    Skip
+                  </button>
+                </div>
+              </form>
+            </div>
+          )}
+          {leadSubmitted && (
+            <div
+              className="text-center text-xs py-2 rounded-lg"
+              style={{ backgroundColor: 'var(--aw-bot-bubble)', color: 'var(--aw-text)', opacity: 0.85 }}
+            >
+              Thanks — we'll be in touch.
+            </div>
+          )}
           <div ref={bottomRef} />
         </div>
 

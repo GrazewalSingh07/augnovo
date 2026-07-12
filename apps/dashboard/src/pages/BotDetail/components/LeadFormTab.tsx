@@ -127,14 +127,19 @@ export default function LeadFormTab({ bot }: { bot: Bot }) {
               </p>
             </div>
             <button
+              type="button"
               onClick={() => patch({ enabled: !config.enabled })}
-              className={`shrink-0 relative w-11 h-6 rounded-full transition-colors ${
+              role="switch"
+              aria-checked={config.enabled}
+              aria-label="Ask for visitor details"
+              className={`shrink-0 relative inline-flex items-center h-6 w-11 rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-accent/40 ${
                 config.enabled ? 'bg-accent' : 'bg-white/10'
               }`}
             >
               <span
-                className={`absolute top-0.5 w-5 h-5 rounded-full bg-white transition-transform ${
-                  config.enabled ? 'translate-x-5' : 'translate-x-0.5'
+                aria-hidden
+                className={`inline-block h-5 w-5 rounded-full bg-white shadow transform transition-transform ${
+                  config.enabled ? 'translate-x-[22px]' : 'translate-x-0.5'
                 }`}
               />
             </button>

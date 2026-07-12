@@ -3,6 +3,7 @@ const { v4: uuidv4 } = require('uuid');
 const { Bot, Document, Message, Lead, Session, TokenUsage, Subscription, botKey } = require('@augnovo/db');
 const { AI_SERVICE_URL } = require('../config');
 const { chatModelForUser } = require('../utils/planModel');
+const { makeStreamProcessor } = require('../utils/chatStreamParser');
 const { sendEmail, escapeHtml } = require('../utils/email');
 const { User } = require('@augnovo/db');
 const { estimateCost } = require('../utils/tokenCost');
@@ -94,19 +95,17 @@ const streamWidgetChat = async (botId, { question, sessionId = uuidv4(), history
       },
       { responseType: 'stream', timeout: 120000 },
     );
-    aiRes.data.on('data', (chunk) => {
-      const text = chunk.toString();
-
-      if (text.includes('[TOKENS]')) {
-        const parts = text.split('[TOKENS]');
-        if (parts[0]) { fullAnswer += parts[0]; res.write(`data: ${JSON.stringify({ content: parts[0] })}\n\n`); }
-        try { tokenData = JSON.parse(parts[1]); } catch {}
-        return;
-      }
-
-      fullAnswer += text;
-      res.write(`data: ${JSON.stringify({ content: text })}\n\n`);
+    const processChunk = makeStreamProcessor({
+      onStatus: (status) => {
+        res.write(`data: ${JSON.stringify({ status })}\n\n`);
+      },
+      onContent: (content) => {
+        fullAnswer += content;
+        res.write(`data: ${JSON.stringify({ content })}\n\n`);
+      },
+      onTokens: (parsed) => { tokenData = parsed; },
     });
+    aiRes.data.on('data', processChunk);
     aiRes.data.on('end', async () => {
       const latencyMs = Date.now() - startTime;
       res.write('data: [DONE]\n\n');

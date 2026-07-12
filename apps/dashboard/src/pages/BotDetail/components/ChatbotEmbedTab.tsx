@@ -4,11 +4,66 @@ import type { Bot } from '@/types/bot';
 import Button from '@/components/ui/Button';
 import WidgetPreview from '@/components/WidgetPreview';
 import { useUpdateBot } from '@/hooks/queries';
+import { useChat } from '@/hooks/useChat';
 import { useToast } from '@/components/ui/Toast';
 import api from '@/services/client';
 import type { ChatbotEmbedTabProps } from '../types';
-import { INSTALLATION_GUIDES, SAMPLE_MESSAGES } from '../constants';
 
+
+/**
+ * Editable hex color field — color picker + free-text hex input side by side.
+ * The text side accepts pastes like "#FFAA00", "FFAA00", or "faa" (short form)
+ * and only commits a valid hex to the outer state so the color picker doesn't
+ * flicker mid-typing.
+ */
+function ColorField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  const [draft, setDraft] = useState(value);
+
+  // Keep the draft in sync when the parent value changes externally (e.g. reset button).
+  const lastExternalValue = useRef(value);
+  if (lastExternalValue.current !== value) {
+    lastExternalValue.current = value;
+    if (draft.toLowerCase() !== value.toLowerCase()) setDraft(value);
+  }
+
+  const normalize = (raw: string): string | null => {
+    let s = raw.trim().replace(/^#/, '').toLowerCase();
+    if (/^[0-9a-f]{3}$/.test(s)) s = s.split('').map((c) => c + c).join(''); // #abc → #aabbcc
+    if (/^[0-9a-f]{6}$/.test(s)) return `#${s}`;
+    return null;
+  };
+
+  const commit = (raw: string) => {
+    const hex = normalize(raw);
+    if (hex && hex !== value) onChange(hex);
+    // Snap the visible text to the canonical form once committed.
+    if (hex) setDraft(hex);
+    else setDraft(value);
+  };
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label className="text-muted text-xs">{label}</label>
+      <div className="flex items-center gap-2 bg-input-bg border border-input-border rounded-lg px-2.5 py-1.5">
+        <input
+          type="color"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          className="w-6 h-6 rounded cursor-pointer border-0 bg-transparent shrink-0"
+        />
+        <input
+          type="text"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={(e) => commit(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter') { commit((e.target as HTMLInputElement).value); (e.target as HTMLInputElement).blur(); } }}
+          spellCheck={false}
+          className="flex-1 min-w-0 bg-transparent text-white text-xs font-mono outline-none"
+        />
+      </div>
+    </div>
+  );
+}
 
 function AuthorizedDomains({ bot }: { bot: Bot }) {
   const [domains, setDomains] = useState<any[]>(bot.allowedDomains || []);
@@ -45,7 +100,7 @@ function AuthorizedDomains({ bot }: { bot: Bot }) {
       <div className="flex gap-8">
         <div className="w-64 shrink-0 pt-2">
           <div className="flex items-center gap-2 mb-1">
-            <div className="w-5 h-5 rounded-full bg-yellow-500/20 flex items-center justify-center text-[10px] text-yellow-400 font-bold">5</div>
+            <div className="w-5 h-5 rounded-full bg-yellow-500/20 flex items-center justify-center text-[10px] text-yellow-400 font-bold">4</div>
             <h3 className="text-white text-sm font-semibold">Authorized Domains</h3>
           </div>
           <p className="text-muted text-xs leading-relaxed">Only these domains can load this chatbot. Leave empty to allow all domains.</p>
@@ -117,6 +172,10 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
   const avatarRef = useRef<HTMLInputElement>(null);
   const updateBot = useUpdateBot();
   const { toast } = useToast();
+  // Interactive preview — real messages via useChat so testing the bot from
+  // the dashboard sends real requests to the backend and shows the same
+  // conversation UI (plus lead form, once triggered) that visitors would see.
+  const { messages, streaming, status, sendMessage } = useChat(bot._id);
 
   const saveAppearance = async () => {
     await updateBot.mutateAsync({
@@ -188,73 +247,19 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
         }}>Reset to Default</Button>
       </div>
 
-      {/* Live Preview — flex layout */}
+      {/* Appearance + Live Preview — side by side so every change is visible instantly.
+          Preview stays sticky within its column on desktop so it never scrolls
+          away while the user tweaks colors below the fold. */}
       <div className="bg-card border border-border rounded-xl p-4 md:p-6">
-        <div className="flex flex-col md:flex-row gap-4 md:gap-8">
-          {/* Left — description (becomes top header on mobile) */}
-          <div className="md:w-64 md:shrink-0 pt-2">
-            <div className="flex items-center gap-2 mb-1">
-              <div className="w-5 h-5 rounded-full bg-green-500/20 flex items-center justify-center text-[10px] text-green-400 font-bold">1</div>
-              <h3 className="text-white text-sm font-semibold">Live Preview</h3>
-            </div>
-            <p className="text-muted text-xs leading-relaxed">Customize your chatbot and preview changes in real time.</p>
-          </div>
-
-          {/* Right — website mockup with chat widget */}
-          <div className="flex-1 relative">
-            <div className="bg-[#0a0a14] rounded-xl overflow-hidden min-h-[480px] relative">
-              {/* Fake browser bar */}
-              <div className="flex items-center gap-3 px-4 py-3 bg-[#151520] border-b border-[#252535]">
-                <div className="flex gap-1.5">
-                  <div className="w-2.5 h-2.5 rounded-full bg-[#333]" />
-                  <div className="w-2.5 h-2.5 rounded-full bg-[#333]" />
-                  <div className="w-2.5 h-2.5 rounded-full bg-[#333]" />
-                </div>
-                <div className="flex-1 flex gap-3">
-                  <div className="w-16 h-2.5 rounded bg-[#252535]" />
-                  <div className="w-12 h-2.5 rounded bg-[#252535]" />
-                  <div className="w-20 h-2.5 rounded bg-[#252535]" />
-                </div>
-                <div className="w-20 h-2.5 rounded bg-[#252535]" />
-              </div>
-
-              {/* Website content mockup */}
-              <div className="p-8">
-                <p className="text-[#333] text-4xl font-bold leading-tight">Your website<br />preview area</p>
-                <div className="mt-6 space-y-2">
-                  <div className="w-3/5 h-3 rounded bg-[#1a1a2a]" />
-                  <div className="w-2/5 h-3 rounded bg-[#1a1a2a]" />
-                </div>
-              </div>
-
-              {/* Chat widget preview — always open, non-interactive */}
-              <div className="absolute bottom-4 right-4">
-                <WidgetPreview
-                  theme={{ primaryColor, secondaryColor, backgroundColor, userBubbleColor, botBubbleColor, textColor, botName: chatbotName, avatarUrl, welcomeMessage }}
-                  previewMessages={SAMPLE_MESSAGES.map(m => ({ role: m.role as 'user' | 'bot', content: m.text, time: m.time }))}
-                  preview
-                  alwaysOpen
-                />
-              </div>
-            </div>
-          </div>
+        <div className="flex items-center gap-2 mb-4">
+          <div className="w-5 h-5 rounded-full bg-accent/20 flex items-center justify-center text-[10px] text-accent font-bold">1</div>
+          <h3 className="text-white text-sm font-semibold">Appearance</h3>
         </div>
-      </div>
+        <p className="text-muted text-xs leading-relaxed mb-5">Every change here reflects in the preview instantly. Save when you're happy.</p>
 
-      {/* Appearance — flex layout */}
-      <div className="bg-card border border-border rounded-xl p-4 md:p-6">
-        <div className="flex flex-col md:flex-row gap-4 md:gap-8">
-          {/* Left — description (becomes top header on mobile) */}
-          <div className="md:w-64 md:shrink-0 pt-2">
-            <div className="flex items-center gap-2 mb-1">
-              <div className="w-5 h-5 rounded-full bg-accent/20 flex items-center justify-center text-[10px] text-accent font-bold">2</div>
-              <h3 className="text-white text-sm font-semibold">Appearance</h3>
-            </div>
-            <p className="text-muted text-xs leading-relaxed">Customize how your chatbot looks and feels.</p>
-          </div>
-
-          {/* Right — form */}
-          <div className="flex-1 bg-surface border border-border rounded-xl p-4 md:p-6">
+        <div className="grid grid-cols-1 lg:grid-cols-[1fr,380px] gap-6">
+          {/* Form column */}
+          <div className="bg-surface border border-border rounded-xl p-4 md:p-6 order-2 lg:order-1">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-5 mb-6">
               <div className="flex flex-col gap-2">
                 <label className="text-white text-sm font-medium">Chatbot Name</label>
@@ -276,13 +281,7 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
                 { label: 'Bot Bubble', value: botBubbleColor, set: setBotBubbleColor },
                 { label: 'Text Color', value: textColor, set: setTextColor },
               ].map((c) => (
-                <div key={c.label} className="flex flex-col gap-1.5">
-                  <label className="text-muted text-xs">{c.label}</label>
-                  <div className="flex items-center gap-2 bg-input-bg border border-input-border rounded-lg px-3 py-2">
-                    <input type="color" value={c.value} onChange={(e) => c.set(e.target.value)} className="w-6 h-6 rounded cursor-pointer border-0 bg-transparent" />
-                    <span className="text-white text-xs font-mono">{c.value.toUpperCase()}</span>
-                  </div>
-                </div>
+                <ColorField key={c.label} label={c.label} value={c.value} onChange={c.set} />
               ))}
             </div>
 
@@ -305,7 +304,34 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
               </div>
             </div>
           </div>
+
+          {/* Live preview column — sticky on desktop so it stays visible while
+              scrolling through the form. Draft theme (local state) is passed
+              directly so every keystroke and color pick updates immediately. */}
+          <div className="order-1 lg:order-2">
+            <div className="lg:sticky lg:top-16">
+              <p className="text-muted text-xs font-medium uppercase tracking-wider mb-2">Live Preview</p>
+              <div className="bg-[#0a0a14] rounded-xl overflow-hidden">
+                <div className="flex items-center gap-2 px-3 py-2 bg-[#151520] border-b border-[#252535]">
+                  <div className="flex gap-1"><div className="w-2 h-2 rounded-full bg-[#333]" /><div className="w-2 h-2 rounded-full bg-[#333]" /><div className="w-2 h-2 rounded-full bg-[#333]" /></div>
+                  <div className="flex-1 h-2 rounded bg-[#252535] mx-2" />
+                </div>
+                <div className="p-4 min-h-[440px] flex items-end justify-end">
+                  <WidgetPreview
+                    theme={{ primaryColor, secondaryColor, backgroundColor, userBubbleColor, botBubbleColor, textColor, botName: chatbotName, avatarUrl, welcomeMessage }}
+                    leadCapture={bot.leadCapture}
+                    messages={messages}
+                    streaming={streaming}
+                    status={status}
+                    onSend={sendMessage}
+                    alwaysOpen
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
+
         <div className="flex justify-end mt-4"><Button onClick={saveAppearance} loading={updateBot.isPending}>Save Changes</Button></div>
       </div>
 
@@ -314,7 +340,7 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
         <div className="flex flex-col md:flex-row gap-4 md:gap-8">
           <div className="md:w-64 md:shrink-0 pt-2">
             <div className="flex items-center gap-2 mb-1">
-              <div className="w-5 h-5 rounded-full bg-green-500/20 flex items-center justify-center text-[10px] text-green-400 font-bold">3</div>
+              <div className="w-5 h-5 rounded-full bg-green-500/20 flex items-center justify-center text-[10px] text-green-400 font-bold">2</div>
               <h3 className="text-white text-sm font-semibold">Embed on Your Website</h3>
             </div>
             <p className="text-muted text-xs leading-relaxed">Copy and paste the code below into your website.</p>
@@ -341,7 +367,7 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
         <div className="flex flex-col md:flex-row gap-4 md:gap-8">
           <div className="md:w-64 md:shrink-0 pt-2">
             <div className="flex items-center gap-2 mb-1">
-              <div className="w-5 h-5 rounded-full bg-cyan-500/20 flex items-center justify-center text-[10px] text-cyan-400 font-bold">4</div>
+              <div className="w-5 h-5 rounded-full bg-cyan-500/20 flex items-center justify-center text-[10px] text-cyan-400 font-bold">3</div>
               <h3 className="text-white text-sm font-semibold">Chat Page URL</h3>
             </div>
             <p className="text-muted text-xs leading-relaxed">Give your bot a dedicated chat page using our subdomain or your own custom domain.</p>
@@ -411,29 +437,6 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
 
       {/* Authorized Domains — flex layout */}
       <AuthorizedDomains bot={bot} />
-
-      {/* Installation Guides */}
-      <div className="bg-card border border-border rounded-xl p-4 md:p-6">
-        <div className="flex flex-col md:flex-row gap-4 md:gap-8">
-          <div className="md:w-64 md:shrink-0 pt-2">
-            <div className="flex items-center gap-2 mb-1">
-              <div className="w-5 h-5 rounded-full bg-blue-500/20 flex items-center justify-center text-[10px] text-blue-400 font-bold">6</div>
-              <h3 className="text-white text-sm font-semibold">Installation Guides</h3>
-            </div>
-            <p className="text-muted text-xs leading-relaxed">Learn how to install the chatbot on different platforms.</p>
-          </div>
-          <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 md:gap-4">
-            {INSTALLATION_GUIDES.map((guide) => (
-              <div key={guide.title} className="bg-surface border border-border rounded-xl p-4">
-                <guide.icon size={22} className={`${guide.color} mb-3`} />
-                <p className="text-white text-sm font-semibold mb-1">{guide.title}</p>
-                <p className="text-muted text-xs mb-3">{guide.description}</p>
-                <button className="text-accent text-xs font-medium hover:underline flex items-center gap-1">View Instructions →</button>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
     </div>
   );
 }

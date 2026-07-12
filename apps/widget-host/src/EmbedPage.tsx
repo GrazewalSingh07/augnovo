@@ -87,6 +87,7 @@ export default function EmbedPage() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [streaming, setStreaming] = useState(false);
+  const [status, setStatus] = useState('');
   const [sessionId] = useState(() => `s_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);
   const [leadSubmitted, setLeadSubmitted] = useState(false);
   const [showLeadForm, setShowLeadForm] = useState(false);
@@ -165,6 +166,7 @@ export default function EmbedPage() {
     setInput('');
     setMessages((m) => [...m, { role: 'user', content: q }, { role: 'assistant', content: '' }]);
     setStreaming(true);
+    setStatus('');
 
     try {
       const res = await fetch(`${API_URL}/widget/${config.botId}/chat`, {
@@ -192,9 +194,14 @@ export default function EmbedPage() {
           const data = line.slice(6);
           if (data === '[DONE]') break;
           try {
-            const { content } = JSON.parse(data);
-            if (content) {
-              fullText += content;
+            const parsed = JSON.parse(data);
+            if (parsed.status) {
+              setStatus(parsed.status);
+            }
+            if (parsed.content) {
+              // Clear the loading label as soon as real content starts arriving.
+              setStatus('');
+              fullText += parsed.content;
               setMessages((m) => {
                 const updated = [...m];
                 updated[updated.length - 1] = { role: 'assistant', content: fullText };
@@ -212,6 +219,7 @@ export default function EmbedPage() {
       });
     } finally {
       setStreaming(false);
+      setStatus('');
     }
   };
 
@@ -273,10 +281,13 @@ export default function EmbedPage() {
                   {msg.content ? (
                     isUser ? msg.content : <BotMessage content={msg.content} />
                   ) : streaming && isLastBot ? (
-                    <span className="flex gap-1">
-                      <span className="w-1.5 h-1.5 rounded-full bg-current opacity-40 animate-pulse" />
-                      <span className="w-1.5 h-1.5 rounded-full bg-current opacity-40 animate-pulse [animation-delay:0.2s]" />
-                      <span className="w-1.5 h-1.5 rounded-full bg-current opacity-40 animate-pulse [animation-delay:0.4s]" />
+                    <span className="flex items-center gap-2">
+                      <span className="flex gap-1">
+                        <span className="w-1.5 h-1.5 rounded-full bg-current opacity-40 animate-pulse" />
+                        <span className="w-1.5 h-1.5 rounded-full bg-current opacity-40 animate-pulse [animation-delay:0.2s]" />
+                        <span className="w-1.5 h-1.5 rounded-full bg-current opacity-40 animate-pulse [animation-delay:0.4s]" />
+                      </span>
+                      {status && <span className="text-xs opacity-70">{status}</span>}
                     </span>
                   ) : null}
                 </div>

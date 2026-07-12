@@ -1,16 +1,47 @@
 const jwt = require('jsonwebtoken');
 const { User, Plan, Subscription } = require('@augnovo/db');
 const { JWT_SECRET } = require('../config');
+const otpService = require('./otpService');
 
-const signToken = (id) => jwt.sign({ id }, JWT_SECRET, { expiresIn: '30d' });
+const DEFAULT_EXPIRY = '30d';
+const REMEMBERED_EXPIRY = '90d';
 
-const register = async ({ name, email, phone, password }) => {
-  if (await User.findOne({ email })) {
+const signToken = (id, expiresIn = DEFAULT_EXPIRY) =>
+  jwt.sign({ id }, JWT_SECRET, { expiresIn });
+
+/**
+ * Registration is a two-step flow. Step 1 (send-otp) happens on /auth/send-otp
+ * with purpose='register'. Step 2 lands here — we require the OTP code so
+ * we only create an account for an email address the user actually controls.
+ */
+const register = async ({ name, email, phone, password, otp }) => {
+  const normalizedEmail = (email || '').trim().toLowerCase();
+  if (!normalizedEmail) {
+    const err = new Error('Email is required');
+    err.status = 400;
+    throw err;
+  }
+  if (!otp) {
+    const err = new Error('Email verification code is required');
+    err.status = 400;
+    throw err;
+  }
+  if (await User.findOne({ email: normalizedEmail })) {
     const err = new Error('Email already registered');
     err.status = 400;
     throw err;
   }
-  const user = await User.create({ name, email, phone: phone || '', password });
+
+  // Throws if OTP is invalid / expired — surfaces a 400 to the client.
+  await otpService.verifyOtp(normalizedEmail, otp, 'register');
+
+  const user = await User.create({
+    name,
+    email: normalizedEmail,
+    phone: phone || '',
+    password,
+    emailVerified: true,
+  });
 
   // Auto-assign free plan
   const freePlan = await Plan.findOne({ isFree: true, isActive: true });
@@ -24,15 +55,16 @@ const register = async ({ name, email, phone, password }) => {
   };
 };
 
-const login = async ({ email, password }) => {
-  const user = await User.findOne({ email });
+const login = async ({ email, password, rememberMe }) => {
+  const user = await User.findOne({ email: (email || '').toLowerCase() });
   if (!user || !(await user.matchPassword(password))) {
     const err = new Error('Invalid credentials');
     err.status = 401;
     throw err;
   }
+  const expiresIn = rememberMe ? REMEMBERED_EXPIRY : DEFAULT_EXPIRY;
   return {
-    token: signToken(user._id),
+    token: signToken(user._id, expiresIn),
     user: { id: user._id, name: user.name, email: user.email, phone: user.phone },
   };
 };
@@ -44,7 +76,18 @@ const getMe = async (userId) => {
     err.status = 404;
     throw err;
   }
-  return { id: user._id, name: user.name, email: user.email, phone: user.phone };
+  return {
+    id: user._id,
+    name: user.name,
+    email: user.email,
+    phone: user.phone,
+    onboardingCompleted: !!user.onboardingCompleted,
+  };
+};
+
+const completeOnboarding = async (userId) => {
+  await User.updateOne({ _id: userId }, { $set: { onboardingCompleted: true } });
+  return { onboardingCompleted: true };
 };
 
 const updateProfile = async (userId, { name, phone }) => {
@@ -78,4 +121,4 @@ const changePassword = async (userId, { currentPassword, newPassword }) => {
   return { message: 'Password updated successfully' };
 };
 
-module.exports = { register, login, getMe, updateProfile, changePassword };
+module.exports = { register, login, getMe, updateProfile, changePassword, completeOnboarding };

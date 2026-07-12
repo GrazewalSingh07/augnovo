@@ -4,6 +4,8 @@ import { useAuthStore } from '@/store/authStore';
 import Login from '@/pages/Login';
 import Register from '@/pages/Register';
 import ForgotPassword from '@/pages/ForgotPassword';
+import Terms from '@/pages/Terms';
+import Privacy from '@/pages/Privacy';
 import Dashboard from '@/pages/Dashboard';
 import Projects from '@/pages/Projects';
 import ProjectDetail from '@/pages/ProjectDetail';
@@ -26,6 +28,8 @@ export default function App() {
         <Route path="/login"    element={<Login />} />
         <Route path="/register" element={<Register />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
+        <Route path="/terms"    element={<Terms />} />
+        <Route path="/privacy"  element={<Privacy />} />
         <Route path="/" element={<Guard><Layout /></Guard>}>
           <Route index                        element={<Dashboard />} />
           <Route path="projects"              element={<Projects />} />

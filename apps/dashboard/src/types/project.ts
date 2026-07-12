@@ -12,6 +12,7 @@ export interface Project {
   status: 'active' | 'inactive';
   botCount?: number;
   docCount?: number;
+  messageCount?: number;
   conversationCount?: number;
   createdAt: string;
   updatedAt: string;

@@ -1,4 +1,5 @@
 const express = require('express');
+const rateLimit = require('express-rate-limit');
 const { protect } = require('../middleware/auth');
 const authController = require('../controllers/authController');
 const otpService = require('../services/otpService');
@@ -7,14 +8,52 @@ const { wrapController } = require('../utils/controllerWrapper');
 
 const router = express.Router();
 
+// OTP endpoints are the highest-risk auth surface — cheap to abuse and each
+// call incurs SES/SMS cost. 3 requests per 60s per IP+email combo, returning
+// a friendly 429 with retryAfterSeconds the client can render as a countdown.
+const otpLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 3,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req) => `${req.ip}:${(req.body?.target || req.body?.email || '').toLowerCase()}`,
+  handler: (req, res) => {
+    const retryAfterSeconds = Math.ceil((req.rateLimit.resetTime.getTime() - Date.now()) / 1000);
+    res.status(429).json({
+      message: `Too many requests. Please wait ${retryAfterSeconds}s before requesting another code.`,
+      code: 'RATE_LIMITED',
+      retryAfterSeconds,
+    });
+  },
+});
+
+// Login is worth rate-limiting too — protects against credential-stuffing.
+// Slightly more permissive than OTP since legit users mistype passwords.
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req) => `${req.ip}:${(req.body?.email || '').toLowerCase()}`,
+  handler: (req, res) => {
+    const retryAfterSeconds = Math.ceil((req.rateLimit.resetTime.getTime() - Date.now()) / 1000);
+    res.status(429).json({
+      message: `Too many login attempts. Please wait ${Math.ceil(retryAfterSeconds / 60)} minute(s) and try again.`,
+      code: 'RATE_LIMITED',
+      retryAfterSeconds,
+    });
+  },
+});
+
 router.post('/register', authController.register);
-router.post('/login', authController.login);
+router.post('/login', loginLimiter, authController.login);
 router.get('/me', protect, authController.getMe);
 router.put('/profile', protect, authController.updateProfile);
 router.post('/change-password', protect, authController.changePassword);
+router.post('/onboarding-complete', protect, authController.completeOnboarding);
 
 // Send OTP
-router.post('/send-otp', wrapController('auth', async (req, res) => {
+router.post('/send-otp', otpLimiter, wrapController('auth', async (req, res) => {
   const { target, type, purpose } = req.body;
   if (!target || !type || !purpose) return res.status(400).json({ message: 'target, type, and purpose are required' });
   const result = await otpService.sendOtp(target, type, purpose);
@@ -29,8 +68,8 @@ router.post('/verify-otp', wrapController('auth', async (req, res) => {
   res.json({ verified: true });
 }));
 
-// Forgot password — send OTP
-router.post('/forgot-password', wrapController('auth', async (req, res) => {
+// Forgot password — send OTP (rate-limited too)
+router.post('/forgot-password', otpLimiter, wrapController('auth', async (req, res) => {
   const { email } = req.body;
   if (!email) return res.status(400).json({ message: 'Email is required' });
   const user = await User.findOne({ email: email.toLowerCase() });

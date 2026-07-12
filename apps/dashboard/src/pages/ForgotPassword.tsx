@@ -1,9 +1,13 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Mail, Lock, ArrowRight, ArrowLeft, KeyRound } from 'lucide-react';
+import { Mail, ArrowRight, ArrowLeft, KeyRound } from 'lucide-react';
 import AuthLayout from '@/components/auth/AuthLayout';
 import LightInput from '@/components/auth/LightInput';
+import PasswordField, { ConfirmPasswordField, passwordIsAcceptable } from '@/components/auth/PasswordField';
 import api from '@/services/client';
+import { useResendCooldown } from '@/hooks/useResendCooldown';
+
+const RESEND_COOLDOWN_SECONDS = 30;
 
 export default function ForgotPassword() {
   const [step, setStep] = useState<'email' | 'otp' | 'reset' | 'done'>('email');
@@ -14,6 +18,7 @@ export default function ForgotPassword() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const nav = useNavigate();
+  const resend = useResendCooldown();
 
   const sendOtp = async () => {
     if (!email) return;
@@ -25,14 +30,17 @@ export default function ForgotPassword() {
       setNewPassword('');
       setConfirmPassword('');
       setStep('otp');
+      resend.start(RESEND_COOLDOWN_SECONDS);
     } catch (e: any) {
+      const retry = e.response?.data?.retryAfterSeconds;
+      if (retry) resend.start(retry);
       setError(e.response?.data?.message || 'Failed to send OTP');
     } finally { setLoading(false); }
   };
 
   const verifyAndReset = async () => {
+    if (!passwordIsAcceptable(newPassword)) { setError('Please meet the password requirements below.'); return; }
     if (newPassword !== confirmPassword) { setError('Passwords do not match'); return; }
-    if (newPassword.length < 6) { setError('Password must be at least 6 characters'); return; }
     setLoading(true);
     setError('');
     try {
@@ -74,18 +82,25 @@ export default function ForgotPassword() {
 
             {error && <div className="bg-red-50 border border-red-200 text-red-600 text-sm px-4 py-3 rounded-xl mb-5">{error}</div>}
 
-            <div className="flex flex-col gap-6">
-              <LightInput icon={KeyRound} label="Verification Code" placeholder="Enter 6-digit code" value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))} autoComplete="off" required />
-              <LightInput icon={Lock} label="New Password" type="password" placeholder="Create a new password" value={newPassword} onChange={e => setNewPassword(e.target.value)} autoComplete="new-password" required />
-              <LightInput icon={Lock} label="Confirm Password" type="password" placeholder="Confirm your new password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} autoComplete="new-password" required />
+            <div className="flex flex-col gap-5">
+              <LightInput icon={KeyRound} label="Verification Code" placeholder="Enter 6-digit code" value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))} autoComplete="one-time-code" required />
+              <PasswordField label="New password" value={newPassword} onChange={e => setNewPassword(e.target.value)} />
+              <ConfirmPasswordField value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} original={newPassword} />
 
-              <button onClick={verifyAndReset} disabled={loading || otp.length !== 6}
-                className="w-full py-3.5 rounded-full text-white font-semibold text-sm bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574] hover:opacity-90 transition-opacity disabled:opacity-50 flex items-center justify-center gap-2">
+              <button
+                onClick={verifyAndReset}
+                disabled={loading || otp.length !== 6 || !passwordIsAcceptable(newPassword) || newPassword !== confirmPassword}
+                className="w-full py-3.5 rounded-full text-white font-semibold text-sm bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574] hover:opacity-90 transition-opacity disabled:opacity-50 flex items-center justify-center gap-2"
+              >
                 {loading ? 'Resetting...' : 'Reset Password'} <ArrowRight size={16} />
               </button>
 
-              <button onClick={() => { setError(''); sendOtp(); }} className="text-accent text-sm hover:underline text-center">
-                Resend code
+              <button
+                onClick={() => { setError(''); sendOtp(); }}
+                disabled={loading || resend.disabled}
+                className="text-accent text-sm hover:underline text-center disabled:opacity-40 disabled:no-underline"
+              >
+                {resend.disabled ? `Resend in ${resend.remaining}s` : 'Resend code'}
               </button>
             </div>
           </>

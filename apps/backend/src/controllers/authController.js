@@ -3,7 +3,7 @@ const authService = require('../services/authService');
 const { getForUser } = require('../services/entitlementsService');
 
 const register = wrapController('auth', async (req, res) => {
-  if (!requireFields(req.body, ['name', 'email', 'password'], res)) return;
+  if (!requireFields(req.body, ['name', 'email', 'password', 'otp'], res)) return;
   const result = await authService.register(req.body);
   res.status(201).json(result);
 });
@@ -33,4 +33,9 @@ const changePassword = wrapController('auth', async (req, res) => {
   res.json(result);
 });
 
-module.exports = { register, login, getMe, updateProfile, changePassword };
+const completeOnboarding = wrapController('auth', async (req, res) => {
+  const result = await authService.completeOnboarding(req.user._id);
+  res.json(result);
+});
+
+module.exports = { register, login, getMe, updateProfile, changePassword, completeOnboarding };

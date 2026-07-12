@@ -7,7 +7,7 @@ export const getBots = () =>
 export const getBot = (id: string) =>
   api.get<Bot>(`/bots/${id}`).then((r) => r.data);
 
-export const createBot = (data: { name: string; description?: string; projectId?: string; type?: string; customInstructions?: string }) =>
+export const createBot = (data: { name: string; slug?: string; description?: string; projectId?: string; type?: string; customInstructions?: string }) =>
   api.post<Bot>('/bots', data).then((r) => r.data);
 
 export const updateBot = (id: string, data: Partial<Bot>) =>

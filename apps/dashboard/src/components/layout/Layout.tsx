@@ -5,6 +5,7 @@ import TopBar from './TopBar';
 import { useApiStatus } from '@/store/apiStatus';
 import { useMe } from '@/hooks/queries/useMe';
 import UpgradeModal from '@/components/modals/UpgradeModal';
+import OnboardingCoach from '@/components/onboarding/OnboardingCoach';
 
 export default function Layout() {
   const isDown = useApiStatus((s) => s.isDown);
@@ -28,6 +29,7 @@ export default function Layout() {
         </main>
       </div>
       <UpgradeModal />
+      <OnboardingCoach />
     </div>
   );
 }

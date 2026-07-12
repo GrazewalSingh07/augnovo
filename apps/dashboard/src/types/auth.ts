@@ -4,6 +4,7 @@ export interface User {
   id: string;
   name: string;
   email: string;
+  onboardingCompleted?: boolean;
 }
 
 export interface AuthState {
@@ -19,6 +20,7 @@ export interface AuthState {
 export interface LoginPayload {
   email: string;
   password: string;
+  rememberMe?: boolean;
 }
 
 export interface RegisterPayload {
@@ -26,6 +28,7 @@ export interface RegisterPayload {
   email: string;
   phone?: string;
   password: string;
+  otp: string;
 }
 
 export interface AuthResponse {

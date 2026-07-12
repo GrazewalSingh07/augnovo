@@ -4,12 +4,14 @@ import { Mail, Lock, ArrowRight } from 'lucide-react';
 import AuthLayout from '@/components/auth/AuthLayout';
 import LightInput from '@/components/auth/LightInput';
 import { useLogin } from '@/hooks/useAuth';
-import type { LoginPayload } from '@/types/auth';
+
+type LoginForm = { email: string; password: string };
 
 export default function Login() {
-  const [form, setForm] = useState<LoginPayload>({ email: '', password: '' });
+  const [form, setForm] = useState<LoginForm>({ email: '', password: '' });
+  const [rememberMe, setRememberMe] = useState(false);
   const { login, loading, error } = useLogin();
-  const set = (k: keyof LoginPayload) => (e: React.ChangeEvent<HTMLInputElement>) =>
+  const set = (k: keyof LoginForm) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm(f => ({ ...f, [k]: e.target.value }));
 
   return (
@@ -22,15 +24,27 @@ export default function Login() {
           <div className="bg-red-50 border border-red-200 text-red-600 text-sm px-4 py-3 rounded-xl mb-5">{error}</div>
         )}
 
-        <form onSubmit={e => { e.preventDefault(); login(form); }} className="flex flex-col gap-6">
+        <form onSubmit={e => { e.preventDefault(); login({ ...form, rememberMe }); }} className="flex flex-col gap-6">
           <LightInput icon={Mail} label="Email" type="email" placeholder="Enter your email" value={form.email} onChange={set('email')} required />
 
           <div className="flex flex-col gap-2">
             <LightInput icon={Lock} label="Password" type="password" placeholder="Enter your password" value={form.password} onChange={set('password')} required />
-            <div className="flex justify-end">
-              <Link to="/forgot-password" className="text-sm hover:underline">
-                <span className="text-gray-500">Forgot </span>
-                <span className="text-accent font-semibold">password?</span>
+            <div className="flex items-center justify-between">
+              <label className="flex items-center gap-2 cursor-pointer select-none">
+                <div
+                  onClick={() => setRememberMe(v => !v)}
+                  className={`w-4 h-4 rounded border-2 shrink-0 flex items-center justify-center transition-all ${rememberMe ? 'bg-accent border-accent' : 'bg-white border-gray-300'}`}
+                >
+                  {rememberMe && (
+                    <svg width="8" height="8" viewBox="0 0 8 8" fill="none">
+                      <path d="M1.5 4L3.5 6L6.5 2" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  )}
+                </div>
+                <span className="text-sm text-gray-500">Keep me signed in</span>
+              </label>
+              <Link to="/forgot-password" className="text-sm text-accent font-semibold hover:underline">
+                Forgot password?
               </Link>
             </div>
           </div>

@@ -31,7 +31,7 @@ const TAB_CONTENT: Record<string, { icon: any; title: string; description: strin
 
 const STATS = [
   { value: '5 min', label: 'Setup Time' },
-  { value: '0', label: 'Code Required' },
+  { value: 'No', label: 'Code Required' },
   { value: 'Free', label: 'To Start' },
 ];
 

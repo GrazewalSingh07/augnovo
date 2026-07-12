@@ -55,7 +55,8 @@ interface BotConfig {
   leadCapture?: {
     enabled?: boolean;
     askAfterMessages?: number;
-    fields?: { key: string; label: string; type: string; required: boolean; placeholder?: string }[];
+    title?: string;
+    fields?: { key: string; label: string; type: string; required: boolean; placeholder?: string; options?: string[] }[];
   };
   supportEmail?: string;
 }

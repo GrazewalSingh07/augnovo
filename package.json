@@ -17,9 +17,13 @@
     "dev:internal": "concurrently \"pnpm --filter internal-backend dev\" \"pnpm --filter internal-dashboard dev\"",
     "dev:internal-backend": "pnpm --filter internal-backend dev",
     "dev:internal-dashboard": "pnpm --filter internal-dashboard dev",
-    "dev:widget-host": "cd apps/widget-host && npm run dev"
+    "dev:widget-host": "cd apps/widget-host && npm run dev",
+    "typecheck": "pnpm --filter dashboard typecheck && pnpm --filter internal-dashboard typecheck && cd apps/widget-host && npm run typecheck",
+    "build": "pnpm --filter dashboard build && pnpm --filter internal-dashboard build && cd apps/widget-host && npm run build",
+    "prepare": "husky"
   },
   "devDependencies": {
-    "concurrently": "^8.2.2"
+    "concurrently": "^8.2.2",
+    "husky": "^9.1.7"
   }
 }

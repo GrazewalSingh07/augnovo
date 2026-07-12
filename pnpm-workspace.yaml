@@ -1,0 +1,7 @@
+packages:
+  - "apps/dashboard"
+  - "apps/backend"
+  - "apps/internal/backend"
+  - "apps/internal/dashboard"
+  - "apps/widget-host"
+  - "packages/*"

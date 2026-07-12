@@ -8,6 +8,9 @@ const userSchema = new mongoose.Schema({
   password:      { type: String, required: true },
   emailVerified: { type: Boolean, default: false },
   phoneVerified: { type: Boolean, default: false },
+  // Marked true once the user finishes (or dismisses) the setup coach so it
+  // doesn't reappear on other devices / after clearing localStorage.
+  onboardingCompleted: { type: Boolean, default: false },
 }, { timestamps: true });
 
 userSchema.pre('save', async function (next) {

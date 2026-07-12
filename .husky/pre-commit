@@ -1,0 +1,19 @@
+#!/usr/bin/env sh
+
+# Pre-commit — typecheck + build every TypeScript app so a bad type or a
+# broken import can't slip past into a commit / CI. Skipped only if the
+# committer sets HUSKY=0 (rare — e.g. WIP branches during pairing).
+
+echo "Typechecking dashboard, internal-dashboard, widget-host..."
+pnpm run typecheck || {
+  echo "Typecheck failed. Fix TS errors above, or set HUSKY=0 to bypass (not recommended)."
+  exit 1
+}
+
+echo "Building dashboard, internal-dashboard, widget-host..."
+pnpm run build || {
+  echo "Build failed. Fix the error above."
+  exit 1
+}
+
+echo "Typecheck + build passed."

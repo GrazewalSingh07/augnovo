@@ -10,7 +10,7 @@ import type { CreateProjectModalProps } from '../types';
 
 export default function CreateProjectModal({ open, onClose }: CreateProjectModalProps) {
   const [name, setName] = useState('');
-  const [industry, setIndustry] = useState(INDUSTRY_OPTIONS[0]);
+  const [industry, setIndustry] = useState<string>(INDUSTRY_OPTIONS[0]);
   const navigate = useNavigate();
   const createProject = useCreateProject();
 

@@ -16,16 +16,7 @@
 3. Open `index.html` in a browser — the chat widget appears in the bottom-right corner.
 
 ## Local Testing
-
-For local development, point to your local widget-host:
-
-```html
-<script
-  src="http://localhost:3002/loader.js"
-  data-key="YOUR_BOT_API_KEY"
-></script>
-```
-
+ 
 Make sure:
 - Backend is running on port 4000 (`make dev-backend`)
 - Widget-host is running on port 3002 (`make dev-widget-host`)

@@ -1,7 +1,9 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import ReactMarkdown from 'react-markdown';
 
-const API_URL = import.meta.env.VITE_API_URL || 'https://api.augnovo.com';
+// VITE_API_URL includes the `/api` segment — matches the convention used by
+// apps/dashboard so the same GitHub secret works for both builds.
+const API_URL = import.meta.env.VITE_API_URL || 'https://api.augnovo.com/api';
 
 // Generate or retrieve a stable anonymous visitor ID
 function getVisitorId(): string {
@@ -98,7 +100,7 @@ export default function EmbedPage() {
       if (!key) return;
       setApiKey(key);
 
-      fetch(`${API_URL}/api/widget/embed/validate`, {
+      fetch(`${API_URL}/widget/embed/validate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ apiKey: key, origin: parentOrigin }),
@@ -129,7 +131,7 @@ export default function EmbedPage() {
   const submitLead = async () => {
     if (!config || !Object.values(leadForm).some((v) => v.trim())) return;
     try {
-      await fetch(`${API_URL}/api/widget/${config.botId}/lead`, {
+      await fetch(`${API_URL}/widget/${config.botId}/lead`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ fields: leadForm, apiKey, sessionId }),
@@ -148,7 +150,7 @@ export default function EmbedPage() {
       return updated;
     });
     try {
-      await fetch(`${API_URL}/api/widget/${config.botId}/feedback`, {
+      await fetch(`${API_URL}/widget/${config.botId}/feedback`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ sessionId, feedback, apiKey }),
@@ -164,7 +166,7 @@ export default function EmbedPage() {
     setStreaming(true);
 
     try {
-      const res = await fetch(`${API_URL}/api/widget/${config.botId}/chat`, {
+      const res = await fetch(`${API_URL}/widget/${config.botId}/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

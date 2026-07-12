@@ -2,7 +2,9 @@ import { useState, useRef, useEffect } from 'react';
 import ReactMarkdown from 'react-markdown';
 import { getSlug } from './getSlug';
 
-const API_URL = import.meta.env.VITE_API_URL || 'https://api.augnovo.com';
+// VITE_API_URL includes the `/api` segment — matches apps/dashboard so the
+// same GitHub secret works for both builds.
+const API_URL = import.meta.env.VITE_API_URL || 'https://api.augnovo.com/api';
 
 interface ChatMessage {
   role: 'user' | 'assistant';
@@ -67,7 +69,7 @@ export default function ChatPage() {
       return;
     }
 
-    fetch(`${API_URL}/api/widget/slug/${slug}/config`)
+    fetch(`${API_URL}/widget/slug/${slug}/config`)
       .then((r) => {
         if (!r.ok) throw new Error('Bot not found');
         return r.json();
@@ -88,7 +90,7 @@ export default function ChatPage() {
     setStreaming(true);
 
     try {
-      const res = await fetch(`${API_URL}/api/widget/${config.botId}/chat`, {
+      const res = await fetch(`${API_URL}/widget/${config.botId}/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ question: q, apiKey: config.apiKey, sessionId, history: messages.slice(-8) }),

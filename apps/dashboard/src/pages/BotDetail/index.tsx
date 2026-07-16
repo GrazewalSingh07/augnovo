@@ -9,7 +9,6 @@ import ChatbotEmbedTab from './components/ChatbotEmbedTab';
 import KnowledgeBaseTab from './components/KnowledgeBaseTab';
 import LeadFormTab from './components/LeadFormTab';
 import LeadsTab from './components/LeadsTab';
-import PrivacyTab from './components/PrivacyTab';
 import CloneBotModal from '@/components/modals/CloneBotModal';
 import Gate from '@/components/Gate';
 
@@ -75,7 +74,6 @@ export default function BotDetail() {
       {activeTab === 'knowledge' && <KnowledgeBaseTab botId={bot._id} />}
       {activeTab === 'lead-form' && <LeadFormTab bot={bot} />}
       {activeTab === 'leads' && <LeadsTab botId={bot._id} />}
-      {activeTab === 'privacy' && <PrivacyTab botId={bot._id} />}
 
       <CloneBotModal
         open={cloneOpen}

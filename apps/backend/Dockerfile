@@ -11,10 +11,10 @@ COPY packages/ ./packages/
 # Copy backend app
 COPY apps/backend/ ./apps/backend/
 
-# Install dependencies (workspaces). HUSKY=0 disables the root package.json's
-# `prepare: husky` postinstall hook — husky is a dev-only tool for git hooks
-# and shouldn't run inside the container.
-RUN HUSKY=0 npm ci --workspace=apps/backend --workspace=packages/db
+# Install dependencies. --ignore-scripts skips the root package.json's
+# `prepare: husky` hook, which would otherwise fail with exit 127 (husky is a
+# dev-only git-hooks tool and isn't installed in the container).
+RUN npm ci --workspace=apps/backend --workspace=packages/db --ignore-scripts
 
 WORKDIR /app/apps/backend
 

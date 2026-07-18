@@ -1,7 +1,6 @@
-const axios = require('axios');
 const { v4: uuidv4 } = require('uuid');
 const { Bot, Document, Message, Lead, Session, TokenUsage, Subscription, botKey } = require('@augnovo/db');
-const { AI_SERVICE_URL } = require('../config');
+const { aiPost } = require('./aiServiceClient');
 const { chatModelForUser } = require('../utils/planModel');
 const { makeStreamProcessor } = require('../utils/chatStreamParser');
 const { sendEmail, escapeHtml } = require('../utils/email');
@@ -31,7 +30,7 @@ const syncDocsWithAI = async (botId, docs) => {
   const docsWithData = docs.filter(d => d.aiDocId && d.indexedData);
   if (!docsWithData.length) return;
   try {
-    await axios.post(`${AI_SERVICE_URL}/sync`, {
+    await aiPost('/sync', {
       bot_id: botId.toString(),
       documents: docsWithData.map(d => ({
         doc_id: d.aiDocId,
@@ -83,8 +82,8 @@ const streamWidgetChat = async (botId, { question, sessionId = uuidv4(), history
   const startTime = Date.now();
   try {
     const chat_model = await chatModelForUser(bot.owner);
-    const aiRes = await axios.post(
-      `${AI_SERVICE_URL}/chat`,
+    const aiRes = await aiPost(
+      '/chat',
       {
         question, doc_ids: docIds, history,
         bot_id: bot._id.toString(),

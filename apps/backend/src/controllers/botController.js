@@ -127,9 +127,8 @@ const generateSummary = wrapController('bot', async (req, res) => {
   const conversation = messages.map(m => `${m.role}: ${m.content}`).join('\n');
 
   try {
-    const axios = require('axios');
-    const { AI_SERVICE_URL } = require('../config');
-    const { data } = await axios.post(`${AI_SERVICE_URL}/summarize`, { conversation }, { timeout: 30000 });
+    const { aiPost } = require('../services/aiServiceClient');
+    const { data } = await aiPost('/summarize', { conversation }, { timeout: 30000 });
     const summary = data.summary || '';
 
     await Session.findOneAndUpdate(

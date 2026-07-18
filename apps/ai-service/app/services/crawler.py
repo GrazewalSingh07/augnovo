@@ -1,44 +1,111 @@
 """
-Website crawler service using Crawl4AI.
-Crawls a website and returns clean markdown for each page.
+Website crawler service.
+
+Three paths, picked by `crawl_website` in order of preference:
+  - `_crawl_with_rust`    — subprocess to the Rust binary in the same image,
+                            enabled by USE_RUST_CRAWLER=1. Fastest for large
+                            sites; safe to canary per-deploy.
+  - `_crawl_with_crawl4ai` — Playwright-driven, handles JS-rendered SPAs.
+  - `_crawl_with_httpx`   — concurrent Python HTTP fallback. Always available.
+
+Event shape yielded to callers (identical across all three paths so downstream
+code — backend proxy, WebsiteCrawlModal — needs no updates):
+
+    { "type": "status",   "message": "..." }
+    { "type": "page",     "url": "...", "title": "...", "markdown": "...",
+                          "word_count": N, "content_hash": "...", "status": "crawled" }
+    { "type": "page",     "url": "...", "status": "failed", "error": "..." }
+    { "type": "progress", "crawled": N, "total": N }
 """
 import asyncio
 import hashlib
+import json
 import logging
+import os
 import re
+import shutil
 from urllib.parse import urljoin, urlparse
-from typing import AsyncGenerator
-from pathlib import Path
+from typing import AsyncGenerator, Optional
 
 import httpx
 
 logger = logging.getLogger(__name__)
 
+# ── Tuning knobs ─────────────────────────────────────────────────────────────
+# httpx concurrency — 10 in-flight is polite for most sites, still 10× faster
+# than the previous serial-with-sleep(1) approach.
+DEFAULT_CONCURRENCY = 10
+# Per-request timeout — pages that take longer than this get failed. HTML pages
+# should be under 5s; 30s catches the slow tail.
+REQUEST_TIMEOUT = 30.0
+# Word floor below which we don't consider a page useful (typical navbar/footer-
+# only pages). Lower than the old 30 so we don't silently drop legitimate short
+# pages.
+MIN_WORD_COUNT = 10
+
+
+# ── Sitemap discovery ────────────────────────────────────────────────────────
 
 async def discover_sitemap_urls(base_url: str, max_pages: int = 50) -> list[str]:
-    """Try to find URLs from sitemap.xml first."""
+    """Try to find URLs from sitemap.xml first. Follows sitemap indexes 1 level."""
     parsed = urlparse(base_url)
-    sitemap_urls_to_try = [
+    candidates = [
         f"{parsed.scheme}://{parsed.netloc}/sitemap.xml",
         f"{parsed.scheme}://{parsed.netloc}/sitemap_index.xml",
+        f"{parsed.scheme}://{parsed.netloc}/sitemap/sitemap.xml",
     ]
 
-    urls = []
     async with httpx.AsyncClient(follow_redirects=True, timeout=15) as client:
-        for sitemap_url in sitemap_urls_to_try:
+        for sitemap_url in candidates:
             try:
                 resp = await client.get(sitemap_url)
-                if resp.status_code == 200 and '<url>' in resp.text:
-                    # Extract URLs from sitemap XML
-                    locs = re.findall(r'<loc>\s*(.*?)\s*</loc>', resp.text)
-                    urls.extend(locs[:max_pages])
+                if resp.status_code != 200:
+                    continue
+                text = resp.text
+
+                # Sitemap index → collect child sitemaps and parse a few in parallel.
+                if '<sitemapindex' in text.lower():
+                    child_locs = re.findall(r'<loc>\s*(.*?)\s*</loc>', text)[:5]
+                    child_results = await asyncio.gather(
+                        *[_fetch_sitemap(client, loc) for loc in child_locs],
+                        return_exceptions=True,
+                    )
+                    urls: list[str] = []
+                    for r in child_results:
+                        if isinstance(r, list):
+                            urls.extend(r)
+                    if urls:
+                        logger.info(f"Sitemap index resolved to {len(urls)} URLs")
+                        return urls[:max_pages]
+
+                # Regular urlset.
+                if '<url>' in text:
+                    urls = re.findall(r'<loc>\s*(.*?)\s*</loc>', text)
                     if urls:
                         logger.info(f"Found {len(urls)} URLs from sitemap: {sitemap_url}")
                         return urls[:max_pages]
             except Exception as e:
                 logger.debug(f"Sitemap fetch failed for {sitemap_url}: {e}")
 
-    return urls
+    return []
+
+
+async def _fetch_sitemap(client: httpx.AsyncClient, url: str) -> list[str]:
+    try:
+        resp = await client.get(url)
+        if resp.status_code == 200:
+            return re.findall(r'<loc>\s*(.*?)\s*</loc>', resp.text)
+    except Exception:
+        pass
+    return []
+
+
+# ── Public entry point ───────────────────────────────────────────────────────
+
+# Env flag to opt into the Rust subprocess crawler. Set on the AI service
+# container to enable; leave unset to keep the Python paths as default.
+RUST_CRAWLER_ENABLED = os.getenv("USE_RUST_CRAWLER", "").lower() in ("1", "true", "yes")
+RUST_CRAWLER_BIN = os.getenv("AUGNOVO_CRAWLER_BIN", "augnovo-crawler")
 
 
 async def crawl_website(
@@ -47,26 +114,292 @@ async def crawl_website(
     max_depth: int = 3,
 ) -> AsyncGenerator[dict, None]:
     """
-    Crawl a website and yield page results as they're crawled.
-    Each yielded dict has: url, title, markdown, word_count, content_hash, status
-    Falls back to simple HTTP crawling if crawl4ai is not available.
+    Crawl a website and yield events as they happen. Picks the fastest usable
+    backend for the request:
+      1. Rust subprocess if USE_RUST_CRAWLER=1 and the binary is on PATH.
+      2. crawl4ai if importable (best for JS-rendered SPAs).
+      3. Python concurrent httpx crawler as a universal fallback.
     """
+    if RUST_CRAWLER_ENABLED and shutil.which(RUST_CRAWLER_BIN):
+        logger.info("Using Rust crawler subprocess")
+        async for result in _crawl_with_rust(base_url, max_pages, max_depth):
+            yield result
+        return
+
     try:
-        from crawl4ai import AsyncWebCrawler, BrowserConfig, CrawlerRunConfig
-        yield {"type": "status", "message": "Starting browser-based crawl..."}
+        # Probe crawl4ai import — if it fails, fall back to httpx.
+        from crawl4ai import AsyncWebCrawler  # noqa: F401
+        yield {"type": "status", "message": "Starting browser-based crawl…"}
         async for result in _crawl_with_crawl4ai(base_url, max_pages, max_depth):
             yield result
     except ImportError:
-        logger.info("crawl4ai not available, falling back to HTTP crawler")
-        yield {"type": "status", "message": "Starting HTTP crawl..."}
+        logger.info("crawl4ai not available, using concurrent HTTP crawler")
+        yield {"type": "status", "message": "Starting HTTP crawl…"}
         async for result in _crawl_with_httpx(base_url, max_pages, max_depth):
             yield result
 
 
+# ── Rust subprocess adapter ──────────────────────────────────────────────────
+
+async def _crawl_with_rust(
+    base_url: str,
+    max_pages: int,
+    max_depth: int,
+    concurrency: int = DEFAULT_CONCURRENCY,
+) -> AsyncGenerator[dict, None]:
+    """
+    Spawn the Rust crawler binary and stream its NDJSON stdout as Python dicts.
+    Stderr is captured for diagnostics if the process dies; it doesn't
+    interleave with the event stream.
+    """
+    cmd = [
+        RUST_CRAWLER_BIN,
+        "--base-url", base_url,
+        "--max-pages", str(max_pages),
+        "--max-depth", str(max_depth),
+        "--concurrency", str(concurrency),
+    ]
+    proc = await asyncio.create_subprocess_exec(
+        *cmd,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+    )
+
+    assert proc.stdout is not None
+    try:
+        async for raw in proc.stdout:
+            line = raw.decode(errors="replace").strip()
+            if not line:
+                continue
+            try:
+                yield json.loads(line)
+            except json.JSONDecodeError:
+                # Log-only — malformed lines shouldn't kill a running crawl.
+                logger.warning("rust crawler emitted non-JSON line: %s", line[:200])
+    finally:
+        rc = await proc.wait()
+        if rc != 0:
+            # Surface a final failure event so callers know something went wrong.
+            stderr_bytes = await proc.stderr.read() if proc.stderr else b""
+            stderr = stderr_bytes.decode(errors="replace").strip()
+            logger.error("rust crawler exited %d: %s", rc, stderr[:500])
+            yield {
+                "type": "page",
+                "url": base_url,
+                "status": "failed",
+                "error": f"rust crawler exited with code {rc}",
+            }
+
+
+# ── Concurrent HTTP crawler ──────────────────────────────────────────────────
+
+async def _crawl_with_httpx(
+    base_url: str,
+    max_pages: int,
+    max_depth: int,
+    concurrency: int = DEFAULT_CONCURRENCY,
+) -> AsyncGenerator[dict, None]:
+    """
+    Concurrent BFS crawler:
+      - Sitemap-first when available (fastest path for big sites).
+      - Otherwise: N workers pull from a shared queue, semaphore caps in-flight
+        HTTP requests, workers discover more URLs and push them back.
+      - Content-hash dedup prevents processing the same page under different
+        querystrings.
+
+    Emits the same event shape as the serial version — no downstream changes.
+    """
+    # State shared across workers.
+    visited: set[str] = set()               # normalized URLs we've queued
+    content_hashes: set[str] = set()        # bodies we've already yielded
+    visited_lock = asyncio.Lock()
+
+    # Result & progress channel — workers push, generator drains + yields.
+    events: asyncio.Queue[Optional[dict]] = asyncio.Queue()
+
+    # Bounded semaphore controls HTTP concurrency without blocking discovery.
+    sem = asyncio.Semaphore(concurrency)
+
+    # BFS work queue: (url, depth). None-item is a shutdown sentinel.
+    work: asyncio.Queue = asyncio.Queue()
+
+    async with httpx.AsyncClient(
+        follow_redirects=True,
+        timeout=REQUEST_TIMEOUT,
+        headers={"User-Agent": "AugnovoBot/1.0 (+https://augnovo.com/bot-info)"},
+        limits=httpx.Limits(max_connections=concurrency * 2, max_keepalive_connections=concurrency),
+    ) as client:
+
+        # ── Seed the queue ───────────────────────────────────────────────
+        # Try sitemap first — bypasses BFS discovery for well-structured sites.
+        sitemap_urls = await discover_sitemap_urls(base_url, max_pages)
+        if sitemap_urls:
+            await events.put({"type": "status", "message": f"Sitemap found ({len(sitemap_urls)} URLs)…"})
+            for u in sitemap_urls[:max_pages]:
+                norm = _normalize_url(u)
+                if norm not in visited and _is_indexable_url(u):
+                    visited.add(norm)
+                    work.put_nowait((u, 0))
+        else:
+            work.put_nowait((base_url, 0))
+            visited.add(_normalize_url(base_url))
+
+        completed = 0
+        stop = asyncio.Event()
+
+        async def worker(worker_id: int):
+            nonlocal completed
+            while not stop.is_set():
+                try:
+                    url, depth = await asyncio.wait_for(work.get(), timeout=0.5)
+                except asyncio.TimeoutError:
+                    # No work available right now. If every worker's idle AND
+                    # the queue is empty, we're done.
+                    if work.qsize() == 0:
+                        return
+                    continue
+
+                if completed >= max_pages:
+                    stop.set()
+                    return
+
+                async with sem:
+                    result = await _fetch_and_parse(client, url, depth, max_depth, base_url)
+
+                # Emit page result.
+                if result["page_event"]["status"] == "crawled":
+                    # Content-hash dedup + strict max_pages check under the lock
+                    # so racing workers can't collectively overshoot the plan cap.
+                    h = result["page_event"]["content_hash"]
+                    async with visited_lock:
+                        if h in content_hashes:
+                            continue
+                        if completed >= max_pages:
+                            stop.set()
+                            return
+                        content_hashes.add(h)
+                        completed += 1
+                    await events.put(result["page_event"])
+                else:
+                    await events.put(result["page_event"])
+
+                # Enqueue newly discovered links (respecting depth + dedup).
+                for link in result["discovered_links"]:
+                    if completed >= max_pages:
+                        break
+                    norm = _normalize_url(link)
+                    async with visited_lock:
+                        if norm in visited:
+                            continue
+                        visited.add(norm)
+                    work.put_nowait((link, depth + 1))
+
+                # Progress heartbeat.
+                await events.put({
+                    "type": "progress",
+                    "crawled": completed,
+                    "total": min(completed + work.qsize(), max_pages),
+                })
+
+        # Spin up the worker pool.
+        workers = [asyncio.create_task(worker(i)) for i in range(concurrency)]
+
+        # Drain events as workers produce them; stop when all workers finish.
+        drain_task = asyncio.create_task(_await_all_and_close(workers, events))
+
+        while True:
+            item = await events.get()
+            if item is None:
+                break
+            yield item
+
+        await drain_task
+
+
+async def _fetch_and_parse(
+    client: httpx.AsyncClient,
+    url: str,
+    depth: int,
+    max_depth: int,
+    base_url: str,
+) -> dict:
+    """
+    Single-page fetch + extract. Returns:
+        {
+          "page_event": {...},         # the dict we'll yield to callers
+          "discovered_links": [...],   # only populated for successful HTML pages
+        }
+    """
+    discovered: list[str] = []
+    try:
+        resp = await client.get(url)
+        if resp.status_code != 200:
+            return {
+                "page_event": {"type": "page", "url": url, "status": "failed", "error": f"HTTP {resp.status_code}"},
+                "discovered_links": discovered,
+            }
+        if "text/html" not in resp.headers.get("content-type", ""):
+            return {
+                "page_event": {"type": "page", "url": url, "status": "failed", "error": "not html"},
+                "discovered_links": discovered,
+            }
+
+        html = resp.text
+        title = _extract_title(html)
+        markdown = _html_to_markdown(html)
+        word_count = len(markdown.split())
+
+        if word_count < MIN_WORD_COUNT:
+            return {
+                "page_event": {"type": "page", "url": url, "status": "failed", "error": f"too little content ({word_count} words)"},
+                "discovered_links": discovered,
+            }
+
+        content_hash = hashlib.sha256(markdown.encode()).hexdigest()
+
+        # Discover links for BFS (only if we're allowed to go deeper).
+        if depth < max_depth:
+            for link_url in _extract_links(html, url):
+                if _is_same_domain(base_url, link_url) and _is_indexable_url(link_url):
+                    discovered.append(link_url)
+
+        return {
+            "page_event": {
+                "type": "page",
+                "url": url,
+                "title": title,
+                "markdown": markdown,
+                "word_count": word_count,
+                "content_hash": content_hash,
+                "status": "crawled",
+            },
+            "discovered_links": discovered,
+        }
+    except Exception as e:
+        logger.warning(f"crawl fail {url}: {e}")
+        return {
+            "page_event": {"type": "page", "url": url, "status": "failed", "error": str(e)},
+            "discovered_links": discovered,
+        }
+
+
+async def _await_all_and_close(workers: list[asyncio.Task], events: asyncio.Queue):
+    """Wait for the worker pool to drain, then post the sentinel."""
+    try:
+        await asyncio.gather(*workers, return_exceptions=True)
+    finally:
+        await events.put(None)
+
+
+# ── Crawl4AI path (JS rendering) — kept mostly as-is; JS render dominates ─────
+
 async def _crawl_with_crawl4ai(
     base_url: str, max_pages: int, max_depth: int
 ) -> AsyncGenerator[dict, None]:
-    """Crawl using crawl4ai with full JS rendering."""
+    """Crawl using crawl4ai with full JS rendering. Serial per-page because
+    Playwright browser instances are heavy — trying to parallelize them causes
+    memory explosions on the AI service host. If we ever need more throughput
+    here, spawn multiple browser contexts or scale horizontally."""
     from crawl4ai import AsyncWebCrawler, BrowserConfig, CrawlerRunConfig
 
     browser_config = BrowserConfig(headless=True)
@@ -76,29 +409,34 @@ async def _crawl_with_crawl4ai(
         exclude_external_links=True,
     )
 
-    visited = set()
-    queue = [(base_url, 0)]  # (url, depth)
+    visited: set[str] = set()
+    content_hashes: set[str] = set()
+    queue: list[tuple[str, int]] = [(base_url, 0)]
 
     async with AsyncWebCrawler(config=browser_config) as crawler:
         while queue and len(visited) < max_pages:
             url, depth = queue.pop(0)
             normalized = _normalize_url(url)
-
             if normalized in visited:
                 continue
             visited.add(normalized)
 
             try:
                 result = await crawler.arun(url=url, config=crawl_config)
-
                 if not result.success:
-                    yield {"type": "page", "url": url, "status": "failed", "error": "Crawl failed"}
+                    yield {"type": "page", "url": url, "status": "failed", "error": "crawl4ai returned no result"}
                     continue
 
-                markdown = result.markdown_v2.fit_markdown if hasattr(result, 'markdown_v2') and result.markdown_v2 else result.markdown or ""
+                markdown = (
+                    result.markdown_v2.fit_markdown
+                    if hasattr(result, "markdown_v2") and result.markdown_v2
+                    else result.markdown or ""
+                )
                 title = result.metadata.get("title", "") if result.metadata else ""
-
-                content_hash = hashlib.md5(markdown.encode()).hexdigest()
+                content_hash = hashlib.sha256(markdown.encode()).hexdigest()
+                if content_hash in content_hashes:
+                    continue
+                content_hashes.add(content_hash)
                 word_count = len(markdown.split())
 
                 yield {
@@ -111,16 +449,13 @@ async def _crawl_with_crawl4ai(
                     "status": "crawled",
                 }
 
-                # Discover new links
                 if depth < max_depth and result.links:
-                    internal_links = result.links.get("internal", [])
-                    for link in internal_links:
+                    for link in result.links.get("internal", []):
                         link_url = link.get("href", "") if isinstance(link, dict) else str(link)
                         abs_url = urljoin(url, link_url)
                         norm = _normalize_url(abs_url)
                         if norm not in visited and _is_same_domain(base_url, abs_url) and _is_indexable_url(abs_url):
                             queue.append((abs_url, depth + 1))
-
             except Exception as e:
                 logger.error(f"Error crawling {url}: {e}")
                 yield {"type": "page", "url": url, "status": "failed", "error": str(e)}
@@ -128,69 +463,7 @@ async def _crawl_with_crawl4ai(
             yield {"type": "progress", "crawled": len(visited), "total": len(visited) + len(queue)}
 
 
-async def _crawl_with_httpx(
-    base_url: str, max_pages: int, max_depth: int
-) -> AsyncGenerator[dict, None]:
-    """Lightweight HTTP-only crawler (no JS rendering). Good fallback."""
-    visited = set()
-    queue = [(base_url, 0)]
-
-    async with httpx.AsyncClient(follow_redirects=True, timeout=30, headers={
-        "User-Agent": "AugnovoBot/1.0 (website indexing)"
-    }) as client:
-        while queue and len(visited) < max_pages:
-            url, depth = queue.pop(0)
-            normalized = _normalize_url(url)
-
-            if normalized in visited:
-                continue
-            visited.add(normalized)
-
-            try:
-                resp = await client.get(url)
-                if resp.status_code != 200:
-                    yield {"type": "page", "url": url, "status": "failed", "error": f"HTTP {resp.status_code}"}
-                    continue
-
-                content_type = resp.headers.get("content-type", "")
-                if "text/html" not in content_type:
-                    continue
-
-                html = resp.text
-                title = _extract_title(html)
-                markdown = _html_to_markdown(html)
-                content_hash = hashlib.md5(markdown.encode()).hexdigest()
-                word_count = len(markdown.split())
-
-                if word_count < 30:
-                    continue
-
-                yield {
-                    "type": "page",
-                    "url": url,
-                    "title": title,
-                    "markdown": markdown,
-                    "word_count": word_count,
-                    "content_hash": content_hash,
-                    "status": "crawled",
-                }
-
-                # Discover links
-                if depth < max_depth:
-                    for link_url in _extract_links(html, url):
-                        norm = _normalize_url(link_url)
-                        if norm not in visited and _is_same_domain(base_url, link_url) and _is_indexable_url(link_url):
-                            queue.append((link_url, depth + 1))
-
-            except Exception as e:
-                logger.error(f"Error crawling {url}: {e}")
-                yield {"type": "page", "url": url, "status": "failed", "error": str(e)}
-
-            yield {"type": "progress", "crawled": len(visited), "total": len(visited) + len(queue)}
-
-            # Polite delay
-            await asyncio.sleep(1)
-
+# ── URL utilities (unchanged) ────────────────────────────────────────────────
 
 def _normalize_url(url: str) -> str:
     parsed = urlparse(url)
@@ -219,7 +492,7 @@ def _extract_title(html: str) -> str:
 
 
 def _extract_links(html: str, base_url: str) -> list[str]:
-    links = []
+    links: list[str] = []
     for match in re.finditer(r'<a[^>]+href=["\']([^"\']+)["\']', html, re.IGNORECASE):
         href = match.group(1)
         abs_url = urljoin(base_url, href)
@@ -228,28 +501,25 @@ def _extract_links(html: str, base_url: str) -> list[str]:
 
 
 def _html_to_markdown(html: str) -> str:
-    """Basic HTML to text extraction — strips tags, keeps text structure."""
-    # Remove script, style, nav, footer, header
+    """HTML → text with rough structure preserved. Cheap regex approach;
+    good enough for crawl-time extraction. If quality becomes a problem,
+    swap in `trafilatura` (~2ms/page)."""
     for tag in ['script', 'style', 'nav', 'footer', 'header', 'aside']:
         html = re.sub(rf'<{tag}[^>]*>.*?</{tag}>', '', html, flags=re.IGNORECASE | re.DOTALL)
 
-    # Convert headings
     for i in range(1, 7):
         html = re.sub(rf'<h{i}[^>]*>(.*?)</h{i}>', rf'\n{"#" * i} \1\n', html, flags=re.IGNORECASE | re.DOTALL)
 
-    # Convert paragraphs and line breaks
     html = re.sub(r'<br\s*/?>', '\n', html, flags=re.IGNORECASE)
     html = re.sub(r'<p[^>]*>(.*?)</p>', r'\n\1\n', html, flags=re.IGNORECASE | re.DOTALL)
     html = re.sub(r'<li[^>]*>(.*?)</li>', r'\n- \1', html, flags=re.IGNORECASE | re.DOTALL)
 
-    # Strip all remaining tags
     text = re.sub(r'<[^>]+>', '', html)
-
-    # Clean up whitespace
     lines = [line.strip() for line in text.split('\n')]
     text = '\n'.join(line for line in lines if line)
 
-    # Decode entities
-    text = text.replace('&amp;', '&').replace('&lt;', '<').replace('&gt;', '>').replace('&nbsp;', ' ').replace('&#39;', "'").replace('&quot;', '"')
-
+    text = (
+        text.replace('&amp;', '&').replace('&lt;', '<').replace('&gt;', '>')
+            .replace('&nbsp;', ' ').replace('&#39;', "'").replace('&quot;', '"')
+    )
     return text.strip()

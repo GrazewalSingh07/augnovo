@@ -1,9 +1,8 @@
 const path = require('path');
 const fs = require('fs');
-const axios = require('axios');
 const FormData = require('form-data');
 const { Bot, Document, TokenUsage } = require('@augnovo/db');
-const { AI_SERVICE_URL } = require('../config');
+const { aiPost } = require('./aiServiceClient');
 const { uploadToS3 } = require('../utils/s3');
 
 const uploadDir = path.join(__dirname, '../../uploads');
@@ -60,7 +59,7 @@ const processDocument = async (doc, file, botId) => {
       contentType: file.mimetype,
     });
     form.append('bot_id', botId);
-    const { data } = await axios.post(`${AI_SERVICE_URL}/index`, form, {
+    const { data } = await aiPost('/index', form, {
       headers: form.getHeaders(),
       timeout: 300000,
     });
@@ -133,7 +132,7 @@ const reprocess = async (docId, botId, userId) => {
   // Re-index via AI service using S3 URL
   (async () => {
     try {
-      const { data } = await axios.post(`${AI_SERVICE_URL}/index-url`, {
+      const { data } = await aiPost('/index-url', {
         url: doc.fileUrl,
         bot_id: botId.toString(),
         filename: doc.originalName,

@@ -1,6 +1,5 @@
-const axios = require('axios');
 const { Session, Message } = require('@augnovo/db');
-const { AI_SERVICE_URL } = require('../config');
+const { aiPost } = require('../services/aiServiceClient');
 
 const IDLE_MINUTES = 15;      // consider a session "ended" once idle this long
 const MAX_MESSAGES = 40;      // don't send massive histories to /summarize
@@ -38,8 +37,8 @@ const summarizeIdleSessions = async () => {
       if (msgs.length < 2) continue;
 
       const conversation = formatConversation(msgs);
-      const { data } = await axios.post(
-        `${AI_SERVICE_URL}/summarize`,
+      const { data } = await aiPost(
+        '/summarize',
         { conversation },
         { timeout: 20000 },
       );

@@ -58,7 +58,7 @@ jobs:
 
       - name: Build & push AI service image
         run: |
-          docker build -t $ECR_REGISTRY/augnovo-ai-service:latest -t $ECR_REGISTRY/augnovo-ai-service:${{ github.sha }} -f apps/ai-service/Dockerfile apps/ai-service
+          docker build -t $ECR_REGISTRY/augnovo-ai-service:latest -t $ECR_REGISTRY/augnovo-ai-service:${{ github.sha }} -f apps/ai-service/Dockerfile .
           docker push $ECR_REGISTRY/augnovo-ai-service:latest
           docker push $ECR_REGISTRY/augnovo-ai-service:${{ github.sha }}
 

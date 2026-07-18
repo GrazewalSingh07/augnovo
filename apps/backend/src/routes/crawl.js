@@ -1,10 +1,9 @@
 const express = require('express');
-const axios = require('axios');
 const { CrawlJob, CrawledPage, Document, Bot } = require('@augnovo/db');
 const { protect } = require('../middleware/auth');
 const { getForUser } = require('../services/entitlementsService');
 const botService = require('../services/botService');
-const { AI_SERVICE_URL } = require('../config');
+const { aiPost } = require('../services/aiServiceClient');
 const { estimateCost } = require('../utils/tokenCost');
 const { TokenUsage } = require('@augnovo/db');
 
@@ -43,7 +42,7 @@ router.post('/:botId/crawl', async (req, res) => {
     // requested 100 pages knows we're only crawling their plan limit.
     res.write(JSON.stringify({ type: 'status', message: `Crawling up to ${effectiveMax} pages…`, planCap, requested: maxPages }) + '\n');
 
-    const aiRes = await axios.post(`${AI_SERVICE_URL}/crawl`, {
+    const aiRes = await aiPost('/crawl', {
       url,
       bot_id: bot._id.toString(),
       max_pages: job.maxPages,
@@ -160,7 +159,7 @@ router.post('/:botId/crawl/index', async (req, res) => {
   const siteHost = sample.host;
 
   try {
-    const { data } = await axios.post(`${AI_SERVICE_URL}/crawl/index-site`, {
+    const { data } = await aiPost('/crawl/index-site', {
       bot_id: bot._id.toString(),
       site_url: siteUrl,
       pages: usable.map(p => ({ url: p.url, title: p.title, markdown: p.markdown })),

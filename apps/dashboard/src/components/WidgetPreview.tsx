@@ -114,19 +114,21 @@ export default function WidgetPreview({
   const [input, setInput] = useState('');
   const [leadFields, setLeadFields] = useState<Record<string, string>>({});
   const [leadSubmitted, setLeadSubmitted] = useState(false);
+  const [leadSkipped, setLeadSkipped] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   const isOpen = alwaysOpen || (externalOpen !== undefined ? externalOpen : internalOpen);
   const streaming = externalStreaming ?? false;
-  const displayMessages = previewMessages || externalMessages || [];
+  const rawMessages = previewMessages || externalMessages || [];
 
   // Match widget-host EmbedPage's trigger: once the visitor has sent enough
   // messages (default 3), reveal the lead form once. Preview mode also honors
   // this so bot creators can test the form flow from the dashboard.
-  const userMessageCount = displayMessages.filter((m) => m.role === 'user').length;
+  const userMessageCount = rawMessages.filter((m) => m.role === 'user').length;
   const shouldShowLead =
     !!leadCapture?.enabled &&
     !leadSubmitted &&
+    !leadSkipped &&
     userMessageCount >= (leadCapture.askAfterMessages ?? 3);
 
   const theme = useMemo<Required<WidgetTheme>>(() => ({
@@ -141,6 +143,16 @@ export default function WidgetPreview({
     welcomeMessage: 'Hi! How can I help you?',
     ...themeProp,
   }), [themeProp]);
+
+  // Prepend the welcome message as the first bot bubble so visitors see it
+  // when the chat opens (rather than a subtle gray text that vanishes the
+  // moment they type). Purely a UI concern — this synthetic message is NOT
+  // sent to the AI service; the real conversation still starts from rawMessages.
+  const displayMessages = useMemo(() => {
+    const welcome = (theme.welcomeMessage || '').trim();
+    if (!welcome) return rawMessages;
+    return [{ role: 'assistant' as const, content: welcome, time: '' }, ...rawMessages];
+  }, [rawMessages, theme.welcomeMessage]);
 
   const cssVars = {
     '--aw-primary': theme.primaryColor,
@@ -236,8 +248,8 @@ export default function WidgetPreview({
 
         {/* Messages */}
         <div className="flex-1 overflow-y-auto p-4 space-y-3" style={{ maxHeight: messagesMaxHeight }}>
-          {displayMessages.length === 0 && (
-            <p className="text-center text-sm opacity-50 py-6">{theme.welcomeMessage}</p>
+          {displayMessages.length === 0 && !theme.welcomeMessage && (
+            <p className="text-center text-sm opacity-50 py-6">How can I help?</p>
           )}
           {displayMessages.map((msg, i) => {
             const isUser = msg.role === 'user';
@@ -266,13 +278,15 @@ export default function WidgetPreview({
                       isUser ? msg.content : <BotMessage content={msg.content} />
                     ) : (
                       streaming && !isUser && i === displayMessages.length - 1 ? (
-                        <span className="flex items-center gap-2">
-                          <span className="flex gap-1">
-                            <span className="w-1.5 h-1.5 rounded-full bg-current aw-bounce" />
-                            <span className="w-1.5 h-1.5 rounded-full bg-current aw-bounce [animation-delay:0.15s]" />
-                            <span className="w-1.5 h-1.5 rounded-full bg-current aw-bounce [animation-delay:0.3s]" />
-                          </span>
-                          {status && <span className="text-xs opacity-70">{status}</span>}
+                        // Bouncing dots only — the AI service used to emit
+                        // status labels like "Looking through your knowledge…"
+                        // but those leaked internal RAG steps to end visitors
+                        // (D2C product, not admin-only preview). Killed at the
+                        // source; the dots stay for perceived responsiveness.
+                        <span className="flex gap-1">
+                          <span className="w-1.5 h-1.5 rounded-full bg-current aw-bounce" />
+                          <span className="w-1.5 h-1.5 rounded-full bg-current aw-bounce [animation-delay:0.15s]" />
+                          <span className="w-1.5 h-1.5 rounded-full bg-current aw-bounce [animation-delay:0.3s]" />
                         </span>
                       ) : null
                     )}
@@ -360,7 +374,7 @@ export default function WidgetPreview({
                   </button>
                   <button
                     type="button"
-                    onClick={() => { setLeadSubmitted(true); setLeadFields({}); }}
+                    onClick={() => { setLeadSkipped(true); setLeadFields({}); }}
                     className="rounded-lg py-1.5 px-3 text-xs opacity-50 hover:opacity-80"
                     style={{ color: 'var(--aw-text)' }}
                   >

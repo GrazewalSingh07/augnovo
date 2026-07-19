@@ -98,10 +98,12 @@ async def chat_stream(
         yield "I'm not set up with any knowledge yet. Please contact the site owner for assistance."
         return
 
-    # Short status pings the widget renders as loading labels before the first
-    # real answer chunk arrives. Format: `[STATUS]text\n`. The backend proxy
-    # picks these off the stream and forwards them as SSE `status` events.
-    yield "[STATUS]Looking through your knowledge…\n"
+    # Note: this used to yield `[STATUS]text` markers ("Looking through your
+    # knowledge…", "Searching relevant content…") that the backend parser
+    # surfaced to the widget. Removed — this widget is customer-facing (D2C
+    # embedded on client sites), and leaking internal RAG steps looks wrong
+    # to end visitors. The bouncing typing dots handle "we're working on it"
+    # UX without exposing internals.
 
     target_docs = doc_ids if doc_ids else list(client.documents.keys())
 
@@ -149,8 +151,6 @@ async def chat_stream(
     if condb_results:
         # ConDB found results — skip agentic loop, answer from context
         logger.info(f"ConDB returned {len(condb_results)} chunks, skipping agentic loop")
-        yield f"[STATUS]Reading {len(condb_results)} relevant section{'s' if len(condb_results) != 1 else ''}…\n"
-
         # Token budget: cap context at ~3000 chars (~750 tokens)
         context_text = ""
         for c in condb_results:
@@ -192,8 +192,6 @@ async def chat_stream(
         # Track token usage across all LLM calls
         total_input_tokens = 0
         total_output_tokens = 0
-
-        yield "[STATUS]Searching relevant content…\n"
 
         # Agentic loop — LLM navigates PageIndex tree via tool calls
         max_iterations = 10
@@ -238,8 +236,6 @@ async def chat_stream(
                 {"type": "text", "text": messages[0]["content"], "cache_control": {"type": "ephemeral"}}
             ],
         }
-
-    yield "[STATUS]Writing response…\n"
 
     # Stream the final answer — capture exact tokens from final chunk
     full_answer = ""

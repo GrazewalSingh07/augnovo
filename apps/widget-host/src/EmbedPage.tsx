@@ -90,6 +90,9 @@ export default function EmbedPage() {
   const [status, setStatus] = useState('');
   const [sessionId] = useState(() => `s_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);
   const [leadSubmitted, setLeadSubmitted] = useState(false);
+  // Skip is separate from Submit so we can suppress the "Thanks — we'll be in
+  // touch." toast when the visitor explicitly declined to leave details.
+  const [leadSkipped, setLeadSkipped] = useState(false);
   const [showLeadForm, setShowLeadForm] = useState(false);
   const [leadForm, setLeadForm] = useState<Record<string, string>>({});
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -124,7 +127,7 @@ export default function EmbedPage() {
   }, [messages, showLeadForm]);
 
   const userMessageCount = messages.filter((m) => m.role === 'user').length;
-  const shouldShowLead = config?.leadCapture?.enabled && !leadSubmitted && userMessageCount >= (config.leadCapture.askAfterMessages ?? 3);
+  const shouldShowLead = config?.leadCapture?.enabled && !leadSubmitted && !leadSkipped && userMessageCount >= (config.leadCapture.askAfterMessages ?? 3);
 
   useEffect(() => {
     if (shouldShowLead && !showLeadForm) setShowLeadForm(true);
@@ -265,13 +268,22 @@ export default function EmbedPage() {
           </div>
         </div>
 
-        {/* Messages */}
+        {/* Messages — welcome message prepended as a real bot bubble so
+            it stays visible after the visitor starts chatting. Not sent to
+            the AI service; UI-only. */}
         <div className="flex-1 overflow-y-auto p-4 space-y-3" style={{ maxHeight: 380 }}>
-          {messages.length === 0 && <p className="text-center text-sm opacity-50 py-6">{theme.welcomeMessage}</p>}
-          {messages.map((msg, i) => {
+          {(() => {
+            const welcome = (theme.welcomeMessage || '').trim();
+            const displayMessages = welcome
+              ? [{ role: 'assistant' as const, content: welcome }, ...messages]
+              : messages;
+            const realCount = messages.length;
+            return displayMessages.map((msg, i) => {
             const isUser = msg.role === 'user';
-            const isLastBot = !isUser && i === messages.length - 1;
-            const showFeedback = !isUser && msg.content && !(streaming && isLastBot);
+            // "isLastBot" for streaming/typing purposes tracks the REAL last
+            // bot message (not the injected welcome).
+            const isLastBot = !isUser && i === displayMessages.length - 1 && realCount > 0;
+            const showFeedback = !isUser && msg.content && !(streaming && isLastBot) && !(welcome && i === 0);
             const avatar = !isUser && (
               theme.avatarUrl
                 ? <img src={theme.avatarUrl} alt="" className="w-7 h-7 rounded-full object-cover shrink-0" />
@@ -293,13 +305,13 @@ export default function EmbedPage() {
                   {msg.content ? (
                     isUser ? msg.content : <BotMessage content={msg.content} />
                   ) : streaming && isLastBot ? (
-                    <span className="flex items-center gap-2">
-                      <span className="flex gap-1">
-                        <span className="w-1.5 h-1.5 rounded-full bg-current aw-bounce" />
-                        <span className="w-1.5 h-1.5 rounded-full bg-current aw-bounce [animation-delay:0.15s]" />
-                        <span className="w-1.5 h-1.5 rounded-full bg-current aw-bounce [animation-delay:0.3s]" />
-                      </span>
-                      {status && <span className="text-xs opacity-70">{status}</span>}
+                    // Bouncing dots only — no status text. The AI service
+                    // used to emit "Looking through your knowledge…" style
+                    // labels; removed because this widget is customer-facing.
+                    <span className="flex gap-1">
+                      <span className="w-1.5 h-1.5 rounded-full bg-current aw-bounce" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-current aw-bounce [animation-delay:0.15s]" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-current aw-bounce [animation-delay:0.3s]" />
                     </span>
                   ) : null}
                 </div>
@@ -328,7 +340,8 @@ export default function EmbedPage() {
                 </div>
               </div>
             );
-          })}
+          });
+          })()}
           {showLeadForm && (
             <div className="rounded-xl p-3 space-y-2" style={{ backgroundColor: theme.botBubbleColor }}>
               <p className="text-xs opacity-70">{config?.leadCapture?.title || 'Want us to follow up? Leave your details (optional)'}</p>
@@ -357,7 +370,7 @@ export default function EmbedPage() {
               })}
               <div className="flex gap-2">
                 <button onClick={submitLead} className="flex-1 rounded-lg py-1.5 text-xs font-medium" style={{ backgroundColor: theme.primaryColor, color: theme.textColor }}>Submit</button>
-                <button onClick={() => { setShowLeadForm(false); setLeadSubmitted(true); }} className="rounded-lg py-1.5 px-3 text-xs opacity-50 hover:opacity-80">Skip</button>
+                <button onClick={() => { setShowLeadForm(false); setLeadSkipped(true); }} className="rounded-lg py-1.5 px-3 text-xs opacity-50 hover:opacity-80">Skip</button>
               </div>
             </div>
           )}

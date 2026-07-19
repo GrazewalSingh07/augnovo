@@ -27,17 +27,25 @@ jobs:
       - name: Login to ECR
         uses: aws-actions/amazon-ecr-login@v2
 
-      - name: Build & push backend image
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+
+      # Multi-arch build (amd64 + arm64) so we can flip ECS task defs to
+      # Graviton (ARM) for ~20% Fargate savings without a coordinated deploy —
+      # the x86 image stays available for any task def that still specifies it.
+      - name: Build & push backend image (multi-arch)
         run: |
-          docker build -t $ECR_REGISTRY/augnovo-backend:latest -t $ECR_REGISTRY/augnovo-backend:${{ github.sha }} -f apps/backend/Dockerfile .
-          docker push $ECR_REGISTRY/augnovo-backend:latest
-          docker push $ECR_REGISTRY/augnovo-backend:${{ github.sha }}
+          docker buildx build \
+            --platform linux/amd64,linux/arm64 \
+            -t $ECR_REGISTRY/augnovo-backend:latest \
+            -t $ECR_REGISTRY/augnovo-backend:${{ github.sha }} \
+            -f apps/backend/Dockerfile \
+            --push \
+            .
 
       - name: Deploy backend to ECS
         run: |
           aws ecs update-service --cluster $ECS_CLUSTER --service augnovo-backend --force-new-deployment
-        # Note: VERCEL_TOKEN and VERCEL_PROJECT_ID must be set in the ECS task definition
-        # for custom domain management to work in production
 
   # ── Build & push AI service image, then deploy ───────────────────
   deploy-ai-service:
@@ -56,11 +64,18 @@ jobs:
       - name: Login to ECR
         uses: aws-actions/amazon-ecr-login@v2
 
-      - name: Build & push AI service image
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build & push AI service image (multi-arch)
         run: |
-          docker build -t $ECR_REGISTRY/augnovo-ai-service:latest -t $ECR_REGISTRY/augnovo-ai-service:${{ github.sha }} -f apps/ai-service/Dockerfile .
-          docker push $ECR_REGISTRY/augnovo-ai-service:latest
-          docker push $ECR_REGISTRY/augnovo-ai-service:${{ github.sha }}
+          docker buildx build \
+            --platform linux/amd64,linux/arm64 \
+            -t $ECR_REGISTRY/augnovo-ai-service:latest \
+            -t $ECR_REGISTRY/augnovo-ai-service:${{ github.sha }} \
+            -f apps/ai-service/Dockerfile \
+            --push \
+            .
 
       - name: Deploy AI service to ECS
         run: |

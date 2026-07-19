@@ -10,6 +10,7 @@
     "@augnovo/db": "*",
     "@aws-sdk/client-s3": "^3.1072.0",
     "@aws-sdk/client-ses": "^3.1079.0",
+    "@sentry/node": "^10.66.0",
     "axios": "^1.7.2",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",

@@ -1,5 +1,18 @@
 require('dotenv').config();
 require('express-async-errors');
+
+// Sentry MUST be initialized before requiring express (patches its internals
+// for stack trace fidelity). No-ops when SENTRY_DSN is unset — safe in dev.
+const Sentry = require('@sentry/node');
+if (process.env.SENTRY_DSN) {
+  Sentry.init({
+    dsn: process.env.SENTRY_DSN,
+    environment: process.env.NODE_ENV || 'development',
+    tracesSampleRate: Number(process.env.SENTRY_TRACES_SAMPLE_RATE || 0.1),
+    release: process.env.SENTRY_RELEASE,
+  });
+}
+
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
@@ -46,6 +59,13 @@ app.use('/api/bots',      require('./routes/crawl'));
 app.use('/api/bots/:botId/gdpr', require('./routes/gdpr'));
 app.use('/api/portal',    require('./routes/portal'));
 app.use('/api',           require('./routes/team'));
+
+// Sentry error handler — before the app's errorHandler so it captures first.
+// @sentry/node v8 auto-installs the handler when init is called, but calling
+// setupExpressErrorHandler explicitly is safer for older versions.
+if (process.env.SENTRY_DSN && Sentry.setupExpressErrorHandler) {
+  Sentry.setupExpressErrorHandler(app);
+}
 
 app.use(errorHandler);
 

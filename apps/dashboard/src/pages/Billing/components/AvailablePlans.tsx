@@ -67,7 +67,6 @@ export default function AvailablePlans() {
               ...(plan.features?.analytics !== 'none' ? [`${plan.features.analytics.charAt(0).toUpperCase() + plan.features.analytics.slice(1)} analytics`] : []),
               ...(plan.features?.support !== 'community' ? [`${plan.features.support.charAt(0).toUpperCase() + plan.features.support.slice(1)} support`] : []),
               ...(plan.features?.customBranding ? ['Custom branding'] : []),
-              ...(plan.features?.apiAccess ? ['API access'] : []),
               ...(plan.features?.slaGuarantee ? ['SLA guarantee'] : []),
             ]}
             interval={billing === 'annually' ? 'yearly' : 'monthly'}

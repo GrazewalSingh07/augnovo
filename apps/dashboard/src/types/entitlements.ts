@@ -1,7 +1,6 @@
 export type FeatureName =
   | 'analytics'
   | 'customBranding'
-  | 'apiAccess'
   | 'customDomain'
   | 'clientPortal'
   | 'teamEnabled'
@@ -26,7 +25,6 @@ export interface Entitlements {
     support: 'community' | 'email' | 'priority' | 'dedicated';
     slaGuarantee: boolean;
     customBranding: boolean;
-    apiAccess: boolean;
     customDomain: boolean;
     clientPortal: boolean;
     teamEnabled: boolean;

@@ -20,7 +20,6 @@ const FREE_DEFAULTS = {
     support: 'community',
     slaGuarantee: false,
     customBranding: false,
-    apiAccess: false,
     customDomain: false,
     clientPortal: false,
     teamEnabled: false,

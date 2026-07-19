@@ -12,7 +12,7 @@ const EMPTY_PLAN = {
   },
   features: {
     model: 'haiku', analytics: 'none', support: 'community',
-    slaGuarantee: false, customBranding: false, apiAccess: false,
+    slaGuarantee: false, customBranding: false,
     customDomain: false, clientPortal: false, teamEnabled: false,
   },
   tokenRate: '',
@@ -47,7 +47,6 @@ const LIMIT_FIELDS: { key: keyof typeof EMPTY_PLAN.limits; label: string }[] = [
 const BOOL_FEATURES: { key: keyof typeof EMPTY_PLAN.features; label: string }[] = [
   { key: 'slaGuarantee', label: 'SLA Guarantee' },
   { key: 'customBranding', label: 'Custom Branding' },
-  { key: 'apiAccess', label: 'API Access' },
   { key: 'customDomain', label: 'Custom Domain' },
   { key: 'clientPortal', label: 'Client Portal' },
   { key: 'teamEnabled', label: 'Team Enabled' },

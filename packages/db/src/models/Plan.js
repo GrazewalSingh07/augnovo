@@ -25,7 +25,6 @@ const planSchema = new mongoose.Schema({
     support:                { type: String, enum: ['community', 'email', 'priority', 'dedicated'], default: 'community' },
     slaGuarantee:           { type: Boolean, default: false },
     customBranding:         { type: Boolean, default: false },
-    apiAccess:              { type: Boolean, default: false },
     customDomain:           { type: Boolean, default: false },
     clientPortal:           { type: Boolean, default: false },
     teamEnabled:            { type: Boolean, default: false },

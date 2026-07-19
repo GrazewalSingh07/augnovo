@@ -7,7 +7,6 @@ import { useUpgradeModal } from '@/store/upgradeModalStore';
 const FEATURE_LABEL: Record<string, string> = {
   analytics: 'Analytics',
   customBranding: 'Custom branding',
-  apiAccess: 'API access',
   customDomain: 'Custom domain',
   clientPortal: 'Client portal',
   teamEnabled: 'Team members',

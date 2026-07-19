@@ -11,6 +11,11 @@ const userSchema = new mongoose.Schema({
   // Marked true once the user finishes (or dismisses) the setup coach so it
   // doesn't reappear on other devices / after clearing localStorage.
   onboardingCompleted: { type: Boolean, default: false },
+  // Stripe customer ID — set the first time we start a checkout flow for this
+  // user. Living on User (not Subscription) so we never lose track: abandoned
+  // checkouts, cancelled subs, plan downgrades, etc. all leave this alone.
+  // Prevents the "one Stripe customer per abandoned checkout" leak.
+  stripeCustomerId: { type: String, default: null, index: true },
 }, { timestamps: true });
 
 userSchema.pre('save', async function (next) {

@@ -73,15 +73,24 @@ const createCheckoutSession = async (userId, planId, interval = 'monthly') => {
   const currentSub = await Subscription.findOne({ user: userId, status: 'active' }).populate('plan', 'name price').lean();
   const currentPlan = currentSub?.plan ? { name: currentSub.plan.name, price: currentSub.plan.price } : null;
 
-  // Find or create Stripe customer
-  let customerId;
-  const anySub = await Subscription.findOne({ user: userId, 'stripe.customerId': { $ne: null } });
-  if (anySub?.stripe?.customerId) {
+  // Find or create Stripe customer. Persist on User so abandoned checkouts
+  // don't leak a fresh Stripe customer every click. Fall back to old
+  // Subscription.stripe.customerId for legacy users that predate this field.
+  let customerId = user.stripeCustomerId;
+  if (customerId) {
     try {
-      await stripe.customers.retrieve(anySub.stripe.customerId);
-      customerId = anySub.stripe.customerId;
+      await stripe.customers.retrieve(customerId);
     } catch {
       customerId = null;
+    }
+  }
+  if (!customerId) {
+    const legacy = await Subscription.findOne({ user: userId, 'stripe.customerId': { $ne: null } });
+    if (legacy?.stripe?.customerId) {
+      try {
+        await stripe.customers.retrieve(legacy.stripe.customerId);
+        customerId = legacy.stripe.customerId;
+      } catch {}
     }
   }
   if (!customerId) {
@@ -91,6 +100,12 @@ const createCheckoutSession = async (userId, planId, interval = 'monthly') => {
       metadata: { userId: userId.toString() },
     });
     customerId = customer.id;
+  }
+  // Save on User immediately — before any Stripe Checkout redirect — so an
+  // abandoned checkout still leaves us with a persisted customerId.
+  if (user.stripeCustomerId !== customerId) {
+    user.stripeCustomerId = customerId;
+    await user.save();
   }
 
   // Cancel existing Stripe subscription if upgrading

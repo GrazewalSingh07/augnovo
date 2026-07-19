@@ -113,6 +113,92 @@ jobs:
       - name: Invalidate CloudFront cache
         run: aws cloudfront create-invalidation --distribution-id E2RXMYYIM8V4GK --paths "/*"
 
+  # ── Build & push internal admin backend image, then deploy ───────
+  deploy-internal-backend:
+    runs-on: ubuntu-latest
+    environment: Production
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to ECR
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+
+      # Multi-arch build so we can pick ARM64 on the task def for cheaper
+      # Fargate. Uses the same repo layout as backend: workspace-aware npm ci
+      # with --ignore-scripts to skip husky.
+      - name: Build & push internal-backend image (multi-arch)
+        run: |
+          docker buildx build \
+            --platform linux/amd64,linux/arm64 \
+            -t $ECR_REGISTRY/augnovo-internal-backend:latest \
+            -t $ECR_REGISTRY/augnovo-internal-backend:${{ github.sha }} \
+            -f apps/internal/backend/Dockerfile \
+            --push \
+            .
+
+      # Only redeploy if the service exists. First deploy: uncomment the
+      # aws ecs update-service line after creating the service manually.
+      - name: Deploy internal backend to ECS (skipped until service exists)
+        run: |
+          if aws ecs describe-services --cluster $ECS_CLUSTER --services augnovo-internal-backend --query 'services[?status==`ACTIVE`] | length(@)' --output text | grep -q '^1$'; then
+            aws ecs update-service --cluster $ECS_CLUSTER --service augnovo-internal-backend --force-new-deployment
+          else
+            echo "Service augnovo-internal-backend not yet created — image pushed to ECR, create the service manually and re-run."
+          fi
+
+  # ── Deploy internal admin dashboard to S3 + CloudFront ───────────
+  deploy-internal-dashboard:
+    runs-on: ubuntu-latest
+    environment: Production
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+
+      - name: Build internal dashboard
+        run: npm run build --workspace=apps/internal/dashboard
+        env:
+          VITE_API_URL: ${{ secrets.VITE_INTERNAL_API_URL }}
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      # Bucket + distribution IDs are set as GHA env vars once created manually.
+      - name: Sync to S3
+        run: |
+          if [ -n "${{ vars.INTERNAL_DASHBOARD_S3_BUCKET }}" ]; then
+            aws s3 sync apps/internal/dashboard/dist s3://${{ vars.INTERNAL_DASHBOARD_S3_BUCKET }} --delete
+          else
+            echo "INTERNAL_DASHBOARD_S3_BUCKET var not set — skipping sync. Create bucket + set the var."
+          fi
+
+      - name: Invalidate CloudFront cache
+        run: |
+          if [ -n "${{ vars.INTERNAL_DASHBOARD_CLOUDFRONT_ID }}" ]; then
+            aws cloudfront create-invalidation --distribution-id ${{ vars.INTERNAL_DASHBOARD_CLOUDFRONT_ID }} --paths "/*"
+          else
+            echo "INTERNAL_DASHBOARD_CLOUDFRONT_ID var not set — skipping invalidation."
+          fi
+
   # ── Deploy widget-host to S3 + CloudFront ────────────────────────
   deploy-widget-host:
     runs-on: ubuntu-latest

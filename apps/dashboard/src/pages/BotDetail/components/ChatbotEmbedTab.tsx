@@ -66,33 +66,28 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
 }
 
 function AuthorizedDomains({ bot }: { bot: Bot }) {
-  const [domains, setDomains] = useState<any[]>(bot.allowedDomains || []);
-  const [domainInput, setDomainInput] = useState('');
-  const [showInput, setShowInput] = useState(false);
+  const existing = bot.allowedDomains?.[0]?.domain || '';
+  const existingId = bot.allowedDomains?.[0]?._id;
+  const [domain, setDomain] = useState(existing);
   const [saving, setSaving] = useState(false);
   const { toast } = useToast();
 
-  const addDomain = async () => {
-    const d = domainInput.trim().toLowerCase();
-    if (!d) return;
+  const save = async () => {
+    const d = domain.trim().toLowerCase();
+    if (d === existing) return;
     setSaving(true);
     try {
-      await api.post(`/bots/${bot._id}/domains`, { domain: d });
-      // Update local state immediately
-      setDomains(prev => [...prev, { _id: String(Date.now()), domain: d, addedAt: new Date().toISOString() }]);
-      setDomainInput('');
-      toast(`${d} added`, 'success');
+      if (existingId) {
+        await api.delete(`/bots/${bot._id}/domains/${existingId}`);
+      }
+      if (d) {
+        await api.post(`/bots/${bot._id}/domains`, { domain: d });
+      }
+      toast(d ? `Domain set to ${d}` : 'Domain cleared', 'success');
     } catch (e: any) {
       toast(e.response?.data?.message || 'Failed', 'error');
+      setDomain(existing); // revert on failure
     } finally { setSaving(false); }
-  };
-
-  const removeDomain = async (domainId: string) => {
-    try {
-      await api.delete(`/bots/${bot._id}/domains/${domainId}`);
-      setDomains(prev => prev.filter(x => x._id !== domainId));
-      toast('Domain removed', 'success');
-    } catch { toast('Failed', 'error'); }
   };
 
   return (
@@ -101,56 +96,31 @@ function AuthorizedDomains({ bot }: { bot: Bot }) {
         <div className="w-64 shrink-0 pt-2">
           <div className="flex items-center gap-2 mb-1">
             <div className="w-5 h-5 rounded-full bg-yellow-500/20 flex items-center justify-center text-[10px] text-yellow-400 font-bold">4</div>
-            <h3 className="text-white text-sm font-semibold">Authorized Domains</h3>
+            <h3 className="text-white text-sm font-semibold">Authorized Domain</h3>
           </div>
-          <p className="text-muted text-xs leading-relaxed">Only these domains can load this chatbot. Leave empty to allow all domains.</p>
+          <p className="text-muted text-xs leading-relaxed">One bot loads on one website. Enter the exact domain (no protocol, no path).</p>
         </div>
         <div className="flex-1">
-          <div className="flex justify-end mb-3">
-            {showInput ? (
-              <div className="flex items-center gap-2 w-full">
-                <input
-                  value={domainInput}
-                  onChange={(e) => setDomainInput(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && addDomain()}
-                  placeholder="e.g. yourcompany.com"
-                  className="flex-1 bg-input-bg border border-input-border rounded-xl px-4 py-2.5 text-white text-sm outline-none focus:border-accent/60"
-                />
-                <Button size="sm" onClick={addDomain} loading={saving}>Add</Button>
-                <button onClick={() => { setShowInput(false); setDomainInput(''); }} className="text-muted hover:text-white text-sm px-2">Cancel</button>
-              </div>
-            ) : (
-              <Button variant="outline" size="sm" onClick={() => setShowInput(true)}><Plus size={14} /> Add Domain</Button>
-            )}
+          <div className="flex items-center gap-2">
+            <input
+              value={domain}
+              onChange={(e) => setDomain(e.target.value)}
+              onBlur={save}
+              onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+              placeholder="e.g. yourcompany.com"
+              className="flex-1 bg-input-bg border border-input-border rounded-xl px-4 py-2.5 text-white text-sm outline-none focus:border-accent/60"
+            />
+            <Button size="sm" onClick={save} loading={saving} disabled={domain.trim().toLowerCase() === existing}>Save</Button>
           </div>
-          <div className="border border-border rounded-xl overflow-hidden">
-          <div className="overflow-x-auto">
-          <div className="min-w-[480px]">
-            <div className="grid grid-cols-3 gap-4 px-5 py-3 border-b border-border text-xs text-muted font-medium uppercase tracking-wider">
-              <span>Domain</span><span>Added On</span><span>Action</span>
+          {!domain && (
+            <div className="mt-3 bg-yellow-500/10 border border-yellow-500/20 rounded-lg px-4 py-3 flex items-start gap-3">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-yellow-400 shrink-0 mt-0.5"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0zM12 9v4M12 17h.01"/></svg>
+              <div>
+                <p className="text-yellow-400 text-xs font-semibold mb-0.5">No domain set</p>
+                <p className="text-yellow-400/70 text-xs">The bot won't load on any website until you set the authorized domain.</p>
+              </div>
             </div>
-            {domains.length === 0 ? (
-              <div className="px-5 py-5">
-                <div className="bg-yellow-500/10 border border-yellow-500/20 rounded-lg px-4 py-3 flex items-start gap-3">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-yellow-400 shrink-0 mt-0.5"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0zM12 9v4M12 17h.01"/></svg>
-                  <div>
-                    <p className="text-yellow-400 text-xs font-semibold mb-0.5">No domains configured</p>
-                    <p className="text-yellow-400/70 text-xs">Your bot won't load on any website until you add at least one authorized domain. Add the domains where you want the chatbot to appear.</p>
-                  </div>
-                </div>
-              </div>
-            ) : (
-              domains.map((d: any) => (
-                <div key={d._id} className="grid grid-cols-3 gap-4 px-5 py-3.5 border-b border-border last:border-0 items-center">
-                  <span className="text-white text-sm">{d.domain}</span>
-                  <span className="text-muted text-sm">{new Date(d.addedAt).toLocaleDateString()}</span>
-                  <button onClick={() => removeDomain(d._id)} className="text-muted hover:text-red-400 transition-colors w-fit"><Trash2 size={14} /></button>
-                </div>
-              ))
-            )}
-          </div>{/* end min-w */}
-          </div>{/* end overflow-x-auto */}
-          </div>
+          )}
         </div>
       </div>
     </div>

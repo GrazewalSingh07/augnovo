@@ -1,9 +1,23 @@
 const express = require('express');
+const rateLimit = require('express-rate-limit');
 const { PortalLink, Project, Bot, BotAnalyticsSnapshot, Session, Lead } = require('@augnovo/db');
 const { protect } = require('../middleware/auth');
 const { requireFeature } = require('../middleware/entitlements');
 
 const router = express.Router();
+
+// Rate limit public token routes. Portal tokens are the only credential a
+// client sees for their read-only dashboard — brute-forcing them would be
+// costly for us in DB queries. 60 req/min per IP+token is well above the
+// dashboard's polling rate but low enough to make guessing infeasible.
+const portalTokenLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 60,
+  keyGenerator: (req) => `${req.ip}:${req.params.token || ''}`,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: 'Too many requests. Please slow down.' },
+});
 // Portal management (create/list/toggle/delete links) is gated by the
 // `clientPortal` feature. Public token access below is intentionally NOT gated
 // so existing links keep serving even if the owner later downgrades.
@@ -109,6 +123,9 @@ async function resolvePortalToken(token, res) {
 
   return { link, project, bots };
 }
+
+// All /:token/* routes go through the rate limiter.
+router.use('/:token', portalTokenLimiter);
 
 // GET /api/portal/:token — validate token, return project info + bot list
 router.get('/:token', async (req, res) => {

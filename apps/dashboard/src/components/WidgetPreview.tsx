@@ -241,9 +241,20 @@ export default function WidgetPreview({
           )}
           {displayMessages.map((msg, i) => {
             const isUser = msg.role === 'user';
+            const avatar = !isUser && (
+              theme.avatarUrl
+                ? <img src={theme.avatarUrl} alt="" className="w-7 h-7 rounded-full object-cover shrink-0" />
+                : <div
+                    className="w-7 h-7 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0"
+                    style={{ backgroundColor: 'var(--aw-primary)', color: 'var(--aw-text)' }}
+                  >
+                    {theme.botName?.[0]?.toUpperCase()}
+                  </div>
+            );
             return (
-              <div key={i}>
-                <div className={`max-w-[85%] ${isUser ? 'ml-auto' : ''}`}>
+              <div key={i} className={`flex items-end gap-2 aw-fade-in ${isUser ? 'justify-end' : ''}`}>
+                {avatar}
+                <div className={`max-w-[80%]`}>
                   <div
                     className={`rounded-xl px-3 py-2.5 text-sm leading-relaxed ${isUser ? 'rounded-br-sm' : 'rounded-bl-sm'}`}
                     style={{
@@ -257,31 +268,21 @@ export default function WidgetPreview({
                       streaming && !isUser && i === displayMessages.length - 1 ? (
                         <span className="flex items-center gap-2">
                           <span className="flex gap-1">
-                            <span className="w-1.5 h-1.5 rounded-full bg-current opacity-40 animate-pulse" />
-                            <span className="w-1.5 h-1.5 rounded-full bg-current opacity-40 animate-pulse [animation-delay:0.2s]" />
-                            <span className="w-1.5 h-1.5 rounded-full bg-current opacity-40 animate-pulse [animation-delay:0.4s]" />
+                            <span className="w-1.5 h-1.5 rounded-full bg-current aw-bounce" />
+                            <span className="w-1.5 h-1.5 rounded-full bg-current aw-bounce [animation-delay:0.15s]" />
+                            <span className="w-1.5 h-1.5 rounded-full bg-current aw-bounce [animation-delay:0.3s]" />
                           </span>
                           {status && <span className="text-xs opacity-70">{status}</span>}
                         </span>
                       ) : null
                     )}
                   </div>
+                  {msg.time && (
+                    <div className={`mt-1 ${isUser ? 'text-right' : ''}`}>
+                      <span className="text-[10px] opacity-40">{msg.time}</span>
+                    </div>
+                  )}
                 </div>
-                {msg.time && (
-                  <div className={`flex items-center gap-1.5 mt-1 ${isUser ? 'justify-end' : ''}`}>
-                    {!isUser && (
-                      theme.avatarUrl
-                        ? <img src={theme.avatarUrl} alt="" className="w-4 h-4 rounded-full object-cover" />
-                        : <div
-                            className="w-4 h-4 rounded-full flex items-center justify-center text-[8px] font-bold"
-                            style={{ backgroundColor: 'var(--aw-primary)' }}
-                          >
-                            {theme.botName?.[0]?.toUpperCase()}
-                          </div>
-                    )}
-                    <span className="text-[10px] opacity-40">{msg.time}</span>
-                  </div>
-                )}
               </div>
             );
           })}

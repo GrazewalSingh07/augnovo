@@ -1,8 +1,34 @@
-const { SESClient, SendEmailCommand } = require('@aws-sdk/client-ses');
+const nodemailer = require('nodemailer');
 
-const ses = new SESClient({
-  region: process.env.AWS_SES_REGION || process.env.AWS_REGION || 'us-east-1',
-});
+// Hostinger SMTP (or any SMTP provider). SES was replaced because SES domain
+// verification kept getting stuck in review. Hostinger gives us the sender
+// address that matches the mailbox we already own.
+//
+// Env vars:
+//   SMTP_HOST   — e.g. smtp.hostinger.com
+//   SMTP_PORT   — 465 (SSL) or 587 (STARTTLS)
+//   SMTP_USER   — the mailbox address, e.g. noreply@augnovo.com
+//   SMTP_PASS   — that mailbox's password
+//   SMTP_FROM   — optional; defaults to SMTP_USER
+let cachedTransport = null;
+const getTransport = () => {
+  if (cachedTransport) return cachedTransport;
+  const host = process.env.SMTP_HOST;
+  const port = Number(process.env.SMTP_PORT || 465);
+  if (!host || !process.env.SMTP_USER || !process.env.SMTP_PASS) {
+    return null;
+  }
+  cachedTransport = nodemailer.createTransport({
+    host,
+    port,
+    secure: port === 465,
+    auth: {
+      user: process.env.SMTP_USER,
+      pass: process.env.SMTP_PASS,
+    },
+  });
+  return cachedTransport;
+};
 
 /**
  * Send a transactional HTML email. Fire-and-forget friendly — logs and
@@ -10,19 +36,23 @@ const ses = new SESClient({
  */
 const sendEmail = async ({ to, subject, html, replyTo }) => {
   if (!to) return;
-  const fromEmail = process.env.SES_FROM_EMAIL || 'noreply@augnovo.com';
+  const transport = getTransport();
+  if (!transport) {
+    console.warn(`[email] SMTP not configured — would send "${subject}" to ${to}`);
+    return;
+  }
+  const from = process.env.SMTP_FROM || process.env.SMTP_USER;
   try {
-    await ses.send(new SendEmailCommand({
-      Source: fromEmail,
-      Destination: { ToAddresses: [to] },
-      ReplyToAddresses: replyTo ? [replyTo] : undefined,
-      Message: {
-        Subject: { Data: subject },
-        Body: { Html: { Data: html } },
-      },
-    }));
+    await transport.sendMail({
+      from,
+      to,
+      subject,
+      html,
+      replyTo: replyTo || undefined,
+    });
   } catch (err) {
     console.error(`[email] send to ${to} failed:`, err.message);
+    throw err;
   }
 };
 

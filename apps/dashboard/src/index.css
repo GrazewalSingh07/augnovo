@@ -31,3 +31,18 @@ input:-webkit-autofill:active {
 .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 
+
+/* Chat widget animations — subtle bounce for typing dots, gentle fade for
+   each new message. Used by both the dashboard's WidgetPreview and
+   duplicated into widget-host EmbedPage.tsx (kept in sync manually). */
+@keyframes aw-bounce {
+  0%, 60%, 100% { transform: translateY(0); opacity: 0.4; }
+  30% { transform: translateY(-4px); opacity: 1; }
+}
+.aw-bounce { animation: aw-bounce 1s infinite; }
+
+@keyframes aw-fade-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.aw-fade-in { animation: aw-fade-in 0.25s ease-out; }

@@ -2,6 +2,7 @@ require('dotenv').config();
 require('express-async-errors');
 const express = require('express');
 const cors = require('cors');
+const helmet = require('helmet');
 const { connectDB } = require('@augnovo/db');
 const { PORT, DASHBOARD_URL } = require('./config');
 const errorHandler = require('./middleware/errorHandler');
@@ -9,6 +10,14 @@ const errorHandler = require('./middleware/errorHandler');
 const app = express();
 
 connectDB();
+
+// contentSecurityPolicy off — we serve raw JSON, not HTML pages, and the
+// embed script is loaded from a different origin. crossOriginResourcePolicy
+// off so the widget can fetch from chat.augnovo.com without CORP blocking.
+app.use(helmet({
+  contentSecurityPolicy: false,
+  crossOriginResourcePolicy: false,
+}));
 
 app.use(cors({
   origin: (origin, cb) => cb(null, true),

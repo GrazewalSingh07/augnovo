@@ -68,6 +68,28 @@ botSchema.pre('save', function (next) {
   next();
 });
 
+// One bot = one whitelisted domain (product rule: a bot can only be loaded on
+// one website). The array shape stays so the API surface doesn't change, but
+// we cap it to a single entry here so DB-level guarantees match UI intent.
+botSchema.pre('save', function (next) {
+  if (this.allowedDomains && this.allowedDomains.length > 1) {
+    return next(new Error('A bot can have at most one allowed domain'));
+  }
+  next();
+});
+
+// Global uniqueness: a domain can only be attached to ONE bot. Sparse so bots
+// without a domain don't collide, and partial so we only index rows that
+// actually have a domain set. Enforced at write time via unique index.
+botSchema.index(
+  { 'allowedDomains.domain': 1 },
+  {
+    unique: true,
+    sparse: true,
+    partialFilterExpression: { 'allowedDomains.0.domain': { $exists: true } },
+  },
+);
+
 const Bot = mongoose.models.Bot || mongoose.model('Bot', botSchema);
 module.exports = Bot;
 module.exports.BOT_TYPES = BOT_TYPES;

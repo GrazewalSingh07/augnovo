@@ -1,18 +1,9 @@
 const crypto = require('crypto');
-const { SESClient, SendEmailCommand } = require('@aws-sdk/client-ses');
+const { sendEmail } = require('../utils/email');
 const { Otp } = require('@augnovo/db');
 
 const OTP_EXPIRY_MINUTES = 10;
 const MAX_ATTEMPTS = 5;
-
-// AWS SES client
-const ses = new SESClient({
-  region: process.env.AWS_SES_REGION || process.env.AWS_REGION || 'us-east-1',
-  credentials: process.env.AWS_ACCESS_KEY_ID ? {
-    accessKeyId: process.env.AWS_ACCESS_KEY_ID,
-    secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
-  } : undefined,
-});
 
 // Twilio client (lazy init)
 let twilioClient = null;
@@ -96,19 +87,9 @@ const sendEmailOtp = async (email, code, purpose) => {
     </div>
   `;
 
-  const fromEmail = process.env.SES_FROM_EMAIL || 'noreply@augnovo.com';
-
   try {
-    await ses.send(new SendEmailCommand({
-      Source: fromEmail,
-      Destination: { ToAddresses: [email] },
-      Message: {
-        Subject: { Data: subject },
-        Body: { Html: { Data: body } },
-      },
-    }));
+    await sendEmail({ to: email, subject, html: body });
   } catch (err) {
-    console.error('SES send failed:', err.message);
     // In dev, log the OTP instead of failing
     if (process.env.NODE_ENV !== 'production') {
       console.log(`[DEV] OTP for ${email}: ${code}`);

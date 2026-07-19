@@ -272,8 +272,20 @@ export default function EmbedPage() {
             const isUser = msg.role === 'user';
             const isLastBot = !isUser && i === messages.length - 1;
             const showFeedback = !isUser && msg.content && !(streaming && isLastBot);
+            const avatar = !isUser && (
+              theme.avatarUrl
+                ? <img src={theme.avatarUrl} alt="" className="w-7 h-7 rounded-full object-cover shrink-0" />
+                : <div
+                    className="w-7 h-7 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0"
+                    style={{ backgroundColor: theme.primaryColor, color: theme.textColor }}
+                  >
+                    {theme.botName?.[0]?.toUpperCase()}
+                  </div>
+            );
             return (
-              <div key={i} className={`max-w-[85%] ${isUser ? 'ml-auto' : ''}`}>
+              <div key={i} className={`flex items-end gap-2 aw-fade-in ${isUser ? 'justify-end' : ''}`}>
+                {avatar}
+                <div className={`max-w-[80%]`}>
                 <div
                   className={`rounded-xl px-3 py-2.5 text-sm leading-relaxed ${isUser ? 'rounded-br-sm' : 'rounded-bl-sm'}`}
                   style={{ backgroundColor: isUser ? theme.userBubbleColor : theme.botBubbleColor, color: theme.textColor }}
@@ -283,9 +295,9 @@ export default function EmbedPage() {
                   ) : streaming && isLastBot ? (
                     <span className="flex items-center gap-2">
                       <span className="flex gap-1">
-                        <span className="w-1.5 h-1.5 rounded-full bg-current opacity-40 animate-pulse" />
-                        <span className="w-1.5 h-1.5 rounded-full bg-current opacity-40 animate-pulse [animation-delay:0.2s]" />
-                        <span className="w-1.5 h-1.5 rounded-full bg-current opacity-40 animate-pulse [animation-delay:0.4s]" />
+                        <span className="w-1.5 h-1.5 rounded-full bg-current aw-bounce" />
+                        <span className="w-1.5 h-1.5 rounded-full bg-current aw-bounce [animation-delay:0.15s]" />
+                        <span className="w-1.5 h-1.5 rounded-full bg-current aw-bounce [animation-delay:0.3s]" />
                       </span>
                       {status && <span className="text-xs opacity-70">{status}</span>}
                     </span>
@@ -313,6 +325,7 @@ export default function EmbedPage() {
                     </button>
                   </div>
                 )}
+                </div>
               </div>
             );
           })}

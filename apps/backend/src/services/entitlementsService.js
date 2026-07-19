@@ -8,7 +8,7 @@ const FREE_DEFAULTS = {
   limits: {
     projects: 1,
     bots: 1,
-    tokensPerMonth: 50000,
+    creditsPerMonth: 50,
     knowledgeSources: 3,
     storageMB: 10,
     pagesPerCrawl: 10,

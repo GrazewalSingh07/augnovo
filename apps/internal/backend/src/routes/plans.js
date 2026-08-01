@@ -68,16 +68,10 @@ router.put('/:id', async (req, res) => {
     await stripe.products.update(existing.stripe.productId, { name: data.name });
   }
 
-  // If price changed and has Stripe product, create new prices
+  // If price changed and has Stripe product, create new prices.
+  // Stripe forbids archiving a price that's still the product's default_price,
+  // so the sequence is: create new → set product default to new → then archive old.
   if (data.price && data.price !== existing.price && existing.stripe?.productId && !existing.isFree) {
-    // Archive old prices
-    if (existing.stripe.monthlyPriceId) {
-      await stripe.prices.update(existing.stripe.monthlyPriceId, { active: false });
-    }
-    if (existing.stripe.yearlyPriceId) {
-      await stripe.prices.update(existing.stripe.yearlyPriceId, { active: false });
-    }
-
     const monthlyPrice = await stripe.prices.create({
       product: existing.stripe.productId,
       unit_amount: Math.round(data.price * 100),
@@ -91,6 +85,24 @@ router.put('/:id', async (req, res) => {
       currency: 'usd',
       recurring: { interval: 'year' },
     });
+
+    // Switch product's default price to the new monthly price so we can
+    // archive the old ones without the "default_price" conflict.
+    await stripe.products.update(existing.stripe.productId, {
+      default_price: monthlyPrice.id,
+    });
+
+    // Now archive old prices — Stripe will allow it since they're no longer default.
+    if (existing.stripe.monthlyPriceId) {
+      await stripe.prices.update(existing.stripe.monthlyPriceId, { active: false }).catch((e) => {
+        console.warn('[plans] Could not archive old monthly price:', e.message);
+      });
+    }
+    if (existing.stripe.yearlyPriceId) {
+      await stripe.prices.update(existing.stripe.yearlyPriceId, { active: false }).catch((e) => {
+        console.warn('[plans] Could not archive old yearly price:', e.message);
+      });
+    }
 
     data.stripe = {
       ...existing.stripe,

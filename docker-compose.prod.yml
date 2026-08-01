@@ -26,5 +26,14 @@ services:
       - ai-workspaces:/data/workspaces
     restart: unless-stopped
 
+  internal-backend:
+    image: 203320211923.dkr.ecr.us-east-1.amazonaws.com/augnovo-internal-backend:latest
+    container_name: augnovo-internal-backend
+    ports:
+      - "4100:4100"
+    env_file:
+      - .env
+    restart: unless-stopped
+
 volumes:
   ai-workspaces:

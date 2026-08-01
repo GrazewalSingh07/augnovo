@@ -71,10 +71,10 @@ jobs:
             .
 
   # ── SSH into EC2, pull latest images, restart containers ────────
-  # Runs once both images are pushed. Uses instance IAM role for ECR
+  # Runs once all three images are pushed. Uses instance IAM role for ECR
   # auth on the EC2 side (no long-lived creds).
   deploy-ec2:
-    needs: [build-backend, build-ai-service]
+    needs: [build-backend, build-ai-service, build-internal-backend]
     runs-on: ubuntu-latest
     environment: Production
     steps:

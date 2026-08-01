@@ -1,4 +1,4 @@
-name: Build & Deploy to ECS
+name: Build & Deploy
 
 on:
   push:
@@ -7,11 +7,11 @@ on:
 env:
   AWS_REGION: us-east-1
   ECR_REGISTRY: 203320211923.dkr.ecr.us-east-1.amazonaws.com
-  ECS_CLUSTER: default
 
 jobs:
-  # ── Build & push backend image, then deploy ──────────────────────
-  deploy-backend:
+  # ── Build backend image, push to ECR ─────────────────────────────
+  # arm64 only — EC2 runs a t4g.small (Graviton), no need for amd64.
+  build-backend:
     runs-on: ubuntu-latest
     environment: Production
     steps:
@@ -30,25 +30,18 @@ jobs:
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
 
-      # Multi-arch build (amd64 + arm64) so we can flip ECS task defs to
-      # Graviton (ARM) for ~20% Fargate savings without a coordinated deploy —
-      # the x86 image stays available for any task def that still specifies it.
-      - name: Build & push backend image (multi-arch)
+      - name: Build & push backend image (arm64)
         run: |
           docker buildx build \
-            --platform linux/amd64,linux/arm64 \
+            --platform linux/arm64 \
             -t $ECR_REGISTRY/augnovo-backend:latest \
             -t $ECR_REGISTRY/augnovo-backend:${{ github.sha }} \
             -f apps/backend/Dockerfile \
             --push \
             .
 
-      - name: Deploy backend to ECS
-        run: |
-          aws ecs update-service --cluster $ECS_CLUSTER --service augnovo-backend --force-new-deployment
-
-  # ── Build & push AI service image, then deploy ───────────────────
-  deploy-ai-service:
+  # ── Build AI service image, push to ECR ──────────────────────────
+  build-ai-service:
     runs-on: ubuntu-latest
     environment: Production
     steps:
@@ -67,19 +60,40 @@ jobs:
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
 
-      - name: Build & push AI service image (multi-arch)
+      - name: Build & push AI service image (arm64)
         run: |
           docker buildx build \
-            --platform linux/amd64,linux/arm64 \
+            --platform linux/arm64 \
             -t $ECR_REGISTRY/augnovo-ai-service:latest \
             -t $ECR_REGISTRY/augnovo-ai-service:${{ github.sha }} \
             -f apps/ai-service/Dockerfile \
             --push \
             .
 
-      - name: Deploy AI service to ECS
-        run: |
-          aws ecs update-service --cluster $ECS_CLUSTER --service augnovo-ai-service-ff7c --force-new-deployment
+  # ── SSH into EC2, pull latest images, restart containers ────────
+  # Runs once both images are pushed. Uses instance IAM role for ECR
+  # auth on the EC2 side (no long-lived creds).
+  deploy-ec2:
+    needs: [build-backend, build-ai-service]
+    runs-on: ubuntu-latest
+    environment: Production
+    steps:
+      - name: Pull + restart on EC2
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ec2-user
+          key: ${{ secrets.EC2_SSH_KEY }}
+          script: |
+            set -e
+            aws ecr get-login-password --region us-east-1 | \
+              docker login --username AWS --password-stdin 203320211923.dkr.ecr.us-east-1.amazonaws.com
+            cd ~/augnovo
+            docker-compose pull
+            docker-compose up -d
+            docker image prune -f
+            echo "✅ Deploy complete"
+            docker-compose ps
 
   # ── Deploy dashboard to S3 ─────────────────────────────────────────
   deploy-dashboard:
@@ -113,8 +127,9 @@ jobs:
       - name: Invalidate CloudFront cache
         run: aws cloudfront create-invalidation --distribution-id E2RXMYYIM8V4GK --paths "/*"
 
-  # ── Build & push internal admin backend image, then deploy ───────
-  deploy-internal-backend:
+  # ── Build & push internal admin backend image ────────────────────
+  # Not deployed anywhere yet. Image stays in ECR for future use.
+  build-internal-backend:
     runs-on: ubuntu-latest
     environment: Production
     steps:
@@ -133,28 +148,15 @@ jobs:
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
 
-      # Multi-arch build so we can pick ARM64 on the task def for cheaper
-      # Fargate. Uses the same repo layout as backend: workspace-aware npm ci
-      # with --ignore-scripts to skip husky.
-      - name: Build & push internal-backend image (multi-arch)
+      - name: Build & push internal-backend image (arm64)
         run: |
           docker buildx build \
-            --platform linux/amd64,linux/arm64 \
+            --platform linux/arm64 \
             -t $ECR_REGISTRY/augnovo-internal-backend:latest \
             -t $ECR_REGISTRY/augnovo-internal-backend:${{ github.sha }} \
             -f apps/internal/backend/Dockerfile \
             --push \
             .
-
-      # Only redeploy if the service exists. First deploy: uncomment the
-      # aws ecs update-service line after creating the service manually.
-      - name: Deploy internal backend to ECS (skipped until service exists)
-        run: |
-          if aws ecs describe-services --cluster $ECS_CLUSTER --services augnovo-internal-backend --query 'services[?status==`ACTIVE`] | length(@)' --output text | grep -q '^1$'; then
-            aws ecs update-service --cluster $ECS_CLUSTER --service augnovo-internal-backend --force-new-deployment
-          else
-            echo "Service augnovo-internal-backend not yet created — image pushed to ECR, create the service manually and re-run."
-          fi
 
   # ── Deploy internal admin dashboard to S3 + CloudFront ───────────
   deploy-internal-dashboard:
@@ -182,7 +184,6 @@ jobs:
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ env.AWS_REGION }}
 
-      # Bucket + distribution IDs are set as GHA env vars once created manually.
       - name: Sync to S3
         run: |
           if [ -n "${{ vars.INTERNAL_DASHBOARD_S3_BUCKET }}" ]; then

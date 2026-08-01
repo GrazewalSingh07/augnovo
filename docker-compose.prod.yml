@@ -1,0 +1,30 @@
+services:
+  backend:
+    image: 203320211923.dkr.ecr.us-east-1.amazonaws.com/augnovo-backend:latest
+    container_name: augnovo-backend
+    ports:
+      - "4000:4000"
+    env_file:
+      - .env
+    environment:
+      - PORT=4000
+      - AI_SERVICE_URL=http://ai-service:8000
+    depends_on:
+      - ai-service
+    restart: unless-stopped
+
+  ai-service:
+    image: 203320211923.dkr.ecr.us-east-1.amazonaws.com/augnovo-ai-service:latest
+    container_name: augnovo-ai-service
+    ports:
+      - "8000:80"
+    env_file:
+      - .env
+    environment:
+      - WORKSPACE_ROOT=/data/workspaces
+    volumes:
+      - ai-workspaces:/data/workspaces
+    restart: unless-stopped
+
+volumes:
+  ai-workspaces:

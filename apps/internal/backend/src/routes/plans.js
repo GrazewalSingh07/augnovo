@@ -103,19 +103,26 @@ router.put('/:id', async (req, res) => {
   res.json(plan);
 });
 
-// Deactivate plan — also archives Stripe product
+// First DELETE deactivates (hides from customers, archives Stripe product).
+// Second DELETE on an already-inactive plan hard-deletes from Mongo — Stripe
+// products stay archived either way since Stripe won't let you delete a
+// product that ever had a subscription.
 router.delete('/:id', async (req, res) => {
   const plan = await Plan.findById(req.params.id);
   if (!plan) return res.status(404).json({ message: 'Plan not found' });
 
-  if (plan.stripe?.productId) {
-    const stripe = getStripe();
-    await stripe.products.update(plan.stripe.productId, { active: false });
+  if (plan.isActive) {
+    if (plan.stripe?.productId) {
+      const stripe = getStripe();
+      await stripe.products.update(plan.stripe.productId, { active: false });
+    }
+    plan.isActive = false;
+    await plan.save();
+    return res.json({ message: 'Plan deactivated. Delete again to remove permanently.' });
   }
 
-  plan.isActive = false;
-  await plan.save();
-  res.json({ message: 'Plan deactivated' });
+  await plan.deleteOne();
+  res.json({ message: 'Plan permanently deleted' });
 });
 
 module.exports = router;

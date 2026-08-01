@@ -3,6 +3,9 @@ import { Upload, FileText, Trash2, CheckCircle, XCircle, Loader } from 'lucide-r
 import Modal from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/Toast';
 import { useDocuments, useUploadDocument, useDeleteDocument } from '@/hooks/queries';
+import { getApiErrorMessage } from '@/services/apiError';
+
+const ALLOWED_EXTS = ['.pdf', '.txt', '.md', '.markdown'];
 
 interface DocumentsModalProps {
   open: boolean;
@@ -32,19 +35,31 @@ export default function DocumentsModal({ open, onClose, botId, botName }: Docume
   const { toast, confirm } = useToast();
 
   const handleUpload = async (file: File | null | undefined) => {
-    if (!file || file.type !== 'application/pdf') return toast('Only PDF files supported', 'error');
-    await uploadDoc.mutateAsync({ botId, file });
-    toast('Document uploaded', 'success');
+    if (!file) return;
+    const ext = file.name.slice(file.name.lastIndexOf('.')).toLowerCase();
+    if (!ALLOWED_EXTS.includes(ext)) {
+      return toast(`Only ${ALLOWED_EXTS.join(', ')} files are supported`, 'error');
+    }
+    try {
+      await uploadDoc.mutateAsync({ botId, file });
+      toast('Document uploaded', 'success');
+    } catch (err) {
+      toast(getApiErrorMessage(err), 'error');
+    }
   };
 
   const handleDelete = async (docId: string) => {
     if (!(await confirm('Delete this document?'))) return;
-    await deleteDoc.mutateAsync({ botId, docId });
-    toast('Document deleted', 'success');
+    try {
+      await deleteDoc.mutateAsync({ botId, docId });
+      toast('Document deleted', 'success');
+    } catch (err) {
+      toast(getApiErrorMessage(err), 'error');
+    }
   };
 
   return (
-    <Modal open={open} onClose={onClose} title={botName} subtitle="Upload PDF documents for your bot to learn from" size="lg">
+    <Modal open={open} onClose={onClose} title={botName} subtitle="Upload PDF, TXT, or Markdown documents for your bot to learn from" size="lg">
       {/* Drop zone */}
       <div
         onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
@@ -55,14 +70,14 @@ export default function DocumentsModal({ open, onClose, botId, botName }: Docume
           dragOver ? 'border-accent bg-accent/5' : 'border-border hover:border-border/80'
         }`}
       >
-        <input ref={fileRef} type="file" accept=".pdf" className="hidden" onChange={(e) => handleUpload(e.target.files?.[0])} />
+        <input ref={fileRef} type="file" accept=".pdf,.txt,.md,.markdown" className="hidden" onChange={(e) => handleUpload(e.target.files?.[0])} />
         <Upload size={28} className={`mx-auto mb-3 ${dragOver ? 'text-accent' : 'text-muted'}`} />
         {uploadDoc.isPending ? (
           <p className="text-muted text-sm">Uploading...</p>
         ) : (
           <>
-            <p className="text-white text-sm font-medium mb-1">Drop a PDF here or click to upload</p>
-            <p className="text-muted text-xs">Max 50MB · PDF only</p>
+            <p className="text-white text-sm font-medium mb-1">Drop a file here or click to upload</p>
+            <p className="text-muted text-xs">Max 50MB · PDF, TXT, or Markdown</p>
           </>
         )}
       </div>

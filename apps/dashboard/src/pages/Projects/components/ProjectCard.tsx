@@ -21,10 +21,14 @@ export default function ProjectCard({ project, onEdit, onDelete }: ProjectCardPr
     if (action === 'delete') onDelete(project);
   };
 
+  // 1 credit ≈ 1000 tokens (matches Plan.limits.creditsPerMonth vs tokensPerMonth ratio).
+  const tokens = project.tokenUsage || 0;
+  const credits = Math.ceil(tokens / 1000);
+
   const stats = [
     { icon: MessageSquare, value: formatCount(project.botCount), label: 'Chatbots', color: 'text-accent' },
     { icon: FileText, value: formatCount(project.docCount), label: 'Knowledge', color: 'text-green-400' },
-    { icon: Link2, value: '0', label: 'Tokens', color: 'text-muted' },
+    { icon: Link2, value: formatCount(credits), sublabel: `${formatCount(tokens)} tokens`, label: 'Credits used', color: 'text-muted' },
     { icon: MessagesSquare, value: formatCount(project.conversationCount), label: 'Conversations', color: 'text-muted' },
   ];
 
@@ -86,6 +90,9 @@ export default function ProjectCard({ project, onEdit, onDelete }: ProjectCardPr
               <span className="text-white text-base font-semibold">{stat.value}</span>
             </div>
             <span className={`text-xs ${stat.color}`}>{stat.label}</span>
+            {stat.sublabel && (
+              <div className="text-[10px] text-muted/70 mt-0.5">{stat.sublabel}</div>
+            )}
           </div>
         ))}
       </div>

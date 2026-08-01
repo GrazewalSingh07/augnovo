@@ -61,14 +61,46 @@ export default function Plans() {
     queryFn: () => api.get('/plans').then((r) => r.data),
   });
 
+  // Convert '' → 0 for numeric fields so Mongoose validation doesn't reject
+  // empty-string values as invalid numbers.
+  const sanitize = (plan: any) => {
+    const zeroIfBlank = (v: any) => (v === '' || v === null || v === undefined ? 0 : Number(v));
+    const nullIfBlank = (v: any) => (v === '' || v === null || v === undefined ? null : Number(v));
+    return {
+      ...plan,
+      price: zeroIfBlank(plan.price),
+      sortOrder: zeroIfBlank(plan.sortOrder),
+      tokenRate: nullIfBlank(plan.tokenRate),
+      limits: {
+        ...plan.limits,
+        projects: zeroIfBlank(plan.limits?.projects),
+        bots: zeroIfBlank(plan.limits?.bots),
+        creditsPerMonth: zeroIfBlank(plan.limits?.creditsPerMonth),
+        knowledgeSources: zeroIfBlank(plan.limits?.knowledgeSources),
+        storageMB: zeroIfBlank(plan.limits?.storageMB),
+        pagesPerCrawl: zeroIfBlank(plan.limits?.pagesPerCrawl),
+        teamMembers: zeroIfBlank(plan.limits?.teamMembers),
+      },
+    };
+  };
+
   const save = useMutation({
-    mutationFn: (plan: any) => plan._id ? api.put(`/plans/${plan._id}`, plan) : api.post('/plans', plan),
+    mutationFn: (plan: any) => {
+      const clean = sanitize(plan);
+      return plan._id ? api.put(`/plans/${plan._id}`, clean) : api.post('/plans', clean);
+    },
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['plans'] }); setEditing(null); },
+    onError: (err: any) => {
+      alert(`Save failed: ${err.response?.data?.message || err.message}`);
+    },
   });
 
   const remove = useMutation({
     mutationFn: (id: string) => api.delete(`/plans/${id}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['plans'] }),
+    onError: (err: any) => {
+      alert(`Delete failed: ${err.response?.data?.message || err.message}`);
+    },
   });
 
   const openEdit = (plan: any) => {

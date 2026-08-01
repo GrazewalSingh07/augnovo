@@ -1,3 +1,4 @@
+const path = require('path');
 const multer = require('multer');
 const { wrapController } = require('../utils/controllerWrapper');
 const documentService = require('../services/documentService');
@@ -8,8 +9,11 @@ const upload = multer({
     filename: (req, file, cb) => cb(null, `${Date.now()}-${file.originalname}`),
   }),
   fileFilter: (req, file, cb) => {
-    const allowed = ['application/pdf', 'text/plain', 'text/markdown'];
-    allowed.includes(file.mimetype) ? cb(null, true) : cb(new Error('Only PDF, TXT, and Markdown files supported'));
+    const allowedMime = ['application/pdf', 'text/plain', 'text/markdown', 'application/octet-stream'];
+    const allowedExt = ['.pdf', '.txt', '.md', '.markdown'];
+    const ext = path.extname(file.originalname).toLowerCase();
+    if (allowedMime.includes(file.mimetype) || allowedExt.includes(ext)) return cb(null, true);
+    cb(new Error(`Only PDF, TXT, and Markdown files supported (got mime="${file.mimetype}", ext="${ext}")`));
   },
   limits: { fileSize: 50 * 1024 * 1024 },
 });

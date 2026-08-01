@@ -3,29 +3,43 @@ const { Project, Bot, Document, Message, Session, TokenUsage, Lead, CrawledPage,
 const getStats = async (userId) => {
   const botIds = await Bot.distinct('_id', { owner: userId });
   const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
-  const [totalProjects, totalBots, totalMessages, totalConversations, tokenAgg] = await Promise.all([
+  const [totalProjects, totalBots, totalMessages, totalConversations, totalDocuments, tokenAgg] = await Promise.all([
     Project.countDocuments({ owner: userId }),
     Bot.countDocuments({ owner: userId }),
     Message.countDocuments({ bot: { $in: botIds } }),
     Session.countDocuments({ bot: { $in: botIds } }),
+    Document.countDocuments({ bot: { $in: botIds } }),
     TokenUsage.aggregate([
       { $match: { user: userId, createdAt: { $gte: monthStart } } },
       { $group: { _id: null, total: { $sum: '$totalTokens' } } },
     ]),
   ]);
-  return { totalProjects, totalBots, totalConversations, totalMessages, totalTokens: tokenAgg[0]?.total || 0 };
+  return {
+    totalProjects,
+    totalBots,
+    totalConversations,
+    totalMessages,
+    totalDocuments,
+    totalTokens: tokenAgg[0]?.total || 0,
+  };
 };
 
 const list = async (userId) => {
   const projects = await Project.find({ owner: userId }).sort({ updatedAt: -1 });
   return Promise.all(projects.map(async (p) => {
     const botIds = await Bot.distinct('_id', { project: p._id });
-    const [botCount, messageCount, conversationCount] = await Promise.all([
+    const [botCount, messageCount, conversationCount, docCount, tokenAgg] = await Promise.all([
       botIds.length,
       Message.countDocuments({ bot: { $in: botIds } }),
       Session.countDocuments({ bot: { $in: botIds } }),
+      Document.countDocuments({ bot: { $in: botIds } }),
+      TokenUsage.aggregate([
+        { $match: { bot: { $in: botIds } } },
+        { $group: { _id: null, total: { $sum: '$totalTokens' } } },
+      ]),
     ]);
-    return { ...p.toObject(), botCount, messageCount, conversationCount };
+    const tokenUsage = tokenAgg[0]?.total || 0;
+    return { ...p.toObject(), botCount, messageCount, conversationCount, docCount, tokenUsage };
   }));
 };
 

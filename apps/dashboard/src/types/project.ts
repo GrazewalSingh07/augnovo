@@ -14,6 +14,7 @@ export interface Project {
   docCount?: number;
   messageCount?: number;
   conversationCount?: number;
+  tokenUsage?: number;
   createdAt: string;
   updatedAt: string;
 }

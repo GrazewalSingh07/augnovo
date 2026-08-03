@@ -315,13 +315,13 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
             </div>
             <p className="text-muted text-xs leading-relaxed">Copy and paste the code below into your website.</p>
           </div>
-          <div className="flex-1">
-            <div className="bg-[#0a0a14] border border-[#252535] rounded-xl p-6 font-mono text-xs leading-relaxed mb-4">
+          <div className="flex-1 min-w-0">
+            <pre className="bg-[#0a0a14] border border-[#252535] rounded-xl p-4 md:p-6 font-mono text-xs leading-relaxed mb-4 overflow-x-auto whitespace-pre">
               <span className="text-gray-500">&lt;</span><span className="text-[#4EC9B0]">script</span>{'\n'}
               {'  '}<span className="text-[#9CDCFE]">src</span><span className="text-gray-500">=</span><span className="text-[#CE9178]">"{loaderUrl}"</span>{'\n'}
               {'  '}<span className="text-[#9CDCFE]">data-key</span><span className="text-gray-500">=</span><span className="text-[#CE9178]">"{bot.apiKey}"</span>{'\n'}
               <span className="text-gray-500">&gt;&lt;/</span><span className="text-[#4EC9B0]">script</span><span className="text-gray-500">&gt;</span>
-            </div>
+            </pre>
             <div className="flex justify-end">
               <Button variant="outline" size="sm" onClick={() => copyText(embedCode, 'embed')}>
                 {copied === 'embed' ? <Check size={14} /> : <Copy size={14} />} Copy Code

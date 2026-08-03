@@ -108,7 +108,7 @@ function ExportDropdown({ botId, days }: { botId: string; days: number }) {
 export default function AnalyticsTab({ botId }: { botId: string }) {
   const [days, setDays] = useState(30);
 
-  const { data: overview, isLoading: overviewLoading } = useBotAnalyticsOverview(botId, days);
+  const { data: overview, isLoading: overviewLoading, error: overviewError } = useBotAnalyticsOverview(botId, days);
   const { data: usageData } = useBotUsageOverTime(botId, days);
   const { data: breakdown } = useBotSessionsBreakdown(botId, days);
   const { data: feedbackData } = useBotFeedbackStats(botId, days);
@@ -122,6 +122,33 @@ export default function AnalyticsTab({ botId }: { botId: string }) {
             <div key={i} className="h-24 bg-card border border-border rounded-xl animate-pulse" />
           ))}
         </div>
+      </div>
+    );
+  }
+
+  // Plan-gate 402 → clear "upgrade" state instead of a blank tab.
+  const errStatus = (overviewError as any)?.response?.status;
+  if (errStatus === 402) {
+    return (
+      <div className="bg-card border border-border rounded-xl p-10 text-center">
+        <TrendingUp size={40} className="text-accent mx-auto mb-4" />
+        <h3 className="text-white text-lg font-semibold mb-2">Analytics is a paid feature</h3>
+        <p className="text-muted text-sm mb-5">
+          Upgrade your plan to see conversation trends, top questions, sentiment, and usage costs.
+        </p>
+        <a href="/billing" className="inline-flex items-center gap-2 bg-accent hover:bg-accent/90 text-white px-5 py-2 rounded-lg text-sm">
+          View plans
+        </a>
+      </div>
+    );
+  }
+
+  // Any other error — show a plain error state so the tab isn't blank.
+  if (overviewError) {
+    return (
+      <div className="bg-card border border-border rounded-xl p-8 text-center">
+        <p className="text-red-400 text-sm mb-2">Couldn't load analytics</p>
+        <p className="text-muted text-xs">{(overviewError as any)?.response?.data?.message || (overviewError as any)?.message || 'Unknown error'}</p>
       </div>
     );
   }

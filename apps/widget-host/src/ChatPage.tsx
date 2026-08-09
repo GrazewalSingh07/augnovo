@@ -107,12 +107,18 @@ export default function ChatPage() {
           const data = line.slice(6);
           if (data === '[DONE]') break;
           try {
-            const { content } = JSON.parse(data);
-            if (content) {
-              fullText += content;
+            const parsed = JSON.parse(data);
+            if (parsed.content) {
+              fullText += parsed.content;
               setMessages((m) => {
                 const updated = [...m];
                 updated[updated.length - 1] = { role: 'assistant', content: fullText };
+                return updated;
+              });
+            } else if (parsed.error && !fullText) {
+              setMessages((m) => {
+                const updated = [...m];
+                updated[updated.length - 1] = { role: 'assistant', content: 'Something went wrong. Please try again.' };
                 return updated;
               });
             }

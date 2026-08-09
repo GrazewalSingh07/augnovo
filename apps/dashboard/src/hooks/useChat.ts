@@ -57,6 +57,12 @@ export function useChat(botId: string | undefined) {
                 updated[updated.length - 1] = { role: 'assistant', content: fullText };
                 return updated;
               });
+            } else if (parsed.error && !fullText) {
+              setMessages((prev) => {
+                const updated = [...prev];
+                updated[updated.length - 1] = { role: 'assistant', content: 'Failed to get response. Make sure documents are uploaded.' };
+                return updated;
+              });
             }
           } catch {}
         }

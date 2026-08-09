@@ -8,7 +8,7 @@ services:
       - .env
     environment:
       - PORT=4000
-      - AI_SERVICE_URL=http://ai-service:8000
+      - AI_SERVICE_URL=http://ai-service:80
     depends_on:
       - ai-service
     restart: unless-stopped

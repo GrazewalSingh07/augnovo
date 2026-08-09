@@ -230,6 +230,14 @@ async def _crawl_with_httpx(
         limits=httpx.Limits(max_connections=concurrency * 2, max_keepalive_connections=concurrency),
     ) as client:
 
+        # Resolve the canonical base URL (handles augnovo.com → www.augnovo.com
+        # redirects so domain checks later use the actual serving domain).
+        try:
+            probe = await client.get(base_url)
+            base_url = str(probe.url).rstrip('/')
+        except Exception:
+            pass
+
         # ── Seed the queue ───────────────────────────────────────────────
         # Try sitemap first — bypasses BFS discovery for well-structured sites.
         sitemap_urls = await discover_sitemap_urls(base_url, max_pages)
@@ -472,7 +480,9 @@ def _normalize_url(url: str) -> str:
 
 
 def _is_same_domain(base_url: str, url: str) -> bool:
-    return urlparse(base_url).netloc == urlparse(url).netloc
+    base_netloc = urlparse(base_url).netloc.removeprefix('www.')
+    target_netloc = urlparse(url).netloc.removeprefix('www.')
+    return base_netloc == target_netloc
 
 
 def _is_indexable_url(url: str) -> bool:

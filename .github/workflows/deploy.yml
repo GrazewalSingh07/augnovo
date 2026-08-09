@@ -78,6 +78,17 @@ jobs:
     runs-on: ubuntu-latest
     environment: Production
     steps:
+      - uses: actions/checkout@v4
+
+      - name: Copy compose file to EC2
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ec2-user
+          key: ${{ secrets.EC2_SSH_KEY }}
+          source: docker-compose.yml
+          target: ~/augnovo/
+
       - name: Pull + restart on EC2
         uses: appleboy/ssh-action@v1
         with:
@@ -89,7 +100,6 @@ jobs:
             aws ecr get-login-password --region us-east-1 | \
               docker login --username AWS --password-stdin 203320211923.dkr.ecr.us-east-1.amazonaws.com
             cd ~/augnovo
-            git pull origin main
             docker-compose pull
             docker-compose up -d
             docker image prune -f

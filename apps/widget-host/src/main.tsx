@@ -13,7 +13,14 @@ function Restricted() {
         </div>
         <h1 className="text-white text-xl font-bold mb-2">Access Restricted</h1>
         <p className="text-gray-400 text-sm leading-relaxed mb-6">This chatbot is only available on verified websites. It cannot be accessed directly through a browser.</p>
-        <a href="https://augnovo.com" className="text-indigo-400 text-sm hover:underline">Learn more about Augnovo</a>
+        <a
+          href="https://augnovo.com"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-indigo-400 text-sm hover:underline"
+        >
+          Learn more about Augnovo
+        </a>
       </div>
     </div>
   );

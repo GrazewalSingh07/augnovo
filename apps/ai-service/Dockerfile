@@ -18,6 +18,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY apps/ai-service/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
+# Install Chromium + all OS-level deps Playwright needs.
+# --with-deps handles the apt packages so the slim base works.
+RUN playwright install chromium --with-deps
+
 COPY apps/ai-service/main.py .
 COPY apps/ai-service/app/ ./app/
 COPY apps/ai-service/pageindex_lib/ ./pageindex_lib/

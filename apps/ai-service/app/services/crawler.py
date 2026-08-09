@@ -117,7 +117,7 @@ async def crawl_website(
     Crawl a website and yield events as they happen. Picks the fastest usable
     backend for the request:
       1. Rust subprocess if USE_RUST_CRAWLER=1 and the binary is on PATH.
-      2. crawl4ai if importable (best for JS-rendered SPAs).
+      2. Playwright (handles JS-rendered SPAs — default when installed).
       3. Python concurrent httpx crawler as a universal fallback.
     """
     if RUST_CRAWLER_ENABLED and shutil.which(RUST_CRAWLER_BIN):
@@ -127,13 +127,12 @@ async def crawl_website(
         return
 
     try:
-        # Probe crawl4ai import — if it fails, fall back to httpx.
-        from crawl4ai import AsyncWebCrawler  # noqa: F401
+        from playwright.async_api import async_playwright  # noqa: F401
         yield {"type": "status", "message": "Starting browser-based crawl…"}
-        async for result in _crawl_with_crawl4ai(base_url, max_pages, max_depth):
+        async for result in _crawl_with_playwright(base_url, max_pages, max_depth):
             yield result
     except ImportError:
-        logger.info("crawl4ai not available, using concurrent HTTP crawler")
+        logger.info("Playwright not available, using concurrent HTTP crawler")
         yield {"type": "status", "message": "Starting HTTP crawl…"}
         async for result in _crawl_with_httpx(base_url, max_pages, max_depth):
             yield result
@@ -399,53 +398,60 @@ async def _await_all_and_close(workers: list[asyncio.Task], events: asyncio.Queu
         await events.put(None)
 
 
-# ── Crawl4AI path (JS rendering) — kept mostly as-is; JS render dominates ─────
+# ── Playwright path (JS rendering for SPAs) ──────────────────────────────────
 
-async def _crawl_with_crawl4ai(
+async def _crawl_with_playwright(
     base_url: str, max_pages: int, max_depth: int
 ) -> AsyncGenerator[dict, None]:
-    """Crawl using crawl4ai with full JS rendering. Serial per-page because
-    Playwright browser instances are heavy — trying to parallelize them causes
-    memory explosions on the AI service host. If we ever need more throughput
-    here, spawn multiple browser contexts or scale horizontally."""
-    from crawl4ai import AsyncWebCrawler, BrowserConfig, CrawlerRunConfig
-
-    browser_config = BrowserConfig(headless=True)
-    crawl_config = CrawlerRunConfig(
-        word_count_threshold=50,
-        excluded_tags=["nav", "footer", "header", "aside", "script", "style"],
-        exclude_external_links=True,
-    )
+    """
+    Browser-based BFS crawler using Playwright Chromium. Handles JS-rendered
+    SPAs by waiting for the network to go idle before extracting content.
+    Serial per-page — browser tabs are heavy; parallelising them causes OOM
+    on the AI service host. Good enough: a 50-page site takes ~2-3 min.
+    """
+    from playwright.async_api import async_playwright
 
     visited: set[str] = set()
     content_hashes: set[str] = set()
     queue: list[tuple[str, int]] = [(base_url, 0)]
+    visited.add(_normalize_url(base_url))
+    crawled = 0
 
-    async with AsyncWebCrawler(config=browser_config) as crawler:
-        while queue and len(visited) < max_pages:
-            url, depth = queue.pop(0)
-            normalized = _normalize_url(url)
-            if normalized in visited:
-                continue
-            visited.add(normalized)
+    async with async_playwright() as pw:
+        browser = await pw.chromium.launch(headless=True)
+        context = await browser.new_context(
+            user_agent="AugnovoBot/1.0 (+https://augnovo.com/bot-info)",
+            java_script_enabled=True,
+        )
+        page = await context.new_page()
+        # Block images/fonts/media — not needed for text extraction, cuts load time.
+        await page.route("**/*", lambda r: r.abort()
+            if r.request.resource_type in ("image", "media", "font", "stylesheet")
+            else r.continue_())
 
-            try:
-                result = await crawler.arun(url=url, config=crawl_config)
-                if not result.success:
-                    yield {"type": "page", "url": url, "status": "failed", "error": "crawl4ai returned no result"}
+        try:
+            while queue and crawled < max_pages:
+                url, depth = queue.pop(0)
+                try:
+                    await page.goto(url, wait_until="networkidle", timeout=30000)
+                    html = await page.content()
+                    title = await page.title()
+                except Exception as e:
+                    yield {"type": "page", "url": url, "status": "failed", "error": str(e)}
                     continue
 
-                markdown = (
-                    result.markdown_v2.fit_markdown
-                    if hasattr(result, "markdown_v2") and result.markdown_v2
-                    else result.markdown or ""
-                )
-                title = result.metadata.get("title", "") if result.metadata else ""
+                markdown = _html_to_markdown(html)
+                word_count = len(markdown.split())
+                if word_count < MIN_WORD_COUNT:
+                    yield {"type": "page", "url": url, "status": "failed",
+                           "error": f"too little content ({word_count} words)"}
+                    continue
+
                 content_hash = hashlib.sha256(markdown.encode()).hexdigest()
                 if content_hash in content_hashes:
                     continue
                 content_hashes.add(content_hash)
-                word_count = len(markdown.split())
+                crawled += 1
 
                 yield {
                     "type": "page",
@@ -457,18 +463,21 @@ async def _crawl_with_crawl4ai(
                     "status": "crawled",
                 }
 
-                if depth < max_depth and result.links:
-                    for link in result.links.get("internal", []):
-                        link_url = link.get("href", "") if isinstance(link, dict) else str(link)
-                        abs_url = urljoin(url, link_url)
+                if depth < max_depth:
+                    hrefs = await page.eval_on_selector_all(
+                        "a[href]", "els => els.map(e => e.href)"
+                    )
+                    for href in hrefs:
+                        abs_url = urljoin(url, href)
                         norm = _normalize_url(abs_url)
                         if norm not in visited and _is_same_domain(base_url, abs_url) and _is_indexable_url(abs_url):
+                            visited.add(norm)
                             queue.append((abs_url, depth + 1))
-            except Exception as e:
-                logger.error(f"Error crawling {url}: {e}")
-                yield {"type": "page", "url": url, "status": "failed", "error": str(e)}
 
-            yield {"type": "progress", "crawled": len(visited), "total": len(visited) + len(queue)}
+                yield {"type": "progress", "crawled": crawled,
+                       "total": min(crawled + len(queue), max_pages)}
+        finally:
+            await browser.close()
 
 
 # ── URL utilities (unchanged) ────────────────────────────────────────────────

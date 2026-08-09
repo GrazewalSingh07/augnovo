@@ -57,6 +57,7 @@ export interface Bot {
   type: BotType;
   customInstructions: string;
   supportEmail: string;
+  notifyOnNewConversation: boolean;
   theme: BotTheme;
   apiKey: string;
   isActive: boolean;

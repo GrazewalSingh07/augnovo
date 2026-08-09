@@ -1,5 +1,5 @@
 import { useState, useRef } from 'react';
-import { Copy, Check, Plus, Trash2 } from 'lucide-react';
+import { Copy, Check, Plus, Trash2, Bell } from 'lucide-react';
 import type { Bot } from '@/types/bot';
 import Button from '@/components/ui/Button';
 import WidgetPreview from '@/components/WidgetPreview';
@@ -121,6 +121,72 @@ function AuthorizedDomains({ bot }: { bot: Bot }) {
               </div>
             </div>
           )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function NotificationsSection({ bot }: { bot: Bot }) {
+  const [enabled, setEnabled] = useState(bot.notifyOnNewConversation ?? false);
+  const [email, setEmail] = useState(bot.supportEmail || '');
+  const [saving, setSaving] = useState(false);
+  const updateBot = useUpdateBot();
+  const { toast } = useToast();
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      await updateBot.mutateAsync({
+        id: bot._id,
+        data: { notifyOnNewConversation: enabled, supportEmail: email.trim() || undefined },
+      });
+      toast('Notification settings saved', 'success');
+    } catch {
+      toast('Failed to save', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="bg-card border border-border rounded-xl p-6">
+      <div className="flex gap-8">
+        <div className="w-64 shrink-0 pt-2">
+          <div className="flex items-center gap-2 mb-1">
+            <div className="w-5 h-5 rounded-full bg-purple-500/20 flex items-center justify-center text-[10px] text-purple-400 font-bold">5</div>
+            <h3 className="text-white text-sm font-semibold">Notifications</h3>
+          </div>
+          <p className="text-muted text-xs leading-relaxed">Get an email when someone starts a new conversation with your bot.</p>
+        </div>
+        <div className="flex-1 space-y-4">
+          <label className="flex items-center gap-3 cursor-pointer">
+            <div
+              onClick={() => setEnabled(v => !v)}
+              className={`w-10 h-5 rounded-full relative transition-colors ${enabled ? 'bg-accent' : 'bg-border'}`}
+            >
+              <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${enabled ? 'translate-x-5' : 'translate-x-0.5'}`} />
+            </div>
+            <span className="text-white text-sm">Email me when a visitor starts chatting</span>
+          </label>
+
+          {enabled && (
+            <div>
+              <label className="text-muted text-xs font-medium block mb-1.5">Notification email</label>
+              <input
+                type="email"
+                value={email}
+                onChange={e => setEmail(e.target.value)}
+                placeholder="you@yourcompany.com"
+                className="w-full bg-input-bg border border-input-border rounded-xl px-4 py-2.5 text-sm text-white outline-none focus:border-accent"
+              />
+              <p className="text-dim text-xs mt-1.5">Leave blank to use your account email.</p>
+            </div>
+          )}
+
+          <div className="flex justify-end">
+            <Button size="sm" onClick={save} loading={saving}>Save</Button>
+          </div>
         </div>
       </div>
     </div>
@@ -407,6 +473,9 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
 
       {/* Authorized Domains — flex layout */}
       <AuthorizedDomains bot={bot} />
+
+      {/* Notifications */}
+      <NotificationsSection bot={bot} />
     </div>
   );
 }

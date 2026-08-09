@@ -149,11 +149,18 @@ const streamWidgetChat = async (botId, { question, sessionId = uuidv4(), history
       if (browser) sessionUpdate.$setOnInsert.browser = browser;
       if (country) sessionUpdate.$setOnInsert.country = country;
 
-      await Session.findOneAndUpdate(
+      const sessionResult = await Session.findOneAndUpdate(
         { bot: bot._id, sessionId },
         sessionUpdate,
-        { upsert: true },
+        { upsert: true, new: false, includeResultMetadata: true },
       );
+      const isNewSession = !sessionResult.value;
+
+      if (isNewSession && bot.notifyOnNewConversation) {
+        notifyNewConversation(bot, { question, pageUrl, sessionId }).catch(
+          (e) => console.error('[chat-notify] failed:', e.message),
+        );
+      }
     });
     aiRes.data.on('error', () => {
       res.write(`data: ${JSON.stringify({ error: 'Stream error' })}\n\n`);
@@ -193,6 +200,39 @@ const saveLead = async (botId, { sessionId, fields, apiKey }) => {
   }
 
   return lead;
+};
+
+const notifyNewConversation = async (bot, { question, pageUrl, sessionId }) => {
+  let recipient = bot.supportEmail;
+  if (!recipient) {
+    const owner = await User.findById(bot.owner).select('email').lean();
+    recipient = owner?.email;
+  }
+  if (!recipient) return;
+
+  const domain = bot.allowedDomains?.[0]?.domain || 'your website';
+  const pageNote = pageUrl
+    ? `<p style="margin:0 0 4px 0; color:#666; font-size:13px;">Page: <a href="${escapeHtml(pageUrl)}" style="color:#7C3AED;">${escapeHtml(pageUrl)}</a></p>`
+    : '';
+
+  const html = `
+    <div style="font-family:system-ui,-apple-system,sans-serif;max-width:560px;margin:0 auto;padding:32px 20px;color:#1a1a2e;">
+      <h2 style="margin:0 0 4px 0;font-size:20px;">New conversation on ${escapeHtml(bot.name)}</h2>
+      <p style="color:#666;font-size:13px;margin:0 0 20px 0;">Someone just started chatting with your bot on <strong>${escapeHtml(domain)}</strong>.</p>
+      <div style="background:#f5f5f7;border-radius:12px;padding:16px 20px;margin-bottom:20px;">
+        <p style="margin:0 0 8px 0;color:#666;font-size:12px;text-transform:uppercase;letter-spacing:.05em;">First message</p>
+        <p style="margin:0;color:#1a1a2e;font-size:15px;">${escapeHtml(question)}</p>
+      </div>
+      ${pageNote}
+      <p style="color:#999;font-size:12px;margin-top:16px;">Session: <code>${escapeHtml(sessionId)}</code><br/>View the full conversation in your Augnovo dashboard.</p>
+    </div>
+  `;
+
+  await sendEmail({
+    to: recipient,
+    subject: `New chat on "${bot.name}"`,
+    html,
+  });
 };
 
 const notifyLead = async (bot, lead) => {

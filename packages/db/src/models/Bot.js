@@ -58,6 +58,7 @@ const botSchema = new mongoose.Schema({
   apiKey:      { type: String, unique: true },
   isActive:    { type: Boolean, default: true },
   allowedDomains: [{ domain: String, addedAt: { type: Date, default: Date.now } }],
+  notifyOnNewConversation: { type: Boolean, default: false },
 }, { timestamps: true });
 
 // Generate encrypted apiKey from bot ID on create

@@ -202,12 +202,17 @@ export default function EmbedPage() {
               setStatus(parsed.status);
             }
             if (parsed.content) {
-              // Clear the loading label as soon as real content starts arriving.
               setStatus('');
               fullText += parsed.content;
               setMessages((m) => {
                 const updated = [...m];
                 updated[updated.length - 1] = { role: 'assistant', content: fullText };
+                return updated;
+              });
+            } else if (parsed.error && !fullText) {
+              setMessages((m) => {
+                const updated = [...m];
+                updated[updated.length - 1] = { role: 'assistant', content: 'Something went wrong. Please try again.' };
                 return updated;
               });
             }

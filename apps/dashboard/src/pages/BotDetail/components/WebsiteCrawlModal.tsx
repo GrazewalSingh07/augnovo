@@ -41,7 +41,12 @@ export default function WebsiteCrawlModal({ open, onClose, botId, onComplete }: 
   const abortRef = useRef<AbortController | null>(null);
 
   const startCrawl = async () => {
-    if (!url.trim()) return;
+    const trimmed = url.trim();
+    if (!trimmed) return;
+    if (!/^https?:\/\/.+/.test(trimmed)) {
+      setError('Enter a valid URL starting with https:// or http://');
+      return;
+    }
     setError('');
     setStep('crawling');
     setPages([]);

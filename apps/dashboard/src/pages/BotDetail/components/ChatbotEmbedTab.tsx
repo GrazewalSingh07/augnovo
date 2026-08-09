@@ -135,15 +135,20 @@ function NotificationsSection({ bot }: { bot: Bot }) {
   const { toast } = useToast();
 
   const save = async () => {
+    const trimmed = email.trim();
+    if (trimmed && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+      toast('Enter a valid email address', 'error');
+      return;
+    }
     setSaving(true);
     try {
       await updateBot.mutateAsync({
         id: bot._id,
-        data: { notifyOnNewConversation: enabled, supportEmail: email.trim() || undefined },
+        data: { notifyOnNewConversation: enabled, supportEmail: trimmed || undefined },
       });
       toast('Notification settings saved', 'success');
-    } catch {
-      toast('Failed to save', 'error');
+    } catch (e: any) {
+      toast(e.response?.data?.message || 'Failed to save', 'error');
     } finally {
       setSaving(false);
     }
@@ -214,25 +219,33 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
   const { messages, streaming, status, sendMessage } = useChat(bot._id);
 
   const saveAppearance = async () => {
-    await updateBot.mutateAsync({
-      id: bot._id,
-      data: {
-        name: chatbotName,
-        theme: {
-          botName: chatbotName,
-          primaryColor,
-          secondaryColor,
-          backgroundColor,
-          userBubbleColor,
-          botBubbleColor,
-          textColor,
-          welcomeMessage,
-          avatarUrl,
-          position: bot.theme?.position || 'bottom-right',
+    if (!chatbotName.trim()) {
+      toast('Bot name cannot be empty', 'error');
+      return;
+    }
+    try {
+      await updateBot.mutateAsync({
+        id: bot._id,
+        data: {
+          name: chatbotName.trim(),
+          theme: {
+            botName: chatbotName.trim(),
+            primaryColor,
+            secondaryColor,
+            backgroundColor,
+            userBubbleColor,
+            botBubbleColor,
+            textColor,
+            welcomeMessage,
+            avatarUrl,
+            position: bot.theme?.position || 'bottom-right',
+          },
         },
-      },
-    });
-    toast('Appearance saved', 'success');
+      });
+      toast('Appearance saved', 'success');
+    } catch (e: any) {
+      toast(e.response?.data?.message || 'Failed to save — please try again', 'error');
+    }
   };
 
   const handleAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -395,7 +408,6 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
             </div>
           </div>
         </div>
-        <div className="flex justify-end mt-4"><Button>Save Changes</Button></div>
       </div>
 
       {/* Chat Page URL */}
@@ -465,8 +477,12 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
         </div>
         <div className="flex justify-end mt-4">
           <Button loading={updateBot.isPending} onClick={async () => {
-            await updateBot.mutateAsync({ id: bot._id, data: { slug: slug || undefined } });
-            toast('Chat URL saved', 'success');
+            try {
+              await updateBot.mutateAsync({ id: bot._id, data: { slug: slug || undefined } });
+              toast('Chat URL saved', 'success');
+            } catch (e: any) {
+              toast(e.response?.data?.message || 'Failed to save URL', 'error');
+            }
           }}>Save</Button>
         </div>
       </div>

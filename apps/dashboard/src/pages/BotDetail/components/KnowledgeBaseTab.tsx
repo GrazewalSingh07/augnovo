@@ -22,14 +22,22 @@ export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
 
   const handleUpload = async (file: File | null | undefined) => {
     if (!file) return;
-    await uploadDoc.mutateAsync({ botId, file });
-    toast('Document uploaded', 'success');
+    try {
+      await uploadDoc.mutateAsync({ botId, file });
+      toast('Document uploaded', 'success');
+    } catch (e: any) {
+      toast(e.response?.data?.message || 'Upload failed — please try again', 'error');
+    }
   };
 
   const handleDelete = async (docId: string) => {
     if (!(await confirm('Delete this document?'))) return;
-    await deleteDoc.mutateAsync({ botId, docId });
-    toast('Document deleted', 'success');
+    try {
+      await deleteDoc.mutateAsync({ botId, docId });
+      toast('Document deleted', 'success');
+    } catch {
+      toast('Failed to delete — please try again', 'error');
+    }
   };
 
   const totalPages = docs.reduce((sum, d) => sum + (d.pageCount || 0), 0);

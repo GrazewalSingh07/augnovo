@@ -18,18 +18,22 @@ export default function AddTextContentModal({ open, onClose, botId }: AddTextCon
   const { toast } = useToast();
 
   const handleSave = async () => {
-    if (!title.trim() || !body.trim()) return;
+    if (!title.trim()) { toast('Title is required', 'error'); return; }
+    if (!body.trim()) { toast('Content body cannot be empty', 'error'); return; }
 
-    // Create a .txt file with the title as a heading
     const content = `${title.trim()}\n\n${body}`;
     const blob = new Blob([content], { type: 'text/plain' });
     const file = new File([blob], `${title.trim().replace(/\s+/g, '_')}.txt`, { type: 'text/plain' });
 
-    await uploadDoc.mutateAsync({ botId, file });
-    toast('Text content added', 'success');
-    setTitle('');
-    setBody('');
-    onClose();
+    try {
+      await uploadDoc.mutateAsync({ botId, file });
+      toast('Text content added', 'success');
+      setTitle('');
+      setBody('');
+      onClose();
+    } catch (e: any) {
+      toast(e.response?.data?.message || 'Failed to save content — please try again', 'error');
+    }
   };
 
   return (

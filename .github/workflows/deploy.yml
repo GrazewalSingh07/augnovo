@@ -89,6 +89,7 @@ jobs:
             aws ecr get-login-password --region us-east-1 | \
               docker login --username AWS --password-stdin 203320211923.dkr.ecr.us-east-1.amazonaws.com
             cd ~/augnovo
+            git pull origin main
             docker-compose pull
             docker-compose up -d
             docker image prune -f

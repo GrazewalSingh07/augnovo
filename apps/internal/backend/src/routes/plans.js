@@ -4,6 +4,23 @@ const { Plan } = require('@augnovo/db');
 const { protect } = require('../middleware/auth');
 const { STRIPE_SECRET_KEY } = require('../config');
 
+// Bump this counter every time a plan changes. The MAIN backend's
+// entitlementsService reads it on each request and dumps its per-user cache
+// when the counter moves — so admin plan edits show up for logged-in users
+// within one request instead of requiring logout/login or waiting 30s.
+const mongoose = require('mongoose');
+async function bumpPlanRevision() {
+  try {
+    await mongoose.connection.db.collection('_meta').updateOne(
+      { _id: 'planRevision' },
+      { $inc: { rev: 1 }, $set: { updatedAt: new Date() } },
+      { upsert: true }
+    );
+  } catch (e) {
+    console.warn('[plans] failed to bump plan revision:', e.message);
+  }
+}
+
 const router = express.Router();
 router.use(protect);
 

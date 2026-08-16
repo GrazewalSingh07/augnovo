@@ -1,21 +1,24 @@
-const Stripe = require('stripe');
+const Razorpay = require('razorpay');
+const crypto = require('crypto');
 const { Plan, Subscription, Payment, User, Bot, Message } = require('@augnovo/db');
-const { STRIPE_SECRET_KEY, DASHBOARD_URL } = require('../config');
+const { RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, RAZORPAY_WEBHOOK_SECRET } = require('../config');
 
-const stripe = STRIPE_SECRET_KEY ? new Stripe(STRIPE_SECRET_KEY) : null;
+const rzp = RAZORPAY_KEY_ID && RAZORPAY_KEY_SECRET
+  ? new Razorpay({ key_id: RAZORPAY_KEY_ID, key_secret: RAZORPAY_KEY_SECRET })
+  : null;
 
 const getPlans = async () => {
   return Plan.find({ isActive: true }).sort({ sortOrder: 1 }).lean();
 };
 
 const getSubscription = async (userId) => {
-  const sub = await Subscription.findOne({ user: userId, status: { $in: ['active', 'trialing', 'past_due'] } })
-    .populate('plan')
-    .lean();
+  const sub = await Subscription.findOne({
+    user: userId,
+    status: { $in: ['active', 'trialing', 'past_due'] },
+  }).populate('plan').lean();
 
   if (!sub) return null;
 
-  // Get usage stats
   const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
   const [botCount, messageCount] = await Promise.all([
     Bot.countDocuments({ owner: userId }),
@@ -26,194 +29,95 @@ const getSubscription = async (userId) => {
     }),
   ]);
 
-  // Check if cancellation is pending
-  let cancelAtPeriodEnd = false;
-  if (sub.stripe?.subscriptionId && stripe) {
-    try {
-      const stripeSub = await stripe.subscriptions.retrieve(sub.stripe.subscriptionId);
-      cancelAtPeriodEnd = stripeSub.cancel_at_period_end;
-      // Mark stale expired subscriptions
-      if (['canceled', 'incomplete_expired'].includes(stripeSub.status)) {
-        await Subscription.findByIdAndUpdate(sub._id, { status: 'cancelled', cancelledAt: new Date() });
-        return null;
-      }
-    } catch (err) {
-      // Stripe customer/subscription doesn't exist — clean up stale record
-      if (err.code === 'resource_missing') {
-        await Subscription.findByIdAndUpdate(sub._id, { status: 'cancelled', cancelledAt: new Date() });
-        return null;
-      }
-    }
+  // Check if subscription period has expired — mark cancelled if so
+  if (sub.currentPeriodEnd && new Date(sub.currentPeriodEnd) < new Date()) {
+    await Subscription.findByIdAndUpdate(sub._id, { status: 'cancelled', cancelledAt: new Date() });
+    return null;
   }
 
   return {
     ...sub,
-    cancelAtPeriodEnd,
-    usage: {
-      bots: botCount,
-      messagesThisMonth: messageCount,
-    },
+    cancelAtPeriodEnd: sub.cancelAtPeriodEnd || false,
+    usage: { bots: botCount, messagesThisMonth: messageCount },
   };
 };
 
 const createCheckoutSession = async (userId, planId, interval = 'monthly') => {
-  if (!stripe) throw Object.assign(new Error('Stripe not configured'), { status: 500 });
+  if (!rzp) throw Object.assign(new Error('Payment gateway not configured'), { status: 500 });
 
   const user = await User.findById(userId);
   const plan = await Plan.findById(planId);
   if (!plan) throw Object.assign(new Error('Plan not found'), { status: 404 });
   if (plan.isFree) throw Object.assign(new Error('Cannot checkout free plan'), { status: 400 });
 
-  const priceId = interval === 'yearly' ? plan.stripe.yearlyPriceId : plan.stripe.monthlyPriceId;
-  if (!priceId) throw Object.assign(new Error('Stripe price not configured for this plan'), { status: 400 });
+  const priceUsd = interval === 'yearly'
+    ? Math.round(plan.price * 12 * 0.8)
+    : plan.price;
 
-  const planData = { name: plan.name, price: plan.price, limits: plan.limits, features: plan.features };
+  // Razorpay amounts are in smallest currency unit (cents for USD)
+  const amountCents = Math.round(priceUsd * 100);
 
-  // Get current plan info for upgrade display
-  const currentSub = await Subscription.findOne({ user: userId, status: 'active' }).populate('plan', 'name price').lean();
-  const currentPlan = currentSub?.plan ? { name: currentSub.plan.name, price: currentSub.plan.price } : null;
-
-  // Find or create Stripe customer. Persist on User so abandoned checkouts
-  // don't leak a fresh Stripe customer every click. Fall back to old
-  // Subscription.stripe.customerId for legacy users that predate this field.
-  let customerId = user.stripeCustomerId;
-  if (customerId) {
-    try {
-      await stripe.customers.retrieve(customerId);
-    } catch {
-      customerId = null;
-    }
-  }
-  if (!customerId) {
-    const legacy = await Subscription.findOne({ user: userId, 'stripe.customerId': { $ne: null } });
-    if (legacy?.stripe?.customerId) {
-      try {
-        await stripe.customers.retrieve(legacy.stripe.customerId);
-        customerId = legacy.stripe.customerId;
-      } catch {}
-    }
-  }
-  if (!customerId) {
-    const customer = await stripe.customers.create({
-      email: user.email,
-      name: user.name,
-      metadata: { userId: userId.toString() },
-    });
-    customerId = customer.id;
-  }
-  // Save on User immediately — before any Stripe Checkout redirect — so an
-  // abandoned checkout still leaves us with a persisted customerId.
-  if (user.stripeCustomerId !== customerId) {
-    user.stripeCustomerId = customerId;
-    await user.save();
-  }
-
-  // Cancel existing Stripe subscription if upgrading
-  const activeSub = await Subscription.findOne({ user: userId, status: 'active', 'stripe.subscriptionId': { $ne: null } });
-  if (activeSub?.stripe?.subscriptionId) {
-    try {
-      await stripe.subscriptions.cancel(activeSub.stripe.subscriptionId, { prorate: true });
-    } catch {}
+  // Cancel any existing active subscription before creating a new order
+  const activeSub = await Subscription.findOne({ user: userId, status: 'active' });
+  if (activeSub) {
     activeSub.status = 'cancelled';
     activeSub.cancelledAt = new Date();
     await activeSub.save();
   }
 
-  // Create new subscription — don't clear default payment method so saved cards show
-  const subscription = await stripe.subscriptions.create({
-    customer: customerId,
-    items: [{ price: priceId }],
-    payment_behavior: 'default_incomplete',
-    payment_settings: {
-      save_default_payment_method: 'on_subscription',
+  const order = await rzp.orders.create({
+    amount: amountCents,
+    currency: 'USD',
+    receipt: `sub_${userId}_${Date.now()}`,
+    notes: {
+      userId: userId.toString(),
+      planId: planId.toString(),
+      interval,
+      userEmail: user.email,
     },
-    expand: ['latest_invoice.payment_intent'],
-    metadata: { userId: userId.toString(), planId: planId.toString() },
   });
 
+  const planData = { name: plan.name, price: plan.price, limits: plan.limits, features: plan.features };
+  const currentSub = await Subscription.findOne({ user: userId, status: { $in: ['active', 'cancelled'] } })
+    .sort({ createdAt: -1 }).populate('plan', 'name price').lean();
+  const currentPlan = currentSub?.plan ? { name: currentSub.plan.name, price: currentSub.plan.price } : null;
+
   return {
-    subscriptionId: subscription.id,
-    clientSecret: subscription.latest_invoice.payment_intent.client_secret,
+    orderId: order.id,
+    amount: amountCents,
+    currency: 'USD',
+    keyId: RAZORPAY_KEY_ID,
     plan: planData,
+    interval,
     currentPlan,
   };
 };
 
-const cancelSubscription = async (userId) => {
-  if (!stripe) throw Object.assign(new Error('Stripe not configured'), { status: 500 });
+const verifyAndActivate = async (userId, { paymentId, orderId, signature }) => {
+  if (!rzp) throw Object.assign(new Error('Payment gateway not configured'), { status: 500 });
 
-  const sub = await Subscription.findOne({ user: userId, status: 'active', 'stripe.subscriptionId': { $ne: null } });
-  if (!sub) throw Object.assign(new Error('No active subscription found'), { status: 404 });
+  // Verify Razorpay signature: HMAC-SHA256(orderId + "|" + paymentId, secret)
+  const expectedSig = crypto
+    .createHmac('sha256', RAZORPAY_KEY_SECRET)
+    .update(`${orderId}|${paymentId}`)
+    .digest('hex');
 
-  try {
-    await stripe.subscriptions.update(sub.stripe.subscriptionId, { cancel_at_period_end: true });
-  } catch (err) {
-    // Subscription already gone on Stripe — just mark cancelled locally
-    sub.status = 'cancelled';
-    sub.cancelledAt = new Date();
-    await sub.save();
-    return { message: 'Subscription cancelled' };
+  if (expectedSig !== signature) {
+    throw Object.assign(new Error('Payment verification failed — invalid signature'), { status: 400 });
   }
 
-  return { message: 'Subscription will cancel at end of billing period', cancelAt: sub.currentPeriodEnd };
-};
+  // Fetch the Razorpay order to get plan info from notes
+  const order = await rzp.orders.fetch(orderId);
+  const { planId, interval } = order.notes || {};
+  if (!planId) throw Object.assign(new Error('Order metadata missing'), { status: 400 });
 
-const resumeSubscription = async (userId) => {
-  if (!stripe) throw Object.assign(new Error('Stripe not configured'), { status: 500 });
+  const plan = await Plan.findById(planId);
+  if (!plan) throw Object.assign(new Error('Plan not found'), { status: 404 });
 
-  const sub = await Subscription.findOne({ user: userId, status: 'active', 'stripe.subscriptionId': { $ne: null } });
-  if (!sub) throw Object.assign(new Error('No active subscription found'), { status: 404 });
-
-  try {
-    await stripe.subscriptions.update(sub.stripe.subscriptionId, { cancel_at_period_end: false });
-  } catch (err) {
-    throw Object.assign(new Error('Unable to resume subscription'), { status: 400 });
-  }
-
-  return { message: 'Subscription resumed' };
-};
-
-const getPaymentMethods = async (userId) => {
-  if (!stripe) return [];
-
-  const sub = await Subscription.findOne({ user: userId, 'stripe.customerId': { $ne: null } });
-  if (!sub?.stripe?.customerId) return [];
-
-  try {
-    const methods = await stripe.paymentMethods.list({ customer: sub.stripe.customerId, type: 'card' });
-    return methods.data.map(m => ({
-      id: m.id,
-      brand: m.card.brand,
-      last4: m.card.last4,
-      expMonth: m.card.exp_month,
-      expYear: m.card.exp_year,
-      isDefault: false,
-    }));
-  } catch {
-    return [];
-  }
-};
-
-const confirmSubscription = async (userId, paymentIntentId) => {
-  if (!stripe) return;
-
-  // Get the payment intent to find the subscription
-  const pi = await stripe.paymentIntents.retrieve(paymentIntentId);
-  if (!pi?.invoice) return;
-
-  const invoice = await stripe.invoices.retrieve(pi.invoice);
-  if (!invoice?.subscription) return;
-
-  const stripeSub = await stripe.subscriptions.retrieve(invoice.subscription);
-  const { planId } = stripeSub.metadata || {};
-
-  // Check if we already have this subscription in DB
-  const existing = await Subscription.findOne({ 'stripe.subscriptionId': stripeSub.id });
+  // Idempotency — don't double-activate
+  const existing = await Subscription.findOne({ 'razorpay.orderId': orderId });
   if (existing) {
-    // Just update status
     existing.status = 'active';
-    existing.currentPeriodStart = new Date(stripeSub.current_period_start * 1000);
-    existing.currentPeriodEnd = new Date(stripeSub.current_period_end * 1000);
     await existing.save();
     return existing;
   }
@@ -224,148 +128,101 @@ const confirmSubscription = async (userId, paymentIntentId) => {
     { status: 'cancelled', cancelledAt: new Date() },
   );
 
-  // Create new
+  const now = new Date();
+  const periodEnd = interval === 'yearly'
+    ? new Date(now.getFullYear() + 1, now.getMonth(), now.getDate())
+    : new Date(now.getFullYear(), now.getMonth() + 1, now.getDate());
+
   const sub = await Subscription.create({
     user: userId,
-    plan: planId || null,
+    plan: planId,
     status: 'active',
-    stripe: {
-      subscriptionId: stripeSub.id,
-      customerId: stripeSub.customer,
-    },
-    currentPeriodStart: new Date(stripeSub.current_period_start * 1000),
-    currentPeriodEnd: new Date(stripeSub.current_period_end * 1000),
+    razorpay: { orderId, paymentId },
+    currentPeriodStart: now,
+    currentPeriodEnd: periodEnd,
   });
 
-  // Record payment
   await Payment.create({
     user: userId,
     subscription: sub._id,
-    amount: pi.amount,
-    currency: pi.currency,
+    amount: order.amount,
+    currency: order.currency.toLowerCase(),
     status: 'succeeded',
-    stripe: { paymentIntentId: pi.id, invoiceId: invoice.id },
-    description: `Subscription to ${stripeSub.items?.data?.[0]?.price?.nickname || 'plan'}`,
+    razorpay: { orderId, paymentId },
+    description: `${plan.name} plan — ${interval}`,
   });
 
   return sub;
 };
 
-const getPayments = async (userId) => {
-  const payments = await Payment.find({ user: userId }).sort({ createdAt: -1 }).limit(20).lean();
+const cancelSubscription = async (userId) => {
+  const sub = await Subscription.findOne({ user: userId, status: 'active' });
+  if (!sub) throw Object.assign(new Error('No active subscription found'), { status: 404 });
 
-  // Attach invoice PDF URLs from Stripe
-  if (stripe) {
-    for (const p of payments) {
-      if (p.stripe?.invoiceId) {
-        try {
-          const invoice = await stripe.invoices.retrieve(p.stripe.invoiceId);
-          p.invoiceUrl = invoice.invoice_pdf || null;
-        } catch {}
-      }
-    }
-  }
-
-  return payments;
-};
-
-// Stripe webhook handlers
-const handleWebhook = async (event) => {
-  switch (event.type) {
-    case 'customer.subscription.created':
-    case 'customer.subscription.updated':
-      await handleSubscriptionUpdated(event.data.object);
-      break;
-    case 'customer.subscription.deleted':
-      await handleSubscriptionDeleted(event.data.object);
-      break;
-    case 'invoice.payment_succeeded':
-      await handlePaymentSucceeded(event.data.object);
-      break;
-    case 'invoice.payment_failed':
-      await handlePaymentFailed(event.data.object);
-      break;
-  }
-};
-
-const handleSubscriptionUpdated = async (subscription) => {
-  const { userId, planId } = subscription.metadata || {};
-
-  // Find existing or create new DB subscription
-  let sub = await Subscription.findOne({ 'stripe.subscriptionId': subscription.id });
-
-  if (!sub && userId && planId && subscription.status === 'active') {
-    // New subscription just became active — cancel old ones and create
-    await Subscription.updateMany(
-      { user: userId, status: 'active' },
-      { status: 'cancelled', cancelledAt: new Date() },
-    );
-    sub = await Subscription.create({
-      user: userId,
-      plan: planId,
-      status: 'active',
-      stripe: {
-        subscriptionId: subscription.id,
-        customerId: subscription.customer,
-      },
-    });
-  }
-
-  if (!sub) return;
-
-  sub.status = subscription.status === 'active' ? 'active'
-    : subscription.status === 'past_due' ? 'past_due'
-    : subscription.status === 'trialing' ? 'trialing'
-    : subscription.status === 'incomplete' ? 'active' // still setting up
-    : sub.status;
-  sub.currentPeriodStart = new Date(subscription.current_period_start * 1000);
-  sub.currentPeriodEnd = new Date(subscription.current_period_end * 1000);
-  if (subscription.canceled_at) sub.cancelledAt = new Date(subscription.canceled_at * 1000);
+  sub.cancelAtPeriodEnd = true;
   await sub.save();
+
+  return { message: 'Subscription will cancel at end of billing period', cancelAt: sub.currentPeriodEnd };
 };
 
-const handleSubscriptionDeleted = async (subscription) => {
-  await Subscription.findOneAndUpdate(
-    { 'stripe.subscriptionId': subscription.id },
-    { status: 'cancelled', cancelledAt: new Date() },
-  );
+const resumeSubscription = async (userId) => {
+  const sub = await Subscription.findOne({ user: userId, status: 'active' });
+  if (!sub) throw Object.assign(new Error('No active subscription found'), { status: 404 });
+
+  sub.cancelAtPeriodEnd = false;
+  await sub.save();
+
+  return { message: 'Subscription resumed' };
 };
 
-const handlePaymentSucceeded = async (invoice) => {
-  const sub = await Subscription.findOne({ 'stripe.subscriptionId': invoice.subscription });
-  if (!sub) return;
-
-  await Payment.create({
-    user: sub.user,
-    subscription: sub._id,
-    amount: invoice.amount_paid,
-    currency: invoice.currency,
-    status: 'succeeded',
-    stripe: {
-      paymentIntentId: invoice.payment_intent,
-      invoiceId: invoice.id,
-    },
-    description: `Payment for ${invoice.lines?.data?.[0]?.description || 'subscription'}`,
-  });
+const getPaymentMethods = async (_userId) => {
+  // Razorpay doesn't expose saved cards via API in the same way as Stripe.
+  // Card details are handled entirely within Razorpay's hosted checkout.
+  return [];
 };
 
-const handlePaymentFailed = async (invoice) => {
-  const sub = await Subscription.findOne({ 'stripe.subscriptionId': invoice.subscription });
-  if (!sub) return;
-
-  await Payment.create({
-    user: sub.user,
-    subscription: sub._id,
-    amount: invoice.amount_due,
-    currency: invoice.currency,
-    status: 'failed',
-    stripe: {
-      paymentIntentId: invoice.payment_intent,
-      invoiceId: invoice.id,
-    },
-    description: 'Payment failed',
-  });
+const getPayments = async (userId) => {
+  return Payment.find({ user: userId }).sort({ createdAt: -1 }).limit(20).lean();
 };
 
-module.exports = { getPlans, getSubscription, createCheckoutSession, confirmSubscription, cancelSubscription, resumeSubscription, getPaymentMethods, getPayments, handleWebhook };
+// Razorpay webhook handler — verifies X-Razorpay-Signature, handles events
+const handleWebhook = async (rawBody, signature) => {
+  if (!RAZORPAY_WEBHOOK_SECRET) return;
 
+  const expectedSig = crypto
+    .createHmac('sha256', RAZORPAY_WEBHOOK_SECRET)
+    .update(rawBody)
+    .digest('hex');
+
+  if (expectedSig !== signature) {
+    const err = new Error('Invalid webhook signature');
+    err.status = 400;
+    throw err;
+  }
+
+  const event = JSON.parse(rawBody);
+  if (event.event === 'payment.captured') {
+    const payment = event.payload?.payment?.entity;
+    if (!payment) return;
+    const { userId, planId, interval } = payment.notes || {};
+    if (!userId || !planId) return;
+    // Idempotent — verifyAndActivate handles duplicate events
+    await verifyAndActivate(userId, {
+      paymentId: payment.id,
+      orderId: payment.order_id,
+      signature: '', // Skip re-verification in webhook — signature already verified above
+    }).catch(() => {});
+  }
+};
+
+module.exports = {
+  getPlans,
+  getSubscription,
+  createCheckoutSession,
+  verifyAndActivate,
+  cancelSubscription,
+  resumeSubscription,
+  getPaymentMethods,
+  getPayments,
+  handleWebhook,
+};

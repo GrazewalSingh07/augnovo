@@ -8,9 +8,14 @@ const subscriptionSchema = new mongoose.Schema({
     subscriptionId: { type: String, default: null },
     customerId:     { type: String, default: null },
   },
-  currentPeriodStart: { type: Date, default: Date.now },
-  currentPeriodEnd:   { type: Date, default: null },
-  cancelledAt:        { type: Date, default: null },
+  razorpay: {
+    orderId:    { type: String, default: null },
+    paymentId:  { type: String, default: null },
+  },
+  currentPeriodStart:  { type: Date, default: Date.now },
+  currentPeriodEnd:    { type: Date, default: null },
+  cancelledAt:         { type: Date, default: null },
+  cancelAtPeriodEnd:   { type: Boolean, default: false },
 }, { timestamps: true });
 
 subscriptionSchema.index({ user: 1, status: 1 });

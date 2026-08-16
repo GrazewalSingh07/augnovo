@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import api from '@/services/client';
 
 export default function usePaymentConfirmation() {
   const [params, setParams] = useSearchParams();
@@ -9,28 +8,18 @@ export default function usePaymentConfirmation() {
   const qc = useQueryClient();
 
   useEffect(() => {
-    const paymentIntent = params.get('payment_intent');
+    // Razorpay verify-then-redirect flow lands here with ?success=true
     const success = params.get('success');
-
-    if (paymentIntent || success) {
+    if (success === 'true') {
       setParams({}, { replace: true });
       setStatus('confirming');
-
-      const confirm = paymentIntent
-        ? api.post('/billing/confirm', { paymentIntentId: paymentIntent })
-        : Promise.resolve();
-
-      confirm
-        .then(() => {
-          setStatus('success');
-          qc.invalidateQueries({ queryKey: ['subscription'] });
-          setTimeout(() => setStatus('idle'), 5000);
-        })
-        .catch(() => {
-          setStatus('success');
-          qc.invalidateQueries({ queryKey: ['subscription'] });
-          setTimeout(() => setStatus('idle'), 5000);
-        });
+      // Give the backend a moment to fully commit the subscription
+      const t = setTimeout(() => {
+        setStatus('success');
+        qc.invalidateQueries({ queryKey: ['subscription'] });
+        setTimeout(() => setStatus('idle'), 5000);
+      }, 1200);
+      return () => clearTimeout(t);
     }
   }, []);
 

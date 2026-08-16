@@ -1,9 +1,7 @@
 const express = require('express');
-const Stripe = require('stripe');
 const { SalesLead, TokenUsage, Bot } = require('@augnovo/db');
 const { protect } = require('../middleware/auth');
 const billingService = require('../services/billingService');
-const { STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET } = require('../config');
 
 const router = express.Router();
 
@@ -16,7 +14,6 @@ router.get('/plans', async (_req, res) => {
 // Protected routes
 router.use(protect);
 
-// Submit sales/enterprise inquiry
 router.post('/sales-inquiry', async (req, res) => {
   const { name, email, company, phone, message } = req.body;
   const lead = await SalesLead.create({
@@ -32,16 +29,21 @@ router.get('/subscription', async (req, res) => {
   res.json(sub);
 });
 
+// Returns Razorpay order details for the frontend to open the checkout modal
 router.post('/checkout', async (req, res) => {
   const { planId, interval } = req.body;
   const result = await billingService.createCheckoutSession(req.user.id, planId, interval);
   res.json(result);
 });
 
-router.post('/confirm', async (req, res) => {
-  const { paymentIntentId } = req.body;
-  const sub = await billingService.confirmSubscription(req.user.id, paymentIntentId);
-  res.json(sub || { status: 'ok' });
+// Frontend calls this after Razorpay modal success to verify + activate subscription
+router.post('/verify', async (req, res) => {
+  const { paymentId, orderId, signature } = req.body;
+  if (!paymentId || !orderId || !signature) {
+    return res.status(400).json({ message: 'paymentId, orderId, and signature are required' });
+  }
+  const sub = await billingService.verifyAndActivate(req.user.id, { paymentId, orderId, signature });
+  res.json(sub);
 });
 
 router.post('/cancel', async (req, res) => {
@@ -82,7 +84,6 @@ router.get('/token-usage', async (req, res) => {
     ]),
   ]);
 
-  // Get bot names
   const botIds = perBot.map(b => b._id);
   const bots = await Bot.find({ _id: { $in: botIds } }).select('name').lean();
   const botMap = Object.fromEntries(bots.map(b => [b._id.toString(), b.name]));
@@ -95,24 +96,28 @@ router.get('/token-usage', async (req, res) => {
       credits: monthlyTotal[0]?.credits || 0,
       requests: monthlyTotal[0]?.count || 0,
     },
-    perBot: perBot.map(b => ({ botId: b._id, botName: botMap[b._id.toString()] || 'Unknown', total: b.total, credits: b.credits, requests: b.count })),
+    perBot: perBot.map(b => ({
+      botId: b._id,
+      botName: botMap[b._id.toString()] || 'Unknown',
+      total: b.total,
+      credits: b.credits,
+      requests: b.count,
+    })),
   });
 });
 
 module.exports = router;
 
-// Webhook handler — must be mounted separately with raw body
+// Razorpay webhook — mounted separately with raw body in index.js
 module.exports.webhookHandler = async (req, res) => {
-  const stripe = new Stripe(STRIPE_SECRET_KEY);
-  const sig = req.headers['stripe-signature'];
-
-  let event;
+  const signature = req.headers['x-razorpay-signature'];
   try {
-    event = stripe.webhooks.constructEvent(req.body, sig, STRIPE_WEBHOOK_SECRET);
+    await billingService.handleWebhook(req.body.toString(), signature);
+    res.json({ received: true });
   } catch (err) {
-    return res.status(400).send(`Webhook Error: ${err.message}`);
+    res.status(err.status || 400).send(err.message);
   }
-
-  await billingService.handleWebhook(event);
-  res.json({ received: true });
 };
+
+// ── DEAD CODE: Stripe webhook (kept for reference, not mounted) ───────────────
+// module.exports.stripeWebhookHandler = async (req, res) => { ... };

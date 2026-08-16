@@ -37,8 +37,8 @@ app.use(cors({
   credentials: true,
 }));
 
-// Stripe webhook needs raw body — mount before express.json()
-app.post('/api/billing/webhook', express.raw({ type: 'application/json' }), require('./routes/billing').webhookHandler);
+// Razorpay webhook — raw body needed for signature verification
+app.post('/api/billing/webhook', express.raw({ type: '*/*' }), require('./routes/billing').webhookHandler);
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));

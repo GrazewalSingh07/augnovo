@@ -10,6 +10,10 @@ const paymentSchema = new mongoose.Schema({
     paymentIntentId: { type: String, default: null },
     invoiceId:       { type: String, default: null },
   },
+  razorpay: {
+    orderId:   { type: String, default: null },
+    paymentId: { type: String, default: null },
+  },
   description: { type: String, default: '' },
 }, { timestamps: true });
 

@@ -35,6 +35,10 @@ const planSchema = new mongoose.Schema({
     monthlyPriceId: { type: String, default: null },
     yearlyPriceId:  { type: String, default: null },
   },
+  razorpay: {
+    monthlyPlanId: { type: String, default: null },
+    yearlyPlanId:  { type: String, default: null },
+  },
 }, { timestamps: true });
 
 module.exports = mongoose.models.Plan || mongoose.model('Plan', planSchema);

@@ -7,6 +7,11 @@ const rzp = RAZORPAY_KEY_ID && RAZORPAY_KEY_SECRET
   ? new Razorpay({ key_id: RAZORPAY_KEY_ID, key_secret: RAZORPAY_KEY_SECRET })
   : null;
 
+// RAZORPAY_CURRENCY=USD once international cards approved; default INR for testing
+const CURRENCY = (process.env.RAZORPAY_CURRENCY || 'INR').toUpperCase();
+// Approximate USD→INR rate used only when billing in INR. Update as needed.
+const USD_TO_INR = parseFloat(process.env.USD_TO_INR || '84');
+
 const getPlans = async () => {
   return Plan.find({ isActive: true }).sort({ sortOrder: 1 }).lean();
 };
@@ -54,8 +59,10 @@ const createCheckoutSession = async (userId, planId, interval = 'monthly') => {
     ? Math.round(plan.price * 12 * 0.8)
     : plan.price;
 
-  // Razorpay amounts are in smallest currency unit (cents for USD)
-  const amountCents = Math.round(priceUsd * 100);
+  // Razorpay amounts are in smallest currency unit (paise for INR, cents for USD)
+  const amount = CURRENCY === 'INR'
+    ? Math.round(priceUsd * USD_TO_INR * 100)  // paise
+    : Math.round(priceUsd * 100);              // cents
 
   // Cancel any existing active subscription before creating a new order
   const activeSub = await Subscription.findOne({ user: userId, status: 'active' });
@@ -66,8 +73,8 @@ const createCheckoutSession = async (userId, planId, interval = 'monthly') => {
   }
 
   const order = await rzp.orders.create({
-    amount: amountCents,
-    currency: 'USD',
+    amount,
+    currency: CURRENCY,
     receipt: `sub_${userId}_${Date.now()}`,
     notes: {
       userId: userId.toString(),
@@ -84,8 +91,9 @@ const createCheckoutSession = async (userId, planId, interval = 'monthly') => {
 
   return {
     orderId: order.id,
-    amount: amountCents,
-    currency: 'USD',
+    amount,
+    currency: CURRENCY,
+    priceUsd,           // always USD for display purposes
     keyId: RAZORPAY_KEY_ID,
     plan: planData,
     interval,

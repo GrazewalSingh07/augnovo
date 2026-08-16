@@ -124,7 +124,7 @@ export default function CheckoutPage() {
       })
       .then((res) => {
         if (!res) return;
-        setOrder(res.data);
+        setOrder(res.data); // { subscriptionId, keyId, amount, currency, plan, interval, currentPlan }
         setPlan(res.data.plan);
         if (res.data.currentPlan) setCurrentPlan(res.data.currentPlan);
       })
@@ -141,11 +141,9 @@ export default function CheckoutPage() {
 
     const options = {
       key: order.keyId,
-      amount: order.amount,
-      currency: order.currency,
+      subscription_id: order.subscriptionId, // Razorpay Subscriptions flow
       name: 'Augnovo',
       description: `${plan.name} Plan — ${interval === 'yearly' ? 'Yearly' : 'Monthly'}`,
-      order_id: order.orderId,
       theme: { color: '#6366F1' },
       modal: {
         ondismiss: () => setPaying(false),
@@ -154,7 +152,7 @@ export default function CheckoutPage() {
         try {
           await api.post('/billing/verify', {
             paymentId: response.razorpay_payment_id,
-            orderId: response.razorpay_order_id,
+            subscriptionId: response.razorpay_subscription_id,
             signature: response.razorpay_signature,
           });
           nav('/billing?success=true', { replace: true });

@@ -38,11 +38,11 @@ router.post('/checkout', async (req, res) => {
 
 // Frontend calls this after Razorpay modal success to verify + activate subscription
 router.post('/verify', async (req, res) => {
-  const { paymentId, orderId, signature } = req.body;
-  if (!paymentId || !orderId || !signature) {
-    return res.status(400).json({ message: 'paymentId, orderId, and signature are required' });
+  const { paymentId, subscriptionId, signature } = req.body;
+  if (!paymentId || !subscriptionId || !signature) {
+    return res.status(400).json({ message: 'paymentId, subscriptionId, and signature are required' });
   }
-  const sub = await billingService.verifyAndActivate(req.user.id, { paymentId, orderId, signature });
+  const sub = await billingService.verifyAndActivate(req.user.id, { paymentId, subscriptionId, signature });
   res.json(sub);
 });
 
@@ -110,11 +110,12 @@ module.exports = router;
 
 // Razorpay webhook — mounted separately with raw body in index.js
 module.exports.webhookHandler = async (req, res) => {
-  const signature = req.headers['x-razorpay-signature'];
+  const signature = req.headers['x-razorpay-signature'] || '';
   try {
-    await billingService.handleWebhook(req.body.toString(), signature);
+    await billingService.handleWebhook(Buffer.isBuffer(req.body) ? req.body.toString() : JSON.stringify(req.body), signature);
     res.json({ received: true });
   } catch (err) {
+    console.error('[webhook] error:', err.message);
     res.status(err.status || 400).send(err.message);
   }
 };

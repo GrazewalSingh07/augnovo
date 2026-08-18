@@ -50,6 +50,19 @@ router.post('/resume', async (req, res) => {
   res.json(result);
 });
 
+// Reactivate a cancelled subscription (returns same shape as /checkout)
+router.post('/reactivate', async (req, res) => {
+  const result = await billing.reactivateSubscription(req.user.id);
+  res.json(result);
+});
+
+// Stripe billing portal — update card, download invoices, manage subscription
+router.get('/portal', async (req, res) => {
+  const result = await billing.getPortalUrl(req.user.id);
+  if (!result) return res.status(404).json({ message: 'Portal not available for this provider' });
+  res.json(result);
+});
+
 router.get('/payment-methods', async (req, res) => {
   const methods = await billing.getPaymentMethods(req.user.id);
   res.json(methods);

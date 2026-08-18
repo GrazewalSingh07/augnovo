@@ -199,6 +199,8 @@ export default function CheckoutPage() {
       })
       .then((res) => {
         if (!res) return;
+        // Downgrade — Stripe credits the difference, no payment needed
+        if (res.data.isDowngrade) { nav('/billing?success=true', { replace: true }); return; }
         setOrder(res.data);
         setPlan(res.data.plan);
         if (res.data.currentPlan) setCurrentPlan(res.data.currentPlan);

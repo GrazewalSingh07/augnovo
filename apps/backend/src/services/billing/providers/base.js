@@ -40,6 +40,12 @@ class PaymentProvider {
   /** Undo a pending cancellation */
   async resumeSubscription(_userId) { throw new Error('Not implemented: resumeSubscription'); }
 
+  /** Reactivate a cancelled subscription — creates a new checkout for the last plan */
+  async reactivateSubscription(_userId) { throw new Error('Not implemented: reactivateSubscription'); }
+
+  /** Return a URL for the provider's hosted billing portal (update card, invoices, etc.) */
+  async getPortalUrl(_userId) { return null; }
+
   /** List saved payment methods for a user */
   async getPaymentMethods(_userId) { return []; }
 

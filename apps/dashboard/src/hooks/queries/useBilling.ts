@@ -55,8 +55,16 @@ export const useTokenUsage = () =>
 
 export const usePortal = () =>
   useMutation({
-    mutationFn: () => api.post('/billing/portal').then((r) => r.data),
+    mutationFn: () => api.get('/billing/portal').then((r) => r.data),
     onSuccess: (data) => {
       if (data.url) window.location.href = data.url;
     },
   });
+
+export const useReactivateSubscription = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.post('/billing/reactivate').then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['subscription'] }),
+  });
+};

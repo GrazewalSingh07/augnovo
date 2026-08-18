@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { CreditCard, AlertTriangle, X } from 'lucide-react';
 import Badge from '@/components/ui/Badge';
 import ProgressBar from '@/components/ui/ProgressBar';
-import { useSubscription, usePaymentMethods, useCancelSubscription, useResumeSubscription, useTokenUsage } from '@/hooks/queries';
+import { useSubscription, usePaymentMethods, useCancelSubscription, useResumeSubscription, useTokenUsage, usePortal } from '@/hooks/queries';
 import { fmtCreditCount } from '@/utils/formatters';
 import { CANCEL_REASONS } from '@/constants/settings';
 
@@ -12,6 +12,7 @@ export default function CurrentPlanCard() {
   const { data: tokenUsage } = useTokenUsage();
   const cancel = useCancelSubscription();
   const resume = useResumeSubscription();
+  const portal = usePortal();
   const [showCancelModal, setShowCancelModal] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
   const [cancelNote, setCancelNote] = useState('');
@@ -66,18 +67,34 @@ export default function CurrentPlanCard() {
             </div>
           </div>
 
-          {sub.cancelAtPeriodEnd ? (
+          {sub.status === 'past_due' ? (
+            <div className="flex items-center gap-2 mb-6 bg-red-500/10 border border-red-500/20 rounded-lg px-4 py-3">
+              <AlertTriangle size={14} className="text-red-400 shrink-0" />
+              <p className="text-red-400/90 text-sm">
+                Payment failed — your subscription is past due.{' '}
+                <button onClick={() => portal.mutate()} disabled={portal.isPending} className="text-red-300 font-medium hover:underline">
+                  {portal.isPending ? 'Opening...' : 'Update payment method →'}
+                </button>
+              </p>
+            </div>
+          ) : sub.cancelAtPeriodEnd ? (
             <div className="flex items-center gap-2 mb-6">
               <AlertTriangle size={14} className="text-yellow-400" />
               <p className="text-yellow-400/80 text-sm">
-                Your plan will cancel on {renewDate}.
-                <button onClick={() => resume.mutate()} disabled={resume.isPending} className="text-accent hover:underline ml-1">
+                Your plan will cancel on {renewDate}.{' '}
+                <button onClick={() => resume.mutate()} disabled={resume.isPending} className="text-accent hover:underline">
                   Resume subscription
                 </button>
               </p>
             </div>
           ) : renewDate ? (
-            <p className="text-muted text-sm mb-6">Your plan renews on {renewDate}.</p>
+            <div className="flex items-center justify-between mb-6">
+              <p className="text-muted text-sm">Renews on {renewDate}.</p>
+              <button onClick={() => portal.mutate()} disabled={portal.isPending}
+                className="text-muted text-xs hover:text-white transition-colors">
+                {portal.isPending ? 'Opening...' : 'Manage billing →'}
+              </button>
+            </div>
           ) : <div className="mb-6" />}
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 md:gap-4">

@@ -1,13 +1,13 @@
 const express = require('express');
 const { SalesLead, TokenUsage, Bot } = require('@augnovo/db');
 const { protect } = require('../middleware/auth');
-const billingService = require('../services/billingService');
+const billing = require('../services/billing');
 
 const router = express.Router();
 
 // Public: list plans
 router.get('/plans', async (_req, res) => {
-  const plans = await billingService.getPlans();
+  const plans = await billing.getPlans();
   res.json(plans);
 });
 
@@ -20,41 +20,43 @@ router.post('/sales-inquiry', async (req, res) => {
 });
 
 router.get('/subscription', async (req, res) => {
-  const sub = await billingService.getSubscription(req.user.id);
+  const sub = await billing.getSubscription(req.user.id);
   res.json(sub);
 });
 
-// Returns Stripe clientSecret for the PaymentElement
+// Returns provider-specific checkout data.
+// Response always includes `provider` so the frontend renders the right UI.
 router.post('/checkout', async (req, res) => {
   const { planId, interval } = req.body;
-  const result = await billingService.createCheckoutSession(req.user.id, planId, interval);
+  const result = await billing.createCheckoutSession(req.user.id, planId, interval);
   res.json(result);
 });
 
-// Called after Stripe redirects back with ?payment_intent=xxx
+// Unified confirm — accepts whatever data the active provider's UI returns.
+// Stripe:   { paymentIntentId }
+// Razorpay: { paymentId, subscriptionId, signature }
 router.post('/confirm', async (req, res) => {
-  const { paymentIntentId } = req.body;
-  const sub = await billingService.confirmSubscription(req.user.id, paymentIntentId);
+  const sub = await billing.confirm(req.user.id, req.body);
   res.json(sub || { status: 'ok' });
 });
 
 router.post('/cancel', async (req, res) => {
-  const result = await billingService.cancelSubscription(req.user.id);
+  const result = await billing.cancelSubscription(req.user.id);
   res.json(result);
 });
 
 router.post('/resume', async (req, res) => {
-  const result = await billingService.resumeSubscription(req.user.id);
+  const result = await billing.resumeSubscription(req.user.id);
   res.json(result);
 });
 
 router.get('/payment-methods', async (req, res) => {
-  const methods = await billingService.getPaymentMethods(req.user.id);
+  const methods = await billing.getPaymentMethods(req.user.id);
   res.json(methods);
 });
 
 router.get('/payments', async (req, res) => {
-  const payments = await billingService.getPayments(req.user.id);
+  const payments = await billing.getPayments(req.user.id);
   res.json(payments);
 });
 
@@ -81,15 +83,12 @@ router.get('/token-usage', async (req, res) => {
 
   res.json({
     month: {
-      input: monthlyTotal[0]?.input || 0,
-      output: monthlyTotal[0]?.output || 0,
-      total: monthlyTotal[0]?.total || 0,
-      credits: monthlyTotal[0]?.credits || 0,
+      input: monthlyTotal[0]?.input || 0, output: monthlyTotal[0]?.output || 0,
+      total: monthlyTotal[0]?.total || 0, credits: monthlyTotal[0]?.credits || 0,
       requests: monthlyTotal[0]?.count || 0,
     },
     perBot: perBot.map(b => ({
-      botId: b._id,
-      botName: botMap[b._id.toString()] || 'Unknown',
+      botId: b._id, botName: botMap[b._id.toString()] || 'Unknown',
       total: b.total, credits: b.credits, requests: b.count,
     })),
   });
@@ -97,15 +96,15 @@ router.get('/token-usage', async (req, res) => {
 
 module.exports = router;
 
-// Stripe webhook — raw body required for signature verification
+// Webhook — raw body required for signature verification by all providers
 module.exports.webhookHandler = async (req, res) => {
-  const signature = req.headers['stripe-signature'] || '';
+  const signature = req.headers['stripe-signature'] || req.headers['x-razorpay-signature'] || '';
   try {
-    const raw = Buffer.isBuffer(req.body) ? req.body : Buffer.from(req.body);
-    await billingService.handleWebhook(raw, signature);
+    const raw = Buffer.isBuffer(req.body) ? req.body : Buffer.from(JSON.stringify(req.body));
+    await billing.handleWebhook(raw, signature);
     res.json({ received: true });
   } catch (err) {
-    console.error('[webhook] stripe error:', err.message);
+    console.error(`[webhook:${billing.name}] error:`, err.message);
     res.status(err.status || 400).send(err.message);
   }
 };

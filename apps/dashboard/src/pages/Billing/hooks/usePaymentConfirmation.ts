@@ -9,7 +9,9 @@ export default function usePaymentConfirmation() {
   const qc = useQueryClient();
 
   useEffect(() => {
+    // Stripe redirects back with ?payment_intent=xxx
     const paymentIntent = params.get('payment_intent');
+    // Generic success flag (Razorpay sets this after modal confirm)
     const success = params.get('success');
 
     if (paymentIntent || success) {
@@ -27,7 +29,7 @@ export default function usePaymentConfirmation() {
           setTimeout(() => setStatus('idle'), 5000);
         })
         .catch(() => {
-          // Even on error, show success — webhook will handle activation
+          // Webhook will handle activation — still show success
           setStatus('success');
           qc.invalidateQueries({ queryKey: ['subscription'] });
           setTimeout(() => setStatus('idle'), 5000);

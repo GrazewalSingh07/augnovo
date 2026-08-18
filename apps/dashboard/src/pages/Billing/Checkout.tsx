@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { loadStripe } from '@stripe/stripe-js';
 import { Elements, PaymentElement, useStripe, useElements } from '@stripe/react-stripe-js';
@@ -8,6 +8,22 @@ import paymentAnimation from '@/assets/payment-animation.json';
 import api from '@/services/client';
 
 const stripePromise = loadStripe(import.meta.env.VITE_STRIPE_PUBLIC_KEY || '');
+
+// ── Razorpay checkout (loaded dynamically when provider=razorpay) ─────────────
+declare global { interface Window { Razorpay: any } }
+
+function useRazorpayScript(enabled: boolean) {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    if (!enabled) return;
+    if (window.Razorpay) { setReady(true); return; }
+    const s = document.createElement('script');
+    s.src = 'https://checkout.razorpay.com/v1/checkout.js';
+    s.onload = () => setReady(true);
+    document.body.appendChild(s);
+  }, [enabled]);
+  return ready;
+}
 
 const formatTokens = (n: number) =>
   n >= 1_000_000 ? `${n / 1_000_000}M` : n >= 1000 ? `${n / 1000}K` : String(n);
@@ -155,13 +171,17 @@ function RightSkeleton() {
 export default function CheckoutPage() {
   const [params] = useSearchParams();
   const nav = useNavigate();
-  const [clientSecret, setClientSecret] = useState('');
+  const [order, setOrder] = useState<any>(null); // full response from /billing/checkout
   const [plan, setPlan] = useState<any>(null);
   const [currentPlan, setCurrentPlan] = useState<any>(null);
   const [error, setError] = useState('');
+  const [rzpPaying, setRzpPaying] = useState(false);
+  const rzpRef = useRef<any>(null);
 
   const planId = params.get('plan') || '';
   const interval = params.get('interval') || 'monthly';
+  const provider = order?.provider || 'stripe';
+  const rzpReady = useRazorpayScript(provider === 'razorpay');
 
   useEffect(() => {
     const handlePopState = () => nav('/billing', { replace: true });
@@ -179,7 +199,7 @@ export default function CheckoutPage() {
       })
       .then((res) => {
         if (!res) return;
-        setClientSecret(res.data.clientSecret);
+        setOrder(res.data);
         setPlan(res.data.plan);
         if (res.data.currentPlan) setCurrentPlan(res.data.currentPlan);
       })
@@ -285,17 +305,18 @@ export default function CheckoutPage() {
         ) : <LeftSkeleton />}
       </div>
 
-      {/* Right — Stripe payment form */}
+      {/* Right — payment UI (Stripe Elements or Razorpay modal) */}
       <div className="w-full lg:w-1/2 lg:overflow-y-auto bg-[#0e0e1c] border-t lg:border-t-0 lg:border-l border-white/5">
         <div className="max-w-[420px] mx-auto lg:mr-auto lg:ml-16 px-5 lg:px-0 py-6 lg:py-14">
           <h2 className="text-white text-lg font-semibold mb-1">Payment details</h2>
           <p className="text-gray-500 text-sm mb-8">Complete your subscription setup.</p>
 
-          {clientSecret && plan ? (
+          {/* ── Stripe ───────────────────────────────────────────────────────── */}
+          {provider === 'stripe' && order?.clientSecret && plan ? (
             <Elements
               stripe={stripePromise}
               options={{
-                clientSecret,
+                clientSecret: order.clientSecret,
                 appearance: {
                   theme: 'night',
                   variables: {
@@ -316,7 +337,60 @@ export default function CheckoutPage() {
             >
               <PaymentForm plan={plan} interval={interval} />
             </Elements>
-          ) : <RightSkeleton />}
+          ) : null}
+
+          {/* ── Razorpay ─────────────────────────────────────────────────────── */}
+          {provider === 'razorpay' && order && plan ? (() => {
+            const openRzp = () => {
+              if (!rzpReady || !order) return;
+              setRzpPaying(true);
+              const rzp = new window.Razorpay({
+                key: order.keyId,
+                subscription_id: order.subscriptionId,
+                name: 'Augnovo',
+                description: `${plan.name} — ${interval === 'yearly' ? 'Yearly' : 'Monthly'}`,
+                theme: { color: '#6366F1' },
+                modal: { ondismiss: () => setRzpPaying(false) },
+                handler: async (resp: any) => {
+                  try {
+                    await api.post('/billing/confirm', {
+                      paymentId: resp.razorpay_payment_id,
+                      subscriptionId: resp.razorpay_subscription_id,
+                      signature: resp.razorpay_signature,
+                    });
+                    nav('/billing?success=true', { replace: true });
+                  } catch (e: any) {
+                    setError(e.response?.data?.message || 'Verification failed. Contact support.');
+                    setRzpPaying(false);
+                  }
+                },
+              });
+              rzpRef.current = rzp;
+              rzp.on('payment.failed', (r: any) => { setError(r.error?.description || 'Payment failed'); setRzpPaying(false); });
+              rzp.open();
+            };
+            const priceUsd = order.priceUsd || (interval === 'yearly' ? Math.round(plan.price * 12 * 0.8) : plan.price);
+            return (
+              <div className="space-y-4">
+                {error && <div className="bg-red-500/10 border border-red-500/20 rounded-lg px-4 py-3 text-red-400 text-sm">{error}</div>}
+                <div className="bg-white/[0.04] border border-white/[0.08] rounded-xl p-4 space-y-3">
+                  <div className="flex justify-between text-sm"><span className="text-gray-400">{plan.name} plan</span><span className="text-white font-medium">${priceUsd}/{interval === 'yearly' ? 'year' : 'month'}</span></div>
+                  <div className="flex justify-between text-sm"><span className="text-gray-400">Currency</span><span className="text-white">{order.currency || 'INR'}</span></div>
+                  <div className="h-px bg-white/[0.08]" />
+                  <div className="flex justify-between font-semibold"><span className="text-white">Total today</span><span className="text-white">${priceUsd}</span></div>
+                </div>
+                <button onClick={openRzp} disabled={!rzpReady || rzpPaying}
+                  className="w-full bg-accent hover:bg-accent/90 text-white py-3.5 rounded-xl text-sm font-semibold disabled:opacity-50 transition-colors flex items-center justify-center gap-2">
+                  {rzpPaying || !rzpReady ? <><Loader2 size={16} className="animate-spin" /> Loading...</> : `Pay $${priceUsd} with Razorpay`}
+                </button>
+                <p className="text-center text-gray-600 text-xs">Secured by Razorpay · Cancel anytime</p>
+                <button onClick={() => nav('/billing')} className="w-full text-gray-500 hover:text-white text-sm py-2 transition-colors">← Back to plans</button>
+              </div>
+            );
+          })() : null}
+
+          {/* ── Skeleton ─────────────────────────────────────────────────────── */}
+          {!order && !error ? <RightSkeleton /> : null}
         </div>
       </div>
     </div>

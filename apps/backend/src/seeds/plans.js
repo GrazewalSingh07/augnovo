@@ -1,23 +1,14 @@
 /**
- * Plan seed — upserts plans in MongoDB and creates Razorpay subscription plans.
+ * Plan seed — upserts plans in MongoDB and creates Stripe products + prices.
  * Run: node apps/backend/src/seeds/plans.js
- * Re-running is safe (upserts by slug, skips existing Razorpay plans).
+ * Re-running is safe (upserts by slug, skips existing Stripe price IDs).
  */
 require('dotenv').config({ path: require('path').join(__dirname, '../../../../.env') });
 const { connect, mongoose } = require('@augnovo/db/src/connection');
 const { Plan } = require('@augnovo/db');
-const Razorpay = require('razorpay');
+const Stripe = require('stripe');
 
-const CURRENCY = (process.env.RAZORPAY_CURRENCY || 'INR').toUpperCase();
-const USD_TO_INR = parseFloat(process.env.USD_TO_INR || '84');
-
-const toRzpAmount = (priceUsd) => CURRENCY === 'INR'
-  ? Math.round(priceUsd * USD_TO_INR * 100)
-  : Math.round(priceUsd * 100);
-
-const rzp = process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET
-  ? new Razorpay({ key_id: process.env.RAZORPAY_KEY_ID, key_secret: process.env.RAZORPAY_KEY_SECRET })
-  : null;
+const stripe = process.env.STRIPE_SECRET_KEY ? new Stripe(process.env.STRIPE_SECRET_KEY) : null;
 
 const PLANS = [
   {
@@ -27,24 +18,15 @@ const PLANS = [
     isFree: true,
     sortOrder: 0,
     limits: {
-      projects: 1,
-      bots: 1,
-      tokensPerMonth: 50000,
-      creditsPerMonth: 50,
-      knowledgeSources: 2,
-      storageMB: 15,
-      pagesPerCrawl: 10,
-      teamMembers: 1,
+      projects: 1, bots: 1,
+      tokensPerMonth: 50000, creditsPerMonth: 50,
+      knowledgeSources: 2, storageMB: 15,
+      pagesPerCrawl: 10, teamMembers: 1,
     },
     features: {
-      model: 'haiku',
-      analytics: 'none',
-      support: 'community',
-      slaGuarantee: false,
-      customBranding: false,
-      customDomain: false,
-      clientPortal: false,
-      teamEnabled: false,
+      model: 'haiku', analytics: 'none', support: 'community',
+      slaGuarantee: false, customBranding: false,
+      customDomain: false, clientPortal: false, teamEnabled: false,
     },
   },
   {
@@ -54,24 +36,15 @@ const PLANS = [
     isFree: false,
     sortOrder: 1,
     limits: {
-      projects: 3,
-      bots: 3,
-      tokensPerMonth: 500000,
-      creditsPerMonth: 500,
-      knowledgeSources: 8,
-      storageMB: 100,
-      pagesPerCrawl: 50,
-      teamMembers: 1,
+      projects: 3, bots: 3,
+      tokensPerMonth: 500000, creditsPerMonth: 500,
+      knowledgeSources: 8, storageMB: 100,
+      pagesPerCrawl: 50, teamMembers: 1,
     },
     features: {
-      model: 'haiku',
-      analytics: 'basic',
-      support: 'email',
-      slaGuarantee: false,
-      customBranding: false,
-      customDomain: false,
-      clientPortal: false,
-      teamEnabled: false,
+      model: 'haiku', analytics: 'basic', support: 'email',
+      slaGuarantee: false, customBranding: false,
+      customDomain: false, clientPortal: false, teamEnabled: false,
     },
   },
   {
@@ -81,24 +54,15 @@ const PLANS = [
     isFree: false,
     sortOrder: 2,
     limits: {
-      projects: 8,
-      bots: 8,
-      tokensPerMonth: 2000000,
-      creditsPerMonth: 2000,
-      knowledgeSources: 25,
-      storageMB: 300,
-      pagesPerCrawl: 200,
-      teamMembers: 3,
+      projects: 8, bots: 8,
+      tokensPerMonth: 2000000, creditsPerMonth: 2000,
+      knowledgeSources: 25, storageMB: 300,
+      pagesPerCrawl: 200, teamMembers: 3,
     },
     features: {
-      model: 'sonnet',
-      analytics: 'advanced',
-      support: 'priority',
-      slaGuarantee: false,
-      customBranding: true,
-      customDomain: false,
-      clientPortal: false,
-      teamEnabled: true,
+      model: 'sonnet', analytics: 'advanced', support: 'priority',
+      slaGuarantee: false, customBranding: true,
+      customDomain: false, clientPortal: false, teamEnabled: true,
     },
   },
   {
@@ -108,90 +72,108 @@ const PLANS = [
     isFree: false,
     sortOrder: 3,
     limits: {
-      projects: 20,
-      bots: 20,
-      tokensPerMonth: 8000000,
-      creditsPerMonth: 8000,
-      knowledgeSources: 75,
-      storageMB: 1024,
-      pagesPerCrawl: 500,
-      teamMembers: 10,
+      projects: 20, bots: 20,
+      tokensPerMonth: 8000000, creditsPerMonth: 8000,
+      knowledgeSources: 75, storageMB: 1024,
+      pagesPerCrawl: 500, teamMembers: 10,
     },
     features: {
-      model: 'sonnet',
-      analytics: 'advanced',
-      support: 'dedicated',
-      slaGuarantee: true,
-      customBranding: true,
-      customDomain: true,
-      clientPortal: true,
-      teamEnabled: true,
+      model: 'sonnet', analytics: 'advanced', support: 'dedicated',
+      slaGuarantee: true, customBranding: true,
+      customDomain: true, clientPortal: true, teamEnabled: true,
     },
   },
 ];
 
-async function createRzpPlan(plan, interval) {
-  if (!rzp) return null;
-  const priceUsd = interval === 'yearly' ? Math.round(plan.price * 12 * 0.8) : plan.price;
-  try {
-    const rzpPlan = await rzp.plans.create({
-      period: interval === 'yearly' ? 'yearly' : 'monthly',
-      interval: 1,
-      item: {
-        name: `${plan.name} Plan (${interval})`,
-        amount: toRzpAmount(priceUsd),
-        currency: CURRENCY,
-        description: `Augnovo ${plan.name} — ${interval} subscription`,
-      },
-      notes: { slug: plan.slug, interval },
+async function ensureStripeProduct(plan) {
+  if (!stripe) return {};
+
+  // Find or create Stripe product
+  let productId = plan.stripe?.productId;
+  if (!productId) {
+    const product = await stripe.products.create({
+      name: `Augnovo ${plan.name}`,
+      description: `Augnovo ${plan.name} plan`,
+      metadata: { slug: plan.slug },
     });
-    console.log(`  ✓ Razorpay ${interval} plan created: ${rzpPlan.id}`);
-    return rzpPlan.id;
-  } catch (err) {
-    console.warn(`  ⚠ Razorpay plan creation failed: ${err.message}`);
-    return null;
+    productId = product.id;
+    console.log(`  ✓ Stripe product created: ${productId}`);
+  } else {
+    console.log(`  ↷ Stripe product exists: ${productId}`);
   }
+
+  const ids = { productId };
+
+  // Monthly price
+  if (!plan.stripe?.monthlyPriceId) {
+    const price = await stripe.prices.create({
+      product: productId,
+      unit_amount: plan.price * 100, // cents
+      currency: 'usd',
+      recurring: { interval: 'month' },
+      nickname: `${plan.name} Monthly`,
+      metadata: { slug: plan.slug, interval: 'monthly' },
+    });
+    ids.monthlyPriceId = price.id;
+    console.log(`  ✓ Stripe monthly price: ${price.id}`);
+  } else {
+    ids.monthlyPriceId = plan.stripe.monthlyPriceId;
+    console.log(`  ↷ Stripe monthly price exists: ${plan.stripe.monthlyPriceId}`);
+  }
+
+  // Yearly price (20% off — billed annually)
+  if (!plan.stripe?.yearlyPriceId) {
+    const yearlyAmount = Math.round(plan.price * 12 * 0.8 * 100);
+    const price = await stripe.prices.create({
+      product: productId,
+      unit_amount: yearlyAmount,
+      currency: 'usd',
+      recurring: { interval: 'year' },
+      nickname: `${plan.name} Yearly`,
+      metadata: { slug: plan.slug, interval: 'yearly' },
+    });
+    ids.yearlyPriceId = price.id;
+    console.log(`  ✓ Stripe yearly price: ${price.id}`);
+  } else {
+    ids.yearlyPriceId = plan.stripe.yearlyPriceId;
+    console.log(`  ↷ Stripe yearly price exists: ${plan.stripe.yearlyPriceId}`);
+  }
+
+  return ids;
 }
 
 async function seed() {
   await connect(process.env.MONGO_URI || process.env.MONGODB_URI);
-  console.log('Connected to MongoDB');
+  console.log('Connected to MongoDB\n');
 
   for (const planData of PLANS) {
+    console.log(`── ${planData.name} ─────────────────`);
+
     const existing = await Plan.findOne({ slug: planData.slug });
     let doc;
 
     if (existing) {
+      // Preserve existing Stripe IDs while updating limits/features
       Object.assign(existing, planData);
       doc = await existing.save();
-      console.log(`Updated: ${planData.name}`);
+      console.log(`  Updated: ${planData.name}`);
     } else {
       doc = await Plan.create(planData);
-      console.log(`Created: ${planData.name}`);
+      console.log(`  Created: ${planData.name}`);
     }
 
-    // Create Razorpay plans for paid tiers
-    if (!planData.isFree && rzp) {
-      if (!doc.razorpay?.monthlyPlanId) {
-        const id = await createRzpPlan(planData, 'monthly');
-        if (id) await Plan.findByIdAndUpdate(doc._id, { 'razorpay.monthlyPlanId': id });
-      } else {
-        console.log(`  ↷ Razorpay monthly plan already exists: ${doc.razorpay.monthlyPlanId}`);
-      }
-      if (!doc.razorpay?.yearlyPlanId) {
-        const id = await createRzpPlan(planData, 'yearly');
-        if (id) await Plan.findByIdAndUpdate(doc._id, { 'razorpay.yearlyPlanId': id });
-      } else {
-        console.log(`  ↷ Razorpay yearly plan already exists: ${doc.razorpay.yearlyPlanId}`);
-      }
+    if (!planData.isFree) {
+      const stripeIds = await ensureStripeProduct(doc.toObject());
+      await Plan.findByIdAndUpdate(doc._id, { stripe: stripeIds });
     }
   }
 
   console.log('\n✅ Plans seeded successfully');
+  if (!stripe) console.log('⚠  STRIPE_SECRET_KEY not set — Stripe products were not created');
   await mongoose.disconnect();
 }
 
 seed().catch((err) => {
-  console.error('Seed failed:', err);
+  console.error('Seed failed:', err.message);
   process.exit(1);
 });

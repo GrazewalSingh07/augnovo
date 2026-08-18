@@ -1,26 +1,13 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
+import { loadStripe } from '@stripe/stripe-js';
+import { Elements, PaymentElement, useStripe, useElements } from '@stripe/react-stripe-js';
 import { Check, Zap, Shield, Headphones, BarChart3, Loader2 } from 'lucide-react';
 import Lottie from 'lottie-react';
 import paymentAnimation from '@/assets/payment-animation.json';
 import api from '@/services/client';
 
-// Load Razorpay checkout script once
-function useRazorpayScript() {
-  const [ready, setReady] = useState(false);
-  useEffect(() => {
-    if (window.Razorpay) { setReady(true); return; }
-    const script = document.createElement('script');
-    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
-    script.onload = () => setReady(true);
-    document.body.appendChild(script);
-  }, []);
-  return ready;
-}
-
-declare global {
-  interface Window { Razorpay: any; }
-}
+const stripePromise = loadStripe(import.meta.env.VITE_STRIPE_PUBLIC_KEY || '');
 
 const formatTokens = (n: number) =>
   n >= 1_000_000 ? `${n / 1_000_000}M` : n >= 1000 ? `${n / 1000}K` : String(n);
@@ -67,11 +54,60 @@ function MobilePlanCard({ plan, interval, price, currentPlan }: { plan: any; int
         <MetricCell value={plan.limits.knowledgeSources > 9999 ? '∞' : plan.limits.knowledgeSources} label="Sources" />
       </div>
       <div className="flex items-center gap-3 flex-wrap text-[11px] text-gray-500">
-        <span className="inline-flex items-center gap-1"><Shield size={11} className="text-green-500" /> Secure</span>
+        <span className="inline-flex items-center gap-1"><Shield size={11} className="text-green-500" /> SSL</span>
         <span className="inline-flex items-center gap-1"><Check size={11} className="text-green-500" /> Cancel anytime</span>
         <span className="inline-flex items-center gap-1"><Zap size={11} className="text-green-500" /> Instant access</span>
       </div>
     </div>
+  );
+}
+
+function PaymentForm({ plan, interval }: { plan: any; interval: string }) {
+  const stripe = useStripe();
+  const elements = useElements();
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!stripe || !elements) return;
+    setLoading(true);
+    setError('');
+
+    const { error: submitError } = await stripe.confirmPayment({
+      elements,
+      confirmParams: { return_url: `${window.location.origin}/billing?success=true` },
+    });
+
+    if (submitError) {
+      setError(submitError.message || 'Payment failed');
+      setLoading(false);
+    }
+  };
+
+  const price = interval === 'yearly' ? Math.round(plan.price * 0.8) : plan.price;
+
+  return (
+    <form onSubmit={handleSubmit}>
+      <PaymentElement options={{ layout: 'tabs' }} />
+      {error && (
+        <div className="mt-4 bg-red-500/10 border border-red-500/20 rounded-lg px-4 py-3 text-red-400 text-sm">{error}</div>
+      )}
+      <button
+        type="submit"
+        disabled={!stripe || loading}
+        className="w-full mt-6 bg-accent hover:bg-accent/90 text-white py-3.5 rounded-xl text-sm font-semibold disabled:opacity-50 transition-colors flex items-center justify-center gap-2"
+      >
+        {loading ? (
+          <><Loader2 size={16} className="animate-spin" /> Processing...</>
+        ) : interval === 'yearly' ? (
+          `Subscribe — $${Math.round(plan.price * 12 * 0.8).toLocaleString()}/year`
+        ) : (
+          `Subscribe — $${plan.price}/month`
+        )}
+      </button>
+      <p className="text-center text-gray-600 text-xs mt-4">By subscribing you agree to our terms. Cancel anytime.</p>
+    </form>
   );
 }
 
@@ -94,16 +130,35 @@ function LeftSkeleton() {
   );
 }
 
+function RightSkeleton() {
+  return (
+    <div className="animate-pulse">
+      <div className="flex gap-3 mb-6">
+        <div className="flex-1 h-16 bg-white/5 rounded-xl" />
+        <div className="flex-1 h-16 bg-white/5 rounded-xl" />
+      </div>
+      <div className="space-y-4">
+        <div className="w-24 h-3 bg-white/5 rounded" />
+        <div className="h-11 bg-white/5 rounded-xl" />
+        <div className="flex gap-3">
+          <div className="flex-1 h-11 bg-white/5 rounded-xl" />
+          <div className="flex-1 h-11 bg-white/5 rounded-xl" />
+        </div>
+        <div className="w-16 h-3 bg-white/5 rounded" />
+        <div className="h-11 bg-white/5 rounded-xl" />
+      </div>
+      <div className="h-12 bg-white/5 rounded-xl mt-6" />
+    </div>
+  );
+}
+
 export default function CheckoutPage() {
   const [params] = useSearchParams();
   const nav = useNavigate();
-  const rzpReady = useRazorpayScript();
-  const [order, setOrder] = useState<any>(null);
+  const [clientSecret, setClientSecret] = useState('');
   const [plan, setPlan] = useState<any>(null);
   const [currentPlan, setCurrentPlan] = useState<any>(null);
   const [error, setError] = useState('');
-  const [paying, setPaying] = useState(false);
-  const rzpRef = useRef<any>(null);
 
   const planId = params.get('plan') || '';
   const interval = params.get('interval') || 'monthly';
@@ -124,55 +179,14 @@ export default function CheckoutPage() {
       })
       .then((res) => {
         if (!res) return;
-        setOrder(res.data); // { subscriptionId, keyId, amount, currency, plan, interval, currentPlan }
+        setClientSecret(res.data.clientSecret);
         setPlan(res.data.plan);
         if (res.data.currentPlan) setCurrentPlan(res.data.currentPlan);
       })
       .catch(() => setError('Unable to start checkout. Please try again.'));
   }, [planId, interval]);
 
-  // Clean up Razorpay modal on unmount
-  useEffect(() => () => { rzpRef.current?.close?.(); }, []);
-
-  const openRazorpay = () => {
-    if (!rzpReady || !order) return;
-    setPaying(true);
-    setError('');
-
-    const options = {
-      key: order.keyId,
-      subscription_id: order.subscriptionId, // Razorpay Subscriptions flow
-      name: 'Augnovo',
-      description: `${plan.name} Plan — ${interval === 'yearly' ? 'Yearly' : 'Monthly'}`,
-      theme: { color: '#6366F1' },
-      modal: {
-        ondismiss: () => setPaying(false),
-      },
-      handler: async (response: any) => {
-        try {
-          await api.post('/billing/verify', {
-            paymentId: response.razorpay_payment_id,
-            subscriptionId: response.razorpay_subscription_id,
-            signature: response.razorpay_signature,
-          });
-          nav('/billing?success=true', { replace: true });
-        } catch (e: any) {
-          setError(e.response?.data?.message || 'Payment verification failed. Please contact support.');
-          setPaying(false);
-        }
-      },
-    };
-
-    const rzp = new window.Razorpay(options);
-    rzpRef.current = rzp;
-    rzp.on('payment.failed', (resp: any) => {
-      setError(resp.error?.description || 'Payment failed. Please try again.');
-      setPaying(false);
-    });
-    rzp.open();
-  };
-
-  if (error && !order) {
+  if (error) {
     return (
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0a0a14]">
         <div className="text-center">
@@ -263,89 +277,46 @@ export default function CheckoutPage() {
             </div>
 
             <div className="flex items-center gap-5 pt-4 border-t border-white/5">
-              <div className="flex items-center gap-2"><Shield size={13} className="text-green-500" /><span className="text-gray-500 text-xs">Secure payment</span></div>
+              <div className="flex items-center gap-2"><Shield size={13} className="text-green-500" /><span className="text-gray-500 text-xs">SSL Encrypted</span></div>
               <div className="flex items-center gap-2"><Check size={13} className="text-green-500" /><span className="text-gray-500 text-xs">Cancel anytime</span></div>
               <div className="flex items-center gap-2"><Zap size={13} className="text-green-500" /><span className="text-gray-500 text-xs">Instant access</span></div>
             </div>
           </div>
-        ) : (
-          <LeftSkeleton />
-        )}
+        ) : <LeftSkeleton />}
       </div>
 
-      {/* Right — pay button */}
+      {/* Right — Stripe payment form */}
       <div className="w-full lg:w-1/2 lg:overflow-y-auto bg-[#0e0e1c] border-t lg:border-t-0 lg:border-l border-white/5">
         <div className="max-w-[420px] mx-auto lg:mr-auto lg:ml-16 px-5 lg:px-0 py-6 lg:py-14">
-          <h2 className="text-white text-lg font-semibold mb-1">Complete your order</h2>
-          <p className="text-gray-500 text-sm mb-8">
-            You'll be redirected to a secure payment page to complete your subscription.
-          </p>
+          <h2 className="text-white text-lg font-semibold mb-1">Payment details</h2>
+          <p className="text-gray-500 text-sm mb-8">Complete your subscription setup.</p>
 
-          {error && (
-            <div className="mb-6 bg-red-500/10 border border-red-500/20 rounded-lg px-4 py-3 text-red-400 text-sm">
-              {error}
-            </div>
-          )}
-
-          {order && plan ? (
-            <div className="space-y-4">
-              {/* Order summary */}
-              <div className="bg-white/[0.04] border border-white/[0.08] rounded-xl p-4 space-y-3">
-                <div className="flex justify-between text-sm">
-                  <span className="text-gray-400">{plan.name} plan</span>
-                  <span className="text-white font-medium">${price}/{interval === 'yearly' ? 'mo' : 'month'}</span>
-                </div>
-                {interval === 'yearly' && (
-                  <div className="flex justify-between text-sm">
-                    <span className="text-gray-400">Billed annually</span>
-                    <span className="text-green-400">${Math.round(plan.price * 12 * 0.8)}/year</span>
-                  </div>
-                )}
-                <div className="flex justify-between text-sm">
-                  <span className="text-gray-400">Currency</span>
-                  <span className="text-white">USD</span>
-                </div>
-                <div className="h-px bg-white/[0.08]" />
-                <div className="flex justify-between font-semibold">
-                  <span className="text-white">Total today</span>
-                  <span className="text-white">
-                    ${interval === 'yearly' ? Math.round(plan.price * 12 * 0.8).toLocaleString() : price}
-                  </span>
-                </div>
-              </div>
-
-              <button
-                onClick={openRazorpay}
-                disabled={!rzpReady || paying}
-                className="w-full bg-accent hover:bg-accent/90 text-white py-3.5 rounded-xl text-sm font-semibold disabled:opacity-50 transition-colors flex items-center justify-center gap-2"
-              >
-                {paying ? (
-                  <><Loader2 size={16} className="animate-spin" /> Opening payment...</>
-                ) : !rzpReady ? (
-                  <><Loader2 size={16} className="animate-spin" /> Loading...</>
-                ) : (
-                  `Pay $${interval === 'yearly' ? Math.round(plan.price * 12 * 0.8).toLocaleString() : price} with Razorpay`
-                )}
-              </button>
-
-              <p className="text-center text-gray-600 text-xs">
-                Secured by Razorpay · By subscribing you agree to our terms · Cancel anytime
-              </p>
-
-              <button
-                onClick={() => nav('/billing')}
-                className="w-full text-gray-500 hover:text-white text-sm py-2 transition-colors"
-              >
-                ← Back to plans
-              </button>
-            </div>
-          ) : !error ? (
-            <div className="space-y-4 animate-pulse">
-              <div className="h-28 bg-white/5 rounded-xl" />
-              <div className="h-12 bg-white/5 rounded-xl" />
-              <div className="h-4 bg-white/5 rounded w-3/4 mx-auto" />
-            </div>
-          ) : null}
+          {clientSecret && plan ? (
+            <Elements
+              stripe={stripePromise}
+              options={{
+                clientSecret,
+                appearance: {
+                  theme: 'night',
+                  variables: {
+                    colorPrimary: '#6366F1', colorBackground: '#161628',
+                    colorText: '#e2e2e2', colorTextSecondary: '#6b6b8a',
+                    colorDanger: '#ef4444', borderRadius: '10px',
+                    fontFamily: 'system-ui, -apple-system, sans-serif',
+                  },
+                  rules: {
+                    '.Input': { backgroundColor: '#1a1a2e', border: '1px solid rgba(255,255,255,0.08)', padding: '12px 14px', fontSize: '14px' },
+                    '.Input:focus': { borderColor: '#6366F1', boxShadow: '0 0 0 1px #6366F1' },
+                    '.Tab': { backgroundColor: '#1a1a2e', border: '1px solid rgba(255,255,255,0.08)' },
+                    '.Tab--selected': { backgroundColor: '#6366F1', borderColor: '#6366F1' },
+                    '.Label': { color: '#6b6b8a', fontSize: '13px', marginBottom: '6px' },
+                  },
+                },
+              }}
+            >
+              <PaymentForm plan={plan} interval={interval} />
+            </Elements>
+          ) : <RightSkeleton />}
         </div>
       </div>
     </div>

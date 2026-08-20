@@ -74,7 +74,7 @@ jobs:
   # Runs once all three images are pushed. Uses instance IAM role for ECR
   # auth on the EC2 side (no long-lived creds).
   deploy-ec2:
-    needs: [build-backend, build-ai-service, build-internal-backend]
+    needs: [build-backend, build-ai-service]
     runs-on: ubuntu-latest
     environment: Production
     steps:

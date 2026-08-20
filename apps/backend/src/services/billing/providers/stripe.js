@@ -101,10 +101,38 @@ class StripeProvider extends PaymentProvider {
       });
 
       const pi = updatedSub.latest_invoice?.payment_intent;
+      const invoice = updatedSub.latest_invoice;
 
-      // If the prorated invoice requires payment (upgrade), return clientSecret
-      // If it's a downgrade (credit issued), the invoice may be $0 — confirm immediately
-      if (pi && pi.status !== 'succeeded' && pi.client_secret) {
+      // Upgrade auto-charged on saved card — pi is already succeeded, no UI needed
+      if (pi && pi.status === 'succeeded') {
+        const dupe = await Payment.findOne({ 'stripe.paymentIntentId': pi.id });
+        if (!dupe) {
+          await Payment.create({
+            user: userId,
+            subscription: activeSub._id,
+            amount: pi.amount,
+            amountUsd: plan?.price || 0,
+            currency: pi.currency,
+            status: 'succeeded',
+            stripe: { paymentIntentId: pi.id, invoiceId: invoice?.id || null },
+            periodStart: new Date(updatedSub.current_period_start * 1000),
+            periodEnd: new Date(updatedSub.current_period_end * 1000),
+            description: `Upgrade to ${plan.name} — ${interval}`,
+          });
+        }
+        return {
+          provider: this.name,
+          subscriptionId: updatedSub.id,
+          clientSecret: null,
+          plan: planData,
+          interval,
+          currentPlan: currentPlan ? { name: currentPlan.name, price: currentPlan.price } : null,
+          isUpgrade: true,
+        };
+      }
+
+      // Upgrade requires payment confirmation (no saved card / 3DS required)
+      if (pi && pi.client_secret) {
         return {
           provider: this.name,
           subscriptionId: updatedSub.id,
@@ -116,7 +144,7 @@ class StripeProvider extends PaymentProvider {
         };
       }
 
-      // Downgrade — invoice settled automatically, no payment needed
+      // Downgrade — credit issued to next invoice, no immediate charge
       return {
         provider: this.name,
         subscriptionId: updatedSub.id,

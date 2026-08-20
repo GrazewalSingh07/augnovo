@@ -199,8 +199,10 @@ export default function CheckoutPage() {
       })
       .then((res) => {
         if (!res) return;
-        // Downgrade — Stripe credits the difference, no payment needed
-        if (res.data.isDowngrade) { nav('/billing?success=true', { replace: true }); return; }
+        // Auto-charged upgrade or downgrade — no card form needed
+        if (res.data.isDowngrade || (res.data.isUpgrade && !res.data.clientSecret)) {
+          nav('/billing?success=true', { replace: true }); return;
+        }
         setOrder(res.data);
         setPlan(res.data.plan);
         if (res.data.currentPlan) setCurrentPlan(res.data.currentPlan);

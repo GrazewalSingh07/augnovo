@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { CreditCard, AlertTriangle, X } from 'lucide-react';
+import { CreditCard, AlertTriangle, X, ArrowDownCircle } from 'lucide-react';
 import Badge from '@/components/ui/Badge';
 import ProgressBar from '@/components/ui/ProgressBar';
-import { useSubscription, usePaymentMethods, useCancelSubscription, useResumeSubscription, useTokenUsage, usePortal } from '@/hooks/queries';
+import { useSubscription, usePaymentMethods, useCancelSubscription, useResumeSubscription, useTokenUsage, usePortal, useCancelPlanChange } from '@/hooks/queries';
 import { fmtCreditCount } from '@/utils/formatters';
 import { CANCEL_REASONS } from '@/constants/settings';
 
@@ -13,7 +13,14 @@ export default function CurrentPlanCard() {
   const cancel = useCancelSubscription();
   const resume = useResumeSubscription();
   const portal = usePortal();
+  const cancelPlanChange = useCancelPlanChange();
   const [showCancelModal, setShowCancelModal] = useState(false);
+
+  const pending = sub?.pendingPlanChange?.planId ? sub.pendingPlanChange : null;
+  const pendingPlanName = pending?.planId?.name || pending?.planId;
+  const pendingDate = pending?.effectiveDate
+    ? new Date(pending.effectiveDate).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
+    : null;
   const [cancelReason, setCancelReason] = useState('');
   const [cancelNote, setCancelNote] = useState('');
 
@@ -67,7 +74,21 @@ export default function CurrentPlanCard() {
             </div>
           </div>
 
-          {sub.status === 'past_due' ? (
+          {pending && pendingDate ? (
+            <div className="flex items-center gap-2 mb-6 bg-blue-500/10 border border-blue-500/20 rounded-lg px-4 py-3">
+              <ArrowDownCircle size={14} className="text-blue-400 shrink-0" />
+              <p className="text-blue-400/90 text-sm flex-1">
+                Downgrade to <span className="font-semibold text-blue-300">{String(pendingPlanName)}</span> takes effect on {pendingDate}. Your current plan remains active until then.
+              </p>
+              <button
+                onClick={() => cancelPlanChange.mutate()}
+                disabled={cancelPlanChange.isPending}
+                className="text-blue-300 text-xs font-medium hover:underline whitespace-nowrap ml-2"
+              >
+                {cancelPlanChange.isPending ? 'Cancelling...' : 'Keep current plan'}
+              </button>
+            </div>
+          ) : sub.status === 'past_due' ? (
             <div className="flex items-center gap-2 mb-6 bg-red-500/10 border border-red-500/20 rounded-lg px-4 py-3">
               <AlertTriangle size={14} className="text-red-400 shrink-0" />
               <p className="text-red-400/90 text-sm">

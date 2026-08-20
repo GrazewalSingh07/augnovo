@@ -43,6 +43,9 @@ class PaymentProvider {
   /** Reactivate a cancelled subscription — creates a new checkout for the last plan */
   async reactivateSubscription(_userId) { throw new Error('Not implemented: reactivateSubscription'); }
 
+  /** Cancel a pending scheduled plan change (downgrade) */
+  async cancelPlanChange(_userId) { throw new Error('Not implemented: cancelPlanChange'); }
+
   /** Return a URL for the provider's hosted billing portal (update card, invoices, etc.) */
   async getPortalUrl(_userId) { return null; }
 

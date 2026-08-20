@@ -21,7 +21,7 @@ class StripeProvider extends PaymentProvider {
     const sub = await Subscription.findOne({
       user: userId,
       status: { $in: ['active', 'trialing', 'past_due'] },
-    }).populate('plan').lean();
+    }).populate('plan').populate('pendingPlanChange.planId', 'name price slug').lean();
     if (!sub) return null;
 
     const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
@@ -73,26 +73,58 @@ class StripeProvider extends PaymentProvider {
     const customerId = await this._ensureCustomer(user, userId);
 
     // ── Upgrade / downgrade (existing subscription) ──────────────────────────
-    // Use subscriptions.update so Stripe handles proration in-place.
-    // This keeps the same subscription ID and charges/credits the difference immediately.
     if (activeSub?.stripe?.subscriptionId) {
       const existingStripeSub = await stripe.subscriptions.retrieve(activeSub.stripe.subscriptionId);
       const currentItemId = existingStripeSub.items.data[0]?.id;
       const currentPriceId = existingStripeSub.items.data[0]?.price?.id;
 
-      // Already on this exact price — nothing to do
       if (currentPriceId === priceId) {
         throw Object.assign(new Error('Already subscribed to this plan'), { status: 400 });
       }
 
+      const currentPlanDoc = await Plan.findById(activeSub.plan);
+      const isDowngrade = plan.price < (currentPlanDoc?.price || 0);
+
+      // ── Downgrade: schedule for next renewal, don't touch Stripe yet ───────
+      // User keeps current features until the period ends. At renewal webhook,
+      // we apply the new price in Stripe before the invoice is generated.
+      if (isDowngrade) {
+        const renewalDate = activeSub.currentPeriodEnd
+          ? new Date(activeSub.currentPeriodEnd)
+          : new Date(existingStripeSub.current_period_end * 1000);
+
+        await Subscription.findByIdAndUpdate(activeSub._id, {
+          pendingPlanChange: {
+            planId,
+            priceId,
+            interval,
+            type: 'downgrade',
+            effectiveDate: renewalDate,
+          },
+        });
+
+        return {
+          provider: this.name,
+          isScheduledDowngrade: true,
+          effectiveDate: renewalDate,
+          plan: planData,
+          currentPlan: currentPlan ? { name: currentPlan.name, price: currentPlan.price } : null,
+        };
+      }
+
+      // ── Upgrade: immediate effect with proration ──────────────────────────
+      // Clear any pending downgrade since user is upgrading now.
+      await Subscription.findByIdAndUpdate(activeSub._id, {
+        $unset: { pendingPlanChange: 1 },
+      });
+
       const updatedSub = await stripe.subscriptions.update(activeSub.stripe.subscriptionId, {
         items: [{ id: currentItemId, price: priceId }],
-        proration_behavior: 'always_invoice', // charge/credit the difference immediately
+        proration_behavior: 'always_invoice',
         expand: ['latest_invoice.payment_intent'],
         metadata: { userId: userId.toString(), planId: planId.toString(), interval },
       });
 
-      // Update our DB record immediately (webhook will also update but this is faster)
       await Subscription.findByIdAndUpdate(activeSub._id, {
         plan: planId,
         interval,
@@ -103,17 +135,14 @@ class StripeProvider extends PaymentProvider {
       const pi = updatedSub.latest_invoice?.payment_intent;
       const invoice = updatedSub.latest_invoice;
 
-      // Upgrade auto-charged on saved card — pi is already succeeded, no UI needed
+      // Auto-charged on saved card — record payment inline
       if (pi && pi.status === 'succeeded') {
         const dupe = await Payment.findOne({ 'stripe.paymentIntentId': pi.id });
         if (!dupe) {
           await Payment.create({
-            user: userId,
-            subscription: activeSub._id,
-            amount: pi.amount,
-            amountUsd: plan?.price || 0,
-            currency: pi.currency,
-            status: 'succeeded',
+            user: userId, subscription: activeSub._id,
+            amount: pi.amount, amountUsd: plan?.price || 0,
+            currency: pi.currency, status: 'succeeded',
             stripe: { paymentIntentId: pi.id, invoiceId: invoice?.id || null },
             periodStart: new Date(updatedSub.current_period_start * 1000),
             periodEnd: new Date(updatedSub.current_period_end * 1000),
@@ -121,38 +150,28 @@ class StripeProvider extends PaymentProvider {
           });
         }
         return {
-          provider: this.name,
-          subscriptionId: updatedSub.id,
-          clientSecret: null,
-          plan: planData,
-          interval,
+          provider: this.name, subscriptionId: updatedSub.id,
+          clientSecret: null, plan: planData, interval,
           currentPlan: currentPlan ? { name: currentPlan.name, price: currentPlan.price } : null,
           isUpgrade: true,
         };
       }
 
-      // Upgrade requires payment confirmation (no saved card / 3DS required)
+      // Requires card confirmation (3DS or no saved card)
       if (pi && pi.client_secret) {
         return {
-          provider: this.name,
-          subscriptionId: updatedSub.id,
-          clientSecret: pi.client_secret,
-          plan: planData,
-          interval,
+          provider: this.name, subscriptionId: updatedSub.id,
+          clientSecret: pi.client_secret, plan: planData, interval,
           currentPlan: currentPlan ? { name: currentPlan.name, price: currentPlan.price } : null,
           isUpgrade: true,
         };
       }
 
-      // Downgrade — credit issued to next invoice, no immediate charge
       return {
-        provider: this.name,
-        subscriptionId: updatedSub.id,
-        clientSecret: null,
-        plan: planData,
-        interval,
+        provider: this.name, subscriptionId: updatedSub.id,
+        clientSecret: null, plan: planData, interval,
         currentPlan: currentPlan ? { name: currentPlan.name, price: currentPlan.price } : null,
-        isDowngrade: true,
+        isUpgrade: true,
       };
     }
 
@@ -249,6 +268,17 @@ class StripeProvider extends PaymentProvider {
     });
 
     return { url: session.url };
+  }
+
+  // ── Cancel pending plan change ────────────────────────────────────────────────
+
+  async cancelPlanChange(userId) {
+    const sub = await Subscription.findOne({ user: userId, status: 'active' });
+    if (!sub?.pendingPlanChange?.planId) {
+      throw Object.assign(new Error('No pending plan change to cancel'), { status: 404 });
+    }
+    await Subscription.findByIdAndUpdate(sub._id, { $unset: { pendingPlanChange: 1 } });
+    return { message: 'Plan change cancelled — your current plan will continue' };
   }
 
   // ── Cancel ────────────────────────────────────────────────────────────────────
@@ -380,13 +410,35 @@ class StripeProvider extends PaymentProvider {
   }
 
   async _onPaymentSucceeded(invoice) {
-    // subscription_create billing_reason is handled by confirm() — skip to avoid duplicate records
+    // subscription_create is handled by confirm() — skip to avoid duplicate records
     if (!invoice.subscription || invoice.billing_reason === 'subscription_create') return;
 
     const sub = await Subscription.findOne({ 'stripe.subscriptionId': invoice.subscription });
     if (!sub) return;
 
     const stripeSub = await stripe.subscriptions.retrieve(invoice.subscription);
+
+    // Apply pending downgrade if it was due at this renewal
+    if (sub.pendingPlanChange?.planId && sub.pendingPlanChange?.effectiveDate) {
+      const effectiveDate = new Date(sub.pendingPlanChange.effectiveDate);
+      if (effectiveDate <= new Date()) {
+        const { planId, priceId, interval: newInterval } = sub.pendingPlanChange;
+        try {
+          const currentItemId = stripeSub.items.data[0]?.id;
+          // Swap to the new (lower) price — no immediate invoice (renewal already processed)
+          await stripe.subscriptions.update(sub.stripe.subscriptionId, {
+            items: [{ id: currentItemId, price: priceId }],
+            proration_behavior: 'none',
+            metadata: { planId: planId.toString(), interval: newInterval },
+          });
+          sub.plan = planId;
+          sub.interval = newInterval;
+        } catch (err) {
+          console.error('[billing] failed to apply pending downgrade:', err.message);
+        }
+        sub.pendingPlanChange = undefined;
+      }
+    }
 
     // Update period dates — belt-and-suspenders alongside customer.subscription.updated
     sub.status = 'active';

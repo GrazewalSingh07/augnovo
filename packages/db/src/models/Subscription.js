@@ -5,16 +5,15 @@ const subscriptionSchema = new mongoose.Schema({
   plan:    { type: mongoose.Schema.Types.ObjectId, ref: 'Plan', required: true },
   status:  { type: String, enum: ['active', 'cancelled', 'past_due', 'trialing', 'expired'], default: 'active' },
 
-  // ── Razorpay (active gateway) ─────────────────────────────────────────────
+  // ── Razorpay (parked — see billingServiceRazorpay.js) ────────────────────
   razorpay: {
-    subscriptionId: { type: String, default: null }, // rzp subscription ID
-    planId:         { type: String, default: null }, // rzp plan ID used
-    paymentId:      { type: String, default: null }, // first/latest payment ID
-    // Legacy order-based fields (kept for backward compat)
+    subscriptionId: { type: String, default: null },
+    planId:         { type: String, default: null },
+    paymentId:      { type: String, default: null },
     orderId:        { type: String, default: null },
   },
 
-  // ── Stripe (dead code — kept for potential future use) ────────────────────
+  // ── Stripe ────────────────────────────────────────────────────────────────
   stripe: {
     subscriptionId: { type: String, default: null },
     customerId:     { type: String, default: null },
@@ -25,9 +24,19 @@ const subscriptionSchema = new mongoose.Schema({
   currentPeriodEnd:    { type: Date, default: null },
   cancelledAt:         { type: Date, default: null },
   cancelAtPeriodEnd:   { type: Boolean, default: false },
+
+  // Scheduled plan change (downgrade) — applied at next renewal via webhook
+  pendingPlanChange: {
+    planId:    { type: mongoose.Schema.Types.ObjectId, ref: 'Plan', default: null },
+    priceId:   { type: String, default: null },  // Stripe price ID for the new plan
+    interval:  { type: String, default: null },
+    type:      { type: String, enum: ['downgrade', 'upgrade'], default: null },
+    effectiveDate: { type: Date, default: null },
+  },
 }, { timestamps: true });
 
 subscriptionSchema.index({ user: 1, status: 1 });
+subscriptionSchema.index({ 'stripe.subscriptionId': 1 }, { sparse: true });
 subscriptionSchema.index({ 'razorpay.subscriptionId': 1 }, { sparse: true });
 
 module.exports = mongoose.models.Subscription || mongoose.model('Subscription', subscriptionSchema);

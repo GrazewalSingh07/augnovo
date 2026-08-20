@@ -199,8 +199,13 @@ export default function CheckoutPage() {
       })
       .then((res) => {
         if (!res) return;
-        // Auto-charged upgrade or downgrade — no card form needed
-        if (res.data.isDowngrade || (res.data.isUpgrade && !res.data.clientSecret)) {
+        // Scheduled downgrade — no payment, goes back with notice
+        if (res.data.isScheduledDowngrade) {
+          nav(`/billing?downgrade=1&plan=${encodeURIComponent(res.data.plan.name)}&date=${encodeURIComponent(res.data.effectiveDate)}`, { replace: true });
+          return;
+        }
+        // Auto-charged upgrade or immediate no-payment case
+        if (res.data.isUpgrade && !res.data.clientSecret) {
           nav('/billing?success=true', { replace: true }); return;
         }
         setOrder(res.data);

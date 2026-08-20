@@ -1,4 +1,5 @@
-import { CheckCircle, Loader2 } from 'lucide-react';
+import { CheckCircle, Loader2, ArrowDownCircle } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
 import usePaymentConfirmation from './hooks/usePaymentConfirmation';
 import CurrentPlanCard from './components/CurrentPlanCard';
 import AvailablePlans from './components/AvailablePlans';
@@ -7,6 +8,10 @@ import CustomSolutionCTA from './components/CustomSolutionCTA';
 
 export default function Billing() {
   const { status } = usePaymentConfirmation();
+  const [params] = useSearchParams();
+  const downgradePlan = params.get('plan');
+  const downgradeDate = params.get('date');
+  const isDowngradeNotice = params.get('downgrade') === '1' && downgradePlan && downgradeDate;
 
   return (
     <div className="px-7 py-5 flex flex-col gap-10">
@@ -26,8 +31,25 @@ export default function Billing() {
         <div className="bg-green-500/10 border border-green-500/20 rounded-xl px-6 py-4 flex items-center gap-3">
           <CheckCircle size={20} className="text-green-400 shrink-0" />
           <div>
-            <p className="text-green-400 font-semibold text-sm">Payment successful!</p>
-            <p className="text-green-400/70 text-xs">Your subscription is now active. Enjoy your new plan.</p>
+            <p className="text-green-400 font-semibold text-sm">Plan updated successfully!</p>
+            <p className="text-green-400/70 text-xs">Your subscription is now active.</p>
+          </div>
+        </div>
+      )}
+
+      {/* Downgrade scheduled banner */}
+      {isDowngradeNotice && (
+        <div className="bg-blue-500/10 border border-blue-500/20 rounded-xl px-6 py-4 flex items-center gap-3">
+          <ArrowDownCircle size={20} className="text-blue-400 shrink-0" />
+          <div>
+            <p className="text-blue-400 font-semibold text-sm">
+              Downgrade to {downgradePlan} scheduled
+            </p>
+            <p className="text-blue-400/70 text-xs">
+              Your current plan stays active until{' '}
+              {new Date(downgradeDate).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}.
+              No charge until renewal.
+            </p>
           </div>
         </div>
       )}

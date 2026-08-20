@@ -50,6 +50,12 @@ router.post('/resume', async (req, res) => {
   res.json(result);
 });
 
+// Cancel a scheduled plan change (downgrade)
+router.post('/cancel-plan-change', async (req, res) => {
+  const result = await billing.cancelPlanChange(req.user.id);
+  res.json(result);
+});
+
 // Reactivate a cancelled subscription (returns same shape as /checkout)
 router.post('/reactivate', async (req, res) => {
   const result = await billing.reactivateSubscription(req.user.id);

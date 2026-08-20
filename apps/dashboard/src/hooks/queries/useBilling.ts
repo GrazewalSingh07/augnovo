@@ -68,3 +68,11 @@ export const useReactivateSubscription = () => {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['subscription'] }),
   });
 };
+
+export const useCancelPlanChange = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.post('/billing/cancel-plan-change').then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['subscription'] }),
+  });
+};

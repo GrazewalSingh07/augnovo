@@ -2,7 +2,7 @@ const Stripe = require('stripe');
 const PaymentProvider = require('./base');
 const { Plan, Subscription, Payment, User, Bot, Message } = require('@augnovo/db');
 const { STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, DASHBOARD_URL } = require('../../../config');
-const { sendEmail, escapeHtml } = require('../../email');
+const { sendEmail, escapeHtml } = require('../../../utils/email');
 
 const stripe = STRIPE_SECRET_KEY ? new Stripe(STRIPE_SECRET_KEY) : null;
 

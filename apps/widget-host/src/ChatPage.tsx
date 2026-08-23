@@ -184,11 +184,29 @@ export default function ChatPage() {
   const [chatToken, setChatToken] = useState<string | null>(null);
   const [verifying, setVerifying] = useState(false);
   const [verifyError, setVerifyError] = useState('');
+  const [installPrompt, setInstallPrompt] = useState<any>(null);
+  const [installed, setInstalled] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
 
   const isIframe = window.self !== window.top;
+
+  // Capture the browser's PWA install prompt so we can trigger it from a button
+  useEffect(() => {
+    const handler = (e: Event) => { e.preventDefault(); setInstallPrompt(e); };
+    window.addEventListener('beforeinstallprompt', handler);
+    window.addEventListener('appinstalled', () => { setInstalled(true); setInstallPrompt(null); });
+    return () => window.removeEventListener('beforeinstallprompt', handler);
+  }, []);
+
+  const handleInstall = async () => {
+    if (!installPrompt) return;
+    installPrompt.prompt();
+    const { outcome } = await installPrompt.userChoice;
+    if (outcome === 'accepted') setInstalled(true);
+    setInstallPrompt(null);
+  };
 
   // On load: try to restore a stored session token, and handle ?magic= param
   useEffect(() => {
@@ -224,7 +242,7 @@ export default function ChatPage() {
             });
             const result = await res.json();
             if (!res.ok) throw new Error(result.message || 'Link expired or already used');
-            sessionStorage.setItem(`augnovo_chat_token_${slug}`, result.token);
+            localStorage.setItem(`augnovo_chat_token_${slug}`, result.token);
             setChatToken(result.token);
           } catch (err: any) {
             setVerifyError(err.message || 'Sign-in failed. Please request a new link.');
@@ -235,7 +253,7 @@ export default function ChatPage() {
         }
 
         // No magic token — check sessionStorage for an existing session
-        const stored = sessionStorage.getItem(`augnovo_chat_token_${slug}`);
+        const stored = localStorage.getItem(`augnovo_chat_token_${slug}`);
         if (stored) setChatToken(stored);
       })
       .catch(() => setConfigError('Bot not found.'));
@@ -315,6 +333,12 @@ export default function ChatPage() {
       }
     } catch (err: any) {
       if (err?.name === 'AbortError') return;
+      // Token expired — clear it and force re-login
+      if (err?.status === 401 || err?.message?.includes('401')) {
+        if (slug) localStorage.removeItem(`augnovo_chat_token_${slug}`);
+        setChatToken(null);
+        return;
+      }
       setMessages(m => {
         const updated = [...m];
         updated[updated.length - 1] = { role: 'assistant', content: 'Something went wrong. Please try again.' };
@@ -401,10 +425,22 @@ export default function ChatPage() {
             {theme.botName?.[0]?.toUpperCase()}
           </div>
         )}
-        <div>
+        <div className="flex-1">
           <h1 className="text-base font-semibold">{theme.botName}</h1>
           <p className="text-xs opacity-70">Online</p>
         </div>
+        {installPrompt && !installed && (
+          <button
+            onClick={handleInstall}
+            className="flex items-center gap-1.5 bg-white/15 hover:bg-white/25 transition-colors rounded-full px-3 py-1.5 text-white text-xs font-medium shrink-0"
+            title="Install app"
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+              <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/>
+            </svg>
+            Install App
+          </button>
+        )}
       </div>
 
       <div className="flex-1 overflow-y-auto p-5 space-y-4">

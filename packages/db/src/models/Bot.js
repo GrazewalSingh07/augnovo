@@ -58,6 +58,10 @@ const botSchema = new mongoose.Schema({
   apiKey:      { type: String, unique: true },
   isActive:    { type: Boolean, default: true },
   allowedDomains: [{ domain: String, addedAt: { type: Date, default: Date.now } }],
+  chatAuth: {
+    enabled:        { type: Boolean, default: false },
+    allowedDomains: [{ type: String, lowercase: true, trim: true }],
+  },
   notifyOnNewConversation: { type: Boolean, default: false },
 }, { timestamps: true });
 

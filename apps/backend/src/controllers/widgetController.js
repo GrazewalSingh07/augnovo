@@ -28,4 +28,16 @@ const submitFeedback = wrapController('widget', async (req, res) => {
   res.json(result);
 });
 
-module.exports = { chat, saveLead, validateEmbed, getConfigBySlug, submitFeedback };
+const requestMagicLink = wrapController('widget', async (req, res) => {
+  if (!requireFields(req.body, ['email', 'slug'], res)) return;
+  const result = await widgetService.requestMagicLink(req.body);
+  res.json(result);
+});
+
+const verifyMagicLink = wrapController('widget', async (req, res) => {
+  if (!requireFields(req.body, ['token'], res)) return;
+  const result = await widgetService.verifyMagicLink(req.body);
+  res.json(result);
+});
+
+module.exports = { chat, saveLead, validateEmbed, getConfigBySlug, submitFeedback, requestMagicLink, verifyMagicLink };

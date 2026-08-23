@@ -29,6 +29,16 @@ const leadLimiter = rateLimit({
   message: { message: 'Too many submissions. Please try again later.' },
 });
 
+const otpLimiter = rateLimit({
+  windowMs: 60 * 1000,     // 1 minute
+  max: 5,                   // 5 OTP requests per minute per IP
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: 'Too many requests. Please try again later.' },
+});
+
+router.post('/chat-auth/request', otpLimiter, widgetController.requestMagicLink);
+router.post('/chat-auth/verify', otpLimiter, widgetController.verifyMagicLink);
 router.post('/embed/validate', validateLimiter, widgetController.validateEmbed);
 router.post('/:botId/chat', chatLimiter, widgetController.chat);
 router.post('/:botId/lead', leadLimiter, widgetController.saveLead);

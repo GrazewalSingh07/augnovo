@@ -134,6 +134,8 @@ function NotificationsSection({ bot }: { bot: Bot }) {
   const updateBot = useUpdateBot();
   const { toast } = useToast();
 
+  const isDirty = enabled !== (bot.notifyOnNewConversation ?? false) || email.trim() !== (bot.supportEmail || '');
+
   const save = async () => {
     const trimmed = email.trim();
     if (trimmed && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
@@ -186,6 +188,82 @@ function NotificationsSection({ bot }: { bot: Bot }) {
                 className="w-full bg-input-bg border border-input-border rounded-xl px-4 py-2.5 text-sm text-white outline-none focus:border-accent"
               />
               <p className="text-dim text-xs mt-1.5">Leave blank to use your account email.</p>
+            </div>
+          )}
+
+          {isDirty && (
+            <div className="flex justify-end">
+              <Button size="sm" onClick={save} loading={saving}>Save</Button>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function AccessControlSection({ bot }: { bot: Bot }) {
+  const [enabled, setEnabled] = useState(bot.chatAuth?.enabled ?? false);
+  const [domainsText, setDomainsText] = useState((bot.chatAuth?.allowedDomains ?? []).join(', '));
+  const [saving, setSaving] = useState(false);
+  const updateBot = useUpdateBot();
+  const { toast } = useToast();
+
+  const parseDomains = (text: string) =>
+    text.split(/[\s,]+/).map(d => d.trim().toLowerCase()).filter(d => d.length > 0);
+
+  const save = async () => {
+    const allowedDomains = parseDomains(domainsText);
+    if (enabled && allowedDomains.length === 0) {
+      toast('Add at least one allowed email domain', 'error');
+      return;
+    }
+    setSaving(true);
+    try {
+      await updateBot.mutateAsync({
+        id: bot._id,
+        data: { chatAuth: { enabled, allowedDomains } },
+      });
+      toast('Access control saved', 'success');
+    } catch (e: any) {
+      toast(e.response?.data?.message || 'Failed to save', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="bg-card border border-border rounded-xl p-6">
+      <div className="flex gap-8">
+        <div className="w-64 shrink-0 pt-2">
+          <div className="flex items-center gap-2 mb-1">
+            <div className="w-5 h-5 rounded-full bg-blue-500/20 flex items-center justify-center text-[10px] text-blue-400 font-bold">6</div>
+            <h3 className="text-white text-sm font-semibold">Access Control</h3>
+          </div>
+          <p className="text-muted text-xs leading-relaxed">Require visitors to verify their work email before chatting on the direct browser URL. The embedded widget on your website is unaffected.</p>
+        </div>
+        <div className="flex-1 space-y-4">
+          <label className="flex items-center gap-3 cursor-pointer">
+            <div
+              onClick={() => setEnabled(v => !v)}
+              className={`w-10 h-5 rounded-full relative transition-colors ${enabled ? 'bg-accent' : 'bg-border'}`}
+            >
+              <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${enabled ? 'translate-x-5' : 'translate-x-0.5'}`} />
+            </div>
+            <span className="text-white text-sm">Require email login on direct chat URL</span>
+          </label>
+
+          {enabled && (
+            <div>
+              <label className="text-muted text-xs font-medium block mb-1.5">Allowed email domains</label>
+              <input
+                type="text"
+                value={domainsText}
+                onChange={e => setDomainsText(e.target.value)}
+                placeholder="acme.com, partner.org"
+                className="w-full bg-input-bg border border-input-border rounded-xl px-4 py-2.5 text-sm text-white outline-none focus:border-accent/60"
+              />
+              <p className="text-dim text-xs mt-1.5">Comma-separated. Only visitors with a matching email domain can access the chat.</p>
             </div>
           )}
 
@@ -492,6 +570,9 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
 
       {/* Notifications */}
       <NotificationsSection bot={bot} />
+
+      {/* Access Control */}
+      <AccessControlSection bot={bot} />
     </div>
   );
 }

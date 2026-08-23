@@ -2,9 +2,16 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import EmbedPage from './EmbedPage';
+import ChatPage from './ChatPage';
+import { getSlug } from './getSlug';
 import './index.css';
 
-function Restricted() {
+function Root() {
+  // If there's a slug (from subdomain or ?slug= param), render the chat page.
+  // Otherwise fall through to the restricted screen.
+  const slug = getSlug();
+  if (slug) return <ChatPage />;
+
   return (
     <div className="h-screen flex items-center justify-center bg-gray-950">
       <div className="text-center max-w-md px-6">
@@ -13,12 +20,7 @@ function Restricted() {
         </div>
         <h1 className="text-white text-xl font-bold mb-2">Access Restricted</h1>
         <p className="text-gray-400 text-sm leading-relaxed mb-6">This chatbot is only available on verified websites. It cannot be accessed directly through a browser.</p>
-        <a
-          href="https://augnovo.com"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-indigo-400 text-sm hover:underline"
-        >
+        <a href="https://augnovo.com" target="_blank" rel="noopener noreferrer" className="text-indigo-400 text-sm hover:underline">
           Learn more about Augnovo
         </a>
       </div>
@@ -31,7 +33,7 @@ function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/embed" element={<EmbedPage />} />
-        <Route path="*" element={<Restricted />} />
+        <Route path="*" element={<Root />} />
       </Routes>
     </BrowserRouter>
   );

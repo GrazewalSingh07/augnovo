@@ -1,5 +1,7 @@
 const { v4: uuidv4 } = require('uuid');
-const { Bot, Document, Message, Lead, Session, TokenUsage, Subscription, botKey } = require('@augnovo/db');
+const crypto = require('crypto');
+const jwt = require('jsonwebtoken');
+const { Bot, Document, Message, Lead, Session, TokenUsage, Subscription, botKey, ChatMagicLink } = require('@augnovo/db');
 const { aiPost } = require('./aiServiceClient');
 const { chatModelForUser } = require('../utils/planModel');
 const { makeStreamProcessor } = require('../utils/chatStreamParser');
@@ -7,6 +9,109 @@ const { sendEmail, escapeHtml } = require('../utils/email');
 const { User } = require('@augnovo/db');
 const { estimateCost } = require('../utils/tokenCost');
 const { tokensToCredits } = require('../utils/credits');
+const { JWT_SECRET } = require('../config');
+
+const CHAT_TOKEN_EXPIRY = '24h';
+const MAGIC_LINK_TTL_MINUTES = 15;
+
+const lookupBotForChatAuth = async (slug) => {
+  const bot = await Bot.findOne({ slug, isActive: true }).select('chatAuth name theme');
+  if (!bot) {
+    const err = new Error('Bot not found');
+    err.status = 404;
+    throw err;
+  }
+  if (!bot.chatAuth?.enabled) {
+    const err = new Error('Chat auth is not enabled for this bot');
+    err.status = 400;
+    throw err;
+  }
+  return bot;
+};
+
+const requestMagicLink = async ({ email, slug }) => {
+  const normalizedEmail = (email || '').trim().toLowerCase();
+  if (!normalizedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+    const err = new Error('Valid email is required');
+    err.status = 400;
+    throw err;
+  }
+
+  const bot = await lookupBotForChatAuth(slug);
+
+  const emailDomain = normalizedEmail.split('@')[1];
+  const allowed = (bot.chatAuth.allowedDomains || []).some(d => d === emailDomain);
+  if (!allowed) {
+    // Return same message as success to avoid domain enumeration
+    return { message: 'If this email is authorized, a login link has been sent.' };
+  }
+
+  // Invalidate any existing unused links for this email+bot so only one is live at a time
+  await ChatMagicLink.deleteMany({ email: normalizedEmail, botId: bot._id, used: false });
+
+  const rawToken = crypto.randomBytes(32).toString('hex');
+  const tokenHash = ChatMagicLink.hashToken(rawToken);
+  const expiresAt = new Date(Date.now() + MAGIC_LINK_TTL_MINUTES * 60 * 1000);
+
+  await ChatMagicLink.create({ email: normalizedEmail, botId: bot._id, tokenHash, expiresAt });
+
+  // Build the magic link URL.
+  // Production: slug-based subdomain (https://mybot.chat.augnovo.com?magic=<token>)
+  // Dev: CHAT_BASE_URL is set to http://localhost:3002, slug passed as ?slug= param
+  const chatBaseUrl = process.env.CHAT_BASE_URL;
+  const prodUrl = `https://${slug}.chat.augnovo.com`;
+  const baseUrl = chatBaseUrl || prodUrl;
+  const magicUrl = chatBaseUrl
+    ? `${baseUrl}?slug=${encodeURIComponent(slug)}&magic=${rawToken}`
+    : `${baseUrl}?magic=${rawToken}`;
+
+  const botName = bot.theme?.botName || bot.name || 'Chat';
+  const html = `
+    <div style="font-family:system-ui,-apple-system,sans-serif;max-width:480px;margin:0 auto;padding:40px 24px;color:#1a1a2e;">
+      <h2 style="margin:0 0 8px 0;font-size:20px;">Sign in to ${escapeHtml(botName)}</h2>
+      <p style="color:#555;font-size:14px;margin:0 0 28px 0;">Click the button below to access the chat. This link expires in ${MAGIC_LINK_TTL_MINUTES} minutes and can only be used once.</p>
+      <a href="${escapeHtml(magicUrl)}"
+         style="display:inline-block;background:#7C3AED;color:#fff;text-decoration:none;padding:14px 28px;border-radius:10px;font-size:15px;font-weight:600;">
+        Open chat
+      </a>
+      <p style="color:#999;font-size:12px;margin-top:28px;">If you didn't request this, you can safely ignore this email.</p>
+      <p style="color:#bbb;font-size:11px;margin-top:6px;word-break:break-all;">Or copy this link: ${escapeHtml(magicUrl)}</p>
+    </div>
+  `;
+
+  await sendEmail({ to: normalizedEmail, subject: `Your sign-in link for ${botName}`, html });
+
+  return { message: 'If this email is authorized, a login link has been sent.' };
+};
+
+const verifyMagicLink = async ({ token }) => {
+  if (!token) {
+    const err = new Error('Token is required');
+    err.status = 400;
+    throw err;
+  }
+
+  const tokenHash = ChatMagicLink.hashToken(token);
+  const link = await ChatMagicLink.findOne({ tokenHash, used: false, expiresAt: { $gt: new Date() } });
+
+  if (!link) {
+    const err = new Error('This link has expired or already been used. Please request a new one.');
+    err.status = 401;
+    throw err;
+  }
+
+  // Mark used immediately — one-time only
+  link.used = true;
+  await link.save();
+
+  const chatToken = jwt.sign(
+    { type: 'chat_access', botId: link.botId.toString(), email: link.email },
+    JWT_SECRET,
+    { expiresIn: CHAT_TOKEN_EXPIRY },
+  );
+
+  return { token: chatToken, email: link.email };
+};
 
 // Check if user has exceeded their credit limit
 const checkTokenLimit = async (userId) => {
@@ -42,7 +147,7 @@ const syncDocsWithAI = async (botId, docs) => {
   }
 };
 
-const streamWidgetChat = async (botId, { question, sessionId = uuidv4(), history = [], apiKey, visitorId, pageUrl, referrerUrl, deviceType, browser }, res) => {
+const streamWidgetChat = async (botId, { question, sessionId = uuidv4(), history = [], apiKey, chatToken, visitorId, pageUrl, referrerUrl, deviceType, browser }, res) => {
   // Verify apiKey decrypts to this botId
   const decryptedId = botKey.decrypt(apiKey);
   if (!decryptedId || decryptedId !== botId) {
@@ -55,6 +160,28 @@ const streamWidgetChat = async (botId, { question, sessionId = uuidv4(), history
     const err = new Error('Bot not found');
     err.status = 404;
     throw err;
+  }
+
+  // If chatAuth is enabled, require a valid chat access token
+  if (bot.chatAuth?.enabled) {
+    if (!chatToken) {
+      const err = new Error('Authentication required');
+      err.status = 401;
+      throw err;
+    }
+    let payload;
+    try {
+      payload = jwt.verify(chatToken, JWT_SECRET);
+    } catch {
+      const err = new Error('Invalid or expired session. Please log in again.');
+      err.status = 401;
+      throw err;
+    }
+    if (payload.type !== 'chat_access' || payload.botId !== botId) {
+      const err = new Error('Invalid session token');
+      err.status = 401;
+      throw err;
+    }
   }
 
   // Check token limit
@@ -337,13 +464,21 @@ const validateEmbed = async (apiKey, origin) => {
 };
 
 const getWidgetConfigBySlug = async (slug) => {
-  const bot = await Bot.findOne({ slug, isActive: true }).select('theme name apiKey leadCapture supportEmail');
+  const bot = await Bot.findOne({ slug, isActive: true }).select('theme name apiKey leadCapture supportEmail chatAuth');
   if (!bot) {
     const err = new Error('Bot not found');
     err.status = 404;
     throw err;
   }
-  return { botId: bot._id, apiKey: bot.apiKey, theme: bot.theme, name: bot.name, leadCapture: bot.leadCapture, supportEmail: bot.supportEmail };
+  return {
+    botId: bot._id,
+    apiKey: bot.apiKey,
+    theme: bot.theme,
+    name: bot.name,
+    leadCapture: bot.leadCapture,
+    supportEmail: bot.supportEmail,
+    chatAuth: { enabled: bot.chatAuth?.enabled ?? false },
+  };
 };
 
 const submitFeedback = async (botId, { messageId, sessionId, feedback, apiKey }) => {
@@ -384,4 +519,4 @@ const submitFeedback = async (botId, { messageId, sessionId, feedback, apiKey })
   return { success: true, feedback };
 };
 
-module.exports = { streamWidgetChat, saveLead, validateEmbed, getWidgetConfigBySlug, submitFeedback };
+module.exports = { streamWidgetChat, saveLead, validateEmbed, getWidgetConfigBySlug, submitFeedback, requestMagicLink, verifyMagicLink };

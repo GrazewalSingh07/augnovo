@@ -48,6 +48,11 @@ export interface LeadCapture {
   fields: LeadField[];
 }
 
+export interface ChatAuth {
+  enabled: boolean;
+  allowedDomains: string[];
+}
+
 export interface Bot {
   _id: string;
   project?: string;
@@ -62,6 +67,7 @@ export interface Bot {
   apiKey: string;
   isActive: boolean;
   allowedDomains: AllowedDomain[];
+  chatAuth?: ChatAuth;
   leadCapture?: LeadCapture;
   docCount?: number;
   msgCount?: number;

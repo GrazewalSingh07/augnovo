@@ -2,8 +2,6 @@ import { useState, useRef, useEffect } from 'react';
 import ReactMarkdown from 'react-markdown';
 import { getSlug } from './getSlug';
 
-// VITE_API_URL includes the `/api` segment — matches apps/dashboard so the
-// same GitHub secret works for both builds.
 const API_URL = import.meta.env.VITE_API_URL || 'https://api.augnovo.com/api';
 
 interface ChatMessage {
@@ -25,6 +23,7 @@ interface BotConfig {
     welcomeMessage: string;
     avatarUrl?: string | null;
   };
+  chatAuth?: { enabled: boolean };
 }
 
 function BotMessage({ content }: { content: string }) {
@@ -45,37 +44,199 @@ function BotMessage({ content }: { content: string }) {
   );
 }
 
+// Shown while the magic link token in the URL is being exchanged for a session
+function VerifyingScreen({ theme }: { theme: BotConfig['theme'] }) {
+  return (
+    <div className="h-screen flex flex-col" style={{ backgroundColor: theme.backgroundColor, color: theme.textColor }}>
+      <div className="flex items-center gap-3 px-5 py-4 shrink-0" style={{ backgroundColor: theme.primaryColor }}>
+        {theme.avatarUrl ? (
+          <img src={theme.avatarUrl} alt="" className="w-9 h-9 rounded-full object-cover" />
+        ) : (
+          <div className="w-9 h-9 rounded-full bg-white/20 flex items-center justify-center text-sm font-bold">
+            {theme.botName?.[0]?.toUpperCase()}
+          </div>
+        )}
+        <h1 className="text-base font-semibold">{theme.botName}</h1>
+      </div>
+      <div className="flex-1 flex items-center justify-center gap-3">
+        <div className="w-5 h-5 border-2 border-white/20 border-t-white rounded-full animate-spin" />
+        <p className="text-sm opacity-60">Signing you in…</p>
+      </div>
+    </div>
+  );
+}
+
+function LoginScreen({
+  config,
+  slug,
+  onAuthenticated,
+}: {
+  config: BotConfig;
+  slug: string;
+  onAuthenticated: (token: string) => void;
+}) {
+  const [email, setEmail] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [error, setError] = useState('');
+
+  const { theme } = config;
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setLoading(true);
+    try {
+      const res = await fetch(`${API_URL}/widget/chat-auth/request`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email.trim(), slug }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || 'Something went wrong');
+      setSent(true);
+    } catch (err: any) {
+      setError(err.message || 'Something went wrong');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="h-screen flex flex-col" style={{ backgroundColor: theme.backgroundColor, color: theme.textColor }}>
+      <div className="flex items-center gap-3 px-5 py-4 shrink-0" style={{ backgroundColor: theme.primaryColor }}>
+        {theme.avatarUrl ? (
+          <img src={theme.avatarUrl} alt="" className="w-9 h-9 rounded-full object-cover" />
+        ) : (
+          <div className="w-9 h-9 rounded-full bg-white/20 flex items-center justify-center text-sm font-bold">
+            {theme.botName?.[0]?.toUpperCase()}
+          </div>
+        )}
+        <div>
+          <h1 className="text-base font-semibold">{theme.botName}</h1>
+          <p className="text-xs opacity-60">Sign in to continue</p>
+        </div>
+      </div>
+
+      <div className="flex-1 flex items-center justify-center px-6">
+        <div className="w-full max-w-sm">
+          {sent ? (
+            <div className="text-center space-y-3">
+              <div className="w-12 h-12 rounded-full bg-green-500/20 flex items-center justify-center mx-auto">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-green-400">
+                  <path d="M20 6L9 17l-5-5" />
+                </svg>
+              </div>
+              <p className="text-white font-medium">Check your inbox</p>
+              <p className="text-sm opacity-60">
+                We sent a sign-in link to <strong className="opacity-90">{email}</strong>.<br />
+                Click it to open this chat.
+              </p>
+              <button
+                onClick={() => { setSent(false); setEmail(''); }}
+                className="text-xs opacity-40 hover:opacity-70 transition-opacity mt-2"
+              >
+                Use a different email
+              </button>
+            </div>
+          ) : (
+            <form onSubmit={submit} className="space-y-4">
+              <div>
+                <p className="text-sm opacity-60 mb-4">
+                  Enter your work email and we'll send you a sign-in link.
+                </p>
+                <input
+                  type="email"
+                  value={email}
+                  onChange={e => setEmail(e.target.value)}
+                  placeholder="you@yourcompany.com"
+                  required
+                  autoFocus
+                  className="w-full rounded-xl px-4 py-3 text-sm outline-none bg-white/[0.08] placeholder:opacity-40"
+                  style={{ color: theme.textColor, border: '1px solid rgba(255,255,255,0.15)' }}
+                />
+              </div>
+              {error && <p className="text-red-400 text-xs">{error}</p>}
+              <button
+                type="submit"
+                disabled={loading || !email.trim()}
+                className="w-full py-3 rounded-xl text-sm font-semibold disabled:opacity-40 transition-opacity"
+                style={{ backgroundColor: theme.primaryColor, color: '#fff' }}
+              >
+                {loading ? 'Sending…' : 'Send sign-in link'}
+              </button>
+            </form>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function ChatPage() {
   const slug = getSlug();
   const [config, setConfig] = useState<BotConfig | null>(null);
-  const [error, setError] = useState('');
+  const [configError, setConfigError] = useState('');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [streaming, setStreaming] = useState(false);
   const [sessionId] = useState(() => `s_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);
+  const [chatToken, setChatToken] = useState<string | null>(null);
+  const [verifying, setVerifying] = useState(false);
+  const [verifyError, setVerifyError] = useState('');
   const bottomRef = useRef<HTMLDivElement>(null);
 
-  // Block direct browser access — only allow inside iframe
   const isIframe = window.self !== window.top;
 
+  // On load: try to restore a stored session token, and handle ?magic= param
   useEffect(() => {
-    if (!isIframe) {
-      setError('This page can only be loaded through the chatbot widget.');
-      return;
-    }
+    if (!slug) { setConfigError('Bot not found.'); return; }
 
-    if (!slug) {
-      setError('Bot not found.');
-      return;
-    }
+    // Check for a magic link token in the URL
+    const params = new URLSearchParams(window.location.search);
+    const magicToken = params.get('magic');
 
     fetch(`${API_URL}/widget/slug/${slug}/config`)
-      .then((r) => {
+      .then(r => {
         if (!r.ok) throw new Error('Bot not found');
         return r.json();
       })
-      .then((data) => setConfig(data))
-      .catch(() => setError('Bot not found.'));
+      .then(async (data) => {
+        setConfig(data);
+
+        if (!data.chatAuth?.enabled || isIframe) return;
+
+        // Magic link in URL takes priority — exchange it for a session token
+        if (magicToken) {
+          // Remove the token from the URL bar immediately so it can't be copied/shared
+          const clean = new URL(window.location.href);
+          clean.searchParams.delete('magic');
+          window.history.replaceState({}, '', clean.toString());
+
+          setVerifying(true);
+          try {
+            const res = await fetch(`${API_URL}/widget/chat-auth/verify`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ token: magicToken }),
+            });
+            const result = await res.json();
+            if (!res.ok) throw new Error(result.message || 'Link expired or already used');
+            sessionStorage.setItem(`augnovo_chat_token_${slug}`, result.token);
+            setChatToken(result.token);
+          } catch (err: any) {
+            setVerifyError(err.message || 'Sign-in failed. Please request a new link.');
+          } finally {
+            setVerifying(false);
+          }
+          return;
+        }
+
+        // No magic token — check sessionStorage for an existing session
+        const stored = sessionStorage.getItem(`augnovo_chat_token_${slug}`);
+        if (stored) setChatToken(stored);
+      })
+      .catch(() => setConfigError('Bot not found.'));
   }, [slug, isIframe]);
 
   useEffect(() => {
@@ -86,14 +247,22 @@ export default function ChatPage() {
     const q = input.trim();
     if (!q || streaming || !config) return;
     setInput('');
-    setMessages((m) => [...m, { role: 'user', content: q }, { role: 'assistant', content: '' }]);
+    setMessages(m => [...m, { role: 'user', content: q }, { role: 'assistant', content: '' }]);
     setStreaming(true);
 
     try {
+      const body: Record<string, unknown> = {
+        question: q,
+        apiKey: config.apiKey,
+        sessionId,
+        history: messages.slice(-8),
+      };
+      if (chatToken) body.chatToken = chatToken;
+
       const res = await fetch(`${API_URL}/widget/${config.botId}/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question: q, apiKey: config.apiKey, sessionId, history: messages.slice(-8) }),
+        body: JSON.stringify(body),
       });
       const reader = res.body?.getReader();
       const decoder = new TextDecoder();
@@ -110,13 +279,13 @@ export default function ChatPage() {
             const parsed = JSON.parse(data);
             if (parsed.content) {
               fullText += parsed.content;
-              setMessages((m) => {
+              setMessages(m => {
                 const updated = [...m];
                 updated[updated.length - 1] = { role: 'assistant', content: fullText };
                 return updated;
               });
             } else if (parsed.error && !fullText) {
-              setMessages((m) => {
+              setMessages(m => {
                 const updated = [...m];
                 updated[updated.length - 1] = { role: 'assistant', content: 'Something went wrong. Please try again.' };
                 return updated;
@@ -126,7 +295,7 @@ export default function ChatPage() {
         }
       }
     } catch {
-      setMessages((m) => {
+      setMessages(m => {
         const updated = [...m];
         updated[updated.length - 1] = { role: 'assistant', content: 'Something went wrong. Please try again.' };
         return updated;
@@ -136,10 +305,10 @@ export default function ChatPage() {
     }
   };
 
-  if (error) {
+  if (configError) {
     return (
       <div className="h-screen flex items-center justify-center bg-gray-950 text-white">
-        <p className="text-lg opacity-60">{error}</p>
+        <p className="text-lg opacity-60">{configError}</p>
       </div>
     );
   }
@@ -152,11 +321,35 @@ export default function ChatPage() {
     );
   }
 
+  // Exchanging magic token
+  if (verifying) return <VerifyingScreen theme={config.theme} />;
+
+  // Magic link already used / expired
+  if (verifyError) {
+    return (
+      <LoginScreen
+        config={config}
+        slug={slug!}
+        onAuthenticated={token => setChatToken(token)}
+      />
+    );
+  }
+
+  // Direct browser access with chatAuth — show login unless already authenticated
+  if (!isIframe && config.chatAuth?.enabled && !chatToken) {
+    return (
+      <LoginScreen
+        config={config}
+        slug={slug!}
+        onAuthenticated={token => setChatToken(token)}
+      />
+    );
+  }
+
   const { theme } = config;
 
   return (
     <div className="h-screen flex flex-col" style={{ backgroundColor: theme.backgroundColor, color: theme.textColor }}>
-      {/* Header */}
       <div className="flex items-center gap-3 px-5 py-4 shrink-0" style={{ backgroundColor: theme.primaryColor }}>
         {theme.avatarUrl ? (
           <img src={theme.avatarUrl} alt="" className="w-9 h-9 rounded-full object-cover" />
@@ -171,7 +364,6 @@ export default function ChatPage() {
         </div>
       </div>
 
-      {/* Messages */}
       <div className="flex-1 overflow-y-auto p-5 space-y-4">
         {messages.length === 0 && (
           <div className="flex items-center justify-center h-full">
@@ -207,16 +399,15 @@ export default function ChatPage() {
         <div ref={bottomRef} />
       </div>
 
-      {/* Input */}
       <div className="px-4 py-4 shrink-0 border-t border-white/10">
         <form
-          onSubmit={(e) => { e.preventDefault(); sendMessage(); }}
+          onSubmit={e => { e.preventDefault(); sendMessage(); }}
           className="flex items-center gap-3 rounded-full px-5 py-3 bg-white/[0.06]"
         >
           <input
             type="text"
             value={input}
-            onChange={(e) => setInput(e.target.value)}
+            onChange={e => setInput(e.target.value)}
             placeholder="Type your message..."
             className="flex-1 bg-transparent text-sm placeholder:opacity-40 outline-none"
             style={{ color: theme.textColor }}

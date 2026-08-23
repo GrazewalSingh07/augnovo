@@ -14,6 +14,7 @@ import BillingHistory from '@/pages/BillingHistory';
 import Checkout from '@/pages/Billing/Checkout';
 import Settings from '@/pages/Settings';
 import BotDetail from '@/pages/BotDetail';
+import Leads from '@/pages/Leads';
 import Layout from '@/components/layout/Layout';
 
 function Guard({ children }: { children: React.ReactNode }) {
@@ -39,6 +40,7 @@ export default function App() {
           <Route path="billing/history"       element={<BillingHistory />} />
           <Route path="settings"              element={<Settings />} />
           <Route path="bots/:id"              element={<BotDetail />} />
+          <Route path="leads"                 element={<Leads />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

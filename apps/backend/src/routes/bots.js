@@ -1,5 +1,5 @@
 const express = require('express');
-const { TokenUsage, Message, BotTemplate, Bot } = require('@augnovo/db');
+const { TokenUsage, Message, BotTemplate, Bot, Lead } = require('@augnovo/db');
 const { protect } = require('../middleware/auth');
 const { requireQuota } = require('../middleware/entitlements');
 const botController = require('../controllers/botController');
@@ -7,6 +7,29 @@ const botService = require('../services/botService');
 
 const router = express.Router();
 router.use(protect);
+
+// All leads across all bots owned by the user
+router.get('/leads/all', async (req, res) => {
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const limit = Math.min(Number(req.query.limit) || 50, 200);
+  const skip = (page - 1) * limit;
+
+  const userBots = await Bot.find({ owner: req.user._id }).select('_id name').lean();
+  const botIds = userBots.map(b => b._id);
+  const botNameMap = Object.fromEntries(userBots.map(b => [b._id.toString(), b.name]));
+
+  const [leads, total] = await Promise.all([
+    Lead.find({ bot: { $in: botIds } }).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
+    Lead.countDocuments({ bot: { $in: botIds } }),
+  ]);
+
+  const result = leads.map(l => ({
+    ...l,
+    botName: botNameMap[l.bot?.toString()] || 'Unknown',
+  }));
+
+  res.json({ leads: result, total, page, pages: Math.ceil(total / limit) });
+});
 
 // --- Templates (must come before /:id to avoid matching "templates" as an id) ---
 router.get('/templates', async (req, res) => {

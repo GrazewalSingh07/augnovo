@@ -70,6 +70,7 @@ const update = async (botId, userId, updates) => {
   if (customInstructions !== undefined) bot.customInstructions = customInstructions;
   if (leadCapture !== undefined) bot.leadCapture = { ...bot.leadCapture, ...leadCapture };
   if (supportEmail !== undefined) bot.supportEmail = supportEmail;
+  if (updates.notifyOnNewConversation !== undefined) bot.notifyOnNewConversation = updates.notifyOnNewConversation;
   if (updates.chatAuth !== undefined) {
     const { enabled, allowedDomains } = updates.chatAuth;
     if (enabled !== undefined) bot.chatAuth.enabled = enabled;

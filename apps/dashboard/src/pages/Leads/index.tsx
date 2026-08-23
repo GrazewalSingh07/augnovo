@@ -1,0 +1,176 @@
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { Mail, Phone, User, MessageSquare, ChevronLeft, ChevronRight, Bot } from 'lucide-react';
+import api from '@/services/client';
+
+interface Lead {
+  _id: string;
+  bot: string;
+  botName: string;
+  sessionId: string;
+  fields: Record<string, string>;
+  createdAt: string;
+}
+
+interface LeadsResponse {
+  leads: Lead[];
+  total: number;
+  page: number;
+  pages: number;
+}
+
+function fieldValue(fields: Record<string, string>, ...keys: string[]) {
+  for (const k of keys) {
+    const hit = Object.entries(fields).find(([key]) => key.toLowerCase() === k);
+    if (hit?.[1]) return hit[1];
+  }
+  return null;
+}
+
+export default function Leads() {
+  const [page, setPage] = useState(1);
+
+  const { data, isLoading } = useQuery<LeadsResponse>({
+    queryKey: ['leads-all', page],
+    queryFn: () => api.get(`/bots/leads/all?page=${page}&limit=50`).then(r => r.data),
+  });
+
+  const leads = data?.leads ?? [];
+
+  return (
+    <div className="px-4 md:px-7 py-4 md:py-6 flex flex-col gap-6">
+      <div>
+        <h1 className="text-white text-xl font-bold">Leads</h1>
+        <p className="text-muted text-sm mt-1">Contact details submitted by visitors across all your bots.</p>
+      </div>
+
+      <div className="bg-card border border-border rounded-xl overflow-hidden">
+        {/* Header */}
+        <div className="px-5 py-3.5 border-b border-border flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <User size={14} className="text-accent" />
+            <span className="text-white text-sm font-semibold">All Leads</span>
+            {data && <span className="text-dim text-xs">({data.total})</span>}
+          </div>
+        </div>
+
+        {/* Table */}
+        {isLoading ? (
+          <div className="p-8 text-center text-muted text-sm">Loading…</div>
+        ) : leads.length === 0 ? (
+          <div className="p-10 text-center">
+            <MessageSquare size={32} className="text-border mx-auto mb-3" />
+            <p className="text-muted text-sm">No leads yet.</p>
+            <p className="text-dim text-xs mt-1">When visitors submit the lead form on your chatbot, they'll appear here.</p>
+          </div>
+        ) : (
+          <>
+            {/* Desktop table */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-border">
+                    <th className="text-left px-5 py-3 text-dim text-xs font-medium">Name</th>
+                    <th className="text-left px-5 py-3 text-dim text-xs font-medium">Email</th>
+                    <th className="text-left px-5 py-3 text-dim text-xs font-medium">Phone</th>
+                    <th className="text-left px-5 py-3 text-dim text-xs font-medium">Bot</th>
+                    <th className="text-left px-5 py-3 text-dim text-xs font-medium">Date</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {leads.map((lead) => {
+                    const name  = fieldValue(lead.fields, 'name', 'full name', 'fullname');
+                    const email = fieldValue(lead.fields, 'email', 'email address');
+                    const phone = fieldValue(lead.fields, 'phone', 'phone number', 'mobile');
+                    return (
+                      <tr key={lead._id} className="border-b border-border last:border-0 hover:bg-white/[0.02] transition-colors">
+                        <td className="px-5 py-3.5">
+                          <div className="flex items-center gap-2.5">
+                            <div className="w-7 h-7 rounded-full bg-accent/20 flex items-center justify-center shrink-0">
+                              <User size={12} className="text-accent" />
+                            </div>
+                            <span className="text-white font-medium">{name || <span className="text-dim">—</span>}</span>
+                          </div>
+                        </td>
+                        <td className="px-5 py-3.5">
+                          {email ? (
+                            <a href={`mailto:${email}`} className="text-accent hover:underline flex items-center gap-1.5">
+                              <Mail size={11} />
+                              {email}
+                            </a>
+                          ) : <span className="text-dim">—</span>}
+                        </td>
+                        <td className="px-5 py-3.5">
+                          {phone ? (
+                            <span className="text-muted flex items-center gap-1.5">
+                              <Phone size={11} />
+                              {phone}
+                            </span>
+                          ) : <span className="text-dim">—</span>}
+                        </td>
+                        <td className="px-5 py-3.5">
+                          <span className="flex items-center gap-1.5 text-muted">
+                            <Bot size={11} />
+                            {lead.botName}
+                          </span>
+                        </td>
+                        <td className="px-5 py-3.5 text-dim text-xs whitespace-nowrap">
+                          {new Date(lead.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Mobile cards */}
+            <div className="md:hidden divide-y divide-border">
+              {leads.map((lead) => {
+                const name  = fieldValue(lead.fields, 'name', 'full name', 'fullname');
+                const email = fieldValue(lead.fields, 'email', 'email address');
+                const phone = fieldValue(lead.fields, 'phone', 'phone number', 'mobile');
+                return (
+                  <div key={lead._id} className="px-4 py-3.5 flex items-start gap-3">
+                    <div className="w-8 h-8 rounded-full bg-accent/20 flex items-center justify-center shrink-0 mt-0.5">
+                      <User size={13} className="text-accent" />
+                    </div>
+                    <div className="flex-1 min-w-0 space-y-0.5">
+                      <p className="text-white text-sm font-medium">{name || 'Anonymous'}</p>
+                      {email && <p className="text-accent text-xs">{email}</p>}
+                      {phone && <p className="text-muted text-xs">{phone}</p>}
+                      <p className="text-dim text-[11px]">{lead.botName} · {new Date(lead.createdAt).toLocaleDateString()}</p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Pagination */}
+            {data && data.pages > 1 && (
+              <div className="px-5 py-3.5 border-t border-border flex items-center justify-between">
+                <span className="text-dim text-xs">Page {data.page} of {data.pages}</span>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => setPage(p => Math.max(1, p - 1))}
+                    disabled={page === 1}
+                    className="w-7 h-7 rounded-lg border border-border flex items-center justify-center text-muted hover:text-white disabled:opacity-30 transition-colors"
+                  >
+                    <ChevronLeft size={13} />
+                  </button>
+                  <button
+                    onClick={() => setPage(p => Math.min(data.pages, p + 1))}
+                    disabled={page === data.pages}
+                    className="w-7 h-7 rounded-lg border border-border flex items-center justify-center text-muted hover:text-white disabled:opacity-30 transition-colors"
+                  >
+                    <ChevronRight size={13} />
+                  </button>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

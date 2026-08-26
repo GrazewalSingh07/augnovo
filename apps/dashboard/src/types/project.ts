@@ -23,6 +23,7 @@ export interface DashboardStats {
   totalProjects: number;
   totalBots: number;
   totalConversations: number;
+  totalLeads: number;
   totalDocuments: number;
   totalTokens: number;
 }

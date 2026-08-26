@@ -51,6 +51,7 @@ interface BotConfig {
     botName: string;
     welcomeMessage: string;
     avatarUrl?: string | null;
+    position?: string;
   };
   leadCapture?: {
     enabled?: boolean;
@@ -59,6 +60,7 @@ interface BotConfig {
     fields?: { key: string; label: string; type: string; required: boolean; placeholder?: string; options?: string[] }[];
   };
   supportEmail?: string;
+  branding?: boolean;
 }
 
 function BotMessage({ content }: { content: string }) {
@@ -84,6 +86,7 @@ export default function EmbedPage() {
   const [apiKey, setApiKey] = useState('');
   const [error, setError] = useState('');
   const [isOpen, setIsOpen] = useState(false);
+  const [position, setPosition] = useState('bottom-right');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [streaming, setStreaming] = useState(false);
@@ -104,6 +107,7 @@ export default function EmbedPage() {
       const parentOrigin = e.data.origin || '';
       if (!key) return;
       setApiKey(key);
+      if (e.data.position) setPosition(e.data.position);
 
       fetch(`${API_URL}/widget/embed/validate`, {
         method: 'POST',
@@ -242,12 +246,23 @@ export default function EmbedPage() {
 
   const { theme } = config!;
 
+  const isTop = position.startsWith('top');
+  const isLeft = position.endsWith('left');
+
   return (
-    <div className="h-screen flex flex-col items-end justify-end p-4 bg-transparent font-sans">
+    <div
+      className="h-screen flex flex-col bg-transparent font-sans p-4"
+      style={{
+        alignItems: isLeft ? 'flex-start' : 'flex-end',
+        justifyContent: isTop ? 'flex-start' : 'flex-end',
+      }}
+    >
       {/* Chat window */}
       <div
-        className={`rounded-2xl shadow-2xl overflow-hidden flex flex-col w-[370px] origin-bottom-right transition-all duration-300 ease-in-out ${
-          isOpen ? 'scale-100 opacity-100 translate-y-0 mb-4' : 'scale-0 opacity-0 translate-y-4 pointer-events-none h-0'
+        className={`rounded-2xl shadow-2xl overflow-hidden flex flex-col w-[370px] transition-all duration-300 ease-in-out ${
+          isTop ? 'origin-top-right' : 'origin-bottom-right'
+        } ${isLeft ? (isTop ? '!origin-top-left' : '!origin-bottom-left') : ''} ${
+          isOpen ? 'scale-100 opacity-100 mb-4' : 'scale-0 opacity-0 pointer-events-none h-0'
         }`}
         style={{ maxHeight: 520, backgroundColor: theme.backgroundColor, color: theme.textColor }}
       >
@@ -393,6 +408,13 @@ export default function EmbedPage() {
           {config!.supportEmail && (
             <div className="text-center mt-1">
               <a href={`mailto:${config!.supportEmail}`} className="text-[10px] opacity-40 hover:opacity-70 transition-opacity">Need help? Email {config!.supportEmail}</a>
+            </div>
+          )}
+          {config!.branding && (
+            <div className="text-center mt-1">
+              <a href="https://augnovo.com" target="_blank" rel="noopener noreferrer" className="text-[10px] opacity-30 hover:opacity-60 transition-opacity">
+                Powered by Augnovo
+              </a>
             </div>
           )}
         </div>

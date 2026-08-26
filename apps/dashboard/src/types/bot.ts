@@ -7,7 +7,7 @@ export interface BotTheme {
   textColor: string;
   botName: string;
   welcomeMessage: string;
-  position: 'bottom-right' | 'bottom-left';
+  position: 'bottom-right' | 'bottom-left' | 'top-right' | 'top-left';
   avatarUrl?: string | null;
 }
 
@@ -67,6 +67,7 @@ export interface Bot {
   apiKey: string;
   isActive: boolean;
   allowedDomains: AllowedDomain[];
+  allowLocalhost?: boolean;
   chatAuth?: ChatAuth;
   leadCapture?: LeadCapture;
   docCount?: number;

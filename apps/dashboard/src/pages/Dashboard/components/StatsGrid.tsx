@@ -26,6 +26,7 @@ export default function StatsGrid({ stats, isLoading }: StatsGridProps) {
           icon={card.icon}
           gradient={card.gradient}
           iconColor={card.iconColor}
+          href={card.href}
         />
       ))}
     </div>

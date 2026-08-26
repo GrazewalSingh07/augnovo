@@ -420,15 +420,15 @@ const validateEmbed = async (apiKey, origin) => {
   }
 
   const bot = await Bot.findOne({ _id: botId, isActive: true })
-    .select('theme name leadCapture supportEmail allowedDomains');
+    .select('theme name leadCapture supportEmail allowedDomains allowLocalhost owner');
   if (!bot) {
     const err = new Error('Bot not found or inactive');
     err.status = 401;
     throw err;
   }
 
-  // Require at least one authorized domain — reject if none configured
-  if (!bot.allowedDomains?.length) {
+  // Need at least a production domain OR localhost allowed
+  if (!bot.allowedDomains?.length && !bot.allowLocalhost) {
     const err = new Error('Unauthorized');
     err.status = 401;
     throw err;
@@ -444,15 +444,23 @@ const validateEmbed = async (apiKey, origin) => {
       throw err;
     }
 
-    const allowed = bot.allowedDomains.some(d =>
+    const isLocalhost = hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1';
+
+    const allowedByDomain = bot.allowedDomains?.some(d =>
       hostname === d.domain || hostname.endsWith('.' + d.domain)
     );
-    if (!allowed) {
+
+    if (!allowedByDomain && !(isLocalhost && bot.allowLocalhost)) {
       const err = new Error('Unauthorized');
       err.status = 401;
       throw err;
     }
   }
+
+  // Branding: show "Powered by Augnovo" on free plan
+  const { Subscription } = require('@augnovo/db');
+  const sub = await Subscription.findOne({ user: bot.owner, status: 'active' }).populate('plan').lean();
+  const isFree = !sub?.plan || sub.plan.isFree;
 
   return {
     botId: bot._id,
@@ -460,6 +468,7 @@ const validateEmbed = async (apiKey, origin) => {
     name: bot.name,
     leadCapture: bot.leadCapture,
     supportEmail: bot.supportEmail,
+    branding: isFree,
   };
 };
 

@@ -80,7 +80,7 @@ export default function CustomDomainSection({ project }: CustomDomainSectionProp
               <div>
                 <p className="text-white text-sm font-medium">Host the chat page on your own domain</p>
                 <p className="text-muted text-xs mt-1">
-                  Add a subdomain like <code className="text-accent">chat.yourcompany.com</code> and point a CNAME to us.
+                  Add a subdomain like <code className="text-accent">chat.yourdomain.com</code> and point a CNAME to us.
                   Visitors will see your bot under your brand instead of <code>chat.augnovo.com</code>.
                 </p>
               </div>
@@ -91,7 +91,7 @@ export default function CustomDomainSection({ project }: CustomDomainSectionProp
                 <Input
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
-                  placeholder="chat.yourcompany.com"
+                  placeholder="chat.yourdomain.com"
                   onKeyDown={(e) => e.key === 'Enter' && handleAdd()}
                 />
               </div>

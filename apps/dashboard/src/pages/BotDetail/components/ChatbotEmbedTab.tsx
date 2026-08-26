@@ -69,25 +69,34 @@ function AuthorizedDomains({ bot }: { bot: Bot }) {
   const existing = bot.allowedDomains?.[0]?.domain || '';
   const existingId = bot.allowedDomains?.[0]?._id;
   const [domain, setDomain] = useState(existing);
+  const [allowLocalhost, setAllowLocalhost] = useState(bot.allowLocalhost ?? false);
   const [saving, setSaving] = useState(false);
+  const updateBot = useUpdateBot();
   const { toast } = useToast();
 
-  const save = async () => {
+  const saveDomain = async () => {
     const d = domain.trim().toLowerCase();
     if (d === existing) return;
     setSaving(true);
     try {
-      if (existingId) {
-        await api.delete(`/bots/${bot._id}/domains/${existingId}`);
-      }
-      if (d) {
-        await api.post(`/bots/${bot._id}/domains`, { domain: d });
-      }
-      toast(d ? `Domain set to ${d}` : 'Domain cleared', 'success');
+      if (existingId) await api.delete(`/bots/${bot._id}/domains/${existingId}`);
+      if (d) await api.post(`/bots/${bot._id}/domains`, { domain: d });
+      toast(d ? `Production domain set to ${d}` : 'Domain cleared', 'success');
     } catch (e: any) {
       toast(e.response?.data?.message || 'Failed', 'error');
-      setDomain(existing); // revert on failure
+      setDomain(existing);
     } finally { setSaving(false); }
+  };
+
+  const saveLocalhost = async (val: boolean) => {
+    setAllowLocalhost(val);
+    try {
+      await updateBot.mutateAsync({ id: bot._id, data: { allowLocalhost: val } });
+      toast(val ? 'Localhost testing enabled' : 'Localhost access disabled', 'success');
+    } catch (e: any) {
+      toast(e.response?.data?.message || 'Failed', 'error');
+      setAllowLocalhost(!val);
+    }
   };
 
   return (
@@ -98,29 +107,41 @@ function AuthorizedDomains({ bot }: { bot: Bot }) {
             <div className="w-5 h-5 rounded-full bg-yellow-500/20 flex items-center justify-center text-[10px] text-yellow-400 font-bold">4</div>
             <h3 className="text-white text-sm font-semibold">Authorized Domain</h3>
           </div>
-          <p className="text-muted text-xs leading-relaxed">One bot loads on one website. Enter the exact domain (no protocol, no path).</p>
+          <p className="text-muted text-xs leading-relaxed">Set your production website domain and optionally allow localhost for testing.</p>
         </div>
-        <div className="flex-1">
-          <div className="flex items-center gap-2">
-            <input
-              value={domain}
-              onChange={(e) => setDomain(e.target.value)}
-              onBlur={save}
-              onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-              placeholder="e.g. yourcompany.com"
-              className="flex-1 bg-input-bg border border-input-border rounded-xl px-4 py-2.5 text-white text-sm outline-none focus:border-accent/60"
-            />
-            <Button size="sm" onClick={save} loading={saving} disabled={domain.trim().toLowerCase() === existing}>Save</Button>
-          </div>
-          {!domain && (
-            <div className="mt-3 bg-yellow-500/10 border border-yellow-500/20 rounded-lg px-4 py-3 flex items-start gap-3">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-yellow-400 shrink-0 mt-0.5"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0zM12 9v4M12 17h.01"/></svg>
-              <div>
-                <p className="text-yellow-400 text-xs font-semibold mb-0.5">No domain set</p>
-                <p className="text-yellow-400/70 text-xs">The bot won't load on any website until you set the authorized domain.</p>
-              </div>
+        <div className="flex-1 space-y-4">
+          {/* Production domain */}
+          <div>
+            <label className="text-muted text-xs font-medium block mb-1.5">Production website</label>
+            <div className="flex items-center gap-2">
+              <input
+                value={domain}
+                onChange={(e) => setDomain(e.target.value)}
+                onBlur={saveDomain}
+                onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+                placeholder="yourdomain.com"
+                className="flex-1 bg-input-bg border border-input-border rounded-xl px-4 py-2.5 text-white text-sm outline-none focus:border-accent/60"
+              />
+              <Button size="sm" onClick={saveDomain} loading={saving} disabled={domain.trim().toLowerCase() === existing}>Save</Button>
             </div>
-          )}
+            {!domain && (
+              <p className="text-yellow-400/70 text-xs mt-1.5">No domain set — the widget won't load on any website.</p>
+            )}
+          </div>
+
+          {/* Localhost toggle */}
+          <div className="flex items-center justify-between bg-surface border border-border rounded-xl px-4 py-3">
+            <div>
+              <p className="text-white text-sm font-medium">Allow localhost testing</p>
+              <p className="text-dim text-xs mt-0.5">Lets the widget load on localhost:* during development. Disable in production.</p>
+            </div>
+            <div
+              onClick={() => saveLocalhost(!allowLocalhost)}
+              className={`w-10 h-5 rounded-full relative transition-colors cursor-pointer shrink-0 ml-4 ${allowLocalhost ? 'bg-accent' : 'bg-border'}`}
+            >
+              <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${allowLocalhost ? 'translate-x-5' : 'translate-x-0.5'}`} />
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -184,7 +205,7 @@ function NotificationsSection({ bot }: { bot: Bot }) {
                 type="email"
                 value={email}
                 onChange={e => setEmail(e.target.value)}
-                placeholder="you@yourcompany.com"
+                placeholder="you@company.com"
                 className="w-full bg-input-bg border border-input-border rounded-xl px-4 py-2.5 text-sm text-white outline-none focus:border-accent"
               />
               <p className="text-dim text-xs mt-1.5">Leave blank to use your account email.</p>
@@ -260,7 +281,7 @@ function AccessControlSection({ bot }: { bot: Bot }) {
                 type="text"
                 value={domainsText}
                 onChange={e => setDomainsText(e.target.value)}
-                placeholder="acme.com, partner.org"
+                placeholder="company.com, partner.org"
                 className="w-full bg-input-bg border border-input-border rounded-xl px-4 py-2.5 text-sm text-white outline-none focus:border-accent/60"
               />
               <p className="text-dim text-xs mt-1.5">Comma-separated. Only visitors with a matching email domain can access the chat.</p>
@@ -288,7 +309,9 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
   const [textColor, setTextColor] = useState(bot.theme?.textColor || '#FFFFFF');
   const [welcomeMessage, setWelcomeMessage] = useState(bot.theme?.welcomeMessage || '');
   const [avatarUrl, setAvatarUrl] = useState(bot.theme?.avatarUrl || '');
+  const [position, setPosition] = useState<'bottom-right' | 'bottom-left' | 'top-right' | 'top-left'>(bot.theme?.position || 'bottom-right');
   const avatarRef = useRef<HTMLInputElement>(null);
+  const chatAuthEnabled = bot.chatAuth?.enabled ?? false;
   const updateBot = useUpdateBot();
   const { toast } = useToast();
   // Interactive preview — real messages via useChat so testing the bot from
@@ -316,7 +339,7 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
             textColor,
             welcomeMessage,
             avatarUrl,
-            position: bot.theme?.position || 'bottom-right',
+            position,
           },
         },
       });
@@ -369,6 +392,7 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
           setBotBubbleColor(defaults.botBubbleColor);
           setTextColor(defaults.textColor);
           setWelcomeMessage(defaults.welcomeMessage);
+          setPosition('bottom-right');
           setAvatarUrl('');
           toast('Reset to defaults', 'success');
         }}>Reset to Default</Button>
@@ -410,6 +434,27 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
               ].map((c) => (
                 <ColorField key={c.label} label={c.label} value={c.value} onChange={c.set} />
               ))}
+            </div>
+
+            {/* Widget Position */}
+            <div className="mb-6">
+              <label className="text-white text-sm font-medium mb-3 block">Widget Position</label>
+              <div className="grid grid-cols-2 gap-2">
+                {(['bottom-right', 'bottom-left', 'top-right', 'top-left'] as const).map(pos => (
+                  <button
+                    key={pos}
+                    type="button"
+                    onClick={() => setPosition(pos)}
+                    className={`px-3 py-2 rounded-lg text-xs font-medium border transition-colors ${
+                      position === pos
+                        ? 'bg-accent/20 border-accent text-accent'
+                        : 'bg-input-bg border-input-border text-muted hover:text-white'
+                    }`}
+                  >
+                    {pos.replace('-', ' ').replace(/\b\w/g, c => c.toUpperCase())}
+                  </button>
+                ))}
+              </div>
             </div>
 
             {/* Bot Avatar */}
@@ -462,8 +507,17 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
         <div className="flex justify-end mt-4"><Button onClick={saveAppearance} loading={updateBot.isPending}>Save Changes</Button></div>
       </div>
 
-      {/* Embed Code — flex layout */}
-      <div className="bg-card border border-border rounded-xl p-4 md:p-6">
+      {/* Embed Code — hidden when chatAuth (login mode) is active */}
+      {chatAuthEnabled && (
+        <div className="bg-blue-500/10 border border-blue-500/20 rounded-xl px-5 py-4 flex items-start gap-3">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-blue-400 shrink-0 mt-0.5"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>
+          <div>
+            <p className="text-blue-300 text-sm font-medium">Login mode is active</p>
+            <p className="text-blue-300/70 text-xs mt-0.5">The embed script is disabled. Your bot is only accessible via the direct chat URL with email login. Disable Access Control (section 6) to switch back to embed mode.</p>
+          </div>
+        </div>
+      )}
+      {!chatAuthEnabled && <div className="bg-card border border-border rounded-xl p-4 md:p-6">
         <div className="flex flex-col md:flex-row gap-4 md:gap-8">
           <div className="md:w-64 md:shrink-0 pt-2">
             <div className="flex items-center gap-2 mb-1">
@@ -486,7 +540,7 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
             </div>
           </div>
         </div>
-      </div>
+      </div>}
 
       {/* Chat Page URL */}
       <div className="bg-card border border-border rounded-xl p-4 md:p-6">
@@ -565,8 +619,8 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
         </div>
       </div>
 
-      {/* Authorized Domains — flex layout */}
-      <AuthorizedDomains bot={bot} />
+      {/* Authorized Domains — hidden in login mode */}
+      {!chatAuthEnabled && <AuthorizedDomains bot={bot} />}
 
       {/* Notifications */}
       <NotificationsSection bot={bot} />

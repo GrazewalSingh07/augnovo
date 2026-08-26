@@ -34,7 +34,7 @@ export default function CreateProjectModal({ open, onClose }: CreateProjectModal
       <form onSubmit={handleSubmit} className="flex flex-col gap-5 mt-4">
         <Input
           label="PROJECT NAME"
-          placeholder="e.g. Ascendion"
+          placeholder="e.g. Client Name"
           value={name}
           onChange={(e) => setName(e.target.value)}
         />

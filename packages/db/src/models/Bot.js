@@ -10,7 +10,7 @@ const themeSchema = new mongoose.Schema({
   textColor:       { type: String, default: '#FFFFFF' },
   botName:         { type: String, default: 'Assistant' },
   welcomeMessage:  { type: String, default: 'Hi! How can I help you today?' },
-  position:        { type: String, enum: ['bottom-right', 'bottom-left'], default: 'bottom-right' },
+  position:        { type: String, enum: ['bottom-right', 'bottom-left', 'top-right', 'top-left'], default: 'bottom-right' },
   avatarUrl:       { type: String, default: null },
 }, { _id: false });
 
@@ -58,6 +58,7 @@ const botSchema = new mongoose.Schema({
   apiKey:      { type: String, unique: true },
   isActive:    { type: Boolean, default: true },
   allowedDomains: [{ domain: String, addedAt: { type: Date, default: Date.now } }],
+  allowLocalhost: { type: Boolean, default: false },
   chatAuth: {
     enabled:        { type: Boolean, default: false },
     allowedDomains: [{ type: String, lowercase: true, trim: true }],

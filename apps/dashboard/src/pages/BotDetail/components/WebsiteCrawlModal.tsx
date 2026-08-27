@@ -1,4 +1,5 @@
 import { useState, useRef, useCallback, useMemo } from 'react';
+import { Link } from 'react-router-dom';
 import { Globe, Loader, CheckCircle, XCircle, Search, ArrowRight } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
@@ -189,7 +190,7 @@ export default function WebsiteCrawlModal({ open, onClose, botId, onComplete }: 
               </select>
               <p className="text-dim text-[11px] mt-1.5">
                 Your <span className="text-white">{plan?.name || 'Free'}</span> plan caps crawls at {planCap} pages.
-                {planCap < 1000 && <span className="text-accent"> Upgrade to crawl more.</span>}
+                {planCap < 1000 && <Link to="/billing" className="text-accent hover:underline"> Upgrade to crawl more.</Link>}
               </p>
             </div>
             <div className="flex justify-end">
@@ -214,7 +215,7 @@ export default function WebsiteCrawlModal({ open, onClose, botId, onComplete }: 
               {pages.slice(-5).map((p, i) => (
                 <div key={i} className="flex items-center gap-2">
                   <CheckCircle size={10} className="text-green-400 shrink-0" />
-                  <span className="truncate">{p.title || p.url}</span>
+                  <span className="truncate text-green-300">{p.url}</span>
                 </div>
               ))}
             </div>

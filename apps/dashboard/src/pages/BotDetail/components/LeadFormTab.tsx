@@ -26,7 +26,7 @@ const PRESETS: Array<Omit<LeadField, 'required'>> = [
 ];
 
 const DEFAULT_LEAD_CAPTURE: LeadCapture = {
-  enabled: true,
+  enabled: false,
   askAfterMessages: 3,
   title: 'Want us to follow up? Leave your details (optional)',
   fields: [
@@ -45,9 +45,10 @@ export default function LeadFormTab({ bot }: { bot: Bot }) {
   const updateBot = useUpdateBot();
   const { toast } = useToast();
 
+  // Sync when bot prop updates (tab switch causes remount with fresh bot prop)
   useEffect(() => {
-    if (bot.leadCapture) setConfig(bot.leadCapture);
-  }, [bot._id]);
+    setConfig(bot.leadCapture || DEFAULT_LEAD_CAPTURE);
+  }, [bot._id, bot.leadCapture]);
 
   const duplicateKeys = useMemo(() => {
     const seen = new Set<string>();

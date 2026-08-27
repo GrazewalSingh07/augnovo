@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { Copy, Check, Plus, Trash2, Bell } from 'lucide-react';
 import type { Bot } from '@/types/bot';
 import Button from '@/components/ui/Button';
@@ -18,6 +18,7 @@ import type { ChatbotEmbedTabProps } from '../types';
  */
 function ColorField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
   const [draft, setDraft] = useState(value);
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Keep the draft in sync when the parent value changes externally (e.g. reset button).
   const lastExternalValue = useRef(value);
@@ -28,7 +29,7 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
 
   const normalize = (raw: string): string | null => {
     let s = raw.trim().replace(/^#/, '').toLowerCase();
-    if (/^[0-9a-f]{3}$/.test(s)) s = s.split('').map((c) => c + c).join(''); // #abc → #aabbcc
+    if (/^[0-9a-f]{3}$/.test(s)) s = s.split('').map((c) => c + c).join('');
     if (/^[0-9a-f]{6}$/.test(s)) return `#${s}`;
     return null;
   };
@@ -36,9 +37,14 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
   const commit = (raw: string) => {
     const hex = normalize(raw);
     if (hex && hex !== value) onChange(hex);
-    // Snap the visible text to the canonical form once committed.
     if (hex) setDraft(hex);
     else setDraft(value);
+  };
+
+  const handleColorPicker = (v: string) => {
+    setDraft(v);
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    debounceRef.current = setTimeout(() => onChange(v), 80);
   };
 
   return (
@@ -48,7 +54,7 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
         <input
           type="color"
           value={value}
-          onChange={(e) => onChange(e.target.value)}
+          onChange={(e) => handleColorPicker(e.target.value)}
           className="w-6 h-6 rounded cursor-pointer border-0 bg-transparent shrink-0"
         />
         <input
@@ -154,6 +160,10 @@ function NotificationsSection({ bot }: { bot: Bot }) {
   const [saving, setSaving] = useState(false);
   const updateBot = useUpdateBot();
   const { toast } = useToast();
+
+  // Sync when bot prop updates (e.g. after save or tab switch causing refetch)
+  useEffect(() => { setEnabled(bot.notifyOnNewConversation ?? false); }, [bot.notifyOnNewConversation]);
+  useEffect(() => { setEmail(bot.supportEmail || ''); }, [bot.supportEmail]);
 
   const isDirty = enabled !== (bot.notifyOnNewConversation ?? false) || email.trim() !== (bot.supportEmail || '');
 

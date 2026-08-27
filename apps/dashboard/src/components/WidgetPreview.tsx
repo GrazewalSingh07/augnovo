@@ -227,23 +227,16 @@ export default function WidgetPreview({
             )}
             <span className="text-sm font-semibold">{theme.botName}</span>
           </div>
-          <div className="flex items-center gap-1">
-            {preview ? (
-              <>
-                <span className="opacity-50"><MinusIcon color="currentColor" /></span>
-                <span className="opacity-50"><CloseIcon color="currentColor" size={14} /></span>
-              </>
-            ) : (
-              <>
-                <button onClick={handleMinimize} className="opacity-70 hover:opacity-100 p-1 transition-opacity">
-                  <MinusIcon color="currentColor" />
-                </button>
-                <button onClick={handleClose} className="opacity-70 hover:opacity-100 p-1 transition-opacity">
-                  <CloseIcon color="currentColor" size={14} />
-                </button>
-              </>
-            )}
-          </div>
+          {!alwaysOpen && (
+            <div className="flex items-center gap-1">
+              <button onClick={handleMinimize} className="opacity-70 hover:opacity-100 p-1 transition-opacity">
+                <MinusIcon color="currentColor" />
+              </button>
+              <button onClick={handleClose} className="opacity-70 hover:opacity-100 p-1 transition-opacity">
+                <CloseIcon color="currentColor" size={14} />
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Messages */}

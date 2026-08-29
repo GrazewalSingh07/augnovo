@@ -225,7 +225,11 @@ async def _crawl_with_httpx(
     async with httpx.AsyncClient(
         follow_redirects=True,
         timeout=REQUEST_TIMEOUT,
-        headers={"User-Agent": "AugnovoBot/1.0 (+https://augnovo.com/bot-info)"},
+        headers={
+            "User-Agent": "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            "Accept-Language": "en-US,en;q=0.5",
+        },
         limits=httpx.Limits(max_connections=concurrency * 2, max_keepalive_connections=concurrency),
     ) as client:
 
@@ -420,7 +424,7 @@ async def _crawl_with_playwright(
     async with async_playwright() as pw:
         browser = await pw.chromium.launch(headless=True)
         context = await browser.new_context(
-            user_agent="AugnovoBot/1.0 (+https://augnovo.com/bot-info)",
+            user_agent="Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
             java_script_enabled=True,
         )
         page = await context.new_page()

@@ -8,8 +8,6 @@ import ProjectHeader from './components/ProjectHeader';
 import ProjectStatsCards from './components/ProjectStatsCards';
 import ProjectAnalytics from './components/ProjectAnalytics';
 import BotGrid from './components/BotGrid';
-import ClientPortalSection from './components/ClientPortalSection';
-import CustomDomainSection from './components/CustomDomainSection';
 import TeamSection from './components/TeamSection';
 import TemplatesModal from '@/components/modals/TemplatesModal';
 import Gate from '@/components/Gate';
@@ -29,7 +27,7 @@ export default function ProjectDetail() {
   const navigate = useNavigate();
   const deleteBot = useDeleteBot();
   const { toast, confirm } = useToast();
-  const { hasQuotaFor, promptUpgrade, can } = useEntitlements();
+  const { hasQuotaFor, promptUpgrade } = useEntitlements();
 
   const requestCreateBot = () => {
     if (!hasQuotaFor('bots', 1)) return promptUpgrade({ resource: 'bots' });
@@ -81,12 +79,7 @@ export default function ProjectDetail() {
         tokenUsage={tokenUsage?.month}
       />
 
-      {/* Analytics — gated */}
-      <Gate feature="analytics" featureLabel="Analytics">
-        <ProjectAnalytics projectId={id!} />
-      </Gate>
-
-      {/* Bots section */}
+      {/* Bots section — most important, shown first */}
       <div>
         <div className="flex items-center gap-3 mb-5">
           <h2 className="text-white text-lg font-bold">Bots</h2>
@@ -104,19 +97,14 @@ export default function ProjectDetail() {
         />
       </div>
 
+      {/* Project Analytics — aggregate across all bots in this project */}
+      <Gate feature="analytics" featureLabel="Analytics">
+        <ProjectAnalytics projectId={id!} />
+      </Gate>
+
       {/* Team Members — gated */}
       <Gate feature="teamEnabled" featureLabel="Team collaboration">
         <TeamSection projectId={id!} />
-      </Gate>
-
-      {/* Client Portal — gated */}
-      <Gate feature="clientPortal" featureLabel="Client portal">
-        <ClientPortalSection projectId={id!} />
-      </Gate>
-
-      {/* Custom Domain — gated */}
-      <Gate feature="customDomain" featureLabel="Custom domain">
-        <CustomDomainSection project={project} />
       </Gate>
 
       <TemplatesModal

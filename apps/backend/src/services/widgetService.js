@@ -473,12 +473,17 @@ const validateEmbed = async (apiKey, origin) => {
 };
 
 const getWidgetConfigBySlug = async (slug) => {
-  const bot = await Bot.findOne({ slug, isActive: true }).select('theme name apiKey leadCapture supportEmail chatAuth');
+  const bot = await Bot.findOne({ slug, isActive: true }).select('theme name apiKey leadCapture supportEmail chatAuth owner');
   if (!bot) {
     const err = new Error('Bot not found');
     err.status = 404;
     throw err;
   }
+  // Check plan for branding (free = show Augnovo branding, paid = custom allowed)
+  const { Subscription } = require('@augnovo/db');
+  const sub = await Subscription.findOne({ user: bot.owner, status: 'active' }).populate('plan').lean();
+  const isFree = !sub?.plan || sub.plan.isFree;
+
   return {
     botId: bot._id,
     apiKey: bot.apiKey,
@@ -487,6 +492,11 @@ const getWidgetConfigBySlug = async (slug) => {
     leadCapture: bot.leadCapture,
     supportEmail: bot.supportEmail,
     chatAuth: { enabled: bot.chatAuth?.enabled ?? false },
+    branding: isFree,
+    pwa: {
+      name: (!isFree && bot.theme?.pwaName) ? bot.theme.pwaName : null,
+      iconUrl: (!isFree && bot.theme?.pwaIconUrl) ? bot.theme.pwaIconUrl : null,
+    },
   };
 };
 

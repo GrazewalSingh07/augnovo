@@ -27,7 +27,7 @@ export function useChat(botId: string | undefined) {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${localStorage.getItem('augnovo-auth') ? JSON.parse(localStorage.getItem('augnovo-auth')!).state?.token : ''}`,
         },
-        body: JSON.stringify({ question, sessionId: 'preview', history: messages.slice(-4) }),
+        body: JSON.stringify({ question, sessionId: 'preview' }),
       });
 
       const reader = res.body?.getReader();

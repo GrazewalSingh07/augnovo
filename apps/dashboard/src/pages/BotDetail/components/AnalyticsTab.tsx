@@ -4,7 +4,7 @@ import {
   XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
 } from 'recharts';
 import {
-  Zap, MessageSquare, Users, ThumbsUp, ThumbsDown, Clock, DollarSign, TrendingUp, HelpCircle,
+  Zap, MessageSquare, Users, ThumbsUp, Clock, DollarSign, TrendingUp, HelpCircle,
   Download, ChevronDown,
 } from 'lucide-react';
 import {
@@ -153,6 +153,21 @@ export default function AnalyticsTab({ botId }: { botId: string }) {
     );
   }
 
+  // No conversations yet — show a friendly empty state instead of zeros everywhere
+  if (!overview || (overview.sessions?.total === 0 && !overview.tokens?.total)) {
+    return (
+      <div className="bg-card border border-border rounded-xl p-12 text-center">
+        <div className="w-16 h-16 rounded-2xl bg-accent/10 flex items-center justify-center mx-auto mb-4">
+          <TrendingUp size={28} className="text-accent" />
+        </div>
+        <h3 className="text-white text-lg font-semibold mb-2">No data yet</h3>
+        <p className="text-muted text-sm max-w-sm mx-auto">
+          Analytics will appear here once visitors start chatting with your bot. Share the chat link or embed the widget to get started.
+        </p>
+      </div>
+    );
+  }
+
   const feedbackTotal = (overview?.feedback?.thumbsUp || 0) + (overview?.feedback?.thumbsDown || 0);
   const csatRate = feedbackTotal > 0
     ? Math.round((overview.feedback.thumbsUp / feedbackTotal) * 100)
@@ -225,16 +240,9 @@ export default function AnalyticsTab({ botId }: { botId: string }) {
         <StatCard
           label="CSAT Score"
           value={`${csatRate}%`}
-          sub={`${feedbackTotal} ratings total`}
+          sub={`${feedbackTotal} ratings · ${overview?.feedback?.thumbsDown || 0} negative`}
           icon={ThumbsUp}
           color="text-green-400"
-        />
-        <StatCard
-          label="Negative Feedback"
-          value={String(overview?.feedback?.thumbsDown || 0)}
-          sub="thumbs down"
-          icon={ThumbsDown}
-          color="text-red-400"
         />
         <StatCard
           label="Avg Messages"
@@ -324,8 +332,8 @@ export default function AnalyticsTab({ botId }: { botId: string }) {
         </ChartCard>
       </div>
 
-      {/* Charts row 3: Session breakdowns */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      {/* Charts row 3: Sessions by source */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <ChartCard title="Sessions by Source">
           {sourceData.length > 0 ? (
             <ResponsiveContainer width="100%" height={200}>
@@ -344,54 +352,9 @@ export default function AnalyticsTab({ botId }: { botId: string }) {
           )}
         </ChartCard>
 
-        <ChartCard title="Sessions by Device">
-          {deviceData.length > 0 ? (
-            <ResponsiveContainer width="100%" height={200}>
-              <PieChart>
-                <Pie data={deviceData} cx="50%" cy="50%" innerRadius={45} outerRadius={75} paddingAngle={4} dataKey="value">
-                  {deviceData.map((_: any, i: number) => (
-                    <Cell key={i} fill={CHART_COLORS[(i + 3) % CHART_COLORS.length]} />
-                  ))}
-                </Pie>
-                <Tooltip contentStyle={{ backgroundColor: '#1a1a2e', border: '1px solid #333', borderRadius: 8 }} />
-                <Legend />
-              </PieChart>
-            </ResponsiveContainer>
-          ) : (
-            <p className="text-muted text-xs text-center py-10">No data yet</p>
-          )}
-        </ChartCard>
-
-        <ChartCard title="Top Countries">
-          {breakdown?.byCountry?.length > 0 ? (
-            <div className="space-y-2 max-h-[200px] overflow-y-auto">
-              {breakdown.byCountry.map((c: any, i: number) => {
-                const maxCount = breakdown.byCountry[0]?.count || 1;
-                return (
-                  <div key={i} className="flex items-center gap-3">
-                    <span className="text-xs text-muted w-8 shrink-0">{c.country}</span>
-                    <div className="flex-1 h-5 bg-white/5 rounded-full overflow-hidden">
-                      <div
-                        className="h-full rounded-full"
-                        style={{ width: `${(c.count / maxCount) * 100}%`, backgroundColor: CHART_COLORS[i % CHART_COLORS.length] }}
-                      />
-                    </div>
-                    <span className="text-xs text-white w-8 text-right">{c.count}</span>
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <p className="text-muted text-xs text-center py-10">No data yet</p>
-          )}
-        </ChartCard>
-      </div>
-
-      {/* Row 4: Top pages + Top questions */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <ChartCard title="Top Pages">
           {breakdown?.byPage?.length > 0 ? (
-            <div className="space-y-2.5 max-h-[300px] overflow-y-auto">
+            <div className="space-y-2.5 max-h-[200px] overflow-y-auto">
               {breakdown.byPage.map((p: any, i: number) => (
                 <div key={i} className="flex items-center gap-3">
                   <span className="text-xs text-muted flex-1 truncate" title={p.page}>{p.page}</span>
@@ -403,7 +366,10 @@ export default function AnalyticsTab({ botId }: { botId: string }) {
             <p className="text-muted text-xs text-center py-10">No data yet</p>
           )}
         </ChartCard>
+      </div>
 
+      {/* Row 4: Top questions */}
+      <div className="grid grid-cols-1 gap-6">
         <ChartCard title="Top Questions Asked">
           {topQuestions?.length > 0 ? (
             <div className="space-y-2.5 max-h-[300px] overflow-y-auto">

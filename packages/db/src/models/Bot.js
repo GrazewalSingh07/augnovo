@@ -12,6 +12,8 @@ const themeSchema = new mongoose.Schema({
   welcomeMessage:  { type: String, default: 'Hi! How can I help you today?' },
   position:        { type: String, enum: ['bottom-right', 'bottom-left', 'top-right', 'top-left'], default: 'bottom-right' },
   avatarUrl:       { type: String, default: null },
+  pwaName:         { type: String, default: null },
+  pwaIconUrl:      { type: String, default: null },
 }, { _id: false });
 
 const BOT_TYPES = [

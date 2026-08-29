@@ -217,29 +217,33 @@ router.get('/projects/:projectId/overview', async (req, res) => {
 });
 
 // GET /api/analytics/projects/:projectId/usage-over-time
+// Reads DailyAnalytics with a plain find() — groups by date in JS, no aggregation pipeline.
 router.get('/projects/:projectId/usage-over-time', async (req, res) => {
-  // Verify project ownership
   const project = await Project.findOne({ _id: req.params.projectId, owner: req.user._id });
   if (!project) return res.status(404).json({ message: 'Project not found' });
 
-  const projectId = mongoose.Types.ObjectId.createFromHexString(req.params.projectId);
+  const bots = await Bot.find({ project: req.params.projectId }).select('_id').lean();
+  const botIds = bots.map(b => b._id);
   const { start, end } = getDateRange(req.query);
 
-  // Read from DailyAnalytics grouped by date
-  const rows = await DailyAnalytics.aggregate([
-    { $match: { project: projectId, date: { $gte: start, $lte: end } } },
-    { $group: {
-      _id: '$date',
-      tokens: { $sum: '$totalTokens' },
-      cost: { $sum: '$estimatedCostUsd' },
-      requests: { $sum: '$requests' },
-      sessions: { $sum: '$sessions' },
-    }},
-    { $sort: { _id: 1 } },
-  ]);
+  const rows = await DailyAnalytics.find({
+    bot: { $in: botIds },
+    date: { $gte: start, $lte: end },
+  }).select('date totalTokens estimatedCostUsd requests sessions').lean();
 
-  res.json(rows.map(r => ({
-    date: r._id,
+  // Group by date in JS — no aggregation pipeline
+  const byDate = {};
+  for (const r of rows) {
+    const key = r.date.toISOString().slice(0, 10);
+    if (!byDate[key]) byDate[key] = { date: r.date, tokens: 0, cost: 0, requests: 0, sessions: 0 };
+    byDate[key].tokens   += r.totalTokens || 0;
+    byDate[key].cost     += r.estimatedCostUsd || 0;
+    byDate[key].requests += r.requests || 0;
+    byDate[key].sessions += r.sessions || 0;
+  }
+
+  res.json(Object.values(byDate).sort((a, b) => a.date - b.date).map(r => ({
+    date: r.date,
     tokens: r.tokens,
     cost: Math.round(r.cost * 10000) / 10000,
     requests: r.requests,

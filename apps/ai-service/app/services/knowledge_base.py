@@ -147,7 +147,8 @@ Summary:
 def get_kb_context(bot_id: str, question: str) -> str:
     """
     Get relevant knowledge base context for a question.
-    Reads the index and relevant summaries/concepts.
+    Only loads KB content when the question has meaningful word overlap with
+    the index — avoids injecting ~1500 tokens of summaries into every message.
     """
     kb = _kb_dir(bot_id)
     wiki_dir = kb / "wiki"
@@ -155,32 +156,30 @@ def get_kb_context(bot_id: str, question: str) -> str:
     if not wiki_dir.exists():
         return ""
 
-    context_parts = []
-    total_chars = 0
-    max_context_chars = 6000  # ~1500 tokens — keeps costs bounded
-
-    # Read index
+    # Quick relevance gate: only proceed if the question shares meaningful words
+    # with the KB index. Stops irrelevant 1,500-token injections.
     index_path = wiki_dir / "index.md"
     if index_path.exists():
-        idx_text = index_path.read_text()
-        context_parts.append(f"## Knowledge Base Index\n{idx_text}")
-        total_chars += len(idx_text)
+        index_text = index_path.read_text().lower()
+        q_words = {w for w in question.lower().split() if len(w) > 4}
+        if not any(w in index_text for w in q_words):
+            return ""
+    else:
+        return ""
+
+    context_parts = []
+    total_chars = 0
+    max_context_chars = 3000  # reduced from 6000 — ~750 tokens is enough for context
+
+    idx_text = index_path.read_text()
+    context_parts.append(f"## Knowledge Base Index\n{idx_text}")
+    total_chars += len(idx_text)
 
     # Read summaries (most relevant first — sort by size, smaller = more focused)
     summaries_dir = wiki_dir / "summaries"
     if summaries_dir.exists():
         files = sorted(summaries_dir.glob("*.md"), key=lambda f: f.stat().st_size)
         for f in files:
-            text = f.read_text()
-            if total_chars + len(text) > max_context_chars:
-                break
-            context_parts.append(text)
-            total_chars += len(text)
-
-    # Read concepts if there's room
-    concepts_dir = wiki_dir / "concepts"
-    if concepts_dir.exists() and total_chars < max_context_chars:
-        for f in concepts_dir.glob("*.md"):
             text = f.read_text()
             if total_chars + len(text) > max_context_chars:
                 break

@@ -16,8 +16,10 @@ interface GateProps {
 }
 
 export default function Gate({ feature, quota, quotaDelta = 1, mode = 'lock', children, featureLabel }: GateProps) {
-  const { can, hasQuotaFor, promptUpgrade, loaded } = useEntitlements();
-  if (!loaded) return null;
+  const { can, hasQuotaFor, promptUpgrade } = useEntitlements();
+  // No `loaded` guard — can() and hasQuotaFor() already return `true` while
+  // entitlements are loading, so content renders immediately and the lock
+  // overlay appears only after the plan is confirmed as insufficient.
 
   const allowed = feature ? can(feature) : quota ? hasQuotaFor(quota, quotaDelta) : true;
   if (allowed) return <>{children}</>;

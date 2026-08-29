@@ -3,6 +3,7 @@ const { Project, TeamMember, TeamInvite, User } = require('@augnovo/db');
 const { protect } = require('../middleware/auth');
 const { requireProjectRole } = require('../middleware/teamAuth');
 const { requireFeature } = require('../middleware/entitlements');
+const { sendEmail, escapeHtml } = require('../utils/email');
 
 const router = express.Router();
 router.use(protect);
@@ -80,12 +81,43 @@ router.post(
       return res.status(400).json({ message: 'An invite is already pending for this email' });
     }
 
+    const projectDoc = await Project.findById(projectId);
     const invite = await TeamInvite.create({
       project: projectId,
       email: email.toLowerCase(),
       role,
       invitedBy: req.user._id,
     });
+
+    // Send invite email — fire and forget so a mail failure doesn't break the API response
+    const dashboardUrl = process.env.DASHBOARD_URL || 'https://app.augnovo.com';
+    const inviteUrl = `${dashboardUrl}/invites/${invite.token}`;
+    const inviterName = escapeHtml(req.user.name || req.user.email);
+    const projectName = escapeHtml(projectDoc?.name || 'a project');
+    const roleName = role.charAt(0).toUpperCase() + role.slice(1);
+
+    sendEmail({
+      to: email.toLowerCase(),
+      subject: `${inviterName} invited you to ${projectName} on Augnovo`,
+      html: `
+        <div style="font-family:system-ui,-apple-system,sans-serif;max-width:520px;margin:0 auto;padding:40px 24px;color:#1a1a2e;">
+          <h2 style="margin:0 0 8px 0;font-size:20px;">You've been invited</h2>
+          <p style="color:#555;font-size:14px;margin:0 0 24px 0;">
+            <strong>${inviterName}</strong> invited you to join <strong>${projectName}</strong> on Augnovo as <strong>${roleName}</strong>.
+          </p>
+          <a href="${escapeHtml(inviteUrl)}"
+             style="display:inline-block;background:#7C3AED;color:#fff;text-decoration:none;padding:14px 28px;border-radius:10px;font-size:15px;font-weight:600;">
+            Accept invitation
+          </a>
+          <p style="color:#999;font-size:12px;margin-top:28px;">
+            This invite expires in 7 days. If you didn't expect this, you can safely ignore it.
+          </p>
+          <p style="color:#bbb;font-size:11px;margin-top:6px;word-break:break-all;">
+            Or copy this link: ${escapeHtml(inviteUrl)}
+          </p>
+        </div>
+      `,
+    }).catch(e => console.error('[team-invite] email failed:', e.message));
 
     res.status(201).json(invite);
   }

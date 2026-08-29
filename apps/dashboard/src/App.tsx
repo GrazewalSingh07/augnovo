@@ -15,6 +15,7 @@ import Checkout from '@/pages/Billing/Checkout';
 import Settings from '@/pages/Settings';
 import BotDetail from '@/pages/BotDetail';
 import Leads from '@/pages/Leads';
+import InviteAccept from '@/pages/InviteAccept';
 import Layout from '@/components/layout/Layout';
 
 function Guard({ children }: { children: React.ReactNode }) {
@@ -26,6 +27,7 @@ export default function App() {
   return (
     <BrowserRouter>
       <Routes>
+        <Route path="/invites/:token" element={<InviteAccept />} />
         <Route path="/login"    element={<Login />} />
         <Route path="/register" element={<Register />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />

@@ -24,6 +24,55 @@ interface BotConfig {
     avatarUrl?: string | null;
   };
   chatAuth?: { enabled: boolean };
+  pwa?: { name: string | null; iconUrl: string | null };
+}
+
+function applyPWABranding(config: BotConfig) {
+  const appName = config.pwa?.name || config.theme.botName || 'Augnovo Chat';
+  const iconUrl = config.pwa?.iconUrl || null;
+  const primaryColor = config.theme.primaryColor || '#7C3AED';
+
+  document.title = appName;
+
+  const themeMeta = document.querySelector('meta[name="theme-color"]') as HTMLMetaElement | null;
+  if (themeMeta) themeMeta.content = primaryColor;
+
+  const appleTitleMeta = document.querySelector('meta[name="apple-mobile-web-app-title"]') as HTMLMetaElement | null;
+  if (appleTitleMeta) appleTitleMeta.content = appName;
+
+  if (iconUrl) {
+    const appleIcon = document.querySelector('link[rel="apple-touch-icon"]') as HTMLLinkElement | null;
+    if (appleIcon) appleIcon.href = iconUrl;
+  }
+
+  // Inject dynamic manifest — replaces the static vite-plugin-pwa manifest
+  const manifestData = {
+    name: appName,
+    short_name: appName.length > 12 ? appName.slice(0, 12) : appName,
+    description: `${appName} AI Chat`,
+    theme_color: primaryColor,
+    background_color: config.theme.backgroundColor || '#1A1A2E',
+    display: 'standalone',
+    orientation: 'portrait',
+    scope: '/',
+    start_url: '/',
+    icons: iconUrl
+      ? [
+          { src: iconUrl, sizes: '192x192', type: 'image/png' },
+          { src: iconUrl, sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
+        ]
+      : [
+          { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
+          { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
+        ],
+  };
+
+  document.querySelectorAll('link[rel="manifest"]').forEach(el => el.remove());
+  const blob = new Blob([JSON.stringify(manifestData)], { type: 'application/manifest+json' });
+  const link = document.createElement('link');
+  link.rel = 'manifest';
+  link.href = URL.createObjectURL(blob);
+  document.head.appendChild(link);
 }
 
 function BotMessage({ content }: { content: string }) {
@@ -223,6 +272,7 @@ export default function ChatPage() {
       })
       .then(async (data) => {
         setConfig(data);
+        applyPWABranding(data);
 
         if (!data.chatAuth?.enabled || isIframe) return;
 

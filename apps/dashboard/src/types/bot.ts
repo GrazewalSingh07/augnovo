@@ -9,6 +9,8 @@ export interface BotTheme {
   welcomeMessage: string;
   position: 'bottom-right' | 'bottom-left' | 'top-right' | 'top-left';
   avatarUrl?: string | null;
+  pwaName?: string | null;
+  pwaIconUrl?: string | null;
 }
 
 export interface AllowedDomain {

@@ -133,7 +133,7 @@ export default function CustomDomainSection({ project }: CustomDomainSectionProp
               <div className="bg-yellow-500/5 border border-yellow-500/20 rounded-xl p-4 mt-2">
                 <p className="text-white text-xs font-medium mb-2">Point DNS to complete setup</p>
                 <p className="text-muted text-xs mb-3">
-                  Add this CNAME record on <span className="text-white">{current.domain.split('.').slice(1).join('.') || 'your DNS provider'}</span>:
+                  Add this CNAME record on <span className="text-white">{current.domain?.split('.').slice(1).join('.') || 'your DNS provider'}</span>:
                 </p>
                 <div className="flex items-center gap-3 mb-3">
                   <div className="flex-1 text-xs text-muted">
@@ -144,7 +144,7 @@ export default function CustomDomainSection({ project }: CustomDomainSectionProp
                       </div>
                       <div>
                         <p className="text-dim uppercase tracking-wide text-[10px] font-semibold">Name</p>
-                        <p className="text-white font-mono mt-0.5">{current.domain.split('.')[0]}</p>
+                        <p className="text-white font-mono mt-0.5">{current.domain?.split('.')[0] || 'subdomain'}</p>
                       </div>
                       <div className="flex-1">
                         <p className="text-dim uppercase tracking-wide text-[10px] font-semibold">Value</p>

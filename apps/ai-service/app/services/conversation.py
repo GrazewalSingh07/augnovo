@@ -66,7 +66,7 @@ def add_exchange(bot_id: str, session_id: str, user_msg: str, assistant_msg: str
         tree.conversation.extend(messages)
 
 
-async def get_relevant_history(bot_id: str, session_id: str, question: str, max_messages: int = 20) -> List[Dict]:
+async def get_relevant_history(bot_id: str, session_id: str, question: str, max_messages: int = 6) -> List[Dict]:
     """
     Retrieve relevant conversation history using CTree agentic navigation.
     Falls back to recent messages if tree is small or retrieval fails.
@@ -133,7 +133,7 @@ Start by viewing the root node, drill into relevant topics, then retrieve messag
     ]
 
     retrieved_messages = []
-    for _ in range(8):  # max 8 navigation turns
+    for _ in range(4):  # max 4 navigation turns — 8 was overkill for history lookup
         try:
             response = await litellm.acompletion(
                 model=INDEXING_MODEL,

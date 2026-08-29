@@ -143,7 +143,7 @@ export default function Sidebar() {
             <ProgressBar value={usage.projects} max={limits.projects} />
           </>
         ) : (
-          <div className="text-muted text-xs">Loading usage…</div>
+          <p className="text-dim text-xs">Connect to see usage</p>
         )}
       </div>
 

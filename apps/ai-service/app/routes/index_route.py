@@ -6,6 +6,7 @@ from pydantic import BaseModel
 from app.config import WORKSPACE_ROOT
 from app.services.indexer import index_document, list_documents, delete_document, restore_document, get_client
 from app.services.knowledge_base import list_kb_docs, list_kb_concepts, get_kb_context
+from app.services.condb_store import store_tree, query_tree
 
 router = APIRouter()
 
@@ -85,14 +86,44 @@ class SyncRequest(BaseModel):
 @router.post("/sync")
 async def sync_documents(req: SyncRequest):
     """Restore indexed documents from MongoDB into the AI service memory.
-    Called by the backend before chat to ensure all docs are available."""
+    Called by the backend before chat to ensure all docs are available.
+    Also rebuilds ConDB trees for any restored doc that is missing one —
+    this covers the case where the AI service restarted and SQLite is stale."""
     client = get_client(req.bot_id)
     restored = []
+    condb_rebuilt = []
+
     for doc in req.documents:
-        if doc.doc_id not in client.documents:
+        was_missing = doc.doc_id not in client.documents
+        if was_missing:
             if restore_document(req.bot_id, doc.doc_id, doc.indexed_data):
                 restored.append(doc.doc_id)
-    return {"restored": restored, "total_loaded": len(client.documents)}
+
+        # Rebuild ConDB tree if missing — a quick probe query returns [] on miss
+        probe = query_tree(req.bot_id, doc.doc_id, "test")
+        if probe is not None and len(probe) == 0:
+            # ConDB mapping missing — rebuild from restored document data
+            try:
+                restored_doc = client.documents.get(doc.doc_id, {})
+                import json as _json
+                structure_raw = client.get_document_structure(doc.doc_id)
+                structure = _json.loads(structure_raw)
+                tree_dict = {
+                    "doc_name": restored_doc.get("doc_name", doc.doc_id),
+                    "doc_description": restored_doc.get("doc_description", ""),
+                    "structure": structure.get("structure", []) if isinstance(structure, dict) else structure,
+                }
+                store_tree(req.bot_id, doc.doc_id, tree_dict)
+                condb_rebuilt.append(doc.doc_id)
+            except Exception as e:
+                import logging
+                logging.getLogger(__name__).warning(f"ConDB rebuild failed for {doc.doc_id}: {e}")
+
+    return {
+        "restored": restored,
+        "condb_rebuilt": condb_rebuilt,
+        "total_loaded": len(client.documents),
+    }
 
 
 @router.get("/kb/{bot_id}")

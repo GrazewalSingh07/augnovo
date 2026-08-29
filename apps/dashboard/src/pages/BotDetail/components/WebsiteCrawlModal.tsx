@@ -69,6 +69,9 @@ export default function WebsiteCrawlModal({ open, onClose, botId, onComplete }: 
       const reader = res.body?.getReader();
       const decoder = new TextDecoder();
       let buffer = '';
+      // Track terminal state locally — never read `step` from stale closure
+      let terminalState: 'select' | 'input' | null = null;
+      let terminalError = '';
 
       while (reader) {
         const { done, value } = await reader.read();
@@ -88,17 +91,23 @@ export default function WebsiteCrawlModal({ open, onClose, botId, onComplete }: 
               setProgress({ crawled: data.crawled, total: data.total });
             }
             if (data.type === 'done') {
-              setStep('select');
+              terminalState = 'select';
             }
             if (data.type === 'error') {
-              setError(data.message);
-              setStep('input');
+              terminalError = data.message || 'Crawl failed';
+              terminalState = 'input';
             }
           } catch {}
         }
       }
 
-      if (step !== 'input') setStep('select');
+      // Apply terminal state after stream closes — avoids stale closure bug
+      if (terminalState === 'input') {
+        setError(terminalError);
+        setStep('input');
+      } else {
+        setStep('select');
+      }
     } catch (err: any) {
       if (err.name !== 'AbortError') {
         setError(err.message || 'Crawl failed');

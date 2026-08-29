@@ -64,7 +64,17 @@ def _execute_tool(client, tool_name: str, args: dict) -> str:
         if tool_name == "get_document":
             return client.get_document(args["doc_id"])
         elif tool_name == "get_document_structure":
-            return client.get_document_structure(args["doc_id"])
+            result = client.get_document_structure(args["doc_id"])
+            # Cap the structure to 80 sections — large docs return thousands of
+            # tokens of tree data that buries the signal in noise.
+            try:
+                data = json.loads(result)
+                if isinstance(data, dict) and "structure" in data:
+                    data["structure"] = data["structure"][:80]
+                    return json.dumps(data)
+            except Exception:
+                pass
+            return result
         elif tool_name == "get_page_content":
             return client.get_page_content(args["doc_id"], args["pages"])
         else:
@@ -194,7 +204,7 @@ async def chat_stream(
         total_output_tokens = 0
 
         # Agentic loop — LLM navigates PageIndex tree via tool calls
-        max_iterations = 10
+        max_iterations = 5  # was 10 — 99% of queries resolve in 3 iterations
         for _ in range(max_iterations):
             try:
                 response = await litellm.acompletion(

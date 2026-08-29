@@ -82,16 +82,16 @@ export default function ProjectCard({ project, onEdit, onDelete }: ProjectCardPr
       </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
+      <div className="grid grid-cols-2 gap-x-4 gap-y-3 mb-5">
         {stats.map((stat) => (
-          <div key={stat.label}>
-            <div className="flex items-center gap-1.5 mb-1">
-              <stat.icon size={14} className="text-muted" />
-              <span className="text-white text-base font-semibold">{stat.value}</span>
+          <div key={stat.label} className="min-w-0">
+            <div className="flex items-center gap-1.5 mb-0.5">
+              <stat.icon size={13} className="text-muted shrink-0" />
+              <span className="text-white text-sm font-semibold truncate">{stat.value}</span>
             </div>
-            <span className={`text-xs ${stat.color}`}>{stat.label}</span>
+            <span className={`text-xs truncate block ${stat.color}`}>{stat.label}</span>
             {stat.sublabel && (
-              <div className="text-[10px] text-muted/70 mt-0.5">{stat.sublabel}</div>
+              <div className="text-[10px] text-muted/70 truncate">{stat.sublabel}</div>
             )}
           </div>
         ))}

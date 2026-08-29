@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
-import { Copy, Check, Plus, Trash2, Bell } from 'lucide-react';
+import { Copy, Check, Plus, Trash2, Bell, Smartphone } from 'lucide-react';
+import { useEntitlements } from '@/hooks/useEntitlements';
 import type { Bot } from '@/types/bot';
 import Button from '@/components/ui/Button';
 import WidgetPreview from '@/components/WidgetPreview';
@@ -227,6 +228,97 @@ function NotificationsSection({ bot }: { bot: Bot }) {
               <Button size="sm" onClick={save} loading={saving}>Save</Button>
             </div>
           )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function AppBrandingSection({ bot }: { bot: Bot }) {
+  const [pwaName, setPwaName] = useState(bot.theme?.pwaName || '');
+  const [pwaIconUrl, setPwaIconUrl] = useState(bot.theme?.pwaIconUrl || '');
+  const [saving, setSaving] = useState(false);
+  const iconRef = useRef<HTMLInputElement>(null);
+  const updateBot = useUpdateBot();
+  const { toast } = useToast();
+  const { can } = useEntitlements();
+  const isPaid = can('customBranding');
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      await updateBot.mutateAsync({
+        id: bot._id,
+        data: { theme: { ...bot.theme, pwaName: pwaName.trim() || null, pwaIconUrl: pwaIconUrl || null } },
+      });
+      toast('App branding saved', 'success');
+    } catch (e: any) {
+      toast(e.response?.data?.message || 'Failed to save', 'error');
+    } finally { setSaving(false); }
+  };
+
+  const handleIcon = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => setPwaIconUrl(reader.result as string);
+    reader.readAsDataURL(file);
+  };
+
+  return (
+    <div className="bg-card border border-border rounded-xl p-6">
+      <div className="flex gap-8">
+        <div className="w-64 shrink-0 pt-2">
+          <div className="flex items-center gap-2 mb-1">
+            <div className="w-5 h-5 rounded-full bg-pink-500/20 flex items-center justify-center text-[10px] text-pink-400 font-bold">
+              <Smartphone size={10} />
+            </div>
+            <h3 className="text-white text-sm font-semibold">App Branding</h3>
+          </div>
+          <p className="text-muted text-xs leading-relaxed">
+            Customize the name and icon shown when visitors install this chat as an app on their phone.
+          </p>
+          {!isPaid && (
+            <p className="text-accent text-xs mt-2 font-medium">Pro plan required</p>
+          )}
+        </div>
+        <div className={`flex-1 space-y-4 ${!isPaid ? 'opacity-40 pointer-events-none' : ''}`}>
+          {/* App name */}
+          <div>
+            <label className="text-muted text-xs font-medium block mb-1.5">App name (shown on home screen)</label>
+            <input
+              value={pwaName}
+              onChange={e => setPwaName(e.target.value)}
+              placeholder={bot.theme?.botName || 'My Support Bot'}
+              className="w-full bg-input-bg border border-input-border rounded-xl px-4 py-2.5 text-white text-sm outline-none focus:border-accent/60"
+            />
+            <p className="text-dim text-xs mt-1">Leave blank to use the bot name.</p>
+          </div>
+
+          {/* App icon */}
+          <div>
+            <label className="text-muted text-xs font-medium block mb-2">App icon (512×512 PNG recommended)</label>
+            <input ref={iconRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={handleIcon} />
+            <div className="flex items-center gap-3">
+              {pwaIconUrl ? (
+                <img src={pwaIconUrl} alt="PWA icon" className="w-14 h-14 rounded-2xl object-cover border border-border" />
+              ) : (
+                <div className="w-14 h-14 rounded-2xl bg-accent/20 border border-border flex items-center justify-center">
+                  <Smartphone size={20} className="text-accent" />
+                </div>
+              )}
+              <Button variant="outline" size="sm" onClick={() => iconRef.current?.click()}>Upload icon</Button>
+              {pwaIconUrl && (
+                <button onClick={() => setPwaIconUrl('')} className="w-8 h-8 rounded-lg border border-border flex items-center justify-center text-muted hover:text-red-400 transition-colors">
+                  <Trash2 size={13} />
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="flex justify-end">
+            <Button size="sm" onClick={save} loading={saving}>Save</Button>
+          </div>
         </div>
       </div>
     </div>
@@ -634,6 +726,9 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
 
       {/* Notifications */}
       <NotificationsSection bot={bot} />
+
+      {/* App Branding (PWA name + icon) */}
+      <AppBrandingSection bot={bot} />
 
       {/* Access Control */}
       <AccessControlSection bot={bot} />

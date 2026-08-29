@@ -16,8 +16,9 @@ LLM_MODEL = os.getenv("LLM_MODEL", "openrouter/google/gemini-2.5-flash")
 INDEXING_MODEL = os.getenv("INDEXING_MODEL", "openrouter/anthropic/claude-haiku-4.5")
 
 # Chat-time TOC/tree navigation — the LLM that walks the PageIndex tree via tool
-# calls to pick which section to descend into. Reasoning-critical.
-NAVIGATION_MODEL = os.getenv("NAVIGATION_MODEL", "openrouter/anthropic/claude-sonnet-4.6")
+# calls to pick which section to descend into. Haiku is sufficient for structural
+# TOC reasoning; Sonnet is overkill and 3× more expensive here.
+NAVIGATION_MODEL = os.getenv("NAVIGATION_MODEL", "openrouter/anthropic/claude-haiku-4.5")
 
 # Chat-time final answer generation. Default is Haiku; the backend passes a
 # per-request override based on the user's plan tier (Plan.features.model).

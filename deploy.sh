@@ -58,9 +58,10 @@ deploy_backend() {
     docker push $ECR/augnovo-backend:latest 2>&1 | tail -3
     rm -rf /tmp/backend-build /tmp/backend-src.tar.gz
     docker pull $ECR/augnovo-backend:latest 2>&1 | tail -1
+    HOST_IP=\$(hostname -I | awk '{print \$1}')
     docker stop augnovo-backend && docker rm augnovo-backend
     docker run -d --name augnovo-backend \
-      --env-file ~/augnovo/.env -e PORT=4000 -e AI_SERVICE_URL=http://localhost:8000 \
+      --env-file ~/augnovo/.env -e PORT=4000 -e AI_SERVICE_URL=http://\${HOST_IP}:8000 \
       -p 80:4000 --restart unless-stopped $ECR/augnovo-backend:latest
     sleep 3 && curl -s -o /dev/null -w 'Backend: %{http_code}\n' http://localhost/api/billing/plans
   "

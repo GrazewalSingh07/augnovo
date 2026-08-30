@@ -79,9 +79,34 @@ router.get('/payments', async (req, res) => {
   res.json(payments);
 });
 
+// Validate a coupon specifically for credit top-up (server-side discount calculation)
+router.post('/validate-credit-coupon', async (req, res) => {
+  const { code } = req.body;
+  if (!code) return res.status(400).json({ message: 'code required' });
+
+  const { Coupon } = require('@augnovo/db');
+  const coupon = await Coupon.findOne({ code: code.toUpperCase().trim(), isActive: true });
+  if (!coupon) return res.status(404).json({ message: 'Invalid coupon code' });
+  if (coupon.expiresAt && coupon.expiresAt < new Date())
+    return res.status(400).json({ message: 'This coupon has expired' });
+  if (coupon.maxUses !== null && coupon.usedCount >= coupon.maxUses)
+    return res.status(400).json({ message: 'Coupon has reached its usage limit' });
+  if (coupon.usedBy.includes(req.user._id))
+    return res.status(400).json({ message: 'You have already used this coupon' });
+
+  const basePrice = 50;
+  const discountAmount = coupon.type === 'percentage'
+    ? Math.round(basePrice * coupon.value / 100 * 100) / 100
+    : Math.min(coupon.value, basePrice);
+  const finalPrice = Math.max(0, basePrice - discountAmount);
+
+  res.json({ valid: true, code: coupon.code, description: coupon.description, type: coupon.type, value: coupon.value, originalPrice: basePrice, discountAmount, finalPrice });
+});
+
 // One-time credit top-up — returns a Stripe checkout URL
 router.post('/buy-credits', async (req, res) => {
-  const result = await billing.buyCredits(req.user.id);
+  const { couponCode } = req.body;
+  const result = await billing.buyCredits(req.user.id, couponCode || null);
   res.json(result);
 });
 

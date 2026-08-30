@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { CreditCard, AlertTriangle, X, ArrowDownCircle } from 'lucide-react';
+import { CreditCard, AlertTriangle, X, ArrowDownCircle, Zap, Tag, CheckCircle } from 'lucide-react';
 import Badge from '@/components/ui/Badge';
 import ProgressBar from '@/components/ui/ProgressBar';
-import { useSubscription, usePaymentMethods, useCancelSubscription, useResumeSubscription, useTokenUsage, usePortal, useCancelPlanChange, useBuyCredits } from '@/hooks/queries';
+import { useSubscription, usePaymentMethods, useCancelSubscription, useResumeSubscription, useTokenUsage, usePortal, useCancelPlanChange, useBuyCredits, useValidateCreditCoupon } from '@/hooks/queries';
 import { fmtCreditCount } from '@/utils/formatters';
 import { CANCEL_REASONS } from '@/constants/settings';
 
@@ -15,7 +15,12 @@ export default function CurrentPlanCard() {
   const portal = usePortal();
   const cancelPlanChange = useCancelPlanChange();
   const buyCredits = useBuyCredits();
+  const validateCoupon = useValidateCreditCoupon();
   const [showCancelModal, setShowCancelModal] = useState(false);
+  const [showBuyModal, setShowBuyModal] = useState(false);
+  const [couponInput, setCouponInput] = useState('');
+  const [couponData, setCouponData] = useState<any>(null);
+  const [couponError, setCouponError] = useState('');
 
   const pending = sub?.pendingPlanChange?.planId ? sub.pendingPlanChange : null;
   const pendingPlanName = pending?.planId?.name || pending?.planId;
@@ -145,19 +150,15 @@ export default function CurrentPlanCard() {
             ))}
           </div>
 
-          {/* 90%+ credit warning + buy button */}
+          {/* 90%+ credit warning */}
           {tokensPercent >= 90 && tokensLimit < 999999 && (
             <div className="mt-3 flex items-center justify-between gap-3 bg-yellow-500/10 border border-yellow-500/30 rounded-xl px-4 py-3">
               <div className="flex items-center gap-2">
                 <AlertTriangle size={14} className="text-yellow-400 shrink-0" />
-                <span className="text-yellow-300 text-xs">You've used {tokensPercent}% of your credits this month.</span>
+                <span className="text-yellow-300 text-xs">You've used {tokensPercent}% of your credits this month. Top up to keep your bots running.</span>
               </div>
-              <button
-                onClick={() => buyCredits.mutate()}
-                disabled={buyCredits.isPending}
-                className="shrink-0 bg-yellow-400/20 hover:bg-yellow-400/30 text-yellow-300 text-xs font-medium px-3 py-1.5 rounded-lg transition-colors disabled:opacity-50"
-              >
-                {buyCredits.isPending ? 'Loading...' : 'Buy 1,000 credits — $50'}
+              <button onClick={() => setShowBuyModal(true)} className="shrink-0 bg-yellow-400 hover:bg-yellow-300 text-black text-xs font-bold px-3 py-1.5 rounded-lg transition-colors whitespace-nowrap">
+                Top up now
               </button>
             </div>
           )}
@@ -181,15 +182,23 @@ export default function CurrentPlanCard() {
           )}
         </div>
 
-        {/* Buy credits — available on any paid plan */}
-        {!plan.isFree && tokensPercent < 90 && (
-          <div className="flex justify-end">
+        {/* Buy credits card — always visible for paid plans */}
+        {!plan.isFree && (
+          <div className="bg-card border border-border rounded-xl p-5 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-accent/10 flex items-center justify-center shrink-0">
+                <Zap size={16} className="text-accent" />
+              </div>
+              <div>
+                <p className="text-white text-sm font-semibold">Need more credits?</p>
+                <p className="text-muted text-xs mt-0.5">1,000 credits for $50 — applied instantly</p>
+              </div>
+            </div>
             <button
-              onClick={() => buyCredits.mutate()}
-              disabled={buyCredits.isPending}
-              className="text-xs text-muted hover:text-white transition-colors disabled:opacity-50"
+              onClick={() => { setShowBuyModal(true); setCouponData(null); setCouponInput(''); setCouponError(''); }}
+              className="shrink-0 bg-accent hover:bg-accent/90 text-white text-sm font-semibold px-5 py-2 rounded-xl transition-colors"
             >
-              {buyCredits.isPending ? 'Loading...' : '+ Buy more credits ($50 for 1,000)'}
+              Buy credits
             </button>
           </div>
         )}
@@ -209,6 +218,88 @@ export default function CurrentPlanCard() {
           </div>
         )}
       </div>
+
+      {/* Buy credits modal */}
+      {showBuyModal && (
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
+          <div className="bg-card border border-border rounded-2xl w-full max-w-[420px] p-6">
+            <div className="flex items-center justify-between mb-5">
+              <div className="flex items-center gap-2">
+                <Zap size={18} className="text-accent" />
+                <h3 className="text-white text-lg font-semibold">Buy credits</h3>
+              </div>
+              <button onClick={() => setShowBuyModal(false)} className="text-muted hover:text-white"><X size={18} /></button>
+            </div>
+
+            {/* Order summary */}
+            <div className="bg-surface border border-border rounded-xl p-4 mb-4 space-y-2">
+              <div className="flex justify-between text-sm">
+                <span className="text-muted">1,000 credits</span>
+                <span className="text-white font-medium">$50.00</span>
+              </div>
+              {couponData && (
+                <div className="flex justify-between text-sm">
+                  <span className="text-green-400 flex items-center gap-1"><Tag size={11} /> {couponData.code}</span>
+                  <span className="text-green-400">− ${couponData.discountAmount.toFixed(2)}</span>
+                </div>
+              )}
+              <div className="border-t border-border pt-2 flex justify-between">
+                <span className="text-white font-semibold text-sm">Total</span>
+                <span className="text-white font-bold">${couponData ? couponData.finalPrice.toFixed(2) : '50.00'}</span>
+              </div>
+            </div>
+
+            {/* Coupon code */}
+            {!couponData ? (
+              <div className="mb-4">
+                <label className="text-muted text-xs block mb-1.5">Have a coupon code?</label>
+                <div className="flex gap-2">
+                  <input
+                    value={couponInput}
+                    onChange={e => { setCouponInput(e.target.value.toUpperCase()); setCouponError(''); }}
+                    placeholder="Enter code"
+                    className="flex-1 bg-surface border border-border rounded-xl px-3 py-2 text-white text-sm outline-none focus:border-accent/50 font-mono uppercase"
+                  />
+                  <button
+                    onClick={() => {
+                      if (!couponInput.trim()) return;
+                      validateCoupon.mutate(couponInput.trim(), {
+                        onSuccess: (data) => setCouponData(data),
+                        onError: (e: any) => setCouponError(e.response?.data?.message || 'Invalid code'),
+                      });
+                    }}
+                    disabled={validateCoupon.isPending || !couponInput.trim()}
+                    className="bg-surface border border-border hover:border-accent/50 text-white text-sm px-4 py-2 rounded-xl transition-colors disabled:opacity-40"
+                  >
+                    {validateCoupon.isPending ? '...' : 'Apply'}
+                  </button>
+                </div>
+                {couponError && <p className="text-red-400 text-xs mt-1.5">{couponError}</p>}
+              </div>
+            ) : (
+              <div className="mb-4 flex items-center justify-between bg-green-500/10 border border-green-500/30 rounded-xl px-3 py-2">
+                <div className="flex items-center gap-2">
+                  <CheckCircle size={14} className="text-green-400" />
+                  <span className="text-green-300 text-sm font-medium">{couponData.code} applied</span>
+                  {couponData.description && <span className="text-green-400/60 text-xs">— {couponData.description}</span>}
+                </div>
+                <button onClick={() => { setCouponData(null); setCouponInput(''); }} className="text-green-400/60 hover:text-green-300 text-xs">Remove</button>
+              </div>
+            )}
+
+            <button
+              onClick={() => buyCredits.mutate(couponData?.code)}
+              disabled={buyCredits.isPending}
+              className="w-full bg-accent hover:bg-accent/90 text-white font-semibold py-3 rounded-xl transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+            >
+              <CreditCard size={16} />
+              {buyCredits.isPending ? 'Redirecting...' : `Pay $${couponData ? couponData.finalPrice.toFixed(2) : '50.00'} — Add 1,000 credits`}
+            </button>
+
+            <p className="text-muted text-xs text-center mt-3">Secure payment via Stripe. Credits added instantly after payment.</p>
+          </div>
+        </div>
+      )}
 
       {/* Cancel modal */}
       {showCancelModal && (

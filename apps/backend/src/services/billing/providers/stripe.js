@@ -572,13 +572,13 @@ class StripeProvider extends PaymentProvider {
 
   // ── Credit top-up checkout ────────────────────────────────────────────────────
 
-  async buyCredits(userId) {
+  async buyCredits(userId, couponCode = null) {
     if (!stripe) throw Object.assign(new Error('Stripe not configured'), { status: 500 });
     const user = await User.findById(userId);
     if (!user) throw Object.assign(new Error('User not found'), { status: 404 });
     const customerId = await this._ensureCustomer(user, userId);
 
-    const session = await stripe.checkout.sessions.create({
+    const sessionParams = {
       customer: customerId,
       payment_method_types: ['card'],
       mode: 'payment',
@@ -586,8 +586,27 @@ class StripeProvider extends PaymentProvider {
       success_url: `${DASHBOARD_URL || 'https://app.augnovo.com'}/billing?credits=success`,
       cancel_url:  `${DASHBOARD_URL || 'https://app.augnovo.com'}/billing`,
       metadata: { userId: userId.toString(), type: 'credit_topup', credits: '1000' },
-    });
+    };
 
+    // Apply coupon discount if provided
+    if (couponCode) {
+      const { Coupon } = require('@augnovo/db');
+      const coupon = await Coupon.findOne({ code: couponCode.toUpperCase().trim(), isActive: true });
+      if (coupon && !(coupon.usedBy.includes(userId))) {
+        const stripeCoupon = await stripe.coupons.create({
+          ...(coupon.type === 'percentage'
+            ? { percent_off: coupon.value }
+            : { amount_off: Math.round(coupon.value * 100), currency: 'usd' }),
+          duration: 'once', name: coupon.code,
+        });
+        sessionParams.discounts = [{ coupon: stripeCoupon.id }];
+        await Coupon.findByIdAndUpdate(coupon._id, {
+          $inc: { usedCount: 1 }, $addToSet: { usedBy: userId },
+        });
+      }
+    }
+
+    const session = await stripe.checkout.sessions.create(sessionParams);
     return { url: session.url };
   }
 

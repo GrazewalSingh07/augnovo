@@ -79,6 +79,12 @@ export const useCancelPlanChange = () => {
 
 export const useBuyCredits = () =>
   useMutation({
-    mutationFn: () => api.post('/billing/buy-credits').then((r) => r.data),
+    mutationFn: (couponCode?: string) =>
+      api.post('/billing/buy-credits', couponCode ? { couponCode } : {}).then((r) => r.data),
     onSuccess: (data) => { if (data.url) window.location.href = data.url; },
+  });
+
+export const useValidateCreditCoupon = () =>
+  useMutation({
+    mutationFn: (code: string) => api.post('/billing/validate-credit-coupon', { code }).then((r) => r.data),
   });

@@ -189,7 +189,7 @@ export default function CurrentPlanCard() {
             <p className="text-white text-sm font-medium mb-3">Why are you cancelling?</p>
             <div className="space-y-2 mb-4">
               {CANCEL_REASONS.map((reason) => (
-                <label key={reason} className="flex items-center gap-3 cursor-pointer group">
+                <label key={reason} onClick={() => setCancelReason(reason)} className="flex items-center gap-3 cursor-pointer group">
                   <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center transition-colors ${
                     cancelReason === reason ? 'border-accent bg-accent' : 'border-border group-hover:border-muted'
                   }`}>

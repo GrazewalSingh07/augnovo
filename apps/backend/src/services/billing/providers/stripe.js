@@ -572,20 +572,30 @@ class StripeProvider extends PaymentProvider {
 
   // ── Credit top-up checkout ────────────────────────────────────────────────────
 
-  async buyCredits(userId, couponCode = null) {
+  async buyCredits(userId, couponCode = null, amountDollars = 50) {
     if (!stripe) throw Object.assign(new Error('Stripe not configured'), { status: 500 });
     const user = await User.findById(userId);
     if (!user) throw Object.assign(new Error('User not found'), { status: 404 });
     const customerId = await this._ensureCustomer(user, userId);
 
+    const CREDITS_PER_DOLLAR = 20;
+    const credits = Math.floor(amountDollars * CREDITS_PER_DOLLAR);
+
     const sessionParams = {
       customer: customerId,
       payment_method_types: ['card'],
       mode: 'payment',
-      line_items: [{ price: 'price_1UA9HcEBrFqX7k8d2rV1Vjht', quantity: 1 }],
+      line_items: [{
+        price_data: {
+          currency: 'usd',
+          unit_amount: Math.round(amountDollars * 100),
+          product_data: { name: `${credits.toLocaleString()} Augnovo Credits` },
+        },
+        quantity: 1,
+      }],
       success_url: `${DASHBOARD_URL || 'https://app.augnovo.com'}/billing?credits=success`,
       cancel_url:  `${DASHBOARD_URL || 'https://app.augnovo.com'}/billing`,
-      metadata: { userId: userId.toString(), type: 'credit_topup', credits: '1000' },
+      metadata: { userId: userId.toString(), type: 'credit_topup', credits: String(credits) },
     };
 
     // Apply coupon discount if provided

@@ -18,9 +18,14 @@ export default function CurrentPlanCard() {
   const validateCoupon = useValidateCreditCoupon();
   const [showCancelModal, setShowCancelModal] = useState(false);
   const [showBuyModal, setShowBuyModal] = useState(false);
+  const [buyAmount, setBuyAmount] = useState(50);
   const [couponInput, setCouponInput] = useState('');
   const [couponData, setCouponData] = useState<any>(null);
   const [couponError, setCouponError] = useState('');
+
+  const CREDITS_PER_DOLLAR = 20;
+  const finalAmount = couponData ? couponData.finalPrice : buyAmount;
+  const creditsToReceive = Math.floor(finalAmount * CREDITS_PER_DOLLAR);
 
   const pending = sub?.pendingPlanChange?.planId ? sub.pendingPlanChange : null;
   const pendingPlanName = pending?.planId?.name || pending?.planId;
@@ -195,7 +200,7 @@ export default function CurrentPlanCard() {
               </div>
             </div>
             <button
-              onClick={() => { setShowBuyModal(true); setCouponData(null); setCouponInput(''); setCouponError(''); }}
+              onClick={() => { setShowBuyModal(true); setBuyAmount(50); setCouponData(null); setCouponInput(''); setCouponError(''); }}
               className="shrink-0 bg-accent hover:bg-accent/90 text-white text-sm font-semibold px-5 py-2 rounded-xl transition-colors"
             >
               Buy credits
@@ -231,11 +236,28 @@ export default function CurrentPlanCard() {
               <button onClick={() => setShowBuyModal(false)} className="text-muted hover:text-white"><X size={18} /></button>
             </div>
 
+            {/* Amount input */}
+            <div className="mb-4">
+              <label className="text-muted text-xs block mb-1.5">Amount (USD)</label>
+              <div className="relative">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted text-sm">$</span>
+                <input
+                  type="number" min={10} step={5}
+                  value={buyAmount}
+                  onChange={e => { setBuyAmount(Math.max(10, Number(e.target.value))); setCouponData(null); setCouponError(''); }}
+                  className="w-full bg-surface border border-border rounded-xl pl-7 pr-4 py-2.5 text-white text-sm outline-none focus:border-accent/50"
+                />
+              </div>
+              <p className="text-accent text-xs mt-1.5 font-medium">
+                You'll get <span className="font-bold">{Math.floor(buyAmount * CREDITS_PER_DOLLAR).toLocaleString()} credits</span> — ${(1 / CREDITS_PER_DOLLAR).toFixed(2)} per credit
+              </p>
+            </div>
+
             {/* Order summary */}
             <div className="bg-surface border border-border rounded-xl p-4 mb-4 space-y-2">
               <div className="flex justify-between text-sm">
-                <span className="text-muted">1,000 credits</span>
-                <span className="text-white font-medium">$50.00</span>
+                <span className="text-muted">{Math.floor(buyAmount * CREDITS_PER_DOLLAR).toLocaleString()} credits</span>
+                <span className="text-white font-medium">${buyAmount.toFixed(2)}</span>
               </div>
               {couponData && (
                 <div className="flex justify-between text-sm">
@@ -244,8 +266,10 @@ export default function CurrentPlanCard() {
                 </div>
               )}
               <div className="border-t border-border pt-2 flex justify-between">
-                <span className="text-white font-semibold text-sm">Total</span>
-                <span className="text-white font-bold">${couponData ? couponData.finalPrice.toFixed(2) : '50.00'}</span>
+                <span className="text-white font-semibold text-sm">
+                  Total {couponData && <span className="text-green-400 text-xs font-normal">({creditsToReceive.toLocaleString()} credits)</span>}
+                </span>
+                <span className="text-white font-bold">${finalAmount.toFixed(2)}</span>
               </div>
             </div>
 
@@ -263,7 +287,7 @@ export default function CurrentPlanCard() {
                   <button
                     onClick={() => {
                       if (!couponInput.trim()) return;
-                      validateCoupon.mutate(couponInput.trim(), {
+                      validateCoupon.mutate({ code: couponInput.trim(), amount: buyAmount }, {
                         onSuccess: (data) => setCouponData(data),
                         onError: (e: any) => setCouponError(e.response?.data?.message || 'Invalid code'),
                       });
@@ -288,12 +312,12 @@ export default function CurrentPlanCard() {
             )}
 
             <button
-              onClick={() => buyCredits.mutate(couponData?.code)}
+              onClick={() => buyCredits.mutate({ couponCode: couponData?.code, amount: buyAmount })}
               disabled={buyCredits.isPending}
               className="w-full bg-accent hover:bg-accent/90 text-white font-semibold py-3 rounded-xl transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
             >
               <CreditCard size={16} />
-              {buyCredits.isPending ? 'Redirecting...' : `Pay $${couponData ? couponData.finalPrice.toFixed(2) : '50.00'} — Add 1,000 credits`}
+              {buyCredits.isPending ? 'Redirecting...' : `Pay $${finalAmount.toFixed(2)} — Get ${creditsToReceive.toLocaleString()} credits`}
             </button>
 
             <p className="text-muted text-xs text-center mt-3">Secure payment via Stripe. Credits added instantly after payment.</p>

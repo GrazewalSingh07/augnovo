@@ -80,9 +80,14 @@ router.get('/payments', async (req, res) => {
 });
 
 // Validate a coupon specifically for credit top-up (server-side discount calculation)
+const CREDITS_PER_DOLLAR = 20;  // $1 = 20 credits, $50 = 1,000 credits
+const MIN_PURCHASE = 10;         // minimum $10
+
 router.post('/validate-credit-coupon', async (req, res) => {
-  const { code } = req.body;
+  const { code, amount } = req.body;
   if (!code) return res.status(400).json({ message: 'code required' });
+
+  const basePrice = Math.max(MIN_PURCHASE, Number(amount) || 50);
 
   const { Coupon } = require('@augnovo/db');
   const coupon = await Coupon.findOne({ code: code.toUpperCase().trim(), isActive: true });
@@ -94,19 +99,20 @@ router.post('/validate-credit-coupon', async (req, res) => {
   if (coupon.usedBy.includes(req.user._id))
     return res.status(400).json({ message: 'You have already used this coupon' });
 
-  const basePrice = 50;
   const discountAmount = coupon.type === 'percentage'
     ? Math.round(basePrice * coupon.value / 100 * 100) / 100
     : Math.min(coupon.value, basePrice);
   const finalPrice = Math.max(0, basePrice - discountAmount);
+  const credits = Math.floor(finalPrice * CREDITS_PER_DOLLAR);
 
-  res.json({ valid: true, code: coupon.code, description: coupon.description, type: coupon.type, value: coupon.value, originalPrice: basePrice, discountAmount, finalPrice });
+  res.json({ valid: true, code: coupon.code, description: coupon.description, type: coupon.type, value: coupon.value, originalPrice: basePrice, discountAmount, finalPrice, credits });
 });
 
-// One-time credit top-up — returns a Stripe checkout URL
+// One-time credit top-up — dynamic amount, returns a Stripe checkout URL
 router.post('/buy-credits', async (req, res) => {
-  const { couponCode } = req.body;
-  const result = await billing.buyCredits(req.user.id, couponCode || null);
+  const { couponCode, amount } = req.body;
+  const dollars = Math.max(MIN_PURCHASE, Number(amount) || 50);
+  const result = await billing.buyCredits(req.user.id, couponCode || null, dollars);
   res.json(result);
 });
 

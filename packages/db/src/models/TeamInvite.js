@@ -11,7 +11,6 @@ const teamInviteSchema = new mongoose.Schema({
   expiresAt: { type: Date, default: () => new Date(Date.now() + 7 * 24 * 60 * 60 * 1000) },
 }, { timestamps: true });
 
-teamInviteSchema.index({ token: 1 }, { unique: true });
 teamInviteSchema.index({ project: 1, email: 1 });
 
 module.exports = mongoose.models.TeamInvite || mongoose.model('TeamInvite', teamInviteSchema);

@@ -10,7 +10,6 @@ const portalLinkSchema = new mongoose.Schema({
   lastAccessedAt: { type: Date, default: null },
 }, { timestamps: true });
 
-portalLinkSchema.index({ token: 1 }, { unique: true });
 portalLinkSchema.index({ project: 1 });
 
 // Generate a secure token on create

@@ -595,6 +595,7 @@ class StripeProvider extends PaymentProvider {
       }],
       success_url: `${DASHBOARD_URL || 'https://app.augnovo.com'}/billing?credits=success`,
       cancel_url:  `${DASHBOARD_URL || 'https://app.augnovo.com'}/billing`,
+      invoice_creation: { enabled: true },
       metadata: { userId: userId.toString(), type: 'credit_topup', credits: String(credits), couponCode: couponCode || '' },
     };
 
@@ -637,13 +638,23 @@ class StripeProvider extends PaymentProvider {
       );
     }
 
+    // Fetch invoice URL if Stripe created one
+    let invoiceUrl = null;
+    if (session.invoice) {
+      try {
+        const inv = await stripe.invoices.retrieve(session.invoice);
+        invoiceUrl = inv.invoice_pdf || inv.hosted_invoice_url || null;
+      } catch {}
+    }
+
     await Payment.create({
       user: userId,
       amount: session.amount_total,
       amountUsd: session.amount_total / 100,
       currency: session.currency,
       status: 'succeeded',
-      stripe: { paymentIntentId: session.payment_intent, invoiceId: null },
+      stripe: { paymentIntentId: session.payment_intent, invoiceId: session.invoice || null },
+      invoiceUrl,
       description: `Credit top-up — ${creditsToAdd.toLocaleString()} credits`,
     });
 

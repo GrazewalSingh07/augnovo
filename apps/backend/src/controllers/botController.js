@@ -154,4 +154,9 @@ const removeDomain = wrapController('bot', async (req, res) => {
   res.json(domains);
 });
 
-module.exports = { list, create, getById, update, remove, regenerateKey, getLeads, getSessions, updateSession, generateSummary, addDomain, removeDomain };
+const deploy = wrapController('bot', async (req, res) => {
+  const bot = await botService.deploy(req.params.id, req.user._id);
+  res.json(bot);
+});
+
+module.exports = { list, create, getById, update, remove, regenerateKey, getLeads, getSessions, updateSession, generateSummary, addDomain, removeDomain, deploy };

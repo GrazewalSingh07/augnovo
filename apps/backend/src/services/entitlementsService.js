@@ -39,7 +39,7 @@ const invalidateEntitlements = (userId) => _cache.delete(String(userId));
 
 const _resolvePlanForUser = async (userId) => {
   try {
-    const sub = await Subscription.findOne({ user: userId, status: 'active' }).lean();
+    const sub = await Subscription.findOne({ user: userId, status: { $in: ['active', 'trialing', 'past_due'] } }).lean();
     if (sub) {
       const plan = await Plan.findById(sub.plan).lean();
       if (plan) return plan;
@@ -56,7 +56,7 @@ const _resolvePlanForUser = async (userId) => {
 const _usageForUser = async (userId) => {
   const [projects, bots, storageAgg, teamMembers] = await Promise.all([
     Project.countDocuments({ owner: userId }),
-    Bot.countDocuments({ owner: userId }),
+    Bot.countDocuments({ owner: userId, deletedAt: null }),
     Document.aggregate([
       { $lookup: { from: 'bots', localField: 'bot', foreignField: '_id', as: 'botInfo' } },
       { $match: { 'botInfo.owner': userId } },

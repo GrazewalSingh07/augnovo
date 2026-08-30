@@ -17,32 +17,37 @@ import BotDetail from '@/pages/BotDetail';
 import Leads from '@/pages/Leads';
 import InviteAccept from '@/pages/InviteAccept';
 import Layout from '@/components/layout/Layout';
+import ErrorBoundary from '@/components/ErrorBoundary';
 
 function Guard({ children }: { children: React.ReactNode }) {
   const token = useAuthStore((s) => s.token);
   return token ? <>{children}</> : <Navigate to="/login" replace />;
 }
 
+function Wrap({ children }: { children: React.ReactNode }) {
+  return <ErrorBoundary>{children}</ErrorBoundary>;
+}
+
 export default function App() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route path="/invites/:token" element={<InviteAccept />} />
-        <Route path="/login"    element={<Login />} />
-        <Route path="/register" element={<Register />} />
-        <Route path="/forgot-password" element={<ForgotPassword />} />
-        <Route path="/terms"    element={<Terms />} />
-        <Route path="/privacy"  element={<Privacy />} />
+        <Route path="/invites/:token" element={<Wrap><InviteAccept /></Wrap>} />
+        <Route path="/login"    element={<Wrap><Login /></Wrap>} />
+        <Route path="/register" element={<Wrap><Register /></Wrap>} />
+        <Route path="/forgot-password" element={<Wrap><ForgotPassword /></Wrap>} />
+        <Route path="/terms"    element={<Wrap><Terms /></Wrap>} />
+        <Route path="/privacy"  element={<Wrap><Privacy /></Wrap>} />
         <Route path="/" element={<Guard><Layout /></Guard>}>
-          <Route index                        element={<Dashboard />} />
-          <Route path="projects"              element={<Projects />} />
-          <Route path="projects/:id"          element={<ProjectDetail />} />
-          <Route path="billing"               element={<Billing />} />
-          <Route path="billing/checkout"      element={<Checkout />} />
-          <Route path="billing/history"       element={<BillingHistory />} />
-          <Route path="settings"              element={<Settings />} />
-          <Route path="bots/:id"              element={<BotDetail />} />
-          <Route path="leads"                 element={<Leads />} />
+          <Route index                        element={<Wrap><Dashboard /></Wrap>} />
+          <Route path="projects"              element={<Wrap><Projects /></Wrap>} />
+          <Route path="projects/:id"          element={<Wrap><ProjectDetail /></Wrap>} />
+          <Route path="billing"               element={<Wrap><Billing /></Wrap>} />
+          <Route path="billing/checkout"      element={<Wrap><Checkout /></Wrap>} />
+          <Route path="billing/history"       element={<Wrap><BillingHistory /></Wrap>} />
+          <Route path="settings"              element={<Wrap><Settings /></Wrap>} />
+          <Route path="bots/:id"              element={<Wrap><BotDetail /></Wrap>} />
+          <Route path="leads"                 element={<Wrap><Leads /></Wrap>} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

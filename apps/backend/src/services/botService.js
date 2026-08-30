@@ -7,7 +7,7 @@ const notFound = () => {
 };
 
 const list = async (userId) => {
-  return Bot.find({ owner: userId }).select('-apiKey').sort({ createdAt: -1 });
+  return Bot.find({ owner: userId, deletedAt: null }).select('-apiKey').sort({ createdAt: -1 });
 };
 
 const create = async (userId, { name, slug, description, projectId, type, customInstructions }) => {
@@ -38,7 +38,7 @@ const create = async (userId, { name, slug, description, projectId, type, custom
 };
 
 const getById = async (botId, userId) => {
-  const bot = await Bot.findOne({ _id: botId, owner: userId });
+  const bot = await Bot.findOne({ _id: botId, owner: userId, deletedAt: null });
   if (!bot) notFound();
   return bot;
 };
@@ -82,7 +82,11 @@ const update = async (botId, userId, updates) => {
 };
 
 const remove = async (botId, userId) => {
-  const bot = await Bot.findOneAndDelete({ _id: botId, owner: userId });
+  const bot = await Bot.findOneAndUpdate(
+    { _id: botId, owner: userId, deletedAt: null },
+    { isActive: false, deletedAt: new Date() },
+    { new: true },
+  );
   if (!bot) notFound();
 };
 
@@ -137,4 +141,13 @@ const clone = async (botId, userId, { name, projectId }) => {
   return cloned;
 };
 
-module.exports = { list, create, getById, update, remove, regenerateKey, addDomain, removeDomain, clone };
+const deploy = async (botId, userId) => {
+  const bot = await getById(botId, userId);
+  bot.publishedTheme = bot.theme.toObject ? bot.theme.toObject() : bot.theme;
+  bot.publishedLeadCapture = bot.leadCapture.toObject ? bot.leadCapture.toObject() : bot.leadCapture;
+  bot.publishedAt = new Date();
+  await bot.save();
+  return bot;
+};
+
+module.exports = { list, create, getById, update, remove, regenerateKey, addDomain, removeDomain, clone, deploy };

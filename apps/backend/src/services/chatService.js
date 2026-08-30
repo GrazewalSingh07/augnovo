@@ -6,7 +6,7 @@ const { chatModelForUser } = require('../utils/planModel');
 const { makeStreamProcessor } = require('../utils/chatStreamParser');
 
 const ensureBotOwnership = async (botId, userId) => {
-  const bot = await Bot.findOne({ _id: botId, owner: userId });
+  const bot = await Bot.findOne({ _id: botId, owner: userId, deletedAt: null });
   if (!bot) {
     const err = new Error('Bot not found');
     err.status = 404;

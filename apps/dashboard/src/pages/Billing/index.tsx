@@ -67,11 +67,6 @@ export default function Billing() {
       <CompareFeatures />
       <CustomSolutionCTA />
 
-      <div className="text-center pb-4">
-        <p className="text-dim text-xs">
-          Need to cancel? Go to <a href="/settings" className="text-muted hover:text-white underline">Settings</a> to manage your subscription.
-        </p>
-      </div>
     </div>
   );
 }

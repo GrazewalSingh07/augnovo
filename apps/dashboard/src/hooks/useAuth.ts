@@ -16,7 +16,7 @@ export function useLogin() {
     try {
       const data = await loginUser(payload);
       setAuth(data.token, data.user);
-      navigate('/');
+      navigate('/', { replace: true });
     } catch (err: any) {
       setError(err.response?.data?.message || 'Login failed. Please try again.');
     } finally {
@@ -39,7 +39,7 @@ export function useRegister() {
     try {
       const data = await registerUser(payload);
       setAuth(data.token, data.user);
-      navigate('/');
+      navigate('/', { replace: true });
     } catch (err: any) {
       setError(err.response?.data?.message || 'Registration failed. Please try again.');
     } finally {

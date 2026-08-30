@@ -54,7 +54,7 @@ export default function Privacy() {
         </Section>
 
         <Section title="Retention">
-          Bot content, conversations, and analytics are kept while your account is active. When you delete a project, bot, or use the GDPR delete tool, we cascade delete conversations, leads, sessions, and messages. Historical billing records are retained for tax and audit purposes.
+          Bot content, conversations, and analytics are kept while your account is active. Archiving a bot disables it and removes it from your dashboard, but preserves all conversation history, leads, and analytics. When you delete your account or use the GDPR delete tool, we permanently remove your data. Historical billing records are retained for tax and audit purposes.
         </Section>
 
         <Section title="Your rights">

@@ -9,7 +9,7 @@ const uploadDir = path.join(__dirname, '../../uploads');
 if (!fs.existsSync(uploadDir)) fs.mkdirSync(uploadDir, { recursive: true });
 
 const ensureBotOwnership = async (botId, userId) => {
-  const bot = await Bot.findOne({ _id: botId, owner: userId });
+  const bot = await Bot.findOne({ _id: botId, owner: userId, deletedAt: null });
   if (!bot) {
     const err = new Error('Bot not found');
     err.status = 404;

@@ -214,7 +214,8 @@ async def chat_stream(
                     temperature=0.2,
                 )
             except Exception as e:
-                yield f"Error calling LLM: {str(e)}"
+                logger.error("LLM retrieval call failed: %s", str(e))
+                yield "I'm having trouble finding an answer right now. Please try again in a moment."
                 return
 
             # Track retrieval tokens
@@ -269,7 +270,8 @@ async def chat_stream(
                 total_input_tokens += getattr(chunk.usage, 'prompt_tokens', 0) or 0
                 total_output_tokens += getattr(chunk.usage, 'completion_tokens', 0) or 0
     except Exception as e:
-        yield f"Error generating response: {str(e)}"
+        logger.error("LLM answer stream failed: %s", str(e))
+        yield "I'm having trouble responding right now. Please try again in a moment."
         return
 
     # Send exact token usage as final marker

@@ -420,10 +420,17 @@ const validateEmbed = async (apiKey, origin) => {
   }
 
   const bot = await Bot.findOne({ _id: botId, isActive: true })
-    .select('theme name leadCapture supportEmail allowedDomains allowLocalhost owner');
+    .select('publishedTheme publishedLeadCapture name supportEmail allowedDomains allowLocalhost owner publishedAt');
   if (!bot) {
     const err = new Error('Bot not found or inactive');
     err.status = 401;
+    throw err;
+  }
+
+  // Bot must have been deployed at least once
+  if (!bot.publishedAt) {
+    const err = new Error('Bot has not been deployed yet');
+    err.status = 403;
     throw err;
   }
 
@@ -464,19 +471,24 @@ const validateEmbed = async (apiKey, origin) => {
 
   return {
     botId: bot._id,
-    theme: bot.theme,
+    theme: bot.publishedTheme,
     name: bot.name,
-    leadCapture: bot.leadCapture,
+    leadCapture: bot.publishedLeadCapture,
     supportEmail: bot.supportEmail,
     branding: isFree,
   };
 };
 
 const getWidgetConfigBySlug = async (slug) => {
-  const bot = await Bot.findOne({ slug, isActive: true }).select('theme name apiKey leadCapture supportEmail chatAuth owner');
+  const bot = await Bot.findOne({ slug, isActive: true }).select('publishedTheme publishedLeadCapture publishedAt name apiKey supportEmail chatAuth owner');
   if (!bot) {
     const err = new Error('Bot not found');
     err.status = 404;
+    throw err;
+  }
+  if (!bot.publishedAt) {
+    const err = new Error('Bot has not been deployed yet');
+    err.status = 403;
     throw err;
   }
   // Check plan for branding (free = show Augnovo branding, paid = custom allowed)
@@ -487,15 +499,15 @@ const getWidgetConfigBySlug = async (slug) => {
   return {
     botId: bot._id,
     apiKey: bot.apiKey,
-    theme: bot.theme,
+    theme: bot.publishedTheme,
     name: bot.name,
-    leadCapture: bot.leadCapture,
+    leadCapture: bot.publishedLeadCapture,
     supportEmail: bot.supportEmail,
     chatAuth: { enabled: bot.chatAuth?.enabled ?? false },
     branding: isFree,
     pwa: {
-      name: (!isFree && bot.theme?.pwaName) ? bot.theme.pwaName : null,
-      iconUrl: (!isFree && bot.theme?.pwaIconUrl) ? bot.theme.pwaIconUrl : null,
+      name: (!isFree && bot.publishedTheme?.pwaName) ? bot.publishedTheme.pwaName : null,
+      iconUrl: (!isFree && bot.publishedTheme?.pwaIconUrl) ? bot.publishedTheme.pwaIconUrl : null,
     },
   };
 };

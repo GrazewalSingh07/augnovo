@@ -168,7 +168,7 @@ router.get('/projects/:projectId/overview', async (req, res) => {
   const project = await Project.findOne({ _id: projectId, owner: req.user._id });
   if (!project) return res.status(404).json({ message: 'Project not found' });
 
-  const bots = await Bot.find({ project: projectId, owner: req.user._id }).select('_id name').lean();
+  const bots = await Bot.find({ project: projectId, owner: req.user._id, deletedAt: null }).select('_id name').lean();
   const botIds = bots.map(b => b._id);
 
   // Read all bot snapshots for this project in one query
@@ -222,7 +222,7 @@ router.get('/projects/:projectId/usage-over-time', async (req, res) => {
   const project = await Project.findOne({ _id: req.params.projectId, owner: req.user._id });
   if (!project) return res.status(404).json({ message: 'Project not found' });
 
-  const bots = await Bot.find({ project: req.params.projectId }).select('_id').lean();
+  const bots = await Bot.find({ project: req.params.projectId, deletedAt: null }).select('_id').lean();
   const botIds = bots.map(b => b._id);
   const { start, end } = getDateRange(req.query);
 

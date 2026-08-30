@@ -3,6 +3,7 @@ const PaymentProvider = require('./base');
 const { Plan, Subscription, Payment, User, Bot, Message } = require('@augnovo/db');
 const { STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, DASHBOARD_URL } = require('../../../config');
 const { sendEmail, escapeHtml } = require('../../../utils/email');
+const { invalidateEntitlements } = require('../../entitlementsService');
 
 const stripe = STRIPE_SECRET_KEY ? new Stripe(STRIPE_SECRET_KEY) : null;
 
@@ -20,13 +21,13 @@ class StripeProvider extends PaymentProvider {
   async getSubscription(userId) {
     const sub = await Subscription.findOne({
       user: userId,
-      status: { $in: ['active', 'trialing', 'past_due'] },
+      status: { $in: ['active', 'trialing', 'past_due', 'incomplete'] },
     }).populate('plan').populate('pendingPlanChange.planId', 'name price slug').lean();
     if (!sub) return null;
 
     const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
     const [botCount, messageCount] = await Promise.all([
-      Bot.countDocuments({ owner: userId }),
+      Bot.countDocuments({ owner: userId, deletedAt: null }),
       Message.countDocuments({
         bot: { $in: await Bot.find({ owner: userId }).distinct('_id') },
         role: 'user',
@@ -34,24 +35,7 @@ class StripeProvider extends PaymentProvider {
       }),
     ]);
 
-    let cancelAtPeriodEnd = sub.cancelAtPeriodEnd || false;
-    if (sub.stripe?.subscriptionId && stripe) {
-      try {
-        const s = await stripe.subscriptions.retrieve(sub.stripe.subscriptionId);
-        cancelAtPeriodEnd = s.cancel_at_period_end;
-        if (['canceled', 'incomplete_expired'].includes(s.status)) {
-          await Subscription.findByIdAndUpdate(sub._id, { status: 'cancelled', cancelledAt: new Date() });
-          return null;
-        }
-      } catch (err) {
-        if (err.code === 'resource_missing') {
-          await Subscription.findByIdAndUpdate(sub._id, { status: 'cancelled', cancelledAt: new Date() });
-          return null;
-        }
-      }
-    }
-
-    return { ...sub, cancelAtPeriodEnd, usage: { bots: botCount, messagesThisMonth: messageCount } };
+    return { ...sub, cancelAtPeriodEnd: sub.cancelAtPeriodEnd || false, usage: { bots: botCount, messagesThisMonth: messageCount } };
   }
 
   // ── Checkout (new subscription or upgrade/downgrade) ─────────────────────────
@@ -218,7 +202,7 @@ class StripeProvider extends PaymentProvider {
       existing.currentPeriodStart = new Date(stripeSub.current_period_start * 1000);
       existing.currentPeriodEnd = new Date(stripeSub.current_period_end * 1000);
       await existing.save();
-      // Record payment if not already recorded
+      invalidateEntitlements(existing.user);
       await this._recordPaymentIfNew(existing, invoice, stripeSub, pi);
       return existing;
     }
@@ -234,6 +218,7 @@ class StripeProvider extends PaymentProvider {
       currentPeriodEnd: new Date(stripeSub.current_period_end * 1000),
     });
 
+    invalidateEntitlements(userId);
     await this._recordPaymentIfNew(sub, invoice, stripeSub, pi);
     return sub;
   }
@@ -382,10 +367,16 @@ class StripeProvider extends PaymentProvider {
     if (!sub) return;
 
     const prevStatus = sub.status;
+    if (s.status === 'incomplete_expired') {
+      sub.status = 'cancelled';
+      sub.cancelledAt = new Date();
+      await sub.save();
+      return;
+    }
     sub.status = s.status === 'active' ? 'active'
       : s.status === 'past_due' ? 'past_due'
       : s.status === 'trialing' ? 'trialing'
-      : s.status === 'incomplete' ? 'active'
+      : s.status === 'incomplete' ? 'incomplete'
       : sub.status;
     sub.cancelAtPeriodEnd = s.cancel_at_period_end;
     sub.currentPeriodStart = new Date(s.current_period_start * 1000);
@@ -395,6 +386,7 @@ class StripeProvider extends PaymentProvider {
     if (planId && planId !== sub.plan?.toString()) sub.plan = planId;
     if (interval) sub.interval = interval;
     await sub.save();
+    invalidateEntitlements(sub.user);
   }
 
   async _onSubscriptionDeleted(s) {
@@ -403,18 +395,23 @@ class StripeProvider extends PaymentProvider {
       { status: 'cancelled', cancelledAt: new Date() },
       { new: true },
     );
-    // Notify user of cancellation
     if (sub) {
+      invalidateEntitlements(sub.user);
       this._sendRenewalEmail(sub.user, 'cancelled', null, sub.currentPeriodEnd).catch(() => {});
     }
   }
 
   async _onPaymentSucceeded(invoice) {
-    // subscription_create is handled by confirm() — skip to avoid duplicate records
-    if (!invoice.subscription || invoice.billing_reason === 'subscription_create') return;
+    if (!invoice.subscription) return;
 
     const sub = await Subscription.findOne({ 'stripe.subscriptionId': invoice.subscription });
     if (!sub) return;
+
+    // For the first payment, activate the subscription in case confirm() was never called
+    // (user closed the tab before redirect). Idempotent — dedup check below handles doubles.
+    if (invoice.billing_reason === 'subscription_create' && sub.status !== 'active') {
+      sub.status = 'active';
+    }
 
     const stripeSub = await stripe.subscriptions.retrieve(invoice.subscription);
 
@@ -445,6 +442,7 @@ class StripeProvider extends PaymentProvider {
     sub.currentPeriodStart = new Date(stripeSub.current_period_start * 1000);
     sub.currentPeriodEnd = new Date(stripeSub.current_period_end * 1000);
     await sub.save();
+    invalidateEntitlements(sub.user);
 
     // Record payment (idempotent)
     const dupe = await Payment.findOne({ 'stripe.invoiceId': invoice.id });

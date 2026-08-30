@@ -1,11 +1,11 @@
 const { Project, Bot, Document, Message, Session, TokenUsage, Lead, CrawledPage, CrawlJob } = require('@augnovo/db');
 
 const getStats = async (userId) => {
-  const botIds = await Bot.distinct('_id', { owner: userId });
+  const botIds = await Bot.distinct('_id', { owner: userId, deletedAt: null });
   const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
   const [totalProjects, totalBots, totalMessages, totalConversations, totalDocuments, totalLeads, tokenAgg] = await Promise.all([
     Project.countDocuments({ owner: userId }),
-    Bot.countDocuments({ owner: userId }),
+    Bot.countDocuments({ owner: userId, deletedAt: null }),
     Message.countDocuments({ bot: { $in: botIds } }),
     Session.countDocuments({ bot: { $in: botIds } }),
     Document.countDocuments({ bot: { $in: botIds } }),
@@ -174,7 +174,7 @@ const remove = async (projectId, userId) => {
 
 const listBots = async (projectId, userId) => {
   await getById(projectId, userId);
-  const bots = await Bot.find({ project: projectId }).sort({ createdAt: -1 });
+  const bots = await Bot.find({ project: projectId, deletedAt: null }).sort({ createdAt: -1 });
   return Promise.all(bots.map(async (b) => {
     const [docCount, msgCount] = await Promise.all([
       Document.countDocuments({ bot: b._id }),

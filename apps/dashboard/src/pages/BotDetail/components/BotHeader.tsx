@@ -1,18 +1,38 @@
-import { ArrowLeft, Zap, Copy, Check, CopyPlus } from 'lucide-react';
+import { ArrowLeft, Zap, Copy, Check, CopyPlus, Rocket } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useState } from 'react';
 import Button from '@/components/ui/Button';
+import ConfirmModal from '@/components/ui/ConfirmModal';
+import { useDeployBot } from '@/hooks/queries';
+import { useToast } from '@/components/ui/Toast';
 import type { BotHeaderProps } from '../types';
 
 export default function BotHeader({ bot, onClone }: BotHeaderProps) {
   const navigate = useNavigate();
   const [copied, setCopied] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const deployBot = useDeployBot();
+  const { toast } = useToast();
+
   const shortId = `bot_prod_${bot._id.slice(-5)}`;
 
   const copyId = () => {
     navigator.clipboard.writeText(bot._id);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
+  };
+
+  const hasUndeployedChanges =
+    !bot.publishedAt || new Date(bot.updatedAt) > new Date(bot.publishedAt);
+
+  const handleDeploy = async () => {
+    setConfirmOpen(false);
+    try {
+      await deployBot.mutateAsync(bot._id);
+      toast('Changes deployed — your bot is live', 'success');
+    } catch {
+      toast('Deploy failed — please try again', 'error');
+    }
   };
 
   return (
@@ -42,13 +62,34 @@ export default function BotHeader({ bot, onClone }: BotHeaderProps) {
             <CopyPlus size={14} />
             <span className="hidden sm:inline">Clone</span>
           </Button>
-          <Button>
-            <Zap size={14} />
-            <span className="hidden sm:inline">Deploy Changes</span>
-            <span className="sm:hidden">Deploy</span>
-          </Button>
+
+          <div className="relative">
+            <Button
+              onClick={() => setConfirmOpen(true)}
+              loading={deployBot.isPending}
+              className={hasUndeployedChanges ? 'ring-2 ring-yellow-400/60' : ''}
+            >
+              <Rocket size={14} />
+              <span className="hidden sm:inline">Deploy Changes</span>
+              <span className="sm:hidden">Deploy</span>
+            </Button>
+            {hasUndeployedChanges && (
+              <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-yellow-400 border-2 border-card" />
+            )}
+          </div>
         </div>
       </div>
+
+      <ConfirmModal
+        open={confirmOpen}
+        onClose={() => setConfirmOpen(false)}
+        onConfirm={handleDeploy}
+        title="Deploy changes?"
+        message="This will push your current bot settings — appearance, welcome message, and lead form — live to your embedded widget and direct chat link. Visitors will see the changes immediately."
+        note={!bot.publishedAt ? 'This is your first deploy. Until you deploy, your bot shows default settings to visitors.' : undefined}
+        confirmLabel="Deploy"
+        loading={deployBot.isPending}
+      />
     </div>
   );
 }

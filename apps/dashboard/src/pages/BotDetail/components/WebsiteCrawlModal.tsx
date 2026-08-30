@@ -1,5 +1,5 @@
 import { useState, useRef, useCallback, useMemo } from 'react';
-import { Link } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { Globe, Loader, CheckCircle, XCircle, Search, ArrowRight } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
@@ -25,6 +25,7 @@ interface WebsiteCrawlModalProps {
 type Step = 'input' | 'crawling' | 'select' | 'indexing' | 'done';
 
 export default function WebsiteCrawlModal({ open, onClose, botId, onComplete }: WebsiteCrawlModalProps) {
+  const navigate = useNavigate();
   const { limits, plan } = useEntitlements();
   const planCap = limits?.pagesPerCrawl ?? 10;
   const pageOptions = useMemo(
@@ -36,6 +37,7 @@ export default function WebsiteCrawlModal({ open, onClose, botId, onComplete }: 
   const [maxPages, setMaxPages] = useState(Math.min(50, planCap));
   const [pages, setPages] = useState<CrawledPage[]>([]);
   const [progress, setProgress] = useState({ crawled: 0, total: 0 });
+  const [currentUrl, setCurrentUrl] = useState('');
   const [indexProgress, setIndexProgress] = useState({ done: 0, total: 0 });
   const [search, setSearch] = useState('');
   const [error, setError] = useState('');
@@ -52,6 +54,7 @@ export default function WebsiteCrawlModal({ open, onClose, botId, onComplete }: 
     setStep('crawling');
     setPages([]);
     setProgress({ crawled: 0, total: 0 });
+    setCurrentUrl('');
 
     try {
       const apiBase = (api.defaults.baseURL || '/api').replace(/\/api$/, '');
@@ -85,6 +88,7 @@ export default function WebsiteCrawlModal({ open, onClose, botId, onComplete }: 
           try {
             const data = JSON.parse(line);
             if (data.type === 'page' && data.status === 'crawled') {
+              setCurrentUrl(data.url);
               setPages(prev => [...prev, { ...data, selected: true }]);
             }
             if (data.type === 'progress') {
@@ -199,7 +203,15 @@ export default function WebsiteCrawlModal({ open, onClose, botId, onComplete }: 
               </select>
               <p className="text-dim text-[11px] mt-1.5">
                 Your <span className="text-white">{plan?.name || 'Free'}</span> plan caps crawls at {planCap} pages.
-                {planCap < 1000 && <Link to="/billing" className="text-accent hover:underline"> Upgrade to crawl more.</Link>}
+                {planCap < 1000 && (
+                  <button
+                    type="button"
+                    onClick={() => { onClose(); navigate('/billing'); }}
+                    className="text-accent hover:underline ml-1"
+                  >
+                    Upgrade to crawl more.
+                  </button>
+                )}
               </p>
             </div>
             <div className="flex justify-end">
@@ -212,22 +224,35 @@ export default function WebsiteCrawlModal({ open, onClose, botId, onComplete }: 
 
         {/* Step 2: Crawling */}
         {step === 'crawling' && (
-          <div className="flex flex-col items-center justify-center py-12 space-y-4">
+          <div className="flex flex-col items-center justify-center py-10 space-y-4 w-full">
             <Loader size={32} className="text-accent animate-spin" />
             <div className="text-center">
-              <p className="text-white font-medium">Crawling {url}...</p>
+              <p className="text-white font-medium">Crawling {url}</p>
               <p className="text-muted text-sm mt-1">
-                Discovered {progress.crawled} pages{progress.total > progress.crawled ? `, ${progress.total - progress.crawled} remaining` : ''}
+                {progress.crawled} pages crawled{progress.total > progress.crawled ? `, ${progress.total - progress.crawled} remaining` : ''}
               </p>
             </div>
-            <div className="text-muted text-xs max-h-32 overflow-y-auto w-full space-y-1">
-              {pages.slice(-5).map((p, i) => (
-                <div key={i} className="flex items-center gap-2">
-                  <CheckCircle size={10} className="text-green-400 shrink-0" />
-                  <span className="truncate text-green-300">{p.url}</span>
-                </div>
-              ))}
-            </div>
+
+            {/* Current page being scraped */}
+            {currentUrl && (
+              <div className="w-full bg-surface border border-border rounded-lg px-3 py-2">
+                <p className="text-dim text-[10px] uppercase tracking-wide mb-1">Now scraping</p>
+                <p className="text-accent text-xs font-mono truncate">{currentUrl}</p>
+              </div>
+            )}
+
+            {/* Recently crawled */}
+            {pages.length > 0 && (
+              <div className="w-full space-y-1 max-h-28 overflow-y-auto">
+                {pages.slice(-8).reverse().map((p, i) => (
+                  <div key={i} className="flex items-center gap-2">
+                    <CheckCircle size={10} className="text-green-400 shrink-0" />
+                    <span className="truncate text-green-300 text-xs">{p.url}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+
             <button onClick={() => { abortRef.current?.abort(); handleClose(); }} className="text-muted text-xs hover:text-white">
               Cancel
             </button>

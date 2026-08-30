@@ -22,6 +22,9 @@ export const regenerateApiKey = (id: string) =>
 export const cloneBot = (id: string, data: { name?: string; projectId?: string }) =>
   api.post(`/bots/${id}/clone`, data).then((r) => r.data);
 
+export const deployBot = (id: string) =>
+  api.post<Bot>(`/bots/${id}/deploy`).then((r) => r.data);
+
 export const getTemplates = () =>
   api.get('/bots/templates').then((r) => r.data);
 

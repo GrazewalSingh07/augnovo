@@ -72,6 +72,7 @@ export interface Bot {
   allowLocalhost?: boolean;
   chatAuth?: ChatAuth;
   leadCapture?: LeadCapture;
+  publishedAt?: string | null;
   docCount?: number;
   msgCount?: number;
   createdAt: string;

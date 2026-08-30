@@ -111,10 +111,18 @@ export default function CurrentPlanCard() {
           ) : renewDate ? (
             <div className="flex items-center justify-between mb-6">
               <p className="text-muted text-sm">Renews on {renewDate}.</p>
-              <button onClick={() => portal.mutate()} disabled={portal.isPending}
-                className="text-muted text-xs hover:text-white transition-colors">
-                {portal.isPending ? 'Opening...' : 'Manage billing →'}
-              </button>
+              <div className="flex items-center gap-4">
+                <button
+                  onClick={() => setShowCancelModal(true)}
+                  className="text-red-400/70 text-xs hover:text-red-400 transition-colors"
+                >
+                  Cancel subscription
+                </button>
+                <button onClick={() => portal.mutate()} disabled={portal.isPending}
+                  className="text-muted text-xs hover:text-white transition-colors">
+                  {portal.isPending ? 'Opening...' : 'Manage billing →'}
+                </button>
+              </div>
             </div>
           ) : <div className="mb-6" />}
 

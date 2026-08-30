@@ -39,12 +39,12 @@ export default function ProjectDetail() {
   };
 
   const handleDeleteBot = async (bot: Bot) => {
-    if (!(await confirm(`Are you sure you want to delete "${bot.name}"? This action cannot be undone.`))) return;
+    if (!(await confirm(`Archive "${bot.name}"? The bot will be disabled and removed from your dashboard. All conversation history, leads, and analytics are preserved.`))) return;
     try {
       await deleteBot.mutateAsync(bot._id);
-      toast(`"${bot.name}" has been deleted.`, 'success');
+      toast(`"${bot.name}" archived.`, 'success');
     } catch {
-      toast('Failed to delete bot', 'error');
+      toast('Failed to archive bot', 'error');
     }
   };
 

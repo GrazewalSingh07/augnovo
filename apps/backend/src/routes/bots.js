@@ -14,7 +14,7 @@ router.get('/leads/all', async (req, res) => {
   const limit = Math.min(Number(req.query.limit) || 50, 200);
   const skip = (page - 1) * limit;
 
-  const userBots = await Bot.find({ owner: req.user._id }).select('_id name').lean();
+  const userBots = await Bot.find({ owner: req.user._id, deletedAt: null }).select('_id name').lean();
   const botIds = userBots.map(b => b._id);
   const botNameMap = Object.fromEntries(userBots.map(b => [b._id.toString(), b.name]));
 
@@ -74,6 +74,7 @@ router.get('/:id/leads', botController.getLeads);
 router.get('/:id/sessions', botController.getSessions);
 router.put('/:id/sessions/:sessionId', botController.updateSession);
 router.post('/:id/sessions/:sessionId/summary', botController.generateSummary);
+router.post('/:id/deploy', botController.deploy);
 router.post('/:id/domains', botController.addDomain);
 router.delete('/:id/domains/:domainId', botController.removeDomain);
 

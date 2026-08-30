@@ -116,7 +116,7 @@ async function resolvePortalToken(token, res) {
     return null;
   }
 
-  const bots = await Bot.find({ project: link.project }).select('_id name description type isActive theme.botName').lean();
+  const bots = await Bot.find({ project: link.project, deletedAt: null, isActive: true }).select('_id name description type isActive theme.botName').lean();
 
   // Update last accessed timestamp (fire and forget)
   PortalLink.updateOne({ _id: link._id }, { lastAccessedAt: new Date() }).exec();

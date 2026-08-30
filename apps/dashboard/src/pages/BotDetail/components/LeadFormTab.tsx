@@ -2,6 +2,7 @@ import { useState, useMemo, useEffect } from 'react';
 import { Plus, Trash2, ArrowUp, ArrowDown, Save, Check } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
+import ConfirmModal from '@/components/ui/ConfirmModal';
 import { useUpdateBot } from '@/hooks/queries';
 import { useToast } from '@/components/ui/Toast';
 import type { Bot, LeadCapture, LeadField, LeadFieldType } from '@/types/bot';
@@ -42,6 +43,7 @@ const slugifyKey = (label: string) =>
 export default function LeadFormTab({ bot }: { bot: Bot }) {
   const [config, setConfig] = useState<LeadCapture>(bot.leadCapture || DEFAULT_LEAD_CAPTURE);
   const [savedTick, setSavedTick] = useState(false);
+  const [leadEnableConfirm, setLeadEnableConfirm] = useState(false);
   const updateBot = useUpdateBot();
   const { toast } = useToast();
 
@@ -115,6 +117,14 @@ export default function LeadFormTab({ bot }: { bot: Bot }) {
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[1fr,380px] gap-6">
+      <ConfirmModal
+        open={leadEnableConfirm}
+        onClose={() => setLeadEnableConfirm(false)}
+        onConfirm={() => { setLeadEnableConfirm(false); patch({ enabled: true }); }}
+        title="Enable lead capture?"
+        message="Visitors will see a form asking for their details after a few messages. Submitted info appears in your Leads & Chats tab. You can adjust when the form appears and which fields to show below."
+        confirmLabel="Enable"
+      />
       {/* ── Config column ────────────────────────────────────────── */}
       <div className="space-y-6">
         {/* Enabled + trigger */}
@@ -129,7 +139,7 @@ export default function LeadFormTab({ bot }: { bot: Bot }) {
             </div>
             <button
               type="button"
-              onClick={() => patch({ enabled: !config.enabled })}
+              onClick={() => !config.enabled ? setLeadEnableConfirm(true) : patch({ enabled: false })}
               role="switch"
               aria-checked={config.enabled}
               aria-label="Ask for visitor details"

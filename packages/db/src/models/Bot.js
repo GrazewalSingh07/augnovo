@@ -38,7 +38,7 @@ const botSchema = new mongoose.Schema({
   supportEmail:  { type: String, trim: true, lowercase: true },
   leadCapture: {
     enabled:          { type: Boolean, default: true },
-    askAfterMessages: { type: Number, default: 3 },
+    askAfterMessages: { type: Number, default: 2 },
     title:            { type: String, default: 'Want us to follow up? Leave your details (optional)' },
     fields: {
       type: [{
@@ -56,7 +56,10 @@ const botSchema = new mongoose.Schema({
       ],
     },
   },
-  theme:       { type: themeSchema, default: () => ({}) },
+  theme:           { type: themeSchema, default: () => ({}) },
+  publishedTheme:  { type: themeSchema, default: null },
+  publishedLeadCapture: { type: mongoose.Schema.Types.Mixed, default: null },
+  publishedAt:     { type: Date, default: null },
   apiKey:      { type: String, unique: true },
   isActive:    { type: Boolean, default: true },
   allowedDomains: [{ domain: String, addedAt: { type: Date, default: Date.now } }],
@@ -66,6 +69,7 @@ const botSchema = new mongoose.Schema({
     allowedDomains: [{ type: String, lowercase: true, trim: true }],
   },
   notifyOnNewConversation: { type: Boolean, default: false },
+  deletedAt: { type: Date, default: null },
 }, { timestamps: true });
 
 // Generate encrypted apiKey from bot ID on create

@@ -35,7 +35,7 @@ const requireFeature = (feature) => async (req, res, next) => {
 // right after a user just created something.
 const _liveCount = {
   projects: (userId) => Project.countDocuments({ owner: userId }),
-  bots: (userId) => Bot.countDocuments({ owner: userId }),
+  bots: (userId) => Bot.countDocuments({ owner: userId, deletedAt: null }),
   teamMembers: (userId) => TeamMember.countDocuments({ owner: userId, status: { $ne: 'removed' } }).catch(() => 0),
   storageMB: async (userId) => {
     const agg = await Document.aggregate([

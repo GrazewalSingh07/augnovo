@@ -81,6 +81,17 @@ export function useCloneBot() {
   });
 }
 
+export function useDeployBot() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => botApi.deployBot(id),
+    onSuccess: (updatedBot, id) => {
+      queryClient.setQueryData(queryKeys.bots.detail(id), updatedBot);
+      queryClient.invalidateQueries({ queryKey: queryKeys.bots.list() });
+    },
+  });
+}
+
 export function useTemplates() {
   return useQuery({
     queryKey: queryKeys.bots.templates(),

@@ -3,6 +3,7 @@ import { Copy, Check, Plus, Trash2, Bell, Smartphone } from 'lucide-react';
 import { useEntitlements } from '@/hooks/useEntitlements';
 import type { Bot } from '@/types/bot';
 import Button from '@/components/ui/Button';
+import ConfirmModal from '@/components/ui/ConfirmModal';
 import WidgetPreview from '@/components/WidgetPreview';
 import { useUpdateBot } from '@/hooks/queries';
 import { useChat } from '@/hooks/useChat';
@@ -78,6 +79,7 @@ function AuthorizedDomains({ bot }: { bot: Bot }) {
   const [domain, setDomain] = useState(existing);
   const [allowLocalhost, setAllowLocalhost] = useState(bot.allowLocalhost ?? false);
   const [saving, setSaving] = useState(false);
+  const [pendingLocalhost, setPendingLocalhost] = useState<boolean | null>(null);
   const updateBot = useUpdateBot();
   const { toast } = useToast();
 
@@ -95,7 +97,10 @@ function AuthorizedDomains({ bot }: { bot: Bot }) {
     } finally { setSaving(false); }
   };
 
-  const saveLocalhost = async (val: boolean) => {
+  const confirmLocalhost = async () => {
+    if (pendingLocalhost === null) return;
+    const val = pendingLocalhost;
+    setPendingLocalhost(null);
     setAllowLocalhost(val);
     try {
       await updateBot.mutateAsync({ id: bot._id, data: { allowLocalhost: val } });
@@ -143,12 +148,24 @@ function AuthorizedDomains({ bot }: { bot: Bot }) {
               <p className="text-dim text-xs mt-0.5">Lets the widget load on localhost:* during development. Disable in production.</p>
             </div>
             <div
-              onClick={() => saveLocalhost(!allowLocalhost)}
+              onClick={() => setPendingLocalhost(!allowLocalhost)}
               className={`w-10 h-5 rounded-full relative transition-colors cursor-pointer shrink-0 ml-4 ${allowLocalhost ? 'bg-accent' : 'bg-border'}`}
             >
               <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${allowLocalhost ? 'translate-x-5' : 'translate-x-0.5'}`} />
             </div>
           </div>
+
+          <ConfirmModal
+            open={pendingLocalhost !== null}
+            onClose={() => setPendingLocalhost(null)}
+            onConfirm={confirmLocalhost}
+            title={pendingLocalhost ? 'Enable localhost testing?' : 'Disable localhost testing?'}
+            message={pendingLocalhost
+              ? 'This lets the widget load on any localhost:* port. Only use this during development — disable it before going live.'
+              : 'The widget will no longer load on localhost. Make sure your production domain is set before disabling.'}
+            confirmLabel={pendingLocalhost ? 'Enable' : 'Disable'}
+            loading={updateBot.isPending}
+          />
         </div>
       </div>
     </div>
@@ -241,7 +258,7 @@ function AppBrandingSection({ bot }: { bot: Bot }) {
   const iconRef = useRef<HTMLInputElement>(null);
   const updateBot = useUpdateBot();
   const { toast } = useToast();
-  const { can } = useEntitlements();
+  const { can, promptUpgrade } = useEntitlements();
   const isPaid = can('customBranding');
 
   const save = async () => {
@@ -412,10 +429,12 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
   const [welcomeMessage, setWelcomeMessage] = useState(bot.theme?.welcomeMessage || '');
   const [avatarUrl, setAvatarUrl] = useState(bot.theme?.avatarUrl || '');
   const [position, setPosition] = useState<'bottom-right' | 'bottom-left' | 'top-right' | 'top-left'>(bot.theme?.position || 'bottom-right');
+  const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const avatarRef = useRef<HTMLInputElement>(null);
   const chatAuthEnabled = bot.chatAuth?.enabled ?? false;
   const updateBot = useUpdateBot();
   const { toast } = useToast();
+  const { can, promptUpgrade } = useEntitlements();
   // Interactive preview — real messages via useChat so testing the bot from
   // the dashboard sends real requests to the backend and shows the same
   // conversation UI (plus lead form, once triggered) that visitors would see.
@@ -478,26 +497,38 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
           <h2 className="text-white text-xl font-bold">Chatbot & Embed</h2>
           <p className="text-muted text-sm mt-1">Customize your chatbot, preview changes in real time, and embed it on your website.</p>
         </div>
-        <Button variant="outline" loading={updateBot.isPending} onClick={async () => {
-          const defaults = {
-            botName: bot.name, primaryColor: '#7C3AED', secondaryColor: '#2B2B2C',
-            backgroundColor: '#1A1A2E', userBubbleColor: '#7C3AED', botBubbleColor: '#2D2D44',
-            textColor: '#FFFFFF', welcomeMessage: 'Hi! How can I help you today?',
-            avatarUrl: '', position: 'bottom-right' as const,
-          };
-          await updateBot.mutateAsync({ id: bot._id, data: { name: bot.name, theme: defaults } });
-          setChatbotName(bot.name);
-          setPrimaryColor(defaults.primaryColor);
-          setSecondaryColor(defaults.secondaryColor);
-          setBackgroundColor(defaults.backgroundColor);
-          setUserBubbleColor(defaults.userBubbleColor);
-          setBotBubbleColor(defaults.botBubbleColor);
-          setTextColor(defaults.textColor);
-          setWelcomeMessage(defaults.welcomeMessage);
-          setPosition('bottom-right');
-          setAvatarUrl('');
-          toast('Reset to defaults', 'success');
-        }}>Reset to Default</Button>
+        <Button variant="outline" onClick={() => setResetConfirmOpen(true)}>Reset to Default</Button>
+
+        <ConfirmModal
+          open={resetConfirmOpen}
+          onClose={() => setResetConfirmOpen(false)}
+          onConfirm={async () => {
+            const defaults = {
+              botName: bot.name, primaryColor: '#7C3AED', secondaryColor: '#2B2B2C',
+              backgroundColor: '#1A1A2E', userBubbleColor: '#7C3AED', botBubbleColor: '#2D2D44',
+              textColor: '#FFFFFF', welcomeMessage: 'Hi! How can I help you today?',
+              avatarUrl: '', position: 'bottom-right' as const,
+            };
+            setResetConfirmOpen(false);
+            await updateBot.mutateAsync({ id: bot._id, data: { name: bot.name, theme: defaults } });
+            setChatbotName(bot.name);
+            setPrimaryColor(defaults.primaryColor);
+            setSecondaryColor(defaults.secondaryColor);
+            setBackgroundColor(defaults.backgroundColor);
+            setUserBubbleColor(defaults.userBubbleColor);
+            setBotBubbleColor(defaults.botBubbleColor);
+            setTextColor(defaults.textColor);
+            setWelcomeMessage(defaults.welcomeMessage);
+            setPosition('bottom-right');
+            setAvatarUrl('');
+            toast('Reset to defaults', 'success');
+          }}
+          title="Reset to default?"
+          message="This will overwrite your current appearance settings — colors, welcome message, and avatar — with the defaults. This cannot be undone."
+          confirmLabel="Reset"
+          variant="danger"
+          loading={updateBot.isPending}
+        />
       </div>
 
       {/* Appearance + Live Preview — side by side so every change is visible instantly.
@@ -682,31 +713,46 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
               <div className="flex-1 h-px bg-border" />
             </div>
 
-            {/* Custom domain */}
-            <div>
-              <label className="text-muted text-xs font-medium mb-1.5 block">Custom Domain</label>
-              <p className="text-dim text-xs mb-3">Point your domain to our servers so your bot is accessible at your own URL.</p>
-              <div className="bg-surface border border-border rounded-xl p-4 space-y-3">
-                <div>
-                  <p className="text-muted text-xs mb-1.5">1. Add a CNAME record in your DNS provider:</p>
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs bg-input-bg border border-input-border rounded-lg px-4 py-3">
-                    <div><span className="text-dim block mb-0.5">Type</span><span className="text-white font-mono">CNAME</span></div>
-                    <div><span className="text-dim block mb-0.5">Name</span><span className="text-white font-mono">bot</span> <span className="text-dim">(or your subdomain)</span></div>
-                    <div className="flex items-end gap-2">
-                      <div className="flex-1">
-                        <span className="text-dim block mb-0.5">Value</span>
-                        <span className="text-white font-mono text-[11px]">chat.augnovo.com</span>
+            {/* Custom domain — Business plan only */}
+            {can('customDomain') ? (
+              <div>
+                <label className="text-muted text-xs font-medium mb-1.5 block">Custom Domain</label>
+                <p className="text-dim text-xs mb-3">Point your domain to our servers so your bot is accessible at your own URL.</p>
+                <div className="bg-surface border border-border rounded-xl p-4 space-y-3">
+                  <div>
+                    <p className="text-muted text-xs mb-1.5">1. Add a CNAME record in your DNS provider:</p>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs bg-input-bg border border-input-border rounded-lg px-4 py-3">
+                      <div><span className="text-dim block mb-0.5">Type</span><span className="text-white font-mono">CNAME</span></div>
+                      <div><span className="text-dim block mb-0.5">Name</span><span className="text-white font-mono">bot</span> <span className="text-dim">(or your subdomain)</span></div>
+                      <div className="flex items-end gap-2">
+                        <div className="flex-1">
+                          <span className="text-dim block mb-0.5">Value</span>
+                          <span className="text-white font-mono text-[11px]">chat.augnovo.com</span>
+                        </div>
+                        <button onClick={() => copyText('chat.augnovo.com', 'cname')} className="text-muted hover:text-white transition-colors shrink-0 pb-0.5">
+                          {copied === 'cname' ? <Check size={12} className="text-green-400" /> : <Copy size={12} />}
+                        </button>
                       </div>
-                      <button onClick={() => copyText('chat.augnovo.com', 'cname')} className="text-muted hover:text-white transition-colors shrink-0 pb-0.5">
-                        {copied === 'cname' ? <Check size={12} className="text-green-400" /> : <Copy size={12} />}
-                      </button>
                     </div>
                   </div>
+                  <p className="text-dim text-xs">2. After DNS propagation (usually a few minutes), your bot will be accessible at <code className="text-muted">bot.yourdomain.com</code></p>
+                  <p className="text-dim text-xs">3. SSL certificate will be provisioned automatically.</p>
                 </div>
-                <p className="text-dim text-xs">2. After DNS propagation (usually a few minutes), your bot will be accessible at <code className="text-muted">bot.yourdomain.com</code></p>
-                <p className="text-dim text-xs">3. SSL certificate will be provisioned automatically.</p>
               </div>
-            </div>
+            ) : (
+              <div className="bg-surface border border-border rounded-xl p-4 flex items-center justify-between gap-4">
+                <div>
+                  <p className="text-white text-xs font-medium">Custom Domain</p>
+                  <p className="text-dim text-xs mt-0.5">Use your own domain for the chat page. Available on Business plan.</p>
+                </div>
+                <button
+                  onClick={() => promptUpgrade({ feature: 'customDomain' })}
+                  className="shrink-0 px-3 py-1.5 rounded-lg bg-accent/10 text-accent text-xs font-medium hover:bg-accent/20 transition-colors"
+                >
+                  Upgrade
+                </button>
+              </div>
+            )}
           </div>
         </div>
         <div className="flex justify-end mt-4">

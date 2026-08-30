@@ -595,14 +595,14 @@ class StripeProvider extends PaymentProvider {
       }],
       success_url: `${DASHBOARD_URL || 'https://app.augnovo.com'}/billing?credits=success`,
       cancel_url:  `${DASHBOARD_URL || 'https://app.augnovo.com'}/billing`,
-      metadata: { userId: userId.toString(), type: 'credit_topup', credits: String(credits) },
+      metadata: { userId: userId.toString(), type: 'credit_topup', credits: String(credits), couponCode: couponCode || '' },
     };
 
-    // Apply coupon discount if provided
+    // Apply coupon discount if provided — do NOT mark as used yet, only on payment success
     if (couponCode) {
       const { Coupon } = require('@augnovo/db');
       const coupon = await Coupon.findOne({ code: couponCode.toUpperCase().trim(), isActive: true });
-      if (coupon && !(coupon.usedBy.includes(userId))) {
+      if (coupon && !(coupon.usedBy.map(String).includes(String(userId)))) {
         const stripeCoupon = await stripe.coupons.create({
           ...(coupon.type === 'percentage'
             ? { percent_off: coupon.value }
@@ -610,9 +610,6 @@ class StripeProvider extends PaymentProvider {
           duration: 'once', name: coupon.code,
         });
         sessionParams.discounts = [{ coupon: stripeCoupon.id }];
-        await Coupon.findByIdAndUpdate(coupon._id, {
-          $inc: { usedCount: 1 }, $addToSet: { usedBy: userId },
-        });
       }
     }
 
@@ -622,7 +619,7 @@ class StripeProvider extends PaymentProvider {
 
   async _onCheckoutCompleted(session) {
     if (session.metadata?.type !== 'credit_topup') return;
-    const { userId, credits } = session.metadata;
+    const { userId, credits, couponCode } = session.metadata;
     if (!userId || !credits) return;
 
     const creditsToAdd = parseInt(credits, 10);
@@ -630,6 +627,15 @@ class StripeProvider extends PaymentProvider {
       { user: userId, status: 'active' },
       { $inc: { bonusCredits: creditsToAdd } },
     );
+
+    // Mark coupon as used only now that payment succeeded
+    if (couponCode) {
+      const { Coupon } = require('@augnovo/db');
+      await Coupon.findOneAndUpdate(
+        { code: couponCode.toUpperCase().trim() },
+        { $inc: { usedCount: 1 }, $addToSet: { usedBy: userId } },
+      );
+    }
 
     await Payment.create({
       user: userId,

@@ -129,14 +129,33 @@ const reprocess = async (docId, botId, userId) => {
   doc.indexedData = null;
   await doc.save();
 
-  // Re-index via AI service using S3 URL
+  // Re-index by downloading from S3 and posting to /index (same as initial upload)
   (async () => {
+    const tmpPath = path.join(uploadDir, `reprocess-${doc._id}-${Date.now()}`);
     try {
-      const { data } = await aiPost('/index-url', {
-        url: doc.fileUrl,
-        bot_id: botId.toString(),
+      const https = require('https');
+      const http = require('http');
+      // Download file from S3
+      await new Promise((resolve, reject) => {
+        const url = new URL(doc.fileUrl);
+        const client = url.protocol === 'https:' ? https : http;
+        const file = fs.createWriteStream(tmpPath);
+        client.get(doc.fileUrl, res => {
+          res.pipe(file);
+          file.on('finish', () => file.close(resolve));
+        }).on('error', reject);
+      });
+
+      const form = new FormData();
+      form.append('file', fs.createReadStream(tmpPath), {
         filename: doc.originalName,
-      }, { timeout: 300000 });
+        contentType: doc.mimeType,
+      });
+      form.append('bot_id', botId.toString());
+      const { data } = await aiPost('/index', form, {
+        headers: form.getHeaders(),
+        timeout: 300000,
+      });
       await Document.findByIdAndUpdate(doc._id, {
         status: 'ready',
         aiDocId: data.doc_id,
@@ -149,6 +168,8 @@ const reprocess = async (docId, botId, userId) => {
         status: 'failed',
         errorMessage: err.message,
       });
+    } finally {
+      fs.unlink(tmpPath, () => {});
     }
   })();
 

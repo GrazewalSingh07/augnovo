@@ -1,0 +1,48 @@
+const express = require('express');
+const { Coupon } = require('@augnovo/db');
+const { protect } = require('../middleware/auth');
+
+const router = express.Router();
+router.use(protect);
+
+router.get('/', async (_req, res) => {
+  const coupons = await Coupon.find().sort({ createdAt: -1 }).lean();
+  res.json(coupons);
+});
+
+router.post('/', async (req, res) => {
+  const { code, description, type, value, maxUses, appliesTo, isActive, expiresAt } = req.body;
+  if (!code || !type || value === undefined) return res.status(400).json({ message: 'code, type, and value are required' });
+  if (type === 'percentage' && (value <= 0 || value > 100)) return res.status(400).json({ message: 'Percentage must be 1–100' });
+  if (type === 'fixed' && value <= 0) return res.status(400).json({ message: 'Fixed value must be > 0' });
+
+  const coupon = await Coupon.create({
+    code: code.toUpperCase().trim(),
+    description, type, value,
+    maxUses: maxUses || null,
+    appliesTo: appliesTo || [],
+    isActive: isActive !== false,
+    expiresAt: expiresAt || null,
+  });
+  res.status(201).json(coupon);
+});
+
+router.put('/:id', async (req, res) => {
+  const coupon = await Coupon.findByIdAndUpdate(req.params.id, req.body, { new: true });
+  if (!coupon) return res.status(404).json({ message: 'Coupon not found' });
+  res.json(coupon);
+});
+
+router.delete('/:id', async (req, res) => {
+  const coupon = await Coupon.findById(req.params.id);
+  if (!coupon) return res.status(404).json({ message: 'Coupon not found' });
+  if (coupon.isActive) {
+    coupon.isActive = false;
+    await coupon.save();
+    return res.json({ message: 'Coupon deactivated. Delete again to remove permanently.' });
+  }
+  await coupon.deleteOne();
+  res.json({ message: 'Coupon permanently deleted' });
+});
+
+module.exports = router;

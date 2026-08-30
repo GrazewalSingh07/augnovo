@@ -20,6 +20,7 @@ app.use('/api/subscriptions', require('./routes/subscriptions'));
 app.use('/api/payments', require('./routes/payments'));
 app.use('/api/overview', require('./routes/overview'));
 app.use('/api/sales-leads', require('./routes/salesLeads'));
+app.use('/api/coupons', require('./routes/coupons'));
 
 app.use(errorHandler);
 

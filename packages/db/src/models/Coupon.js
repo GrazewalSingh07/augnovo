@@ -1,0 +1,26 @@
+const { mongoose } = require('../connection');
+
+const couponSchema = new mongoose.Schema({
+  code:        { type: String, required: true, unique: true, uppercase: true, trim: true },
+  description: { type: String, default: '' },
+
+  // 'percentage' = % off, 'fixed' = $ off flat
+  type:        { type: String, enum: ['percentage', 'fixed'], required: true },
+  value:       { type: Number, required: true },  // 20 = 20% or $20
+
+  maxUses:     { type: Number, default: null },    // null = unlimited
+  usedCount:   { type: Number, default: 0 },
+
+  // Which plan slugs this applies to — empty array means all plans
+  appliesTo:   [{ type: String }],
+
+  isActive:    { type: Boolean, default: true },
+  expiresAt:   { type: Date, default: null },
+
+  // Track per-user usage to prevent double-dipping
+  usedBy:      [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+}, { timestamps: true });
+
+couponSchema.index({ code: 1 });
+
+module.exports = mongoose.models.Coupon || mongoose.model('Coupon', couponSchema);

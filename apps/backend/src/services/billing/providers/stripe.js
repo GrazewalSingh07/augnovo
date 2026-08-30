@@ -40,7 +40,7 @@ class StripeProvider extends PaymentProvider {
 
   // ── Checkout (new subscription or upgrade/downgrade) ─────────────────────────
 
-  async createCheckoutSession(userId, planId, interval = 'monthly') {
+  async createCheckoutSession(userId, planId, interval = 'monthly', couponId = null) {
     if (!stripe) throw Object.assign(new Error('Stripe not configured'), { status: 500 });
 
     const [user, plan] = await Promise.all([User.findById(userId), Plan.findById(planId)]);
@@ -160,14 +160,39 @@ class StripeProvider extends PaymentProvider {
     }
 
     // ── New subscription ─────────────────────────────────────────────────────
-    const stripeSub = await stripe.subscriptions.create({
+    // Apply coupon discount via a Stripe coupon if provided
+    let stripeCouponId = null;
+    if (couponId) {
+      const { Coupon } = require('@augnovo/db');
+      const coupon = await Coupon.findById(couponId);
+      if (coupon?.isActive) {
+        const stripeCoupon = await stripe.coupons.create({
+          ...(coupon.type === 'percentage'
+            ? { percent_off: coupon.value }
+            : { amount_off: Math.round(coupon.value * 100), currency: 'usd' }),
+          duration: 'once',
+          name: coupon.code,
+        });
+        stripeCouponId = stripeCoupon.id;
+        // Mark coupon as used
+        await Coupon.findByIdAndUpdate(couponId, {
+          $inc: { usedCount: 1 },
+          $addToSet: { usedBy: userId },
+        });
+      }
+    }
+
+    const subParams = {
       customer: customerId,
       items: [{ price: priceId }],
       payment_behavior: 'default_incomplete',
       payment_settings: { save_default_payment_method: 'on_subscription' },
       expand: ['latest_invoice.payment_intent'],
       metadata: { userId: userId.toString(), planId: planId.toString(), interval },
-    });
+    };
+    if (stripeCouponId) subParams.discounts = [{ coupon: stripeCouponId }];
+
+    const stripeSub = await stripe.subscriptions.create(subParams);
 
     return {
       provider: this.name,

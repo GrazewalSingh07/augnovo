@@ -27,8 +27,8 @@ router.get('/subscription', async (req, res) => {
 // Returns provider-specific checkout data.
 // Response always includes `provider` so the frontend renders the right UI.
 router.post('/checkout', async (req, res) => {
-  const { planId, interval } = req.body;
-  const result = await billing.createCheckoutSession(req.user.id, planId, interval);
+  const { planId, interval, couponId } = req.body;
+  const result = await billing.createCheckoutSession(req.user.id, planId, interval, couponId || null);
   res.json(result);
 });
 
@@ -83,6 +83,47 @@ router.get('/payments', async (req, res) => {
 router.post('/buy-credits', async (req, res) => {
   const result = await billing.buyCredits(req.user.id);
   res.json(result);
+});
+
+// Validate a coupon code server-side and return discount info
+router.post('/validate-coupon', async (req, res) => {
+  const { code, planId } = req.body;
+  if (!code || !planId) return res.status(400).json({ message: 'code and planId required' });
+
+  const { Coupon, Plan } = require('@augnovo/db');
+  const coupon = await Coupon.findOne({ code: code.toUpperCase().trim(), isActive: true });
+  if (!coupon) return res.status(404).json({ message: 'Invalid or expired coupon code' });
+
+  if (coupon.expiresAt && coupon.expiresAt < new Date())
+    return res.status(400).json({ message: 'This coupon has expired' });
+  if (coupon.maxUses !== null && coupon.usedCount >= coupon.maxUses)
+    return res.status(400).json({ message: 'This coupon has reached its usage limit' });
+  if (coupon.usedBy.includes(req.user._id))
+    return res.status(400).json({ message: 'You have already used this coupon' });
+
+  const plan = await Plan.findById(planId).lean();
+  if (!plan) return res.status(404).json({ message: 'Plan not found' });
+
+  if (coupon.appliesTo.length > 0 && !coupon.appliesTo.includes(plan.slug))
+    return res.status(400).json({ message: `This coupon only applies to: ${coupon.appliesTo.join(', ')}` });
+
+  const originalPrice = plan.price;
+  const discountAmount = coupon.type === 'percentage'
+    ? Math.round(originalPrice * coupon.value / 100 * 100) / 100
+    : Math.min(coupon.value, originalPrice);
+  const finalPrice = Math.max(0, originalPrice - discountAmount);
+
+  res.json({
+    valid: true,
+    couponId: coupon._id,
+    code: coupon.code,
+    description: coupon.description,
+    type: coupon.type,
+    value: coupon.value,
+    originalPrice,
+    discountAmount,
+    finalPrice,
+  });
 });
 
 router.get('/token-usage', async (req, res) => {

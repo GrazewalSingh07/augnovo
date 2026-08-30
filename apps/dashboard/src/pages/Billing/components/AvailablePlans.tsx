@@ -63,7 +63,6 @@ export default function AvailablePlans() {
               `${plan.limits?.knowledgeSources > 99999 ? 'Unlimited' : plan.limits?.knowledgeSources} knowledge sources`,
               `${fmtStorage(plan.limits?.storageMB)} storage`,
               `${plan.limits?.teamMembers > 99999 ? 'Unlimited' : plan.limits?.teamMembers} team member${plan.limits?.teamMembers === 1 ? '' : 's'}`,
-              `${plan.features?.model === 'sonnet' ? 'Sonnet' : 'Haiku'} AI model`,
               ...(plan.features?.analytics !== 'none' ? [`${plan.features.analytics.charAt(0).toUpperCase() + plan.features.analytics.slice(1)} analytics`] : []),
               ...(plan.features?.support !== 'community' ? [`${plan.features.support.charAt(0).toUpperCase() + plan.features.support.slice(1)} support`] : []),
               ...(plan.features?.customBranding ? ['Custom branding'] : []),

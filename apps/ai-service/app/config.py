@@ -24,6 +24,10 @@ NAVIGATION_MODEL = os.getenv("NAVIGATION_MODEL", "openrouter/anthropic/claude-ha
 # per-request override based on the user's plan tier (Plan.features.model).
 CHAT_MODEL_DEFAULT = os.getenv("CHAT_MODEL", "openrouter/anthropic/claude-haiku-4.5")
 
+# Guard model — cheap fast model that validates the draft answer before it
+# reaches the customer. Haiku is intentional: it only needs to classify, not generate.
+GUARD_MODEL = os.getenv("GUARD_MODEL", "openrouter/anthropic/claude-haiku-4.5")
+
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "")
 WORKSPACE_ROOT = Path(os.getenv("WORKSPACE_ROOT", "./workspaces"))
 

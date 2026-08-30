@@ -1,7 +1,9 @@
+import asyncio
 import json
 import logging
 import litellm
 from app.config import NAVIGATION_MODEL, CHAT_MODEL_DEFAULT
+from app.services.guard import validate_response
 from app.services.indexer import get_client
 from app.services.conversation import get_relevant_history, add_exchange
 from app.services.condb_store import query_tree as condb_query
@@ -248,10 +250,12 @@ async def chat_stream(
             ],
         }
 
-    # Stream the final answer — capture exact tokens from final chunk
+    # Generate the full answer first (non-streaming internally), then guard it,
+    # then re-stream word-by-word to the caller. The customer sees a typing
+    # indicator while we collect + validate, then words appear progressively.
     full_answer = ""
+    answer_model = chat_model or CHAT_MODEL_DEFAULT
     try:
-        answer_model = chat_model or CHAT_MODEL_DEFAULT
         stream_response = await litellm.acompletion(
             model=answer_model,
             messages=messages,
@@ -260,24 +264,29 @@ async def chat_stream(
             stream_options={"include_usage": True},
         )
         async for chunk in stream_response:
-            # Content chunks
             if chunk.choices and chunk.choices[0].delta and chunk.choices[0].delta.content:
                 full_answer += chunk.choices[0].delta.content
-                yield chunk.choices[0].delta.content
-
-            # Final usage chunk (empty choices, has usage)
             if hasattr(chunk, 'usage') and chunk.usage:
                 total_input_tokens += getattr(chunk.usage, 'prompt_tokens', 0) or 0
                 total_output_tokens += getattr(chunk.usage, 'completion_tokens', 0) or 0
     except Exception as e:
-        logger.error("LLM answer stream failed: %s", str(e))
+        logger.error("LLM answer generation failed: %s", str(e))
         yield "I'm having trouble responding right now. Please try again in a moment."
         return
+
+    # Run the guard on the buffered draft
+    validated = await validate_response(full_answer, bot_name=bot_name if 'bot_name' in dir() else "")
+
+    # Re-stream validated answer word-by-word so the client gets a typing effect
+    words = validated.split(" ")
+    for i, word in enumerate(words):
+        yield word if i == len(words) - 1 else word + " "
+        await asyncio.sleep(0)  # yield control to the event loop between words
 
     # Send exact token usage as final marker
     import json as _json
     yield f"\n[TOKENS]{_json.dumps({'input': total_input_tokens, 'output': total_output_tokens, 'total': total_input_tokens + total_output_tokens, 'model': answer_model})}"
 
-    # Save the exchange to CTree for future conversation memory
-    if full_answer:
-        add_exchange(bot_id, session_id, question, full_answer)
+    # Save the validated exchange to CTree for future conversation memory
+    if validated:
+        add_exchange(bot_id, session_id, question, validated)

@@ -79,6 +79,12 @@ router.get('/payments', async (req, res) => {
   res.json(payments);
 });
 
+// One-time credit top-up — returns a Stripe checkout URL
+router.post('/buy-credits', async (req, res) => {
+  const result = await billing.buyCredits(req.user.id);
+  res.json(result);
+});
+
 router.get('/token-usage', async (req, res) => {
   const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
   const userId = req.user._id;

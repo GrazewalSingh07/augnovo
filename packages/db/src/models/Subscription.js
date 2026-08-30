@@ -25,6 +25,11 @@ const subscriptionSchema = new mongoose.Schema({
   cancelledAt:         { type: Date, default: null },
   cancelAtPeriodEnd:   { type: Boolean, default: false },
 
+  // Extra credits purchased via one-time top-up — added to monthly allowance
+  bonusCredits:        { type: Number, default: 0 },
+  // Track whether 90% usage alert has been sent this billing period
+  creditAlert90Sent:   { type: Boolean, default: false },
+
   // Scheduled plan change (downgrade) — applied at next renewal via webhook
   pendingPlanChange: {
     planId:    { type: mongoose.Schema.Types.ObjectId, ref: 'Plan', default: null },

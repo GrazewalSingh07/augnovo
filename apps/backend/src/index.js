@@ -121,6 +121,17 @@ app.listen(PORT, () => {
     }
   });
 
+  // Daily 90% credit usage alert — runs at 9am UTC
+  cron.schedule('0 9 * * *', async () => {
+    try {
+      const billing = require('./services/billing');
+      await billing.sendCreditAlerts();
+      console.log('[cron] Credit alerts checked');
+    } catch (e) {
+      console.error('[cron] Credit alert failed:', e.message);
+    }
+  });
+
   // Seed bot templates (idempotent — skips if already populated)
   const { seedBotTemplates } = require('./seeds/botTemplates');
   seedBotTemplates().catch(e => console.error('[seed] Bot templates failed:', e.message));

@@ -113,13 +113,15 @@ const verifyMagicLink = async ({ token }) => {
   return { token: chatToken, email: link.email };
 };
 
-// Check if user has exceeded their credit limit
+// Check if user has exceeded their credit limit (includes bonus top-up credits)
 const checkTokenLimit = async (userId) => {
   const sub = await Subscription.findOne({ user: userId, status: 'active' }).populate('plan');
   if (!sub?.plan) return { allowed: true };
 
-  const limit = sub.plan.limits?.creditsPerMonth;
-  if (!limit || limit >= 999999999) return { allowed: true };
+  const planLimit = sub.plan.limits?.creditsPerMonth;
+  if (!planLimit || planLimit >= 999999999) return { allowed: true };
+
+  const totalLimit = planLimit + (sub.bonusCredits || 0);
 
   const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
   const usage = await TokenUsage.aggregate([
@@ -128,7 +130,7 @@ const checkTokenLimit = async (userId) => {
   ]);
   const used = usage[0]?.total || 0;
 
-  return { allowed: used < limit, used, limit, remaining: Math.max(0, limit - used) };
+  return { allowed: used < totalLimit, used, limit: totalLimit, planLimit, bonusCredits: sub.bonusCredits || 0, remaining: Math.max(0, totalLimit - used) };
 };
 
 const syncDocsWithAI = async (botId, docs) => {

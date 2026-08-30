@@ -76,3 +76,9 @@ export const useCancelPlanChange = () => {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['subscription'] }),
   });
 };
+
+export const useBuyCredits = () =>
+  useMutation({
+    mutationFn: () => api.post('/billing/buy-credits').then((r) => r.data),
+    onSuccess: (data) => { if (data.url) window.location.href = data.url; },
+  });

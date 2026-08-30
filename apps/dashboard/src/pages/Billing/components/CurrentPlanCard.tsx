@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { CreditCard, AlertTriangle, X, ArrowDownCircle } from 'lucide-react';
 import Badge from '@/components/ui/Badge';
 import ProgressBar from '@/components/ui/ProgressBar';
-import { useSubscription, usePaymentMethods, useCancelSubscription, useResumeSubscription, useTokenUsage, usePortal, useCancelPlanChange } from '@/hooks/queries';
+import { useSubscription, usePaymentMethods, useCancelSubscription, useResumeSubscription, useTokenUsage, usePortal, useCancelPlanChange, useBuyCredits } from '@/hooks/queries';
 import { fmtCreditCount } from '@/utils/formatters';
 import { CANCEL_REASONS } from '@/constants/settings';
 
@@ -14,6 +14,7 @@ export default function CurrentPlanCard() {
   const resume = useResumeSubscription();
   const portal = usePortal();
   const cancelPlanChange = useCancelPlanChange();
+  const buyCredits = useBuyCredits();
   const [showCancelModal, setShowCancelModal] = useState(false);
 
   const pending = sub?.pendingPlanChange?.planId ? sub.pendingPlanChange : null;
@@ -38,14 +39,20 @@ export default function CurrentPlanCard() {
 
   const plan = sub.plan;
   const tokensUsed = tokenUsage?.month?.credits || 0;
-  const tokensLimit = plan.limits?.creditsPerMonth || 0;
+  const planCredits = plan.limits?.creditsPerMonth || 0;
+  const bonusCredits = sub.bonusCredits || 0;
+  const tokensLimit = planCredits + bonusCredits;
   const tokensPercent = tokensLimit > 0 && tokensLimit < 999999 ? Math.round((tokensUsed / tokensLimit) * 100) : 0;
   const botsUsed = sub.usage?.bots || 0;
   const botsLimit = plan.limits?.bots || 0;
   const botsPercent = botsLimit > 0 && botsLimit < 999999 ? Math.round((botsUsed / botsLimit) * 100) : 0;
 
+  const creditLabel = bonusCredits > 0
+    ? `${fmtCreditCount(tokensLimit)} (${fmtCreditCount(planCredits)} + ${fmtCreditCount(bonusCredits)} bonus)`
+    : tokensLimit > 0 && tokensLimit < 999999 ? fmtCreditCount(tokensLimit) : 'Unlimited';
+
   const usage = [
-    { label: 'AI Credits', used: tokensUsed > 0 ? fmtCreditCount(tokensUsed) : '0', total: tokensLimit > 0 && tokensLimit < 999999 ? fmtCreditCount(tokensLimit) : 'Unlimited', percent: Math.min(tokensPercent, 100) },
+    { label: 'AI Credits', used: tokensUsed > 0 ? fmtCreditCount(tokensUsed) : '0', total: creditLabel, percent: Math.min(tokensPercent, 100) },
     { label: 'Bots', used: String(botsUsed), total: botsLimit > 99999 ? 'Unlimited' : String(botsLimit), percent: Math.min(botsPercent, 100) },
   ];
 
@@ -128,7 +135,7 @@ export default function CurrentPlanCard() {
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 md:gap-4">
             {usage.map((item) => (
-              <div key={item.label} className="bg-surface border border-border rounded-xl p-4">
+              <div key={item.label} className={`bg-surface border rounded-xl p-4 ${item.label === 'AI Credits' && tokensPercent >= 90 ? 'border-yellow-500/40' : 'border-border'}`}>
                 <div className="flex items-center justify-between mb-3">
                   <span className="text-muted text-xs font-medium">{item.label}</span>
                   <span className="text-muted text-xs">{item.used} / {item.total}</span>
@@ -137,6 +144,23 @@ export default function CurrentPlanCard() {
               </div>
             ))}
           </div>
+
+          {/* 90%+ credit warning + buy button */}
+          {tokensPercent >= 90 && tokensLimit < 999999 && (
+            <div className="mt-3 flex items-center justify-between gap-3 bg-yellow-500/10 border border-yellow-500/30 rounded-xl px-4 py-3">
+              <div className="flex items-center gap-2">
+                <AlertTriangle size={14} className="text-yellow-400 shrink-0" />
+                <span className="text-yellow-300 text-xs">You've used {tokensPercent}% of your credits this month.</span>
+              </div>
+              <button
+                onClick={() => buyCredits.mutate()}
+                disabled={buyCredits.isPending}
+                className="shrink-0 bg-yellow-400/20 hover:bg-yellow-400/30 text-yellow-300 text-xs font-medium px-3 py-1.5 rounded-lg transition-colors disabled:opacity-50"
+              >
+                {buyCredits.isPending ? 'Loading...' : 'Buy 1,000 credits — $50'}
+              </button>
+            </div>
+          )}
 
           {/* Per-bot token breakdown */}
           {tokenUsage?.perBot?.length > 0 && (
@@ -156,6 +180,19 @@ export default function CurrentPlanCard() {
             </div>
           )}
         </div>
+
+        {/* Buy credits — available on any paid plan */}
+        {!plan.isFree && tokensPercent < 90 && (
+          <div className="flex justify-end">
+            <button
+              onClick={() => buyCredits.mutate()}
+              disabled={buyCredits.isPending}
+              className="text-xs text-muted hover:text-white transition-colors disabled:opacity-50"
+            >
+              {buyCredits.isPending ? 'Loading...' : '+ Buy more credits ($50 for 1,000)'}
+            </button>
+          </div>
+        )}
 
         {/* Payment method — only for paid plans */}
         {!plan.isFree && defaultCard && (

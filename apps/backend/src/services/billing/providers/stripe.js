@@ -348,6 +348,8 @@ class StripeProvider extends PaymentProvider {
         await this._onPaymentSucceeded(event.data.object); break;
       case 'invoice.payment_failed':
         await this._onPaymentFailed(event.data.object); break;
+      case 'checkout.session.completed':
+        await this._onCheckoutCompleted(event.data.object); break;
     }
   }
 
@@ -441,6 +443,8 @@ class StripeProvider extends PaymentProvider {
     sub.status = 'active';
     sub.currentPeriodStart = new Date(stripeSub.current_period_start * 1000);
     sub.currentPeriodEnd = new Date(stripeSub.current_period_end * 1000);
+    sub.creditAlert90Sent = false;  // reset alert for new billing period
+    sub.bonusCredits = 0;           // bonus credits reset each period
     await sub.save();
     invalidateEntitlements(sub.user);
 
@@ -536,6 +540,117 @@ class StripeProvider extends PaymentProvider {
         <div style="font-family:system-ui,-apple-system,sans-serif;max-width:520px;margin:0 auto;padding:32px 20px;color:#1a1a2e;">
           <h2 style="margin:0 0 16px 0;font-size:18px;">${t.subject}</h2>
           ${t.body}
+        </div>
+      `,
+    });
+  }
+
+  // ── Credit top-up checkout ────────────────────────────────────────────────────
+
+  async buyCredits(userId) {
+    if (!stripe) throw Object.assign(new Error('Stripe not configured'), { status: 500 });
+    const user = await User.findById(userId);
+    if (!user) throw Object.assign(new Error('User not found'), { status: 404 });
+    const customerId = await this._ensureCustomer(user, userId);
+
+    const session = await stripe.checkout.sessions.create({
+      customer: customerId,
+      payment_method_types: ['card'],
+      mode: 'payment',
+      line_items: [{ price: 'price_1UA9HcEBrFqX7k8d2rV1Vjht', quantity: 1 }],
+      success_url: `${DASHBOARD_URL || 'https://app.augnovo.com'}/billing?credits=success`,
+      cancel_url:  `${DASHBOARD_URL || 'https://app.augnovo.com'}/billing`,
+      metadata: { userId: userId.toString(), type: 'credit_topup', credits: '1000' },
+    });
+
+    return { url: session.url };
+  }
+
+  async _onCheckoutCompleted(session) {
+    if (session.metadata?.type !== 'credit_topup') return;
+    const { userId, credits } = session.metadata;
+    if (!userId || !credits) return;
+
+    const creditsToAdd = parseInt(credits, 10);
+    await Subscription.findOneAndUpdate(
+      { user: userId, status: 'active' },
+      { $inc: { bonusCredits: creditsToAdd } },
+    );
+
+    await Payment.create({
+      user: userId,
+      amount: session.amount_total,
+      amountUsd: session.amount_total / 100,
+      currency: session.currency,
+      status: 'succeeded',
+      stripe: { paymentIntentId: session.payment_intent, invoiceId: null },
+      description: `Credit top-up — ${creditsToAdd.toLocaleString()} credits`,
+    });
+
+    this._sendCreditTopupEmail(userId, creditsToAdd).catch(() => {});
+  }
+
+  async _sendCreditTopupEmail(userId, credits) {
+    const user = await User.findById(userId).select('email name').lean();
+    if (!user?.email) return;
+    const portalUrl = DASHBOARD_URL ? `${DASHBOARD_URL}/billing` : 'https://app.augnovo.com/billing';
+    await sendEmail({
+      to: user.email,
+      subject: `${credits.toLocaleString()} credits added to your Augnovo account`,
+      html: `
+        <div style="font-family:system-ui,-apple-system,sans-serif;max-width:520px;margin:0 auto;padding:32px 20px;color:#1a1a2e;">
+          <h2 style="margin:0 0 16px 0;font-size:18px;">Credits added successfully</h2>
+          <p>Hi ${user.name || 'there'},</p>
+          <p><strong>${credits.toLocaleString()} credits</strong> have been added to your account and are available immediately.</p>
+          <p><a href="${portalUrl}" style="color:#7C3AED;">View your billing →</a></p>
+        </div>
+      `,
+    });
+  }
+
+  // ── 90% credit usage alert ─────────────────────────────────────────────────────
+
+  async sendCreditAlerts() {
+    const { TokenUsage } = require('@augnovo/db');
+    const subs = await Subscription.find({ status: 'active', creditAlert90Sent: false }).populate('plan');
+    const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+
+    for (const sub of subs) {
+      const planLimit = sub.plan?.limits?.creditsPerMonth;
+      if (!planLimit || planLimit >= 999999999) continue;
+      const totalLimit = planLimit + (sub.bonusCredits || 0);
+
+      const usage = await TokenUsage.aggregate([
+        { $match: { user: sub.user, createdAt: { $gte: monthStart } } },
+        { $group: { _id: null, total: { $sum: '$credits' } } },
+      ]);
+      const used = usage[0]?.total || 0;
+
+      if (used / totalLimit >= 0.9) {
+        await sub.updateOne({ creditAlert90Sent: true });
+        this._sendCreditAlertEmail(sub.user, used, totalLimit).catch(() => {});
+      }
+    }
+  }
+
+  async _sendCreditAlertEmail(userId, used, limit) {
+    const user = await User.findById(userId).select('email name').lean();
+    if (!user?.email) return;
+    const portalUrl = DASHBOARD_URL ? `${DASHBOARD_URL}/billing` : 'https://app.augnovo.com/billing';
+    const pct = Math.round((used / limit) * 100);
+    await sendEmail({
+      to: user.email,
+      subject: `You've used ${pct}% of your Augnovo credits this month`,
+      html: `
+        <div style="font-family:system-ui,-apple-system,sans-serif;max-width:520px;margin:0 auto;padding:32px 20px;color:#1a1a2e;">
+          <h2 style="margin:0 0 16px 0;font-size:18px;">You're running low on credits</h2>
+          <p>Hi ${user.name || 'there'},</p>
+          <p>You've used <strong>${used.toLocaleString()} of ${limit.toLocaleString()} credits</strong> (${pct}%) this month.</p>
+          <p>When you run out, your chatbots will stop responding to visitors.</p>
+          <p style="margin-top:20px;">
+            <a href="${portalUrl}?buy=credits" style="background:#7C3AED;color:#fff;padding:10px 20px;border-radius:8px;text-decoration:none;font-weight:600;">Buy more credits — $50 for 1,000</a>
+          </p>
+          <p style="margin-top:12px;font-size:13px;color:#666;">Or <a href="${portalUrl}" style="color:#7C3AED;">upgrade your plan</a> for a higher monthly allowance.</p>
         </div>
       `,
     });

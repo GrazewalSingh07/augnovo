@@ -14,7 +14,7 @@ EC2_AZ="us-east-1a"
 EC2_HOST="ec2-100-60-71-105.compute-1.amazonaws.com"
 ECR="203320211923.dkr.ecr.us-east-1.amazonaws.com"
 REGION="us-east-1"
-KEY_FILE="/tmp/ec2_deploy_key"
+KEY_FILE="/tmp/ec2_temp_key"
 
 # ── SSH helper ────────────────────────────────────────────────────────────────
 ec2_ssh() {

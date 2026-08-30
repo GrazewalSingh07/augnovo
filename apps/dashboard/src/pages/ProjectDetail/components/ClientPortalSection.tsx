@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Link2, Plus, Copy, Trash2, Check, ExternalLink } from 'lucide-react';
+import { Link2, Plus, Copy, Trash2, Check, ExternalLink, Lock } from 'lucide-react';
 import api from '@/services/client';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
@@ -8,6 +8,7 @@ import Modal from '@/components/ui/Modal';
 import Badge from '@/components/ui/Badge';
 import { useToast } from '@/components/ui/Toast';
 import { formatDate } from '@/utils/formatters';
+import { useEntitlements } from '@/hooks/useEntitlements';
 
 interface PortalLink {
   _id: string;
@@ -24,10 +25,31 @@ interface Props {
 }
 
 export default function ClientPortalSection({ projectId }: Props) {
+  const { can, promptUpgrade } = useEntitlements();
   const [showCreate, setShowCreate] = useState(false);
   const [linkName, setLinkName] = useState('');
   const [expiresAt, setExpiresAt] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  if (!can('clientPortal')) {
+    return (
+      <div className="rounded-2xl border border-border bg-card p-6 flex flex-col items-center gap-3 text-center">
+        <div className="w-10 h-10 rounded-full bg-accent/10 flex items-center justify-center">
+          <Lock size={18} className="text-accent" />
+        </div>
+        <div>
+          <p className="text-white font-medium text-sm">Client Portal</p>
+          <p className="text-muted text-xs mt-1">Available on Pro and Business plans</p>
+        </div>
+        <button
+          onClick={() => promptUpgrade({ feature: 'clientPortal' })}
+          className="text-xs text-accent hover:underline mt-1"
+        >
+          Upgrade to unlock →
+        </button>
+      </div>
+    );
+  }
   const queryClient = useQueryClient();
   const { toast, confirm } = useToast();
 

@@ -102,6 +102,7 @@ export default function EmbedPage() {
 
   useEffect(() => {
     const handler = (e: MessageEvent) => {
+      if (e.data?.type === 'augnovo:open') { setIsOpen(true); return; }
       if (e.data?.type !== 'augnovo:init') return;
       const key = e.data.key;
       const parentOrigin = e.data.origin || '';

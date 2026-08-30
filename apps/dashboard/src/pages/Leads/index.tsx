@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Mail, Phone, User, MessageSquare, ChevronLeft, ChevronRight, Bot } from 'lucide-react';
+import { Mail, Phone, User, MessageSquare, ChevronLeft, ChevronRight, Bot, Lock } from 'lucide-react';
 import api from '@/services/client';
+import { useEntitlements } from '@/hooks/useEntitlements';
 
 interface Lead {
   _id: string;
@@ -29,11 +30,40 @@ function fieldValue(fields: Record<string, string>, ...keys: string[]) {
 
 export default function Leads() {
   const [page, setPage] = useState(1);
+  const { can, promptUpgrade } = useEntitlements();
+  const hasLeads = can('analytics');
 
   const { data, isLoading } = useQuery<LeadsResponse>({
     queryKey: ['leads-all', page],
     queryFn: () => api.get(`/bots/leads/all?page=${page}&limit=50`).then(r => r.data),
+    enabled: hasLeads,
   });
+
+  if (!hasLeads) {
+    return (
+      <div className="px-4 md:px-7 py-4 md:py-6 flex flex-col gap-6">
+        <div>
+          <h1 className="text-white text-xl font-bold">Leads</h1>
+          <p className="text-muted text-sm mt-1">Contact details submitted by visitors across all your bots.</p>
+        </div>
+        <div className="bg-card border border-border rounded-xl p-12 flex flex-col items-center gap-4 text-center">
+          <div className="w-12 h-12 rounded-full bg-accent/10 flex items-center justify-center">
+            <Lock size={20} className="text-accent" />
+          </div>
+          <div>
+            <p className="text-white font-semibold">Leads is a paid feature</p>
+            <p className="text-muted text-sm mt-1">Upgrade to Starter or above to collect and view leads from your bots.</p>
+          </div>
+          <button
+            onClick={() => promptUpgrade({ feature: 'analytics' })}
+            className="mt-1 bg-accent hover:bg-accent/90 text-white px-5 py-2 rounded-xl text-sm font-medium transition-colors"
+          >
+            Upgrade plan
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   const leads = data?.leads ?? [];
 

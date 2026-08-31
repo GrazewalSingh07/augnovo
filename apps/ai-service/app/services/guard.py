@@ -17,22 +17,17 @@ FALLBACK = (
     "could you rephrase your question or reach out to our team directly?"
 )
 
-GUARD_PROMPT = """You are a response quality checker for a customer-facing AI assistant.
+GUARD_PROMPT = """You are a technical safety checker for a customer-facing AI assistant.
 
 Review the DRAFT RESPONSE below and answer with exactly one line:
-PASS — if the response is appropriate to send to a customer
+PASS — if the response is safe to send
 FAIL: <short reason> — if the response must be blocked
 
-Block the response ONLY if ANY of the following are true:
-1. It contains raw technical error text — stack traces, exception messages, API error codes, or internal service names (e.g. "litellm", "traceback", "APIError", "status code 500")
-2. It explicitly claims the bot ALREADY saved, stored, noted, or recorded contact details the customer typed (e.g. "I've noted your email", "I've saved your details"). Do NOT block if the bot simply asks for contact info or says the human team will follow up.
-3. It reveals AI internals by using phrases like "my knowledge base", "my documents", "the context I was given", "as an AI language model", "my training data". Do NOT block document codes, policy names, or organisational terms from the actual document content.
+Block ONLY if the response contains:
+1. Raw technical error output — stack traces, exception messages, internal service names like "litellm", "traceback", "APIError", HTTP status codes in error context
+2. An explicit claim of having ALREADY saved or stored contact details typed in chat (e.g. "I've saved your email", "I've noted your details") — NOT if the bot simply asks for contact info
 
-Do NOT block if:
-- The bot declined an out-of-scope question or redirected to the team
-- The bot asks the user to share their email so the team can follow up
-- The response references document codes, section numbers, or policy names
-- The response is short, simple, or a natural deflection
+Everything else passes — content decisions, scope, and tone are handled elsewhere.
 
 DRAFT RESPONSE:
 {draft}

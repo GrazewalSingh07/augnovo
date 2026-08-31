@@ -11,8 +11,7 @@ set -e
 
 EC2_ID="i-09db3417686c9c6dc"
 EC2_AZ="us-east-1a"
-EC2_IP=$(aws ec2 describe-instances --instance-ids $EC2_ID --region us-east-1 \
-  --query 'Reservations[0].Instances[0].PublicIpAddress' --output text)
+EC2_IP="44.205.231.170"  # Elastic IP — permanent, survives restarts
 ECR="203320211923.dkr.ecr.us-east-1.amazonaws.com"
 REGION="us-east-1"
 KEY_FILE="/tmp/ec2_temp_key"

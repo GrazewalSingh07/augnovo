@@ -3,7 +3,7 @@ services:
     image: 203320211923.dkr.ecr.us-east-1.amazonaws.com/augnovo-backend:latest
     container_name: augnovo-backend
     ports:
-      - "4000:4000"
+      - "80:4000"
     env_file:
       - .env
     environment:

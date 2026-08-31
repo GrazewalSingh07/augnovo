@@ -9,10 +9,8 @@ env:
   ECR_REGISTRY: 203320211923.dkr.ecr.us-east-1.amazonaws.com
 
 jobs:
-  # ── Build backend image, push to ECR ─────────────────────────────
-  # arm64 only — EC2 runs a t4g.small (Graviton), no need for amd64.
-  build-backend:
-    runs-on: ubuntu-latest
+  deploy:
+    runs-on: self-hosted
     environment: Production
     steps:
       - uses: actions/checkout@v4
@@ -25,223 +23,67 @@ jobs:
           aws-region: ${{ env.AWS_REGION }}
 
       - name: Login to ECR
-        uses: aws-actions/amazon-ecr-login@v2
-
-      - uses: docker/setup-qemu-action@v3
-      - uses: docker/setup-buildx-action@v3
-
-      - name: Build & push backend image (arm64)
         run: |
-          docker buildx build \
+          aws ecr get-login-password --region $AWS_REGION | \
+            docker login --username AWS --password-stdin $ECR_REGISTRY
+
+      # ── Backend ─────────────────────────────────────────────────────────────
+      - name: Build & push backend
+        run: |
+          docker build \
+            --cache-from $ECR_REGISTRY/augnovo-backend:latest \
             --platform linux/arm64 \
             -t $ECR_REGISTRY/augnovo-backend:latest \
-            -t $ECR_REGISTRY/augnovo-backend:${{ github.sha }} \
             -f apps/backend/Dockerfile \
-            --push \
             .
+          docker push $ECR_REGISTRY/augnovo-backend:latest
 
-  # ── Build AI service image, push to ECR ──────────────────────────
-  build-ai-service:
-    runs-on: ubuntu-latest
-    environment: Production
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: ${{ env.AWS_REGION }}
-
-      - name: Login to ECR
-        uses: aws-actions/amazon-ecr-login@v2
-
-      - uses: docker/setup-qemu-action@v3
-      - uses: docker/setup-buildx-action@v3
-
-      - name: Build & push AI service image (arm64)
+      # ── AI service ──────────────────────────────────────────────────────────
+      - name: Build & push AI service
         run: |
-          docker buildx build \
+          docker build \
+            --cache-from $ECR_REGISTRY/augnovo-ai-service:latest \
             --platform linux/arm64 \
             -t $ECR_REGISTRY/augnovo-ai-service:latest \
-            -t $ECR_REGISTRY/augnovo-ai-service:${{ github.sha }} \
             -f apps/ai-service/Dockerfile \
-            --push \
             .
+          docker push $ECR_REGISTRY/augnovo-ai-service:latest
 
-  # ── SSH into EC2, pull latest images, restart containers ────────
-  # Runs once all three images are pushed. Uses instance IAM role for ECR
-  # auth on the EC2 side (no long-lived creds).
-  deploy-ec2:
-    needs: [build-backend, build-ai-service]
-    runs-on: ubuntu-latest
-    environment: Production
-    steps:
-      - uses: actions/checkout@v4
+      # ── Internal backend ─────────────────────────────────────────────────
+      - name: Build & push internal backend
+        run: |
+          docker build \
+            --cache-from $ECR_REGISTRY/augnovo-internal-backend:latest \
+            --platform linux/arm64 \
+            -t $ECR_REGISTRY/augnovo-internal-backend:latest \
+            -f apps/internal/backend/Dockerfile \
+            .
+          docker push $ECR_REGISTRY/augnovo-internal-backend:latest
 
-      - name: Copy compose file to EC2
-        uses: appleboy/scp-action@v0.1.7
-        with:
-          host: ${{ secrets.EC2_HOST }}
-          username: ec2-user
-          key: ${{ secrets.EC2_SSH_KEY }}
-          source: docker-compose.prod.yml
-          target: ~/augnovo/
+      # ── Restart all services ─────────────────────────────────────────────
+      - name: Pull new images & restart
+        run: |
+          cp docker-compose.prod.yml ~/augnovo/docker-compose.yml
+          cd ~/augnovo
+          docker-compose pull
+          docker-compose up -d --no-build
+          sleep 5
+          curl -s -o /dev/null -w 'Backend: %{http_code}\n' http://localhost/api/billing/plans
+          curl -s -o /dev/null -w 'AI service: %{http_code}\n' http://localhost:8000/
 
-      - name: Pull + restart on EC2
-        uses: appleboy/ssh-action@v1
-        with:
-          host: ${{ secrets.EC2_HOST }}
-          username: ec2-user
-          key: ${{ secrets.EC2_SSH_KEY }}
-          script: |
-            set -e
-            aws ecr get-login-password --region us-east-1 | \
-              docker login --username AWS --password-stdin 203320211923.dkr.ecr.us-east-1.amazonaws.com
-            cd ~/augnovo
-            cp docker-compose.prod.yml docker-compose.yml
-            docker-compose pull
-            docker-compose up -d
-            docker image prune -f
-            echo "✅ Deploy complete"
-            docker-compose ps
-
-  # ── Deploy dashboard to S3 ─────────────────────────────────────────
-  deploy-dashboard:
-    runs-on: ubuntu-latest
-    environment: Production
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: npm
-
-      - run: npm ci
-
+      # ── Dashboard ────────────────────────────────────────────────────────
       - name: Build dashboard
-        run: npm run build --workspace=apps/dashboard
+        run: npm ci && npm run build --workspace=apps/dashboard
         env:
           VITE_API_URL: ${{ secrets.VITE_API_URL }}
           VITE_STRIPE_PUBLIC_KEY: ${{ secrets.VITE_STRIPE_PUBLIC_KEY }}
 
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: ${{ env.AWS_REGION }}
-
-      - name: Sync to S3
-        run: aws s3 sync apps/dashboard/dist s3://${{ vars.DASHBOARD_S3_BUCKET || 'augnovo-dashboard' }} --delete
-
-      - name: Invalidate CloudFront cache
-        run: aws cloudfront create-invalidation --distribution-id E2RXMYYIM8V4GK --paths "/*"
-
-  # ── Build & push internal admin backend image ────────────────────
-  # Not deployed anywhere yet. Image stays in ECR for future use.
-  build-internal-backend:
-    runs-on: ubuntu-latest
-    environment: Production
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: ${{ env.AWS_REGION }}
-
-      - name: Login to ECR
-        uses: aws-actions/amazon-ecr-login@v2
-
-      - uses: docker/setup-qemu-action@v3
-      - uses: docker/setup-buildx-action@v3
-
-      - name: Build & push internal-backend image (arm64)
+      - name: Sync dashboard to S3
         run: |
-          docker buildx build \
-            --platform linux/arm64 \
-            -t $ECR_REGISTRY/augnovo-internal-backend:latest \
-            -t $ECR_REGISTRY/augnovo-internal-backend:${{ github.sha }} \
-            -f apps/internal/backend/Dockerfile \
-            --push \
-            .
+          aws s3 sync apps/dashboard/dist s3://augnovo-dashboard --delete
+          aws cloudfront create-invalidation --distribution-id E2RXMYYIM8V4GK --paths "/*"
 
-  # ── Deploy internal admin dashboard to S3 + CloudFront ───────────
-  deploy-internal-dashboard:
-    runs-on: ubuntu-latest
-    environment: Production
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: npm
-
-      - run: npm ci
-
-      - name: Build internal dashboard
-        run: npm run build --workspace=apps/internal/dashboard
-        env:
-          VITE_API_URL: ${{ secrets.VITE_INTERNAL_API_URL }}
-
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: ${{ env.AWS_REGION }}
-
-      - name: Sync to S3
-        run: |
-          if [ -n "${{ vars.INTERNAL_DASHBOARD_S3_BUCKET }}" ]; then
-            aws s3 sync apps/internal/dashboard/dist s3://${{ vars.INTERNAL_DASHBOARD_S3_BUCKET }} --delete
-          else
-            echo "INTERNAL_DASHBOARD_S3_BUCKET var not set — skipping sync. Create bucket + set the var."
-          fi
-
-      - name: Invalidate CloudFront cache
-        run: |
-          if [ -n "${{ vars.INTERNAL_DASHBOARD_CLOUDFRONT_ID }}" ]; then
-            aws cloudfront create-invalidation --distribution-id ${{ vars.INTERNAL_DASHBOARD_CLOUDFRONT_ID }} --paths "/*"
-          else
-            echo "INTERNAL_DASHBOARD_CLOUDFRONT_ID var not set — skipping invalidation."
-          fi
-
-  # ── Deploy widget-host to S3 + CloudFront ────────────────────────
-  deploy-widget-host:
-    runs-on: ubuntu-latest
-    environment: Production
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: npm
-
-      - run: cd apps/widget-host && npm install
-
-      - name: Build widget-host
-        run: cd apps/widget-host && npm run build
-        env:
-          VITE_API_URL: ${{ secrets.VITE_API_URL }}
-          VITE_BASE_DOMAIN: chat.augnovo.com
-
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: ${{ env.AWS_REGION }}
-
-      - name: Sync to S3
-        run: aws s3 sync apps/widget-host/dist s3://${{ vars.WIDGET_S3_BUCKET || 'augnovo-widget-host' }} --delete
-
-      - name: Invalidate CloudFront cache
-        run: aws cloudfront create-invalidation --distribution-id E35DSXZ9LS5XR8 --paths "/*"
+      # ── Cleanup — keep disk free ─────────────────────────────────────────
+      - name: Prune build cache
+        if: always()
+        run: docker builder prune -af

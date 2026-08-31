@@ -1,101 +1,114 @@
 #!/bin/bash
-# Augnovo deployment script
+# Augnovo deployment script — images built locally, EC2 only pulls + runs
 # Usage:
-#   ./deploy.sh backend          — build + deploy backend to EC2
-#   ./deploy.sh internal         — build + deploy internal backend to EC2
-#   ./deploy.sh dashboard        — build + deploy dashboard to S3/CloudFront
+#   ./deploy.sh backend          — build + push backend, restart on EC2
+#   ./deploy.sh ai-service       — build + push AI service, restart on EC2
+#   ./deploy.sh internal         — build + push internal backend, restart on EC2
+#   ./deploy.sh dashboard        — build dashboard, push to S3/CloudFront
 #   ./deploy.sh all              — deploy everything
 
 set -e
 
 EC2_ID="i-09db3417686c9c6dc"
 EC2_AZ="us-east-1a"
-# Always fetch current IP/hostname from AWS — survives reboots and resizes
 EC2_IP=$(aws ec2 describe-instances --instance-ids $EC2_ID --region us-east-1 \
   --query 'Reservations[0].Instances[0].PublicIpAddress' --output text)
-EC2_HOST=$(aws ec2 describe-instances --instance-ids $EC2_ID --region us-east-1 \
-  --query 'Reservations[0].Instances[0].PublicDnsName' --output text)
 ECR="203320211923.dkr.ecr.us-east-1.amazonaws.com"
 REGION="us-east-1"
 KEY_FILE="/tmp/ec2_temp_key"
 
-# ── SSH helper ────────────────────────────────────────────────────────────────
-ec2_ssh() {
-  # Refresh Instance Connect key (60s window)
-  ssh-keygen -t rsa -b 2048 -f "$KEY_FILE" -N "" -q -y 2>/dev/null || true
-  aws ec2-instance-connect send-ssh-public-key \
-    --instance-id $EC2_ID --availability-zone $EC2_AZ \
-    --instance-os-user ec2-user \
-    --ssh-public-key "file://${KEY_FILE}.pub" \
-    --region $REGION --query 'Success' --output text > /dev/null
-  ssh -i "$KEY_FILE" -o StrictHostKeyChecking=no ec2-user@$EC2_IP "$@"
+# ── ECR login (local Mac) ─────────────────────────────────────────────────────
+ecr_login() {
+  aws ecr get-login-password --region $REGION | docker login --username AWS --password-stdin $ECR 2>&1 | tail -1
 }
 
-ec2_scp() {
+# ── SSH helpers ───────────────────────────────────────────────────────────────
+_refresh_key() {
   ssh-keygen -t rsa -b 2048 -f "$KEY_FILE" -N "" -q -y 2>/dev/null || true
   aws ec2-instance-connect send-ssh-public-key \
     --instance-id $EC2_ID --availability-zone $EC2_AZ \
     --instance-os-user ec2-user \
     --ssh-public-key "file://${KEY_FILE}.pub" \
     --region $REGION --query 'Success' --output text > /dev/null
-  scp -i "$KEY_FILE" -o StrictHostKeyChecking=no "$@"
+}
+
+ec2_ssh() { _refresh_key; ssh -i "$KEY_FILE" -o StrictHostKeyChecking=no ec2-user@$EC2_IP "$@"; }
+ec2_scp() { _refresh_key; scp -i "$KEY_FILE" -o StrictHostKeyChecking=no "$@"; }
+
+# ── Shared: copy compose file + ECR login on EC2 ─────────────────────────────
+ec2_update_compose() {
+  ec2_scp docker-compose.prod.yml ec2-user@$EC2_IP:~/augnovo/docker-compose.prod.yml
+  ec2_ssh "
+    aws ecr get-login-password --region $REGION | docker login --username AWS --password-stdin $ECR 2>&1 | tail -1
+    cd ~/augnovo && cp docker-compose.prod.yml docker-compose.yml
+  "
 }
 
 # ── Backend ───────────────────────────────────────────────────────────────────
 deploy_backend() {
-  echo "▶ Building backend..."
-  tar -czf /tmp/backend-src.tar.gz \
-    --exclude='node_modules' --exclude='.git' --exclude='dist' \
-    package.json package-lock.json packages/ apps/backend/
+  echo "▶ Building backend locally (arm64)..."
+  ecr_login
+  docker buildx build --platform linux/arm64 \
+    -t $ECR/augnovo-backend:latest \
+    -f apps/backend/Dockerfile \
+    --push \
+    .
 
-  echo "▶ Uploading to EC2..."
-  ec2_scp /tmp/backend-src.tar.gz ec2-user@$EC2_IP:/tmp/
-
-  echo "▶ Building image on EC2 and deploying..."
+  echo "▶ Restarting backend on EC2..."
+  ec2_update_compose
   ec2_ssh "
     set -e
-    aws ecr get-login-password --region $REGION | docker login --username AWS --password-stdin $ECR 2>&1 | tail -1
-    mkdir -p /tmp/backend-build && tar -xzf /tmp/backend-src.tar.gz -C /tmp/backend-build 2>/dev/null || true
-    cd /tmp/backend-build
-    docker build --platform linux/arm64 -t $ECR/augnovo-backend:latest -f apps/backend/Dockerfile . 2>&1 | tail -5
-    docker push $ECR/augnovo-backend:latest 2>&1 | tail -3
-    rm -rf /tmp/backend-build /tmp/backend-src.tar.gz
-    docker pull $ECR/augnovo-backend:latest 2>&1 | tail -1
-    HOST_IP=\$(hostname -I | awk '{print \$1}')
-    docker stop augnovo-backend && docker rm augnovo-backend
-    docker run -d --name augnovo-backend \
-      --env-file ~/augnovo/.env -e PORT=4000 -e AI_SERVICE_URL=http://\${HOST_IP}:8000 \
-      -p 80:4000 --restart unless-stopped $ECR/augnovo-backend:latest
-    sleep 3 && curl -s -o /dev/null -w 'Backend: %{http_code}\n' http://localhost/api/billing/plans
+    cd ~/augnovo
+    docker-compose pull backend 2>&1 | tail -2
+    docker-compose up -d --no-build backend
+    sleep 3
+    curl -s -o /dev/null -w 'Backend: %{http_code}\n' http://localhost/api/billing/plans
   "
   echo "✓ Backend deployed"
 }
 
-# ── Internal backend ──────────────────────────────────────────────────────────
-deploy_internal() {
-  echo "▶ Building internal backend..."
-  tar -czf /tmp/internal-src.tar.gz \
-    --exclude='node_modules' --exclude='.git' --exclude='dist' \
-    package.json package-lock.json packages/ apps/internal/backend/
+# ── AI service ────────────────────────────────────────────────────────────────
+deploy_ai_service() {
+  echo "▶ Building AI service locally (arm64)..."
+  ecr_login
+  docker buildx build --platform linux/arm64 \
+    -t $ECR/augnovo-ai-service:latest \
+    -f apps/ai-service/Dockerfile \
+    --push \
+    .
 
-  echo "▶ Uploading to EC2..."
-  ec2_scp /tmp/internal-src.tar.gz ec2-user@$EC2_IP:/tmp/
-
-  echo "▶ Building image on EC2 and deploying..."
+  echo "▶ Restarting AI service on EC2..."
+  ec2_update_compose
   ec2_ssh "
     set -e
-    aws ecr get-login-password --region $REGION | docker login --username AWS --password-stdin $ECR 2>&1 | tail -1
-    mkdir -p /tmp/internal-build && tar -xzf /tmp/internal-src.tar.gz -C /tmp/internal-build 2>/dev/null || true
-    cd /tmp/internal-build
-    docker build --platform linux/arm64 -t $ECR/augnovo-internal-backend:latest -f apps/internal/backend/Dockerfile . 2>&1 | tail -5
-    docker push $ECR/augnovo-internal-backend:latest 2>&1 | tail -3
-    rm -rf /tmp/internal-build /tmp/internal-src.tar.gz
-    docker pull $ECR/augnovo-internal-backend:latest 2>&1 | tail -1
-    docker stop augnovo-internal-backend && docker rm augnovo-internal-backend
-    docker run -d --name augnovo-internal-backend \
-      --env-file ~/augnovo/.env -e INTERNAL_PORT=4100 \
-      -p 8080:4100 --restart unless-stopped $ECR/augnovo-internal-backend:latest
-    sleep 3 && curl -s -o /dev/null -w 'Internal: %{http_code}\n' http://localhost:8080/api/plans
+    cd ~/augnovo
+    docker-compose pull ai-service 2>&1 | tail -2
+    docker-compose up -d --no-build ai-service
+    sleep 3
+    curl -s -o /dev/null -w 'AI service: %{http_code}\n' http://localhost:8000/
+  "
+  echo "✓ AI service deployed"
+}
+
+# ── Internal backend ──────────────────────────────────────────────────────────
+deploy_internal() {
+  echo "▶ Building internal backend locally (arm64)..."
+  ecr_login
+  docker buildx build --platform linux/arm64 \
+    -t $ECR/augnovo-internal-backend:latest \
+    -f apps/internal/backend/Dockerfile \
+    --push \
+    .
+
+  echo "▶ Restarting internal backend on EC2..."
+  ec2_update_compose
+  ec2_ssh "
+    set -e
+    cd ~/augnovo
+    docker-compose pull internal-backend 2>&1 | tail -2
+    docker-compose up -d --no-build internal-backend
+    sleep 3
+    curl -s -o /dev/null -w 'Internal: %{http_code}\n' http://localhost:4100/
   "
   echo "✓ Internal backend deployed"
 }
@@ -116,17 +129,19 @@ deploy_dashboard() {
 }
 
 # ── Main ──────────────────────────────────────────────────────────────────────
-case "${1:-all}" in
-  backend)   deploy_backend ;;
-  internal)  deploy_internal ;;
-  dashboard) deploy_dashboard ;;
+case "${1:-}" in
+  backend)    deploy_backend ;;
+  ai-service) deploy_ai_service ;;
+  internal)   deploy_internal ;;
+  dashboard)  deploy_dashboard ;;
   all)
     deploy_backend
+    deploy_ai_service
     deploy_internal
     deploy_dashboard
     ;;
   *)
-    echo "Usage: ./deploy.sh [backend|internal|dashboard|all]"
+    echo "Usage: ./deploy.sh [backend|ai-service|internal|dashboard|all]"
     exit 1
     ;;
 esac

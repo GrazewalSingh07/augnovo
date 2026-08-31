@@ -68,6 +68,9 @@ deploy_backend() {
 
 # ── Crawler ──────────────────────────────────────────────────────────────────
 deploy_crawler() {
+  echo "▶ Clearing local Docker cache before Playwright build..."
+  docker system prune -af --volumes 2>/dev/null || true
+
   echo "▶ Building crawler locally (arm64)..."
   ecr_login
   docker buildx build --platform linux/arm64 \

@@ -103,7 +103,7 @@ export default function ProjectDetail() {
       </Gate>
 
       {/* Team Members — gated */}
-      <Gate feature="teamEnabled" featureLabel="Team collaboration">
+      <Gate feature="teamEnabled" featureLabel="Team collaboration" mode="hide">
         <TeamSection projectId={id!} />
       </Gate>
 

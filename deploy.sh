@@ -67,6 +67,29 @@ deploy_backend() {
   echo "✓ Backend deployed"
 }
 
+# ── Crawler ──────────────────────────────────────────────────────────────────
+deploy_crawler() {
+  echo "▶ Building crawler locally (arm64)..."
+  ecr_login
+  docker buildx build --platform linux/arm64 \
+    -t $ECR/augnovo-crawler:latest \
+    -f apps/crawler/Dockerfile \
+    --push \
+    .
+
+  echo "▶ Restarting crawler on EC2..."
+  ec2_update_compose
+  ec2_ssh "
+    set -e
+    cd ~/augnovo
+    docker-compose pull crawler 2>&1 | tail -2
+    docker-compose up -d --no-build crawler
+    sleep 3
+    curl -s -o /dev/null -w 'Crawler: %{http_code}\n' http://localhost:8001/ || true
+  "
+  echo "✓ Crawler deployed"
+}
+
 # ── AI service ────────────────────────────────────────────────────────────────
 deploy_ai_service() {
   echo "▶ Building AI service locally (arm64)..."
@@ -146,6 +169,10 @@ case "${1:-}" in
     deploy_ai_service
     git_push
     ;;
+  crawler)
+    deploy_crawler
+    git_push
+    ;;
   internal)
     deploy_internal
     git_push
@@ -154,12 +181,13 @@ case "${1:-}" in
   all)
     deploy_backend
     deploy_ai_service
+    deploy_crawler
     deploy_internal
     deploy_dashboard
     git_push
     ;;
   *)
-    echo "Usage: ./deploy.sh [backend|ai-service|internal|dashboard|all]"
+    echo "Usage: ./deploy.sh [backend|ai-service|crawler|internal|dashboard|all]"
     exit 1
     ;;
 esac

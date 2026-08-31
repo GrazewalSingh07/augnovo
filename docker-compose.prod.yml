@@ -23,11 +23,19 @@ services:
     environment:
       - WORKSPACE_ROOT=/data/workspaces
       - LLM_MODEL=openrouter/google/gemini-2.5-flash
-      # Indexing is dominated by long sequential TOC generations — Flash
-      # generates output tokens much faster than Haiku for this bulk work
       - INDEXING_MODEL=openrouter/google/gemini-2.5-flash
+      - CRAWLER_URL=http://augnovo-crawler:80
     volumes:
       - ai-workspaces:/data/workspaces
+    depends_on:
+      - crawler
+    restart: unless-stopped
+
+  crawler:
+    image: 203320211923.dkr.ecr.us-east-1.amazonaws.com/augnovo-crawler:latest
+    container_name: augnovo-crawler
+    env_file:
+      - .env
     restart: unless-stopped
 
   internal-backend:

@@ -128,17 +128,35 @@ deploy_dashboard() {
   echo "✓ Dashboard deployed"
 }
 
+# ── Git push — triggers self-hosted runner to pull new images & restart ────────
+git_push() {
+  echo "▶ Pushing to git (triggers runner restart on EC2)..."
+  git add -A && git diff --cached --quiet || git commit -m "chore: deploy $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  git push origin main
+  echo "✓ Runner will pull new images and restart containers automatically"
+}
+
 # ── Main ──────────────────────────────────────────────────────────────────────
 case "${1:-}" in
-  backend)    deploy_backend ;;
-  ai-service) deploy_ai_service ;;
-  internal)   deploy_internal ;;
-  dashboard)  deploy_dashboard ;;
+  backend)
+    deploy_backend
+    git_push
+    ;;
+  ai-service)
+    deploy_ai_service
+    git_push
+    ;;
+  internal)
+    deploy_internal
+    git_push
+    ;;
+  dashboard)   deploy_dashboard ;;
   all)
     deploy_backend
     deploy_ai_service
     deploy_internal
     deploy_dashboard
+    git_push
     ;;
   *)
     echo "Usage: ./deploy.sh [backend|ai-service|internal|dashboard|all]"

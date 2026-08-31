@@ -1,17 +1,12 @@
-name: Build & Deploy
+name: Deploy
 
 on:
   push:
     branches: [main]
 
-env:
-  AWS_REGION: us-east-1
-  ECR_REGISTRY: 203320211923.dkr.ecr.us-east-1.amazonaws.com
-
 jobs:
-  deploy:
+  restart:
     runs-on: self-hosted
-    environment: Production
     steps:
       - uses: actions/checkout@v4
 
@@ -20,55 +15,12 @@ jobs:
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: ${{ env.AWS_REGION }}
+          aws-region: us-east-1
 
-      - name: Login to ECR
+      - name: Pull latest images & restart
         run: |
-          aws ecr get-login-password --region $AWS_REGION | \
-            docker login --username AWS --password-stdin $ECR_REGISTRY
-
-      # ── Backend ─────────────────────────────────────────────────────────────
-      - name: Build & push backend
-        run: |
-          docker build \
-            --cache-from $ECR_REGISTRY/augnovo-backend:latest \
-            --build-arg BUILDKIT_INLINE_CACHE=1 \
-            --platform linux/arm64 \
-            -t $ECR_REGISTRY/augnovo-backend:latest \
-            -f apps/backend/Dockerfile \
-            .
-          docker push $ECR_REGISTRY/augnovo-backend:latest
-          docker builder prune -af
-
-      # ── AI service ──────────────────────────────────────────────────────────
-      - name: Build & push AI service
-        run: |
-          docker build \
-            --cache-from $ECR_REGISTRY/augnovo-ai-service:latest \
-            --build-arg BUILDKIT_INLINE_CACHE=1 \
-            --platform linux/arm64 \
-            -t $ECR_REGISTRY/augnovo-ai-service:latest \
-            -f apps/ai-service/Dockerfile \
-            .
-          docker push $ECR_REGISTRY/augnovo-ai-service:latest
-          docker builder prune -af
-
-      # ── Internal backend ─────────────────────────────────────────────────
-      - name: Build & push internal backend
-        run: |
-          docker build \
-            --cache-from $ECR_REGISTRY/augnovo-internal-backend:latest \
-            --build-arg BUILDKIT_INLINE_CACHE=1 \
-            --platform linux/arm64 \
-            -t $ECR_REGISTRY/augnovo-internal-backend:latest \
-            -f apps/internal/backend/Dockerfile \
-            .
-          docker push $ECR_REGISTRY/augnovo-internal-backend:latest
-          docker builder prune -af
-
-      # ── Restart all services ─────────────────────────────────────────────
-      - name: Pull new images & restart
-        run: |
+          aws ecr get-login-password --region us-east-1 | \
+            docker login --username AWS --password-stdin 203320211923.dkr.ecr.us-east-1.amazonaws.com
           cp docker-compose.prod.yml ~/augnovo/docker-compose.yml
           cd ~/augnovo
           docker-compose pull
@@ -76,20 +28,3 @@ jobs:
           sleep 5
           curl -s -o /dev/null -w 'Backend: %{http_code}\n' http://localhost/api/billing/plans
           curl -s -o /dev/null -w 'AI service: %{http_code}\n' http://localhost:8000/
-
-      # ── Dashboard ────────────────────────────────────────────────────────
-      - name: Build dashboard
-        run: npm ci && npm run build --workspace=apps/dashboard
-        env:
-          VITE_API_URL: ${{ secrets.VITE_API_URL }}
-          VITE_STRIPE_PUBLIC_KEY: ${{ secrets.VITE_STRIPE_PUBLIC_KEY }}
-
-      - name: Sync dashboard to S3
-        run: |
-          aws s3 sync apps/dashboard/dist s3://augnovo-dashboard --delete
-          aws cloudfront create-invalidation --distribution-id E2RXMYYIM8V4GK --paths "/*"
-
-      # ── Cleanup — keep disk free ─────────────────────────────────────────
-      - name: Prune build cache
-        if: always()
-        run: docker builder prune -af

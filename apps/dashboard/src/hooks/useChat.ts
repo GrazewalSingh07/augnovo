@@ -12,6 +12,9 @@ export function useChat(botId: string | undefined) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [streaming, setStreaming] = useState(false);
   const [status, setStatus] = useState('');
+  // Fresh session per preview mount — prevents stale conversation history
+  // from prior test sessions bleeding into new ones.
+  const [sessionId] = useState(() => `preview_${Date.now()}`);
 
   const sendMessage = async (question: string) => {
     if (!question || streaming || !botId) return;
@@ -27,7 +30,7 @@ export function useChat(botId: string | undefined) {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${localStorage.getItem('augnovo-auth') ? JSON.parse(localStorage.getItem('augnovo-auth')!).state?.token : ''}`,
         },
-        body: JSON.stringify({ question, sessionId: 'preview' }),
+        body: JSON.stringify({ question, sessionId }),
       });
 
       const reader = res.body?.getReader();

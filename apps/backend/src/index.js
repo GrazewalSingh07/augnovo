@@ -123,6 +123,13 @@ app.listen(PORT, () => {
 
   // Document processing queue — runs every 15 seconds, one doc at a time
   const { processNext } = require('./jobs/processDocumentQueue');
+  const { Document } = require('@augnovo/db');
+
+  // On startup: reset any stuck "processing" docs back to "queued"
+  Document.updateMany({ status: 'processing' }, { status: 'queued' })
+    .then(r => { if (r.modifiedCount) console.log(`[queue] reset ${r.modifiedCount} stuck doc(s) to queued`); })
+    .catch(() => {});
+
   cron.schedule('*/15 * * * * *', async () => {
     try { await processNext(); } catch (e) { console.error('[queue] error:', e.message); }
   });

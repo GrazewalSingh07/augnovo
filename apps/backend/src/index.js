@@ -121,7 +121,8 @@ app.listen(PORT, () => {
     }
   });
 
-  // Document processing queue — runs every 15 seconds, one doc at a time
+  // Document processing queue — every 15s tops up to MAX_CONCURRENT_DOCS
+  // parallel jobs, one doc per bot at a time
   const { processNext } = require('./jobs/processDocumentQueue');
   const { Document } = require('@augnovo/db');
 

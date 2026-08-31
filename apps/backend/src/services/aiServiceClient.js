@@ -13,4 +13,12 @@ const aiPost = (path, body, opts = {}) => {
   });
 };
 
-module.exports = { aiPost };
+const aiGet = (path, opts = {}) => {
+  const { headers = {}, ...rest } = opts;
+  return axios.get(`${AI_SERVICE_URL}${path}`, {
+    ...rest,
+    headers: { ...authHeader, ...headers },
+  });
+};
+
+module.exports = { aiPost, aiGet };

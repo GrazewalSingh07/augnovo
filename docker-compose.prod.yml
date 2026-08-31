@@ -23,6 +23,9 @@ services:
     environment:
       - WORKSPACE_ROOT=/data/workspaces
       - LLM_MODEL=openrouter/google/gemini-2.5-flash
+      # Indexing is dominated by long sequential TOC generations — Flash
+      # generates output tokens much faster than Haiku for this bulk work
+      - INDEXING_MODEL=openrouter/google/gemini-2.5-flash
     volumes:
       - ai-workspaces:/data/workspaces
     restart: unless-stopped

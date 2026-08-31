@@ -342,27 +342,50 @@ def find_toc_pages(start_page_index, page_list, opt, logger=None):
     print('start find_toc_pages')
     last_page_is_yes = False
     toc_page_list = []
-    i = start_page_index
-    
-    while i < len(page_list):
-        # Only check beyond max_pages if we're still finding TOC pages
-        if i >= opt.toc_check_page_num and not last_page_is_yes:
-            break
-        detected_result = toc_detector_single_page(page_list[i][0],model=opt.model)
-        if detected_result == 'yes':
+
+    # Detect the capped range concurrently — each page check is an independent
+    # LLM call and scanning them one at a time costs minutes per document.
+    # The results are then replayed in order with the original state machine.
+    batch_end = min(opt.toc_check_page_num, len(page_list))
+    detected = {}
+    if start_page_index < batch_end:
+        indices = list(range(start_page_index, batch_end))
+        with ThreadPoolExecutor(max_workers=10) as pool:
+            results = pool.map(
+                lambda i: toc_detector_single_page(page_list[i][0], model=opt.model),
+                indices,
+            )
+        detected = dict(zip(indices, results))
+
+    for i in sorted(detected):
+        if detected[i] == 'yes':
             if logger:
                 logger.info(f'Page {i} has toc')
             toc_page_list.append(i)
             last_page_is_yes = True
-        elif detected_result == 'no' and last_page_is_yes:
+        elif detected[i] == 'no' and last_page_is_yes:
+            if logger:
+                logger.info(f'Found the last page with toc: {i-1}')
+            return toc_page_list
+
+    # TOC still running at the cap boundary — keep scanning sequentially
+    # beyond it, exactly like the original loop did
+    i = batch_end
+    while last_page_is_yes and i < len(page_list):
+        detected_result = toc_detector_single_page(page_list[i][0], model=opt.model)
+        if detected_result == 'yes':
+            if logger:
+                logger.info(f'Page {i} has toc')
+            toc_page_list.append(i)
+        else:
             if logger:
                 logger.info(f'Found the last page with toc: {i-1}')
             break
         i += 1
-    
+
     if not toc_page_list and logger:
         logger.info('No toc found')
-        
+
     return toc_page_list
 
 def remove_page_number(data):

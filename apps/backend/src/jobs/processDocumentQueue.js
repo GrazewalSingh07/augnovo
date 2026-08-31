@@ -4,24 +4,73 @@ const https = require('https');
 const http = require('http');
 const FormData = require('form-data');
 const { Document, Bot, TokenUsage } = require('@augnovo/db');
-const { aiPost } = require('../services/aiServiceClient');
+const { aiPost, aiGet } = require('../services/aiServiceClient');
 
 const uploadDir = path.join(__dirname, '../../uploads');
+
+const POLL_INTERVAL_MS = 5000;
+const MAX_INDEX_WAIT_MS = 30 * 60 * 1000;
+const MAX_CONSECUTIVE_POLL_ERRORS = 5;
+
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+// Poll the AI service until the indexing job finishes. Transient poll errors
+// are tolerated; a 404 means the AI service restarted and lost the job.
+const waitForIndexJob = async (jobId) => {
+  const deadline = Date.now() + MAX_INDEX_WAIT_MS;
+  let consecutiveErrors = 0;
+  while (Date.now() < deadline) {
+    await sleep(POLL_INTERVAL_MS);
+    let job;
+    try {
+      ({ data: job } = await aiGet(`/index/jobs/${jobId}`, { timeout: 15000 }));
+      consecutiveErrors = 0;
+    } catch (err) {
+      if (err.response?.status === 404) {
+        throw new Error('Indexing job lost — AI service may have restarted');
+      }
+      consecutiveErrors += 1;
+      if (consecutiveErrors >= MAX_CONSECUTIVE_POLL_ERRORS) {
+        throw new Error(`Cannot reach AI service: ${err.message}`);
+      }
+      continue;
+    }
+    if (job.status === 'done') return job.result;
+    if (job.status === 'failed') throw new Error(job.error || 'Indexing failed');
+  }
+  throw new Error(`Indexing did not finish within ${MAX_INDEX_WAIT_MS / 60000} minutes`);
+};
 
 // Track which bots are currently being processed — one doc per bot at a time
 // so one user uploading 5 docs doesn't block another user's single doc
 const processingBots = new Set();
 
-const processNext = async () => {
-  // Find oldest queued doc whose bot is not currently processing
-  const doc = await Document.findOneAndUpdate(
-    { status: 'queued', bot: { $nin: [...processingBots] } },
-    { status: 'processing' },
-    { sort: { createdAt: 1 }, new: true },
-  );
-  if (!doc) return;
+// Global cap on simultaneous indexing jobs — sized for the 2 vCPU / 4GB box
+// (each job holds full doc JSON in memory on the AI service side)
+const MAX_CONCURRENT_DOCS = 3;
+let inFlight = 0;
 
-  processingBots.add(doc.bot.toString());
+const processNext = async () => {
+  // Claim a doc for every eligible bot up to the cap — a slow doc from one
+  // user must never leave another user's doc sitting queued
+  while (inFlight < MAX_CONCURRENT_DOCS) {
+    const doc = await Document.findOneAndUpdate(
+      { status: 'queued', bot: { $nin: [...processingBots] } },
+      { status: 'processing' },
+      { sort: { createdAt: 1 }, new: true },
+    );
+    if (!doc) return;
+
+    processingBots.add(doc.bot.toString());
+    inFlight += 1;
+    // Deliberately not awaited — docs from different bots process in parallel
+    processOne(doc)
+      .catch(err => console.error(`[queue] unexpected error for doc ${doc._id}:`, err.message))
+      .finally(() => { inFlight -= 1; });
+  }
+};
+
+const processOne = async (doc) => {
   const tmpPath = path.join(uploadDir, `queue-${doc._id}-${Date.now()}`);
 
   try {
@@ -45,10 +94,15 @@ const processNext = async () => {
     });
     form.append('bot_id', doc.bot.toString());
 
-    const { data } = await aiPost('/index', form, {
+    // Submit the file — the AI service indexes in the background and we poll,
+    // so this timeout only covers the upload itself
+    const { data: submitted } = await aiPost('/index', form, {
       headers: form.getHeaders(),
-      timeout: 300000,
+      timeout: 120000,
     });
+    if (!submitted.job_id) throw new Error('AI service did not return a job_id');
+
+    const data = await waitForIndexJob(submitted.job_id);
 
     // Check doc still exists (user may have deleted it while queued)
     const still = await Document.findById(doc._id);

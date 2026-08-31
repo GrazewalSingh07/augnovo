@@ -77,15 +77,21 @@ deploy_crawler() {
     --push \
     .
 
-  echo "▶ Restarting crawler on EC2..."
+  echo "▶ Deploying crawler on EC2..."
   ec2_update_compose
   ec2_ssh "
     set -e
     cd ~/augnovo
-    docker-compose pull crawler 2>&1 | tail -2
+    # Remove old crawler image before pulling new one to avoid ENOSPC
+    docker stop augnovo-crawler 2>/dev/null || true
+    docker rm augnovo-crawler 2>/dev/null || true
+    docker rmi $ECR/augnovo-crawler:latest 2>/dev/null || true
+    docker image prune -f 2>/dev/null || true
+    docker-compose pull crawler 2>&1 | tail -3
     docker-compose up -d --no-build crawler
-    sleep 3
-    curl -s -o /dev/null -w 'Crawler: %{http_code}\n' http://localhost:8001/ || true
+    sleep 4
+    docker ps --filter name=augnovo-crawler --format '{{.Status}}'
+    docker image prune -f 2>/dev/null || true
   "
   echo "✓ Crawler deployed"
 }

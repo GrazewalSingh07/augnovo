@@ -23,7 +23,7 @@ jobs:
             docker login --username AWS --password-stdin 203320211923.dkr.ecr.us-east-1.amazonaws.com
           cp docker-compose.prod.yml ~/augnovo/docker-compose.yml
           cd ~/augnovo
-          docker-compose pull
+          docker-compose pull backend ai-service internal-backend
           docker-compose up -d --no-build
           sleep 5
           curl -s -o /dev/null -w 'Backend: %{http_code}\n' http://localhost/api/billing/plans

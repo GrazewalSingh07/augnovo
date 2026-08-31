@@ -22,7 +22,7 @@ services:
       - .env
     environment:
       - WORKSPACE_ROOT=/data/workspaces
-      - LLM_MODEL=openrouter/anthropic/claude-haiku-4-5
+      - LLM_MODEL=openrouter/google/gemini-2.5-flash
     volumes:
       - ai-workspaces:/data/workspaces
     restart: unless-stopped

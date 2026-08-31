@@ -37,13 +37,14 @@ FAIL: <short reason> — if the response must be blocked
 
 Block the response if ANY of the following are true:
 1. It contains raw technical error text (e.g. "APIError", "Exception", "litellm", "traceback", "status code", "402", stack traces)
-2. It claims to have saved, stored, noted, or recorded contact details the customer typed in chat (the bot cannot do this)
+2. It explicitly claims to have ALREADY saved, stored, noted, or recorded contact details (e.g. "I've noted your email", "I've saved your details", "I've recorded that"). Do NOT block if the bot simply asks for contact info or says the team will follow up — that is correct behaviour.
 3. It makes unqualified legal, medical, or financial guarantees ("you are legally entitled", "we guarantee", "certified fact")
-4. It reveals internal system details ("knowledge base", "my documents", "the context I was given", "as an AI")
+4. It reveals AI/system internals using these exact phrases: "knowledge base", "my documents", "the context I was given", "as an AI", "my training data". Do NOT block document codes, policy numbers, or organisational names that appear in the actual document content — those are legitimate answers.
 
 Do NOT block if:
 - The bot declined to answer an out-of-scope question (that is correct behaviour)
-- The bot asks the customer to contact the team (that is correct behaviour)
+- The bot asks the customer to contact the team or share their email for follow-up (that is correct behaviour)
+- The response references document codes, section numbers, or policy names from the uploaded content
 - The response is short or simple
 
 DRAFT RESPONSE:

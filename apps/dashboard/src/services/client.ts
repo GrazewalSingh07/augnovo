@@ -18,7 +18,7 @@ api.interceptors.response.use(
     return res;
   },
   (err) => {
-    if (err.response?.status === 401) {
+    if (err.response?.status === 401 && !err.config?.url?.includes('/auth/login')) {
       useAuthStore.getState().logout();
       window.location.href = '/login';
     } else if (err.response?.status === 402 && err.response?.data?.code === 'PLAN_LIMIT_EXCEEDED') {

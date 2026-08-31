@@ -8,7 +8,7 @@ services:
       - .env
     environment:
       - PORT=4000
-      - AI_SERVICE_URL=http://ai-service:80
+      - AI_SERVICE_URL=http://augnovo-ai-service:80
     depends_on:
       - ai-service
     restart: unless-stopped
@@ -22,6 +22,7 @@ services:
       - .env
     environment:
       - WORKSPACE_ROOT=/data/workspaces
+      - LLM_MODEL=openrouter/anthropic/claude-haiku-4-5
     volumes:
       - ai-workspaces:/data/workspaces
     restart: unless-stopped

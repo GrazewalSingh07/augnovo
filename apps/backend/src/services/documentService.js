@@ -26,7 +26,7 @@ const list = async (botId, userId) => {
 const create = async (botId, userId, file) => {
   await ensureBotOwnership(botId, userId);
 
-  // Upload to S3
+  // Upload to S3 first — queue worker needs the S3 URL
   let s3Url = '';
   let s3Key = '';
   try {
@@ -34,20 +34,23 @@ const create = async (botId, userId, file) => {
     s3Url = result.url;
     s3Key = result.key;
   } catch (err) {
-    console.error('S3 upload failed, storing locally:', err.message);
+    console.error('S3 upload failed:', err.message);
   }
 
+  // Create with "queued" — the cron worker picks it up
   const doc = await Document.create({
     bot: botId,
     filename: file.filename,
     originalName: file.originalname,
     mimeType: file.mimetype,
     size: file.size,
+    status: 'queued',
     fileUrl: s3Url,
     s3Key: s3Key,
   });
 
-  processDocument(doc, file, botId.toString()).catch(console.error);
+  // Clean up local temp file — processing uses S3
+  fs.unlink(file.path, () => {});
   return doc;
 };
 
@@ -122,56 +125,12 @@ const reprocess = async (docId, botId, userId) => {
     throw err;
   }
 
-  // Reset status
-  doc.status = 'processing';
+  // Queue it — cron worker will pick it up
+  doc.status = 'queued';
   doc.aiDocId = null;
   doc.pageCount = 0;
   doc.indexedData = null;
   await doc.save();
-
-  // Re-index by downloading from S3 and posting to /index (same as initial upload)
-  (async () => {
-    const tmpPath = path.join(uploadDir, `reprocess-${doc._id}-${Date.now()}`);
-    try {
-      const https = require('https');
-      const http = require('http');
-      // Download file from S3
-      await new Promise((resolve, reject) => {
-        const url = new URL(doc.fileUrl);
-        const client = url.protocol === 'https:' ? https : http;
-        const file = fs.createWriteStream(tmpPath);
-        client.get(doc.fileUrl, res => {
-          res.pipe(file);
-          file.on('finish', () => file.close(resolve));
-        }).on('error', reject);
-      });
-
-      const form = new FormData();
-      form.append('file', fs.createReadStream(tmpPath), {
-        filename: doc.originalName,
-        contentType: doc.mimeType,
-      });
-      form.append('bot_id', botId.toString());
-      const { data } = await aiPost('/index', form, {
-        headers: form.getHeaders(),
-        timeout: 300000,
-      });
-      await Document.findByIdAndUpdate(doc._id, {
-        status: 'ready',
-        aiDocId: data.doc_id,
-        pageCount: data.page_count,
-        docTitle: data.doc_title,
-        indexedData: data.indexed_data || null,
-      });
-    } catch (err) {
-      await Document.findByIdAndUpdate(doc._id, {
-        status: 'failed',
-        errorMessage: err.message,
-      });
-    } finally {
-      fs.unlink(tmpPath, () => {});
-    }
-  })();
 
   return doc;
 };

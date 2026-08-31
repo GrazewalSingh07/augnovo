@@ -100,7 +100,7 @@ export interface BotDocument {
   bot: string;
   filename: string;
   originalName: string;
-  status: 'processing' | 'ready' | 'failed';
+  status: 'queued' | 'processing' | 'ready' | 'failed';
   aiDocId?: string;
   pageCount?: number;
   docTitle?: string;

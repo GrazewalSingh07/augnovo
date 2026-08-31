@@ -194,6 +194,7 @@ export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
                     </div>
                     <div className="flex flex-col gap-1">
                       {doc.status === 'ready' && <Badge variant="green">Processed</Badge>}
+                      {doc.status === 'queued' && <Badge variant="yellow">Queued</Badge>}
                       {doc.status === 'processing' && <Badge variant="yellow">Processing</Badge>}
                       {doc.status === 'failed' && (
                         <>
@@ -231,7 +232,7 @@ export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
                             toast('Reprocessing started', 'success');
                           } catch { toast('Failed to reprocess', 'error'); }
                         }}
-                        disabled={doc.status === 'processing'}
+                        disabled={doc.status === 'processing' || doc.status === 'queued'}
                         className="text-muted hover:text-white transition-colors disabled:opacity-30"
                         title="Reprocess document"
                       >

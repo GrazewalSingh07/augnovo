@@ -121,6 +121,12 @@ app.listen(PORT, () => {
     }
   });
 
+  // Document processing queue — runs every 15 seconds, one doc at a time
+  const { processNext } = require('./jobs/processDocumentQueue');
+  cron.schedule('*/15 * * * * *', async () => {
+    try { await processNext(); } catch (e) { console.error('[queue] error:', e.message); }
+  });
+
   // Daily 90% credit usage alert — runs at 9am UTC
   cron.schedule('0 9 * * *', async () => {
     try {

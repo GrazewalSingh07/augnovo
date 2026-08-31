@@ -6,7 +6,7 @@ const documentSchema = new mongoose.Schema({
   originalName: { type: String, required: true },
   mimeType:     { type: String },
   size:         { type: Number },
-  status:       { type: String, enum: ['processing', 'ready', 'failed'], default: 'processing' },
+  status:       { type: String, enum: ['queued', 'processing', 'ready', 'failed'], default: 'queued' },
   fileUrl:      { type: String },
   s3Key:        { type: String },
   aiDocId:      { type: String },

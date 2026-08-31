@@ -28,3 +28,5 @@ jobs:
           sleep 5
           curl -s -o /dev/null -w 'Backend: %{http_code}\n' http://localhost/api/billing/plans
           curl -s -o /dev/null -w 'AI service: %{http_code}\n' http://localhost:8000/
+          docker image prune -f
+          docker builder prune -af

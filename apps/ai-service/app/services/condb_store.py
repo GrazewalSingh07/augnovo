@@ -10,7 +10,7 @@ from app.config import INDEXING_MODEL, OPENROUTER_API_KEY, WORKSPACE_ROOT
 
 logger = logging.getLogger(__name__)
 
-_dbs = {}
+_dbs: dict = {}
 
 
 def _get_db(bot_id: str):
@@ -22,9 +22,13 @@ def _get_db(bot_id: str):
             db_path = WORKSPACE_ROOT / bot_id / "condb.sqlite"
             db_path.parent.mkdir(parents=True, exist_ok=True)
             db = ConDB(str(db_path))
+            # ConDB talks to OpenRouter via the raw OpenAI-compatible API —
+            # it needs the bare model ID (e.g. "google/gemini-2.5-flash"),
+            # not litellm's routing prefix ("openrouter/google/gemini-2.5-flash").
+            raw_model = INDEXING_MODEL.removeprefix("openrouter/")
             db.set_llm(
                 provider="openai",
-                model=INDEXING_MODEL,
+                model=raw_model,
                 api_key=OPENROUTER_API_KEY,
             )
             _dbs[bot_id] = db

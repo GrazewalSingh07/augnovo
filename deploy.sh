@@ -9,9 +9,12 @@
 set -e
 
 EC2_ID="i-09db3417686c9c6dc"
-EC2_IP="100.60.71.105"
 EC2_AZ="us-east-1a"
-EC2_HOST="ec2-100-60-71-105.compute-1.amazonaws.com"
+# Always fetch current IP/hostname from AWS — survives reboots and resizes
+EC2_IP=$(aws ec2 describe-instances --instance-ids $EC2_ID --region us-east-1 \
+  --query 'Reservations[0].Instances[0].PublicIpAddress' --output text)
+EC2_HOST=$(aws ec2 describe-instances --instance-ids $EC2_ID --region us-east-1 \
+  --query 'Reservations[0].Instances[0].PublicDnsName' --output text)
 ECR="203320211923.dkr.ecr.us-east-1.amazonaws.com"
 REGION="us-east-1"
 KEY_FILE="/tmp/ec2_temp_key"

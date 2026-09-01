@@ -128,6 +128,15 @@ export default function EmbedPage() {
   }, []);
 
   useEffect(() => {
+    if (window.parent !== window) {
+      window.parent.postMessage(
+        { type: isOpen ? 'augnovo:opened' : 'augnovo:closed' },
+        '*',
+      );
+    }
+  }, [isOpen]);
+
+  useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, showLeadForm]);
 

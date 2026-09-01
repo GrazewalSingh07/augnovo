@@ -24,6 +24,8 @@ services:
       - WORKSPACE_ROOT=/data/workspaces
       - LLM_MODEL=openrouter/google/gemini-2.5-flash
       - INDEXING_MODEL=openrouter/google/gemini-2.5-flash
+      - NAVIGATION_MODEL=openrouter/google/gemini-2.5-flash
+      - GUARD_MODEL=openrouter/google/gemini-2.5-flash
       - CRAWLER_URL=http://augnovo-crawler:80
     volumes:
       - ai-workspaces:/data/workspaces
@@ -43,6 +45,7 @@ services:
     container_name: augnovo-internal-backend
     ports:
       - "4100:4100"
+      - "8080:4100"
     env_file:
       - .env
     restart: unless-stopped

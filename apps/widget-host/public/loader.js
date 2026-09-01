@@ -38,15 +38,17 @@
   btn.onmouseleave = function () { btn.style.transform = 'scale(1)'; };
 
   // ── Phase 2: inject the real iframe only when the user clicks ─────────────
-  var loaded = false;
-  btn.addEventListener('click', function () {
-    if (loaded) return;
-    loaded = true;
+  var iframe = null;
 
-    // Hide the static launcher — the iframe has its own button
+  function openChat() {
     btn.style.display = 'none';
-
-    var iframe = document.createElement('iframe');
+    if (iframe) {
+      // iframe already exists — just re-open the chat inside it
+      iframe.style.pointerEvents = 'auto';
+      iframe.contentWindow.postMessage({ type: 'augnovo:open' }, host);
+      return;
+    }
+    iframe = document.createElement('iframe');
     iframe.src = host + '/embed';
     iframe.style.cssText = [
       'position:fixed', 'top:0', 'left:0',
@@ -59,13 +61,25 @@
 
     iframe.onload = function () {
       var win = iframe.contentWindow;
-      // Init the bot
       win.postMessage({ type: 'augnovo:init', key: key, origin: parentOrigin, position: position }, host);
-      // Auto-open since the user already clicked
       win.postMessage({ type: 'augnovo:open' }, host);
       iframe.style.pointerEvents = 'auto';
     };
+  }
+
+  // Toggle pointer-events and restore the static launcher based on chat state.
+  window.addEventListener('message', function (e) {
+    if (!iframe) return;
+    if (e.data && e.data.type === 'augnovo:opened') {
+      iframe.style.pointerEvents = 'auto';
+      btn.style.display = 'none';
+    } else if (e.data && e.data.type === 'augnovo:closed') {
+      iframe.style.pointerEvents = 'none';
+      btn.style.display = 'flex';
+    }
   });
+
+  btn.addEventListener('click', openChat);
 
   if (document.body) {
     document.body.appendChild(btn);

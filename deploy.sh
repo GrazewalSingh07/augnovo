@@ -144,6 +144,21 @@ deploy_internal() {
   echo "✓ Internal backend deployed"
 }
 
+# ── Internal dashboard ────────────────────────────────────────────────────────
+deploy_internal_dashboard() {
+  echo "▶ Building internal dashboard..."
+  cd apps/internal/dashboard && npm install --silent && npm run build && cd ../../..
+
+  echo "▶ Syncing to S3..."
+  aws s3 sync apps/internal/dashboard/dist s3://augnovo-internal-dashboard --delete --region $REGION 2>&1 | tail -3
+
+  echo "▶ Invalidating CloudFront..."
+  aws cloudfront create-invalidation \
+    --distribution-id E12VGXS01R39AL --paths "/*" \
+    --region $REGION --query 'Invalidation.Status' --output text
+  echo "✓ Internal dashboard deployed"
+}
+
 # ── Widget host ──────────────────────────────────────────────────────────────
 deploy_widget() {
   echo "▶ Building widget-host..."
@@ -200,18 +215,20 @@ case "${1:-}" in
     deploy_internal
     git_push
     ;;
-  widget)      deploy_widget ;;
-  dashboard)   deploy_dashboard ;;
+  widget)             deploy_widget ;;
+  dashboard)          deploy_dashboard ;;
+  internal-dashboard) deploy_internal_dashboard ;;
   all)
     deploy_backend
     deploy_ai_service
     deploy_crawler
     deploy_internal
+    deploy_internal_dashboard
     deploy_dashboard
     git_push
     ;;
   *)
-    echo "Usage: ./deploy.sh [backend|ai-service|crawler|internal|dashboard|all]"
+    echo "Usage: ./deploy.sh [backend|ai-service|crawler|internal|internal-dashboard|dashboard|all]"
     exit 1
     ;;
 esac

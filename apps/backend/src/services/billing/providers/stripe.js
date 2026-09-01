@@ -169,7 +169,7 @@ class StripeProvider extends PaymentProvider {
         const stripeCoupon = await stripe.coupons.create({
           ...(coupon.type === 'percentage'
             ? { percent_off: coupon.value }
-            : { amount_off: Math.round(coupon.value * 100), currency: 'usd' }),
+            : { amount_off: Math.round(coupon.value * 100), currency: 'gbp' }),
           duration: 'once',
           name: coupon.code,
         });
@@ -587,7 +587,7 @@ class StripeProvider extends PaymentProvider {
       mode: 'payment',
       line_items: [{
         price_data: {
-          currency: 'usd',
+          currency: 'gbp',
           unit_amount: Math.round(amountDollars * 100),
           product_data: { name: `${credits.toLocaleString()} Augnovo Credits` },
         },
@@ -607,7 +607,7 @@ class StripeProvider extends PaymentProvider {
         const stripeCoupon = await stripe.coupons.create({
           ...(coupon.type === 'percentage'
             ? { percent_off: coupon.value }
-            : { amount_off: Math.round(coupon.value * 100), currency: 'usd' }),
+            : { amount_off: Math.round(coupon.value * 100), currency: 'gbp' }),
           duration: 'once', name: coupon.code,
         });
         sessionParams.discounts = [{ coupon: stripeCoupon.id }];
@@ -719,7 +719,7 @@ class StripeProvider extends PaymentProvider {
           <p>You've used <strong>${used.toLocaleString()} of ${limit.toLocaleString()} credits</strong> (${pct}%) this month.</p>
           <p>When you run out, your chatbots will stop responding to visitors.</p>
           <p style="margin-top:20px;">
-            <a href="${portalUrl}?buy=credits" style="background:#7C3AED;color:#fff;padding:10px 20px;border-radius:8px;text-decoration:none;font-weight:600;">Buy more credits — $50 for 1,000</a>
+            <a href="${portalUrl}?buy=credits" style="background:#7C3AED;color:#fff;padding:10px 20px;border-radius:8px;text-decoration:none;font-weight:600;">Buy more credits</a>
           </p>
           <p style="margin-top:12px;font-size:13px;color:#666;">Or <a href="${portalUrl}" style="color:#7C3AED;">upgrade your plan</a> for a higher monthly allowance.</p>
         </div>

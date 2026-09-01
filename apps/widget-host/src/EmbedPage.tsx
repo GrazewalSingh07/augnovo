@@ -119,7 +119,19 @@ export default function EmbedPage() {
           if (!r.ok) throw new Error('Unauthorized');
           return r.json();
         })
-        .then((data) => setConfig(data))
+        .then((data) => {
+          setConfig(data);
+          // Use server's saved position (overrides data-position attribute)
+          const serverPos = data.theme?.position || 'bottom-right';
+          setPosition(serverPos);
+          if (window.parent !== window) {
+            window.parent.postMessage({
+              type: 'augnovo:config',
+              position: serverPos,
+              color: data.theme?.primaryColor || '#6366f1',
+            }, '*');
+          }
+        })
         .catch(() => setError('Unauthorized'));
     };
 
@@ -127,7 +139,10 @@ export default function EmbedPage() {
     return () => window.removeEventListener('message', handler);
   }, []);
 
+  const hasOpened = useRef(false);
   useEffect(() => {
+    if (isOpen) hasOpened.current = true;
+    if (!hasOpened.current) return; // don't send closed on initial mount
     if (window.parent !== window) {
       window.parent.postMessage(
         { type: isOpen ? 'augnovo:opened' : 'augnovo:closed' },
@@ -430,14 +445,7 @@ export default function EmbedPage() {
         </div>
       </div>
 
-      {/* Launcher */}
-      <button onClick={() => setIsOpen(!isOpen)} className="w-14 h-14 rounded-full shadow-xl flex items-center justify-center transition-all duration-200 hover:scale-105" style={{ backgroundColor: theme.primaryColor }}>
-        {isOpen ? (
-          <svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth={2.5}><path d="M18 6L6 18M6 6l12 12" /></svg>
-        ) : (
-          <svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth={2}><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" /></svg>
-        )}
-      </button>
+      {/* Launcher button lives in loader.js on the parent page — not here */}
     </div>
   );
 }

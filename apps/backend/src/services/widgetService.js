@@ -186,12 +186,18 @@ const streamWidgetChat = async (botId, { question, sessionId = uuidv4(), history
     }
   }
 
-  // Check token limit
+  // Check token limit — stream a user-facing message instead of throwing
+  // so the visitor sees a proper chat bubble rather than a silent failure.
   const tokenCheck = await checkTokenLimit(bot.owner);
   if (!tokenCheck.allowed) {
-    const err = new Error('Token limit exceeded for this billing period');
-    err.status = 429;
-    throw err;
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+    const msg = "I'm sorry, our chat is temporarily unavailable. Please contact us directly for assistance.";
+    res.write(`data: ${JSON.stringify({ content: msg })}\n\n`);
+    res.write('data: [DONE]\n\n');
+    res.end();
+    return;
   }
 
   const docs = await Document.find({ bot: bot._id, status: 'ready' });

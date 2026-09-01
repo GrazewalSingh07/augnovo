@@ -109,7 +109,7 @@ async function ensureStripeProduct(plan) {
     const price = await stripe.prices.create({
       product: productId,
       unit_amount: plan.price * 100, // cents
-      currency: 'usd',
+      currency: 'gbp',
       recurring: { interval: 'month' },
       nickname: `${plan.name} Monthly`,
       metadata: { slug: plan.slug, interval: 'monthly' },
@@ -127,7 +127,7 @@ async function ensureStripeProduct(plan) {
     const price = await stripe.prices.create({
       product: productId,
       unit_amount: yearlyAmount,
-      currency: 'usd',
+      currency: 'gbp',
       recurring: { interval: 'year' },
       nickname: `${plan.name} Yearly`,
       metadata: { slug: plan.slug, interval: 'yearly' },

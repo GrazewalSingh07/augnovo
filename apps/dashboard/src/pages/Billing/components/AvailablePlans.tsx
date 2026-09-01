@@ -52,7 +52,7 @@ export default function AvailablePlans() {
             planId={plan._id}
             name={plan.name}
             description={plan.isFree ? 'For personal projects' : plan.isEnterprise ? 'Custom pricing' : `Up to ${plan.limits?.bots > 99999 ? 'unlimited' : plan.limits?.bots} bots`}
-            price={plan.isFree ? 'Free' : plan.isEnterprise ? 'Custom' : billing === 'annually' ? `$${Math.round(plan.price * 0.8)}` : `$${plan.price}`}
+            price={plan.isFree ? 'Free' : plan.isEnterprise ? 'Custom' : billing === 'annually' ? `£${Math.round(plan.price * 0.8)}` : `£${plan.price}`}
             period={plan.isFree || plan.isEnterprise ? '' : '/ per month'}
             isCurrent={plan._id === currentPlanId}
             isFree={plan.isFree}

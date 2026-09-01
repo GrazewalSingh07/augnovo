@@ -481,7 +481,13 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
   const loaderUrl = bot.slug
     ? `https://${bot.slug}.chat.augnovo.com/loader.js`
     : 'https://chat.augnovo.com/loader.js';
-  const embedCode = `<script src="${loaderUrl}" data-key="${bot.apiKey}"></script>`;
+  const embedCode = [
+    `<script src="${loaderUrl}"`,
+    `  data-key="${bot.apiKey}"`,
+    position !== 'bottom-right' ? `  data-position="${position}"` : null,
+    primaryColor !== '#7C3AED' ? `  data-color="${primaryColor}"` : null,
+    `></script>`,
+  ].filter(Boolean).join('\n');
 
   const copyText = (text: string, key: string) => {
     navigator.clipboard.writeText(text);
@@ -664,6 +670,8 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
               <span className="text-gray-500">&lt;</span><span className="text-[#4EC9B0]">script</span>{'\n'}
               {'  '}<span className="text-[#9CDCFE]">src</span><span className="text-gray-500">=</span><span className="text-[#CE9178]">"{loaderUrl}"</span>{'\n'}
               {'  '}<span className="text-[#9CDCFE]">data-key</span><span className="text-gray-500">=</span><span className="text-[#CE9178]">"{bot.apiKey}"</span>{'\n'}
+              {position !== 'bottom-right' && <>{'  '}<span className="text-[#9CDCFE]">data-position</span><span className="text-gray-500">=</span><span className="text-[#CE9178]">"{position}"</span>{'\n'}</>}
+              {primaryColor !== '#7C3AED' && <>{'  '}<span className="text-[#9CDCFE]">data-color</span><span className="text-gray-500">=</span><span className="text-[#CE9178]">"{primaryColor}"</span>{'\n'}</>}
               <span className="text-gray-500">&gt;&lt;/</span><span className="text-[#4EC9B0]">script</span><span className="text-gray-500">&gt;</span>
             </pre>
             <div className="flex justify-end">

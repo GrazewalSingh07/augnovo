@@ -2,16 +2,14 @@
   var script = document.currentScript;
   if (!script) return;
 
-  var key = script.getAttribute('data-key');
+  var key      = script.getAttribute('data-key');
   if (!key) { console.error('[Augnovo] data-key is required'); return; }
 
-  var position  = script.getAttribute('data-position') || 'bottom-right';
-  var color     = script.getAttribute('data-color') || '#6366f1';
-  var host      = script.src.replace(/\/loader\.js.*$/, '');
+  var position = script.getAttribute('data-position') || 'bottom-right';
+  var color    = script.getAttribute('data-color')    || '#6366f1';
+  var host     = script.src.replace(/\/loader\.js.*$/, '');
   var parentOrigin = window.location.origin;
 
-  // ── Phase 1: render a lightweight static launcher button ──────────────────
-  // No iframe, no network request — just an inline button with an SVG icon.
   var posMap = {
     'bottom-right': 'bottom:24px;right:24px',
     'bottom-left':  'bottom:24px;left:24px',
@@ -20,8 +18,12 @@
   };
   var posStyle = posMap[position] || posMap['bottom-right'];
 
+  // ── Launcher button ────────────────────────────────────────────────────────
+  var CHAT_ICON  = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
+  var CLOSE_ICON = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>';
+
   var btn = document.createElement('button');
-  btn.id = '__augnovo_launcher';
+  btn.id  = '__augnovo_launcher';
   btn.setAttribute('aria-label', 'Open chat');
   btn.style.cssText = [
     'position:fixed', posStyle,
@@ -29,63 +31,72 @@
     'background:' + color,
     'border:none', 'cursor:pointer',
     'box-shadow:0 4px 16px rgba(0,0,0,0.25)',
-    'display:flex', 'align-items:center', 'justify-content:center',
+    'display:none', /* hidden until server confirms position */
+    'align-items:center', 'justify-content:center',
     'z-index:2147483646', 'transition:transform 0.15s ease',
   ].join(';');
-
-  btn.innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
+  btn.innerHTML = CHAT_ICON;
   btn.onmouseenter = function () { btn.style.transform = 'scale(1.08)'; };
   btn.onmouseleave = function () { btn.style.transform = 'scale(1)'; };
 
-  // ── Phase 2: inject the real iframe only when the user clicks ─────────────
-  var iframe = null;
+  // ── iframe — loaded immediately so first open is instant ──────────────────
+  var iframe = document.createElement('iframe');
+  iframe.src = host + '/embed';
+  iframe.style.cssText = [
+    'position:fixed', 'top:0', 'left:0',
+    'width:100%', 'height:100%',
+    'border:none', 'z-index:2147483647',
+    'background:transparent', 'pointer-events:none',
+  ].join(';');
+  iframe.setAttribute('allow', 'clipboard-write');
 
-  function openChat() {
-    btn.style.display = 'none';
-    if (iframe) {
-      // iframe already exists — just re-open the chat inside it
-      iframe.style.pointerEvents = 'auto';
-      iframe.contentWindow.postMessage({ type: 'augnovo:open' }, host);
-      return;
-    }
-    iframe = document.createElement('iframe');
-    iframe.src = host + '/embed';
-    iframe.style.cssText = [
-      'position:fixed', 'top:0', 'left:0',
-      'width:100%', 'height:100%',
-      'border:none', 'z-index:2147483647',
-      'background:transparent', 'pointer-events:none',
-    ].join(';');
-    iframe.setAttribute('allow', 'clipboard-write');
-    document.body.appendChild(iframe);
+  var isOpen  = false;
+  var ready   = false;
 
-    iframe.onload = function () {
-      var win = iframe.contentWindow;
-      win.postMessage({ type: 'augnovo:init', key: key, origin: parentOrigin, position: position }, host);
-      win.postMessage({ type: 'augnovo:open' }, host);
-      iframe.style.pointerEvents = 'auto';
-    };
-  }
+  iframe.onload = function () {
+    ready = true;
+    iframe.contentWindow.postMessage(
+      { type: 'augnovo:init', key: key, origin: parentOrigin, position: position },
+      host
+    );
+  };
 
-  // Toggle pointer-events and restore the static launcher based on chat state.
+  // ── Button click — toggle open/close ──────────────────────────────────────
+  btn.addEventListener('click', function () {
+    if (!ready) return;
+    isOpen = !isOpen;
+    iframe.contentWindow.postMessage({ type: isOpen ? 'augnovo:open' : 'augnovo:close' }, host);
+    iframe.style.pointerEvents = isOpen ? 'auto' : 'none';
+    btn.innerHTML = isOpen ? CLOSE_ICON : CHAT_ICON;
+  });
+
+  // ── Sync button state + position from iframe messages ────────────────────
   window.addEventListener('message', function (e) {
-    if (!iframe) return;
-    if (e.data && e.data.type === 'augnovo:opened') {
-      iframe.style.pointerEvents = 'auto';
-      btn.style.display = 'none';
-    } else if (e.data && e.data.type === 'augnovo:closed') {
+    if (!e.data) return;
+    if (e.data.type === 'augnovo:closed') {
+      isOpen = false;
       iframe.style.pointerEvents = 'none';
+      btn.innerHTML = CHAT_ICON;
+    } else if (e.data.type === 'augnovo:config') {
+      // Apply server-saved position
+      var p = e.data.position || 'bottom-right';
+      btn.style.top = ''; btn.style.bottom = '';
+      btn.style.left = ''; btn.style.right = '';
+      if (p === 'bottom-right') { btn.style.bottom = '24px'; btn.style.right = '24px'; }
+      if (p === 'bottom-left')  { btn.style.bottom = '24px'; btn.style.left  = '24px'; }
+      if (p === 'top-right')    { btn.style.top    = '24px'; btn.style.right = '24px'; }
+      if (p === 'top-left')     { btn.style.top    = '24px'; btn.style.left  = '24px'; }
+      // Apply server-saved color
+      if (e.data.color) btn.style.background = e.data.color;
       btn.style.display = 'flex';
     }
   });
 
-  btn.addEventListener('click', openChat);
-
-  if (document.body) {
+  function mount() {
+    document.body.appendChild(iframe);
     document.body.appendChild(btn);
-  } else {
-    document.addEventListener('DOMContentLoaded', function () {
-      document.body.appendChild(btn);
-    });
   }
+
+  if (document.body) { mount(); }
+  else { document.addEventListener('DOMContentLoaded', mount); }
 })();

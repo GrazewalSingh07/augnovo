@@ -32,7 +32,11 @@ OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "")
 WORKSPACE_ROOT = Path(os.getenv("WORKSPACE_ROOT", "./workspaces"))
 
 os.environ["OPENROUTER_API_KEY"] = OPENROUTER_API_KEY
-os.environ.setdefault("OPENAI_API_KEY", "sk-dummy-not-used")
+# Route litellm's "unknown provider" calls through OpenRouter's OpenAI-compatible
+# endpoint. pageindex_lib and condb_lib strip the "openrouter/" prefix before
+# calling litellm, so without this they fail with "Provider NOT provided".
+os.environ["OPENAI_API_KEY"] = OPENROUTER_API_KEY
+os.environ["OPENAI_API_BASE"] = "https://openrouter.ai/api/v1"
 
 # Add all VectifyAI libs to Python path
 for lib_name in ["pageindex_lib", "chatindex_lib", "condb_lib", "openkb_lib"]:

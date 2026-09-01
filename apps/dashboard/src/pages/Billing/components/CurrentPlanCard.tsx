@@ -317,7 +317,7 @@ export default function CurrentPlanCard() {
               className="w-full bg-accent hover:bg-accent/90 text-white font-semibold py-3 rounded-xl transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
             >
               <CreditCard size={16} />
-              {buyCredits.isPending ? 'Redirecting...' : `Pay $${finalAmount.toFixed(2)} — Get ${creditsToReceive.toLocaleString()} credits`}
+              {buyCredits.isPending ? 'Redirecting...' : `Pay £${finalAmount.toFixed(2)} — Get ${creditsToReceive.toLocaleString()} credits`}
             </button>
 
             <p className="text-muted text-xs text-center mt-3">Secure payment via Stripe. Credits added instantly after payment.</p>

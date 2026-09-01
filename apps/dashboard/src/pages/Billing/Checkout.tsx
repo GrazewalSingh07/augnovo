@@ -117,9 +117,9 @@ function PaymentForm({ plan, interval }: { plan: any; interval: string }) {
         {loading ? (
           <><Loader2 size={16} className="animate-spin" /> Processing...</>
         ) : interval === 'yearly' ? (
-          `Subscribe — $${Math.round(plan.price * 12 * 0.8).toLocaleString()}/year`
+          `Subscribe — £${Math.round(plan.price * 12 * 0.8).toLocaleString()}/year`
         ) : (
-          `Subscribe — $${plan.price}/month`
+          `Subscribe — £${plan.price}/month`
         )}
       </button>
       <p className="text-center text-gray-600 text-xs mt-4">By subscribing you agree to our terms. Cancel anytime.</p>

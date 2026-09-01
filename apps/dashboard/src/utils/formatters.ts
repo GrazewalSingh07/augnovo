@@ -33,9 +33,9 @@ export function fmtStorage(mb: number): string {
 }
 
 export function fmtCost(n: number): string {
-  if (!n) return '$0.00';
-  if (n < 0.01) return '<$0.01';
-  return '$' + n.toFixed(2);
+  if (!n) return '£0.00';
+  if (n < 0.01) return '<£0.01';
+  return '£' + n.toFixed(2);
 }
 
 export function fmtDuration(seconds: number): string {

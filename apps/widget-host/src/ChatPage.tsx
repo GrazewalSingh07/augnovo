@@ -28,7 +28,7 @@ interface BotConfig {
   pwa?: { name: string | null; iconUrl: string | null };
 }
 
-function applyPWABranding(config: BotConfig, slug: string) {
+function applyPWABranding(config: BotConfig) {
   const appName = config.pwa?.name || config.theme.botName || 'Augnovo Chat';
   const iconUrl = config.pwa?.iconUrl || null;
   const primaryColor = config.theme.primaryColor || '#7C3AED';
@@ -45,13 +45,9 @@ function applyPWABranding(config: BotConfig, slug: string) {
     const appleIcon = document.querySelector('link[rel="apple-touch-icon"]') as HTMLLinkElement | null;
     if (appleIcon) appleIcon.href = iconUrl;
   }
-
-  // Point the manifest link at the backend endpoint so Chrome reads the correct
-  // bot name and icon when showing the PWA install prompt.
-  const manifestLink = document.querySelector('link[rel="manifest"]') as HTMLLinkElement | null;
-  if (manifestLink) {
-    manifestLink.href = `${API_URL}/widget/slug/${slug}/manifest.webmanifest`;
-  }
+  // The static manifest (same-origin) is intentionally kept — swapping it to a
+  // cross-origin API URL causes start_url to resolve against api.augnovo.com,
+  // which breaks Chrome's scope check and silently kills the install prompt.
 }
 
 function BotMessage({ content }: { content: string }) {
@@ -234,10 +230,11 @@ export default function ChatPage() {
 
   const handleInstall = async () => {
     if (!installPrompt) return;
-    // Chrome 119+: prompt() is async and returns { outcome } directly.
-    // Older Chrome: prompt() is void; fall back to the userChoice promise.
-    const result = await (installPrompt as any).prompt().catch(() => null);
-    const outcome = result?.outcome ?? (await (installPrompt as any).userChoice.catch(() => null))?.outcome;
+    // prompt() is synchronous in older Chrome (use userChoice), async in Chrome 119+
+    // (returns { userChoice: 'accepted' | 'dismissed' } directly).
+    const p = installPrompt as any;
+    const result = await p.prompt();
+    const outcome = result?.userChoice ?? (await p.userChoice)?.outcome;
     if (outcome === 'accepted') setInstalled(true);
     setInstallPrompt(null);
     clearInstallPrompt();
@@ -258,7 +255,7 @@ export default function ChatPage() {
       })
       .then(async (data) => {
         setConfig(data);
-        applyPWABranding(data, slug!);
+        applyPWABranding(data);
 
         if (!data.chatAuth?.enabled || isIframe) return;
 

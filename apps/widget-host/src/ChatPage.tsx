@@ -52,10 +52,10 @@ function applyPWABranding(config: BotConfig) {
     description: `${appName} AI Chat`,
     theme_color: primaryColor,
     background_color: config.theme.backgroundColor || '#1A1A2E',
-    display: 'standalone',
+    display: 'browser',
     orientation: 'portrait',
     scope: '/',
-    start_url: '/',
+    start_url: window.location.href,
     icons: iconUrl
       ? [
           { src: iconUrl, sizes: '192x192', type: 'image/png' },

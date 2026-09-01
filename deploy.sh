@@ -144,6 +144,21 @@ deploy_internal() {
   echo "✓ Internal backend deployed"
 }
 
+# ── Widget host ──────────────────────────────────────────────────────────────
+deploy_widget() {
+  echo "▶ Building widget-host..."
+  cd apps/widget-host && npm install --silent && npm run build && cd ../..
+
+  echo "▶ Syncing to S3..."
+  aws s3 sync apps/widget-host/dist s3://augnovo-widget-host --delete --region $REGION 2>&1 | tail -3
+
+  echo "▶ Invalidating CloudFront..."
+  aws cloudfront create-invalidation \
+    --distribution-id E35DSXZ9LS5XR8 --paths "/*" \
+    --region $REGION --query 'Invalidation.Status' --output text
+  echo "✓ Widget host deployed"
+}
+
 # ── Dashboard ─────────────────────────────────────────────────────────────────
 deploy_dashboard() {
   echo "▶ Building dashboard..."
@@ -185,6 +200,7 @@ case "${1:-}" in
     deploy_internal
     git_push
     ;;
+  widget)      deploy_widget ;;
   dashboard)   deploy_dashboard ;;
   all)
     deploy_backend

@@ -302,9 +302,13 @@ export default function ChatPage() {
           return;
         }
 
-        // No magic token — check sessionStorage for an existing session
-        const stored = localStorage.getItem(`augnovo_chat_token_${slug}`);
-        if (stored) setChatToken(stored);
+        // No magic token — check for an existing session
+        try {
+          const stored = localStorage.getItem(`augnovo_chat_token_${slug}`);
+          if (stored) setChatToken(stored);
+        } catch {
+          // localStorage blocked (private mode, storage quota) — just show auth form
+        }
       })
       .catch(() => setConfigError('Bot not found.'));
   }, [slug, isIframe]);

@@ -14,7 +14,7 @@ export default defineConfig({
         description: 'Augnovo AI Chat',
         theme_color: '#7C3AED',
         background_color: '#1A1A2E',
-        display: 'standalone',
+        display: 'browser',
         orientation: 'portrait',
         scope: '/',
         start_url: '/',

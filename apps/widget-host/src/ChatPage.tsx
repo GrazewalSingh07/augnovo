@@ -234,8 +234,10 @@ export default function ChatPage() {
 
   const handleInstall = async () => {
     if (!installPrompt) return;
-    (installPrompt as any).prompt();
-    const { outcome } = await (installPrompt as any).userChoice;
+    // Chrome 119+: prompt() is async and returns { outcome } directly.
+    // Older Chrome: prompt() is void; fall back to the userChoice promise.
+    const result = await (installPrompt as any).prompt().catch(() => null);
+    const outcome = result?.outcome ?? (await (installPrompt as any).userChoice.catch(() => null))?.outcome;
     if (outcome === 'accepted') setInstalled(true);
     setInstallPrompt(null);
     clearInstallPrompt();

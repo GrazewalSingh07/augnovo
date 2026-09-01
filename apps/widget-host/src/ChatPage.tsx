@@ -49,7 +49,7 @@ function applyPWABranding(config: BotConfig) {
   // Persist the bot-specific manifest to CacheStorage via the SW so that on
   // the NEXT page load, Chrome reads the custom name/icon before firing
   // beforeinstallprompt. (First visit still shows generic branding.)
-  if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+  if ('serviceWorker' in navigator) {
     const manifest = {
       name: appName,
       short_name: appName.length > 12 ? appName.slice(0, 12) : appName,
@@ -70,7 +70,11 @@ function applyPWABranding(config: BotConfig) {
             { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
           ],
     };
-    navigator.serviceWorker.controller.postMessage({ type: 'SET_MANIFEST', manifest });
+    // Use .ready so we wait for the SW to be active — controller can be null
+    // immediately after a SW update activates via skipWaiting/clientsClaim.
+    navigator.serviceWorker.ready.then(reg => {
+      reg.active?.postMessage({ type: 'SET_MANIFEST', manifest });
+    });
   }
 }
 

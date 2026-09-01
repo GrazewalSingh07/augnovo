@@ -5,6 +5,11 @@ import { clientsClaim } from 'workbox-core';
 declare const self: ServiceWorkerGlobalScope;
 export {};
 
+// Skip waiting and claim clients immediately so this SW activates on first
+// install / update without requiring a tab close. Without this, the old SW
+// (serving the static manifest) stays in control and the custom manifest
+// is never written to CacheStorage.
+self.addEventListener('install', () => self.skipWaiting());
 clientsClaim();
 cleanupOutdatedCaches();
 
@@ -31,6 +36,10 @@ precacheAndRoute((self as any).__WB_MANIFEST);
 // CacheStorage so it's available on the NEXT page load, before
 // beforeinstallprompt fires.
 self.addEventListener('message', (event: ExtendableMessageEvent) => {
+  if (event.data?.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+    return;
+  }
   if (event.data?.type === 'SET_MANIFEST') {
     caches.open(MANIFEST_CACHE).then(cache =>
       cache.put(

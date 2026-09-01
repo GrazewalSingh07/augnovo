@@ -36,7 +36,7 @@ const getManifestBySlug = wrapController('widget', async (req, res) => {
     description: `${appName} AI Chat`,
     theme_color: primaryColor,
     background_color: backgroundColor,
-    display: 'browser',
+    display: 'standalone',
     orientation: 'portrait',
     scope: '/',
     start_url: '/',

@@ -482,7 +482,7 @@ const validateEmbed = async (apiKey, origin) => {
 };
 
 const getWidgetConfigBySlug = async (slug) => {
-  const bot = await Bot.findOne({ slug, isActive: true }).select('publishedTheme publishedLeadCapture publishedAt name apiKey supportEmail chatAuth owner');
+  const bot = await Bot.findOne({ slug, isActive: true }).select('theme publishedTheme publishedLeadCapture publishedAt name apiKey supportEmail chatAuth owner');
   if (!bot) {
     const err = new Error('Bot not found');
     err.status = 404;

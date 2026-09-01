@@ -19,7 +19,7 @@ export default function Terms() {
       </header>
 
       <article className="max-w-3xl mx-auto px-6 py-14 prose prose-slate">
-        <p className="text-gray-400 text-xs uppercase tracking-wide font-medium mb-2">Last updated: 12 July 2026</p>
+        <p className="text-gray-400 text-xs uppercase tracking-wide font-medium mb-2">Last updated: 1 September 2026</p>
         <h1 className="text-4xl font-bold mb-6">Terms of Service</h1>
         <p className="text-gray-600 leading-relaxed mb-10">
           These Terms of Service ("Terms") govern your access to and use of Augnovo. By creating an account or using the service, you agree to these Terms.
@@ -62,7 +62,7 @@ export default function Terms() {
         </Section>
 
         <Section title="10. Contact">
-          Questions or concerns? Email <a href="mailto:hello@augnovo.com" className="text-accent hover:underline">hello@augnovo.com</a>.
+          Questions or concerns? Email <a href="mailto:support@augnovo.com " className="text-accent hover:underline">support@augnovo.com </a>.
         </Section>
 
         <div className="mt-16 pt-6 border-t border-gray-100 text-sm text-gray-500">

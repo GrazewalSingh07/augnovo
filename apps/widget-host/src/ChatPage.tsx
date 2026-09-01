@@ -45,9 +45,33 @@ function applyPWABranding(config: BotConfig) {
     const appleIcon = document.querySelector('link[rel="apple-touch-icon"]') as HTMLLinkElement | null;
     if (appleIcon) appleIcon.href = iconUrl;
   }
-  // The static manifest (same-origin) is intentionally kept — swapping it to a
-  // cross-origin API URL causes start_url to resolve against api.augnovo.com,
-  // which breaks Chrome's scope check and silently kills the install prompt.
+
+  // Persist the bot-specific manifest to CacheStorage via the SW so that on
+  // the NEXT page load, Chrome reads the custom name/icon before firing
+  // beforeinstallprompt. (First visit still shows generic branding.)
+  if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+    const manifest = {
+      name: appName,
+      short_name: appName.length > 12 ? appName.slice(0, 12) : appName,
+      description: `${appName} AI Chat`,
+      theme_color: primaryColor,
+      background_color: config.theme.backgroundColor || '#1A1A2E',
+      display: 'standalone',
+      orientation: 'portrait',
+      scope: '/',
+      start_url: '/',
+      icons: iconUrl
+        ? [
+            { src: iconUrl, sizes: '192x192', type: 'image/png' },
+            { src: iconUrl, sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
+          ]
+        : [
+            { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
+            { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
+          ],
+    };
+    navigator.serviceWorker.controller.postMessage({ type: 'SET_MANIFEST', manifest });
+  }
 }
 
 function BotMessage({ content }: { content: string }) {

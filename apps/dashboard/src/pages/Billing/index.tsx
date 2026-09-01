@@ -64,7 +64,7 @@ export default function Billing() {
 
       <CurrentPlanCard />
       <AvailablePlans />
-      <CompareFeatures />
+      {/* <CompareFeatures /> */}
       <CustomSolutionCTA />
 
     </div>

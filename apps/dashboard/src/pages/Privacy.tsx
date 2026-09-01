@@ -21,7 +21,7 @@ export default function Privacy() {
         <p className="text-gray-400 text-xs uppercase tracking-wide font-medium mb-2">Last updated: 12 July 2026</p>
         <h1 className="text-4xl font-bold mb-6">Privacy Policy</h1>
         <p className="text-gray-600 leading-relaxed mb-10">
-          This policy describes what data Augnovo collects, why, and what your rights are. If anything here is unclear, email <a href="mailto:hello@augnovo.com" className="text-accent hover:underline">hello@augnovo.com</a>.
+          This policy describes what data Augnovo collects, why, and what your rights are. If anything here is unclear, email <a href="mailto:support@augnovo.com" className="text-accent hover:underline">support@augnovo.com </a>.
         </p>
 
         <Section title="What we collect">
@@ -45,7 +45,6 @@ export default function Privacy() {
             <li><b>Amazon Web Services</b> (S3, SES) — file storage, transactional email.</li>
             <li><b>OpenRouter / Anthropic / Google</b> — LLM inference (content is processed for a response and not retained by them for training).</li>
             <li><b>Stripe</b> — payments.</li>
-            <li><b>Twilio</b> — optional SMS notifications (only if you opt into a feature that uses it).</li>
           </ul>
         </Section>
 
@@ -58,7 +57,7 @@ export default function Privacy() {
         </Section>
 
         <Section title="Your rights">
-          You can access, export, or delete data on end-users of your bot from the Privacy tab inside each bot. For data about your own account (as a bot creator), contact us at <a href="mailto:hello@augnovo.com" className="text-accent hover:underline">hello@augnovo.com</a> — we respond within 30 days. GDPR/CCPA rights apply where the law extends them to you.
+          You can access, export, or delete data on end-users of your bot from the Privacy tab inside each bot. For data about your own account (as a bot creator), contact us at <a href="mailto:support@augnovo.com " className="text-accent hover:underline">support@augnovo.com </a> — we respond within 30 days. GDPR/CCPA rights apply where the law extends them to you.
         </Section>
 
         <Section title="Cookies">
@@ -74,7 +73,7 @@ export default function Privacy() {
         </Section>
 
         <Section title="Contact">
-          <a href="mailto:hello@augnovo.com" className="text-accent hover:underline">hello@augnovo.com</a>
+          <a href="mailto:support@augnovo.com " className="text-accent hover:underline">support@augnovo.com </a>
         </Section>
 
         <div className="mt-16 pt-6 border-t border-gray-100 text-sm text-gray-500">

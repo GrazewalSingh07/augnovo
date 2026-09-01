@@ -38,15 +38,6 @@ export default function Privacy() {
           To operate the service you signed up for — index your content, answer end-user questions, keep your account working, bill you, and respond to support requests. We don't sell your data. We don't use your content or your conversations to train models.
         </Section>
 
-        <Section title="Sub-processors">
-          We share data only with the vendors we need to run the service:
-          <ul className="list-disc pl-5 space-y-1 text-gray-600 mt-2">
-            <li><b>MongoDB Atlas</b> — primary data store.</li>
-            <li><b>Amazon Web Services</b> (S3, SES) — file storage, transactional email.</li>
-            <li><b>OpenRouter / Anthropic / Google</b> — LLM inference (content is processed for a response and not retained by them for training).</li>
-            <li><b>Stripe</b> — payments.</li>
-          </ul>
-        </Section>
 
         <Section title="Where data is stored">
           Primary storage is MongoDB Atlas (currently in the region configured for your cluster). Backups are retained for 30 days. Encrypted in transit (TLS) and at rest.

@@ -67,12 +67,8 @@ function applyPWABranding(config: BotConfig) {
         ],
   };
 
-  document.querySelectorAll('link[rel="manifest"]').forEach(el => el.remove());
-  const blob = new Blob([JSON.stringify(manifestData)], { type: 'application/manifest+json' });
-  const link = document.createElement('link');
-  link.rel = 'manifest';
-  link.href = URL.createObjectURL(blob);
-  document.head.appendChild(link);
+  // Do not inject a dynamic blob manifest — URL.createObjectURL triggers
+  // Android Chrome's "wants to access other apps" permission dialog.
 }
 
 function BotMessage({ content }: { content: string }) {

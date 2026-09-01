@@ -6,6 +6,16 @@ import ChatPage from './ChatPage';
 import { getSlug } from './getSlug';
 import './index.css';
 
+// Capture beforeinstallprompt as early as possible — it can fire before React
+// mounts, so a useEffect listener inside a component will miss it.
+let _deferredInstallPrompt: Event | null = null;
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  _deferredInstallPrompt = e;
+});
+export function getInstallPrompt() { return _deferredInstallPrompt; }
+export function clearInstallPrompt() { _deferredInstallPrompt = null; }
+
 function Root() {
   // If there's a slug (from subdomain or ?slug= param), render the chat page.
   // Otherwise fall through to the restricted screen.

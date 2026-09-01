@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import ReactMarkdown from 'react-markdown';
 import { getSlug } from './getSlug';
+import { getInstallPrompt, clearInstallPrompt } from './main';
 
 const API_URL = import.meta.env.VITE_API_URL || 'https://api.augnovo.com/api';
 
@@ -237,8 +238,12 @@ export default function ChatPage() {
 
   const isIframe = window.self !== window.top;
 
-  // Capture the browser's PWA install prompt so we can trigger it from a button
+  // beforeinstallprompt is captured at module load in main.tsx (fires before React
+  // mounts). Poll once on mount and also listen for late fires (e.g. first visit).
   useEffect(() => {
+    const already = getInstallPrompt();
+    if (already) setInstallPrompt(already);
+
     const handler = (e: Event) => { e.preventDefault(); setInstallPrompt(e); };
     window.addEventListener('beforeinstallprompt', handler);
     window.addEventListener('appinstalled', () => { setInstalled(true); setInstallPrompt(null); });
@@ -247,10 +252,11 @@ export default function ChatPage() {
 
   const handleInstall = async () => {
     if (!installPrompt) return;
-    installPrompt.prompt();
-    const { outcome } = await installPrompt.userChoice;
+    (installPrompt as any).prompt();
+    const { outcome } = await (installPrompt as any).userChoice;
     if (outcome === 'accepted') setInstalled(true);
     setInstallPrompt(null);
+    clearInstallPrompt();
   };
 
   // On load: try to restore a stored session token, and handle ?magic= param

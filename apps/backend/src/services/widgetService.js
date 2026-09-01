@@ -508,8 +508,10 @@ const getWidgetConfigBySlug = async (slug) => {
     chatAuth: { enabled: bot.chatAuth?.enabled ?? false },
     branding: isFree,
     pwa: {
-      name: (!isFree && bot.publishedTheme?.pwaName) ? bot.publishedTheme.pwaName : null,
-      iconUrl: (!isFree && bot.publishedTheme?.pwaIconUrl) ? bot.publishedTheme.pwaIconUrl : null,
+      // Read from bot.theme (live) not publishedTheme — app branding saves
+      // immediately without requiring a deploy, unlike the chat theme.
+      name: (!isFree && bot.theme?.pwaName) ? bot.theme.pwaName : null,
+      iconUrl: (!isFree && bot.theme?.pwaIconUrl) ? bot.theme.pwaIconUrl : null,
     },
   };
 };

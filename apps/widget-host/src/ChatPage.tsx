@@ -28,7 +28,7 @@ interface BotConfig {
   pwa?: { name: string | null; iconUrl: string | null };
 }
 
-function applyPWABranding(config: BotConfig) {
+function applyPWABranding(config: BotConfig, slug: string) {
   const appName = config.pwa?.name || config.theme.botName || 'Augnovo Chat';
   const iconUrl = config.pwa?.iconUrl || null;
   const primaryColor = config.theme.primaryColor || '#7C3AED';
@@ -46,30 +46,12 @@ function applyPWABranding(config: BotConfig) {
     if (appleIcon) appleIcon.href = iconUrl;
   }
 
-  // Inject dynamic manifest — replaces the static vite-plugin-pwa manifest
-  const manifestData = {
-    name: appName,
-    short_name: appName.length > 12 ? appName.slice(0, 12) : appName,
-    description: `${appName} AI Chat`,
-    theme_color: primaryColor,
-    background_color: config.theme.backgroundColor || '#1A1A2E',
-    display: 'browser',
-    orientation: 'portrait',
-    scope: '/',
-    start_url: window.location.href,
-    icons: iconUrl
-      ? [
-          { src: iconUrl, sizes: '192x192', type: 'image/png' },
-          { src: iconUrl, sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
-        ]
-      : [
-          { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
-          { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
-        ],
-  };
-
-  // Do not inject a dynamic blob manifest — URL.createObjectURL triggers
-  // Android Chrome's "wants to access other apps" permission dialog.
+  // Point the manifest link at the backend endpoint so Chrome reads the correct
+  // bot name and icon when showing the PWA install prompt.
+  const manifestLink = document.querySelector('link[rel="manifest"]') as HTMLLinkElement | null;
+  if (manifestLink) {
+    manifestLink.href = `${API_URL}/widget/slug/${slug}/manifest.webmanifest`;
+  }
 }
 
 function BotMessage({ content }: { content: string }) {
@@ -274,7 +256,7 @@ export default function ChatPage() {
       })
       .then(async (data) => {
         setConfig(data);
-        applyPWABranding(data);
+        applyPWABranding(data, slug!);
 
         if (!data.chatAuth?.enabled || isIframe) return;
 

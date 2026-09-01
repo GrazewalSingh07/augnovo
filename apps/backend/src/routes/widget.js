@@ -44,5 +44,6 @@ router.post('/:botId/chat', chatLimiter, widgetController.chat);
 router.post('/:botId/lead', leadLimiter, widgetController.saveLead);
 router.post('/:botId/feedback', leadLimiter, widgetController.submitFeedback);
 router.get('/slug/:slug/config', validateLimiter, widgetController.getConfigBySlug);
+router.get('/slug/:slug/manifest.webmanifest', validateLimiter, widgetController.getManifestBySlug);
 
 module.exports = router;

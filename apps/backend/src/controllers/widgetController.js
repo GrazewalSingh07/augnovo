@@ -23,6 +23,39 @@ const getConfigBySlug = wrapController('widget', async (req, res) => {
   res.json(config);
 });
 
+const getManifestBySlug = wrapController('widget', async (req, res) => {
+  const config = await widgetService.getWidgetConfigBySlug(req.params.slug);
+  const appName = config.pwa?.name || config.theme?.botName || 'Augnovo Chat';
+  const primaryColor = config.theme?.primaryColor || '#7C3AED';
+  const backgroundColor = config.theme?.backgroundColor || '#1A1A2E';
+  const iconUrl = config.pwa?.iconUrl;
+
+  const manifest = {
+    name: appName,
+    short_name: appName.length > 12 ? appName.slice(0, 12) : appName,
+    description: `${appName} AI Chat`,
+    theme_color: primaryColor,
+    background_color: backgroundColor,
+    display: 'browser',
+    orientation: 'portrait',
+    scope: '/',
+    start_url: '/',
+    icons: iconUrl
+      ? [
+          { src: iconUrl, sizes: '192x192', type: 'image/png' },
+          { src: iconUrl, sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
+        ]
+      : [
+          { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
+          { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
+        ],
+  };
+
+  res.setHeader('Content-Type', 'application/manifest+json');
+  res.setHeader('Cache-Control', 'public, max-age=300');
+  res.send(JSON.stringify(manifest));
+});
+
 const submitFeedback = wrapController('widget', async (req, res) => {
   const result = await widgetService.submitFeedback(req.params.botId, req.body);
   res.json(result);
@@ -40,4 +73,4 @@ const verifyMagicLink = wrapController('widget', async (req, res) => {
   res.json(result);
 });
 
-module.exports = { chat, saveLead, validateEmbed, getConfigBySlug, submitFeedback, requestMagicLink, verifyMagicLink };
+module.exports = { chat, saveLead, validateEmbed, getConfigBySlug, getManifestBySlug, submitFeedback, requestMagicLink, verifyMagicLink };

@@ -23,8 +23,8 @@ export default function Overview() {
     { label: 'Active Bots', value: `${data.activeBots} / ${data.totalBots}`, icon: Bot, color: 'text-green-400' },
     { label: 'Active Subscriptions', value: data.activeSubscriptions, icon: CreditCard, color: 'text-purple-400' },
     { label: 'Messages This Month', value: data.messagesThisMonth.toLocaleString(), icon: MessageSquare, color: 'text-cyan-400' },
-    { label: 'Monthly Revenue', value: `$${(data.monthlyRevenue / 100).toFixed(2)}`, icon: DollarSign, color: 'text-yellow-400' },
-    { label: 'Total Revenue', value: `$${(data.totalRevenue / 100).toFixed(2)}`, icon: TrendingUp, color: 'text-emerald-400' },
+    { label: 'Monthly Revenue', value: `£${(data.monthlyRevenue / 100).toFixed(2)}`, icon: DollarSign, color: 'text-yellow-400' },
+    { label: 'Total Revenue', value: `£${(data.totalRevenue / 100).toFixed(2)}`, icon: TrendingUp, color: 'text-emerald-400' },
   ];
 
   const tokenStats = [
@@ -100,7 +100,7 @@ export default function Overview() {
         {data.plans?.map((plan: any) => (
           <div key={plan._id} className="bg-[#111122] border border-white/10 rounded-xl p-5">
             <p className="text-white font-semibold mb-1">{plan.name}</p>
-            <p className="text-gray-400 text-sm mb-3">{plan.isFree ? 'Free' : `$${plan.price}/mo`}</p>
+            <p className="text-gray-400 text-sm mb-3">{plan.isFree ? 'Free' : `£${plan.price}/mo`}</p>
             <p className="text-indigo-400 text-2xl font-bold">{plan.subscriberCount}</p>
             <p className="text-gray-500 text-xs">subscribers</p>
           </div>

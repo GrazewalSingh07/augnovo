@@ -74,7 +74,7 @@ export default function Payments() {
                     <p className="text-gray-500 text-xs">{p.user?.email}</p>
                   </td>
                   <td className={`px-5 py-3 text-sm font-medium ${p.amount < 0 ? 'text-red-400' : 'text-white'}`}>
-                    {p.amount < 0 ? '-' : ''}${(Math.abs(p.amount) / 100).toFixed(2)}
+                    {p.amount < 0 ? '-' : ''}£{(Math.abs(p.amount) / 100).toFixed(2)}
                   </td>
                   <td className="px-5 py-3">
                     <span className={`text-xs px-2 py-1 rounded-full ${statusColor[p.status] || ''}`}>{p.status}</span>
@@ -114,7 +114,7 @@ export default function Payments() {
               </div>
               <div className="flex justify-between text-sm mt-1">
                 <span className="text-gray-400">Original amount</span>
-                <span className="text-white">${(refunding.amount / 100).toFixed(2)}</span>
+                <span className="text-white">£{(refunding.amount / 100).toFixed(2)}</span>
               </div>
               <div className="flex justify-between text-sm mt-1">
                 <span className="text-gray-400">Date</span>
@@ -129,7 +129,7 @@ export default function Payments() {
                 onClick={() => setRefundType('full')}
                 className={`flex-1 py-2.5 rounded-xl text-sm font-medium transition-colors ${refundType === 'full' ? 'bg-indigo-600 text-white' : 'bg-white/5 text-gray-400 hover:text-white'}`}
               >
-                Full — ${(refunding.amount / 100).toFixed(2)}
+                Full — £{(refunding.amount / 100).toFixed(2)}
               </button>
               <button
                 onClick={() => setRefundType('partial')}
@@ -141,7 +141,7 @@ export default function Payments() {
 
             {refundType === 'partial' && (
               <div className="mb-4">
-                <label className="text-gray-500 text-xs block mb-1.5">Amount ($)</label>
+                <label className="text-gray-500 text-xs block mb-1.5">Amount (£)</label>
                 <input
                   type="number"
                   step="0.01"

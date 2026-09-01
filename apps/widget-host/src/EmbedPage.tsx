@@ -266,31 +266,15 @@ export default function EmbedPage() {
     { key: 'phone', label: 'Phone', type: 'tel', required: false, placeholder: 'Phone number' },
   ];
 
-  if (!config && !error) return <div className="h-screen bg-transparent" />;
-  if (error) return <div className="h-screen bg-transparent" />;
+  if (!config && !error) return null;
+  if (error) return null;
 
   const { theme } = config!;
 
-  const isTop = position.startsWith('top');
-  const isLeft = position.endsWith('left');
-
   return (
-    <div
-      className="h-screen flex flex-col bg-transparent font-sans p-4"
-      style={{
-        alignItems: isLeft ? 'flex-start' : 'flex-end',
-        justifyContent: isTop ? 'flex-start' : 'flex-end',
-      }}
+    <div className="w-full h-full flex flex-col font-sans overflow-hidden rounded-2xl shadow-2xl"
+      style={{ backgroundColor: theme.backgroundColor, color: theme.textColor }}
     >
-      {/* Chat window */}
-      <div
-        className={`rounded-2xl shadow-2xl overflow-hidden flex flex-col w-[370px] transition-all duration-300 ease-in-out ${
-          isTop ? 'origin-top-right' : 'origin-bottom-right'
-        } ${isLeft ? (isTop ? '!origin-top-left' : '!origin-bottom-left') : ''} ${
-          isOpen ? 'scale-100 opacity-100 mb-4' : 'scale-0 opacity-0 pointer-events-none h-0'
-        }`}
-        style={{ maxHeight: 520, backgroundColor: theme.backgroundColor, color: theme.textColor }}
-      >
         {/* Header */}
         <div className="flex items-center justify-between px-4 py-3 shrink-0" style={{ backgroundColor: theme.primaryColor }}>
           <div className="flex items-center gap-2">
@@ -304,10 +288,10 @@ export default function EmbedPage() {
             <span className="text-sm font-semibold">{theme.botName}</span>
           </div>
           <div className="flex items-center gap-1">
-            <button onClick={() => setIsOpen(false)} className="opacity-70 hover:opacity-100 p-1 transition-opacity">
+            <button onClick={() => window.parent.postMessage({ type: 'augnovo:closed' }, '*')} className="opacity-70 hover:opacity-100 p-1 transition-opacity">
               <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}><path d="M5 12h14" /></svg>
             </button>
-            <button onClick={() => { setIsOpen(false); setMessages([]); }} className="opacity-70 hover:opacity-100 p-1 transition-opacity">
+            <button onClick={() => { setMessages([]); window.parent.postMessage({ type: 'augnovo:closed' }, '*'); }} className="opacity-70 hover:opacity-100 p-1 transition-opacity">
               <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}><path d="M18 6L6 18M6 6l12 12" /></svg>
             </button>
           </div>
@@ -316,7 +300,7 @@ export default function EmbedPage() {
         {/* Messages — welcome message prepended as a real bot bubble so
             it stays visible after the visitor starts chatting. Not sent to
             the AI service; UI-only. */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-3" style={{ maxHeight: 380 }}>
+        <div className="flex-1 overflow-y-auto p-4 space-y-3">
           {(() => {
             const welcome = (theme.welcomeMessage || '').trim();
             const displayMessages = welcome
@@ -443,9 +427,6 @@ export default function EmbedPage() {
             </div>
           )}
         </div>
-      </div>
-
-      {/* Launcher button lives in loader.js on the parent page — not here */}
     </div>
   );
 }

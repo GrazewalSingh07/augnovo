@@ -156,7 +156,7 @@ export default function Plans() {
                 </div>
               </div>
               <p className="text-indigo-400 text-xl font-bold mb-3">
-                {plan.isFree ? 'Free' : plan.isEnterprise ? 'Pay per use' : `$${plan.price}/${plan.interval === 'yearly' ? 'yr' : 'mo'}`}
+                {plan.isFree ? 'Free' : plan.isEnterprise ? 'Pay per use' : `£${plan.price}/${plan.interval === 'yearly' ? 'yr' : 'mo'}`}
               </p>
               <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs text-gray-400">
                 <p>Projects: {plan.limits?.projects > 99999 ? 'Unlimited' : plan.limits?.projects}</p>
@@ -195,7 +195,7 @@ export default function Plans() {
 
               {/* Price, Interval, Sort, TokenRate */}
               <div className="grid grid-cols-4 gap-3">
-                <Field label="Price ($)">
+                <Field label="Price (£)">
                   <input type="number" value={editing.price} onChange={(e) => setEditing({ ...editing, price: setNum(e.target.value) })} className={inputCls} />
                 </Field>
                 <Field label="Interval">
@@ -207,7 +207,7 @@ export default function Plans() {
                 <Field label="Sort Order">
                   <input type="number" value={editing.sortOrder} onChange={(e) => setEditing({ ...editing, sortOrder: setNum(e.target.value) })} className={inputCls} />
                 </Field>
-                <Field label="Token Rate ($/1M)">
+                <Field label="Token Rate (£/1M)">
                   <input type="number" value={editing.tokenRate} onChange={(e) => setEditing({ ...editing, tokenRate: setNum(e.target.value) })} placeholder="—" className={inputCls} />
                 </Field>
               </div>

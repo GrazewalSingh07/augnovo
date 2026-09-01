@@ -43,7 +43,7 @@ function MobilePlanCard({ plan, interval, price, currentPlan }: { plan: any; int
       <div className="flex items-center gap-2 flex-wrap mb-3">
         {currentPlan && (
           <>
-            <span className="text-gray-500 text-[11px] line-through">{currentPlan.name} ${currentPlan.price}/mo</span>
+            <span className="text-gray-500 text-[11px] line-through">{currentPlan.name} £{currentPlan.price}/mo</span>
             <svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="text-accent"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
           </>
         )}
@@ -54,13 +54,13 @@ function MobilePlanCard({ plan, interval, price, currentPlan }: { plan: any; int
       </div>
       {interval === 'yearly' ? (
         <div className="flex items-baseline gap-2 mb-3">
-          <h1 className="text-white text-3xl font-bold">${Math.round(plan.price * 12 * 0.8).toLocaleString()}</h1>
+          <h1 className="text-white text-3xl font-bold">£{Math.round(plan.price * 12 * 0.8).toLocaleString()}</h1>
           <span className="text-gray-500 text-sm">/year</span>
           <span className="text-green-400 text-xs ml-auto">Save 20%</span>
         </div>
       ) : (
         <div className="flex items-baseline gap-2 mb-3">
-          <h1 className="text-white text-3xl font-bold">${price}</h1>
+          <h1 className="text-white text-3xl font-bold">£{price}</h1>
           <span className="text-gray-500 text-sm">/month</span>
         </div>
       )}
@@ -267,12 +267,12 @@ export default function CheckoutPage() {
 
             {interval === 'yearly' ? (
               <>
-                <h1 className="text-white text-4xl font-bold mb-1">${Math.round(plan.price * 12 * 0.8).toLocaleString()}<span className="text-lg text-gray-500 font-normal">/year</span></h1>
-                <p className="text-green-400 text-sm mb-6">${price}/mo — Save 20% vs monthly</p>
+                <h1 className="text-white text-4xl font-bold mb-1">£{Math.round(plan.price * 12 * 0.8).toLocaleString()}<span className="text-lg text-gray-500 font-normal">/year</span></h1>
+                <p className="text-green-400 text-sm mb-6">£{price}/mo — Save 20% vs monthly</p>
               </>
             ) : (
               <>
-                <h1 className="text-white text-4xl font-bold mb-1">${price}<span className="text-lg text-gray-500 font-normal">/month</span></h1>
+                <h1 className="text-white text-4xl font-bold mb-1">£{price}<span className="text-lg text-gray-500 font-normal">/month</span></h1>
                 <div className="mb-6" />
               </>
             )}

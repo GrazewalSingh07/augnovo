@@ -10,28 +10,39 @@
   var host     = script.src.replace(/\/loader\.js.*$/, '');
   var parentOrigin = window.location.origin;
 
-  var posMap = {
-    'bottom-right': 'bottom:24px;right:24px',
-    'bottom-left':  'bottom:24px;left:24px',
-    'top-right':    'top:24px;right:24px',
-    'top-left':     'top:24px;left:24px',
-  };
-  var posStyle = posMap[position] || posMap['bottom-right'];
-
-  // ── Launcher button ────────────────────────────────────────────────────────
   var CHAT_ICON  = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
   var CLOSE_ICON = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>';
 
+  var CHAT_W = 390;   // px — chat panel width
+  var CHAT_H = 620;   // px — chat panel height
+  var MARGIN = 24;    // px — distance from screen edge
+
+  // ── Position helpers ────────────────────────────────────────────────────────
+  function applyPosition(el, pos) {
+    el.style.top = ''; el.style.bottom = '';
+    el.style.left = ''; el.style.right = '';
+    var isTop  = pos.startsWith('top');
+    var isLeft = pos.endsWith('left');
+    if (isTop)  el.style.top    = MARGIN + 'px';
+    else        el.style.bottom = MARGIN + 'px';
+    if (isLeft) el.style.left   = MARGIN + 'px';
+    else        el.style.right  = MARGIN + 'px';
+    // Scale origin matches the button corner so the panel grows from the button
+    el.style.transformOrigin = (isTop ? 'top' : 'bottom') + ' ' + (isLeft ? 'left' : 'right');
+  }
+
+  // ── Launcher button ────────────────────────────────────────────────────────
   var btn = document.createElement('button');
   btn.id  = '__augnovo_launcher';
   btn.setAttribute('aria-label', 'Open chat');
   btn.style.cssText = [
-    'position:fixed', posStyle,
+    'position:fixed',
+    'bottom:' + MARGIN + 'px', 'right:' + MARGIN + 'px',
     'width:56px', 'height:56px', 'border-radius:50%',
     'background:' + color,
     'border:none', 'cursor:pointer',
     'box-shadow:0 4px 16px rgba(0,0,0,0.25)',
-    'display:none', /* hidden until server confirms position */
+    'display:none',   /* hidden until server confirms position + color */
     'align-items:center', 'justify-content:center',
     'z-index:2147483646', 'transition:transform 0.15s ease',
   ].join(';');
@@ -39,19 +50,25 @@
   btn.onmouseenter = function () { btn.style.transform = 'scale(1.08)'; };
   btn.onmouseleave = function () { btn.style.transform = 'scale(1)'; };
 
-  // ── iframe — loaded immediately so first open is instant ──────────────────
+  // ── iframe — fixed size, hidden via scale(0) so transitions are GPU-smooth ──
+  // Only covers the chat panel corner → parent page stays fully interactive.
   var iframe = document.createElement('iframe');
   iframe.src = host + '/embed';
   iframe.style.cssText = [
-    'position:fixed', 'top:0', 'left:0',
-    'width:100%', 'height:100%',
+    'position:fixed',
+    'bottom:' + MARGIN + 'px', 'right:' + MARGIN + 'px',
+    'width:' + CHAT_W + 'px', 'height:' + CHAT_H + 'px',
     'border:none', 'z-index:2147483647',
     'background:transparent', 'pointer-events:none',
+    'border-radius:16px', 'overflow:hidden',
+    'transform:scale(0)', 'opacity:0',
+    'transform-origin:bottom right',
+    'transition:transform 0.2s ease-out, opacity 0.2s ease-out',
   ].join(';');
   iframe.setAttribute('allow', 'clipboard-write');
 
-  var isOpen  = false;
-  var ready   = false;
+  var isOpen = false;
+  var ready  = false;
 
   iframe.onload = function () {
     ready = true;
@@ -61,33 +78,40 @@
     );
   };
 
-  // ── Button click — toggle open/close ──────────────────────────────────────
-  btn.addEventListener('click', function () {
+  // ── Open / close ───────────────────────────────────────────────────────────
+  function openChat() {
     if (!ready) return;
-    isOpen = !isOpen;
-    iframe.contentWindow.postMessage({ type: isOpen ? 'augnovo:open' : 'augnovo:close' }, host);
-    iframe.style.pointerEvents = isOpen ? 'auto' : 'none';
-    btn.innerHTML = isOpen ? CLOSE_ICON : CHAT_ICON;
+    isOpen = true;
+    btn.innerHTML = CLOSE_ICON;
+    iframe.style.transform = 'scale(1)';
+    iframe.style.opacity = '1';
+    iframe.style.pointerEvents = 'auto';
+    iframe.contentWindow.postMessage({ type: 'augnovo:open' }, host);
+  }
+
+  function closeChat() {
+    isOpen = false;
+    btn.innerHTML = CHAT_ICON;
+    iframe.style.transform = 'scale(0)';
+    iframe.style.opacity = '0';
+    iframe.style.pointerEvents = 'none';
+  }
+
+  btn.addEventListener('click', function () {
+    if (isOpen) closeChat(); else openChat();
   });
 
-  // ── Sync button state + position from iframe messages ────────────────────
+  // ── Messages from iframe ───────────────────────────────────────────────────
   window.addEventListener('message', function (e) {
     if (!e.data) return;
     if (e.data.type === 'augnovo:closed') {
-      isOpen = false;
-      iframe.style.pointerEvents = 'none';
-      btn.innerHTML = CHAT_ICON;
+      closeChat();
     } else if (e.data.type === 'augnovo:config') {
-      // Apply server-saved position
-      var p = e.data.position || 'bottom-right';
-      btn.style.top = ''; btn.style.bottom = '';
-      btn.style.left = ''; btn.style.right = '';
-      if (p === 'bottom-right') { btn.style.bottom = '24px'; btn.style.right = '24px'; }
-      if (p === 'bottom-left')  { btn.style.bottom = '24px'; btn.style.left  = '24px'; }
-      if (p === 'top-right')    { btn.style.top    = '24px'; btn.style.right = '24px'; }
-      if (p === 'top-left')     { btn.style.top    = '24px'; btn.style.left  = '24px'; }
-      // Apply server-saved color
+      position = e.data.position || position;
       if (e.data.color) btn.style.background = e.data.color;
+      // Reposition both button and iframe to correct corner
+      applyPosition(btn, position);
+      applyPosition(iframe, position);
       btn.style.display = 'flex';
     }
   });
@@ -95,8 +119,9 @@
   function mount() {
     document.body.appendChild(iframe);
     document.body.appendChild(btn);
+    // Apply initial position to iframe (button position set after augnovo:config)
+    applyPosition(iframe, position);
   }
-
   if (document.body) { mount(); }
   else { document.addEventListener('DOMContentLoaded', mount); }
 })();

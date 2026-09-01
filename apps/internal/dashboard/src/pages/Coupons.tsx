@@ -92,7 +92,7 @@ export default function Coupons() {
                   {c.description && <p className="text-gray-500 text-xs mt-0.5 ml-4">{c.description}</p>}
                 </td>
                 <td className="px-5 py-3 text-indigo-400 text-sm font-semibold">
-                  {c.type === 'percentage' ? `${c.value}% off` : `$${c.value} off`}
+                  {c.type === 'percentage' ? `${c.value}% off` : `£${c.value} off`}
                 </td>
                 <td className="px-5 py-3 text-gray-400 text-sm">
                   {c.usedCount}{c.maxUses ? ` / ${c.maxUses}` : ''}
@@ -145,11 +145,11 @@ export default function Coupons() {
                   <label className="text-gray-500 text-xs block mb-1">Type</label>
                   <select value={editing.type} onChange={e => setEditing({ ...editing, type: e.target.value })} className={inp}>
                     <option value="percentage">Percentage (%)</option>
-                    <option value="fixed">Fixed ($)</option>
+                    <option value="fixed">Fixed (£)</option>
                   </select>
                 </div>
                 <div>
-                  <label className="text-gray-500 text-xs block mb-1">{editing.type === 'percentage' ? 'Value (%)' : 'Value ($)'}</label>
+                  <label className="text-gray-500 text-xs block mb-1">{editing.type === 'percentage' ? 'Value (%)' : 'Value (£)'}</label>
                   <input type="number" value={editing.value} onChange={e => setEditing({ ...editing, value: e.target.value })} placeholder={editing.type === 'percentage' ? '20' : '10'} className={inp} />
                 </div>
                 <div>

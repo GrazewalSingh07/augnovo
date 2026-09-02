@@ -28,6 +28,7 @@ const getStats = async (userId) => {
 
 const list = async (userId) => {
   const projects = await Project.find({ owner: userId }).sort({ updatedAt: -1 });
+  const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
   return Promise.all(projects.map(async (p) => {
     const botIds = await Bot.distinct('_id', { project: p._id });
     const [botCount, messageCount, conversationCount, docCount, tokenAgg] = await Promise.all([
@@ -36,7 +37,7 @@ const list = async (userId) => {
       Session.countDocuments({ bot: { $in: botIds } }),
       Document.countDocuments({ bot: { $in: botIds } }),
       TokenUsage.aggregate([
-        { $match: { bot: { $in: botIds } } },
+        { $match: { bot: { $in: botIds }, createdAt: { $gte: monthStart } } },
         { $group: { _id: null, total: { $sum: '$totalTokens' } } },
       ]),
     ]);

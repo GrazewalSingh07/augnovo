@@ -19,7 +19,7 @@ const PLANS = [
     sortOrder: 0,
     limits: {
       projects: 1, bots: 1,
-      tokensPerMonth: 50000, creditsPerMonth: 50,
+      tokensPerMonth: 300000, creditsPerMonth: 300,
       knowledgeSources: 2, storageMB: 15,
       pagesPerCrawl: 10, teamMembers: 1,
     },
@@ -37,7 +37,7 @@ const PLANS = [
     sortOrder: 1,
     limits: {
       projects: 3, bots: 3,
-      tokensPerMonth: 500000, creditsPerMonth: 500,
+      tokensPerMonth: 3000000, creditsPerMonth: 3000,
       knowledgeSources: 8, storageMB: 100,
       pagesPerCrawl: 50, teamMembers: 1,
     },
@@ -55,7 +55,7 @@ const PLANS = [
     sortOrder: 2,
     limits: {
       projects: 8, bots: 8,
-      tokensPerMonth: 2000000, creditsPerMonth: 2000,
+      tokensPerMonth: 12000000, creditsPerMonth: 12000,
       knowledgeSources: 25, storageMB: 300,
       pagesPerCrawl: 200, teamMembers: 3,
     },
@@ -73,7 +73,7 @@ const PLANS = [
     sortOrder: 3,
     limits: {
       projects: 20, bots: 20,
-      tokensPerMonth: 8000000, creditsPerMonth: 8000,
+      tokensPerMonth: 50000000, creditsPerMonth: 50000,
       knowledgeSources: 75, storageMB: 1024,
       pagesPerCrawl: 500, teamMembers: 10,
     },

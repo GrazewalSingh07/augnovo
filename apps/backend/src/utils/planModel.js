@@ -1,7 +1,7 @@
 const { Subscription, Plan } = require('@augnovo/db');
 
-const HAIKU = process.env.CHAT_MODEL_HAIKU || 'openrouter/anthropic/claude-haiku-4.5';
-const SONNET = process.env.CHAT_MODEL_SONNET || 'openrouter/anthropic/claude-sonnet-4.6';
+const HAIKU = process.env.CHAT_MODEL_HAIKU || 'openrouter/google/gemini-2.5-flash';
+const SONNET = process.env.CHAT_MODEL_SONNET || 'openrouter/google/gemini-2.5-flash';
 
 const _planCache = new Map();
 const CACHE_TTL_MS = 60_000;

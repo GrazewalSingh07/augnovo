@@ -28,7 +28,7 @@ const getManifestBySlug = wrapController('widget', async (req, res) => {
   const appName = config.pwa?.name || config.theme?.botName || 'Augnovo Chat';
   const primaryColor = config.theme?.primaryColor || '#7C3AED';
   const backgroundColor = config.theme?.backgroundColor || '#1A1A2E';
-  const iconUrl = config.pwa?.iconUrl;
+  const iconUrl = config.pwa?.iconUrl || config.theme?.avatarUrl || null;
 
   const manifest = {
     name: appName,

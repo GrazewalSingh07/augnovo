@@ -89,16 +89,9 @@ function applyPWABranding(config: BotConfig) {
         ],
   };
 
-  // Replace the static manifest link with a blob URL so the browser reads
-  // the correct name/icon for the install prompt on the FIRST visit too.
-  try {
-    const blob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
-    const blobUrl = URL.createObjectURL(blob);
-    const manifestLink = document.querySelector<HTMLLinkElement>('link[rel="manifest"]');
-    if (manifestLink) manifestLink.href = blobUrl;
-  } catch { /* blob URLs not supported — SW cache fallback below handles it */ }
-
-  // Also persist to CacheStorage via SW so subsequent visits use custom branding.
+  // Persist to CacheStorage via SW — the primary manifest is now served
+  // server-side from the API (set in index.html inline script), so this
+  // is a belt-and-suspenders cache for offline / repeat visits.
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.ready.then(reg => {
       reg.active?.postMessage({ type: 'SET_MANIFEST', manifest });

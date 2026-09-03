@@ -24,11 +24,23 @@ const getConfigBySlug = wrapController('widget', async (req, res) => {
 });
 
 const getManifestBySlug = wrapController('widget', async (req, res) => {
-  const config = await widgetService.getWidgetConfigBySlug(req.params.slug);
+  const slug = req.params.slug;
+  const config = await widgetService.getWidgetConfigBySlug(slug);
   const appName = config.pwa?.name || config.theme?.botName || 'Augnovo Chat';
   const primaryColor = config.theme?.primaryColor || '#7C3AED';
   const backgroundColor = config.theme?.backgroundColor || '#1A1A2E';
-  const iconUrl = config.pwa?.iconUrl || config.theme?.avatarUrl || null;
+
+  // Chrome requires HTTPS URLs for PWA icons — data URIs are rejected.
+  const rawIcon = config.pwa?.iconUrl || config.theme?.avatarUrl || null;
+  const iconUrl = rawIcon && rawIcon.startsWith('http') ? rawIcon : null;
+
+  // Static icons use absolute URLs so they resolve correctly regardless of
+  // which origin serves this manifest (api.augnovo.com vs the widget subdomain).
+  const staticBase = `https://${slug}.chat.augnovo.com`;
+  const staticIcons = [
+    { src: `${staticBase}/icons/icon-192.png`, sizes: '192x192', type: 'image/png' },
+    { src: `${staticBase}/icons/icon-512.png`, sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
+  ];
 
   const manifest = {
     name: appName,
@@ -45,10 +57,7 @@ const getManifestBySlug = wrapController('widget', async (req, res) => {
           { src: iconUrl, sizes: '192x192', type: 'image/png' },
           { src: iconUrl, sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
         ]
-      : [
-          { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
-          { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
-        ],
+      : staticIcons,
   };
 
   res.setHeader('Content-Type', 'application/manifest+json');

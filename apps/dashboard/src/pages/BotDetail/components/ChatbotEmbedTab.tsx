@@ -670,7 +670,7 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
             </div>
           </div>
         </div>
-      </div>}
+      </div>
 
       {/* Chat Page URL */}
       <div className="bg-card border border-border rounded-xl p-4 md:p-6">

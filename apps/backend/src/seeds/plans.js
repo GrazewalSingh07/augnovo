@@ -4,7 +4,7 @@
  * Re-running is safe (upserts by slug, skips existing Stripe price IDs).
  */
 require('dotenv').config({ path: require('path').join(__dirname, '../../../../.env') });
-const { connect, mongoose } = require('@augnovo/db/src/connection');
+const { connectDB: connect, mongoose } = require('@augnovo/db/src/connection');
 const { Plan } = require('@augnovo/db');
 const Stripe = require('stripe');
 

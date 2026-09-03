@@ -22,13 +22,13 @@ def _get_db(bot_id: str):
             db_path = WORKSPACE_ROOT / bot_id / "condb.sqlite"
             db_path.parent.mkdir(parents=True, exist_ok=True)
             db = ConDB(str(db_path))
-            # ConDB talks to OpenRouter via the raw OpenAI-compatible API —
-            # it needs the bare model ID (e.g. "google/gemini-2.5-flash"),
-            # not litellm's routing prefix ("openrouter/google/gemini-2.5-flash").
-            raw_model = INDEXING_MODEL.removeprefix("openrouter/")
+            # Pass the full litellm model string (e.g. "openrouter/google/gemini-2.5-flash")
+            # so litellm routes correctly via OpenRouter. The old approach stripped
+            # "openrouter/" which left "google/gemini-2.5-flash" — litellm treated
+            # that as Google's direct API and failed without a GOOGLE_API_KEY.
             db.set_llm(
                 provider="openai",
-                model=raw_model,
+                model=INDEXING_MODEL,
                 api_key=OPENROUTER_API_KEY,
             )
             _dbs[bot_id] = db

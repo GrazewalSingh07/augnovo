@@ -23,6 +23,7 @@ ecr_login() {
 
 # ── SSH helpers ───────────────────────────────────────────────────────────────
 _refresh_key() {
+  rm -f "$KEY_FILE" "$KEY_FILE.pub"
   ssh-keygen -t rsa -b 2048 -f "$KEY_FILE" -N "" -q 2>/dev/null || true
   aws ec2-instance-connect send-ssh-public-key \
     --instance-id $EC2_ID --availability-zone $EC2_AZ \

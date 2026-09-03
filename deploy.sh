@@ -116,7 +116,7 @@ deploy_ai_service() {
     cd ~/augnovo
     docker-compose pull ai-service 2>&1 | tail -2
     docker-compose up -d --no-build ai-service
-    sleep 3
+    sleep 10
     curl -s -o /dev/null -w 'AI service: %{http_code}\n' http://localhost:8000/
   "
   echo "✓ AI service deployed"

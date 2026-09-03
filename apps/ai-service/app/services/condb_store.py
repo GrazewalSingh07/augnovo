@@ -80,7 +80,7 @@ def query_tree(bot_id: str, doc_id: str, question: str) -> list:
         return []
 
     try:
-        result = db.query(tree_id, question)
+        result = db.query(tree_id, question, select_k=5)
         return result.contents if hasattr(result, 'contents') else []
     except Exception as e:
         logger.warning(f"ConDB query failed: {e}")

@@ -163,12 +163,12 @@ async def chat_stream(
     if condb_results:
         # ConDB found results — skip agentic loop, answer from context
         logger.info(f"ConDB returned {len(condb_results)} chunks, skipping agentic loop")
-        # Token budget: cap context at ~3000 chars (~750 tokens)
+        # Token budget: cap context at ~10000 chars (~2500 tokens)
         context_text = ""
         for c in condb_results:
             chunk = str(c)
-            if len(context_text) + len(chunk) > 3000:
-                remaining = 3000 - len(context_text)
+            if len(context_text) + len(chunk) > 10000:
+                remaining = 10000 - len(context_text)
                 if remaining > 200:
                     context_text += chunk[:remaining] + "..."
                 break

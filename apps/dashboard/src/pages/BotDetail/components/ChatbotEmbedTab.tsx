@@ -431,7 +431,6 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
   const [position, setPosition] = useState<'bottom-right' | 'bottom-left' | 'top-right' | 'top-left'>(bot.theme?.position || 'bottom-right');
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const avatarRef = useRef<HTMLInputElement>(null);
-  const chatAuthEnabled = bot.chatAuth?.enabled ?? false;
   const updateBot = useUpdateBot();
   const { toast } = useToast();
   const { can, promptUpgrade } = useEntitlements();
@@ -646,17 +645,7 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
         <div className="flex justify-end mt-4"><Button onClick={saveAppearance} loading={updateBot.isPending}>Save Changes</Button></div>
       </div>
 
-      {/* Embed Code — hidden when chatAuth (login mode) is active */}
-      {chatAuthEnabled && (
-        <div className="bg-blue-500/10 border border-blue-500/20 rounded-xl px-5 py-4 flex items-start gap-3">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-blue-400 shrink-0 mt-0.5"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>
-          <div>
-            <p className="text-blue-300 text-sm font-medium">Login mode is active</p>
-            <p className="text-blue-300/70 text-xs mt-0.5">The embed script is disabled. Your bot is only accessible via the direct chat URL with email login. Disable Access Control (section 6) to switch back to embed mode.</p>
-          </div>
-        </div>
-      )}
-      {!chatAuthEnabled && <div className="bg-card border border-border rounded-xl p-4 md:p-6">
+      <div className="bg-card border border-border rounded-xl p-4 md:p-6">
         <div className="flex flex-col md:flex-row gap-4 md:gap-8">
           <div className="md:w-64 md:shrink-0 pt-2">
             <div className="flex items-center gap-2 mb-1">
@@ -775,8 +764,7 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
         </div>
       </div>
 
-      {/* Authorized Domains — hidden in login mode */}
-      {!chatAuthEnabled && <AuthorizedDomains bot={bot} />}
+      <AuthorizedDomains bot={bot} />
 
       {/* Notifications */}
       <NotificationsSection bot={bot} />
@@ -784,8 +772,8 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
       {/* App Branding (PWA name + icon) */}
       <AppBrandingSection bot={bot} />
 
-      {/* Access Control */}
-      <AccessControlSection bot={bot} />
+      {/* Access Control — Pro/Business only */}
+      {can('customBranding') && <AccessControlSection bot={bot} />}
     </div>
   );
 }

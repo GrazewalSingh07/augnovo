@@ -468,7 +468,9 @@ class StripeProvider extends PaymentProvider {
     sub.status = 'active';
     sub.currentPeriodStart = new Date(stripeSub.current_period_start * 1000);
     sub.currentPeriodEnd = new Date(stripeSub.current_period_end * 1000);
-    sub.creditAlert90Sent = false;  // reset alert for new billing period
+    sub.creditAlert50Sent = false;   // reset alerts for new billing period
+    sub.creditAlert90Sent = false;
+    sub.creditAlert100Sent = false;
     sub.bonusCredits = 0;           // bonus credits reset each period
     await sub.save();
     invalidateEntitlements(sub.user);
@@ -679,11 +681,14 @@ class StripeProvider extends PaymentProvider {
     });
   }
 
-  // ── 90% credit usage alert ─────────────────────────────────────────────────────
+  // ── Credit usage alerts (50%, 90%, 100%) ──────────────────────────────────────
 
   async sendCreditAlerts() {
     const { TokenUsage } = require('@augnovo/db');
-    const subs = await Subscription.find({ status: 'active', creditAlert90Sent: false }).populate('plan');
+    const subs = await Subscription.find({
+      status: 'active',
+      $or: [{ creditAlert50Sent: false }, { creditAlert90Sent: false }, { creditAlert100Sent: false }],
+    }).populate('plan');
     const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
 
     for (const sub of subs) {
@@ -696,30 +701,48 @@ class StripeProvider extends PaymentProvider {
         { $group: { _id: null, total: { $sum: '$credits' } } },
       ]);
       const used = usage[0]?.total || 0;
+      const pct = used / totalLimit;
 
-      if (used / totalLimit >= 0.9) {
+      if (pct >= 1 && sub.creditAlert100Sent === false) {
+        await sub.updateOne({ creditAlert100Sent: true });
+        this._sendCreditAlertEmail(sub.user, used, totalLimit, 100).catch(() => {});
+      } else if (pct >= 0.9 && sub.creditAlert90Sent === false) {
         await sub.updateOne({ creditAlert90Sent: true });
-        this._sendCreditAlertEmail(sub.user, used, totalLimit).catch(() => {});
+        this._sendCreditAlertEmail(sub.user, used, totalLimit, 90).catch(() => {});
+      } else if (pct >= 0.5 && sub.creditAlert50Sent === false) {
+        await sub.updateOne({ creditAlert50Sent: true });
+        this._sendCreditAlertEmail(sub.user, used, totalLimit, 50).catch(() => {});
       }
     }
   }
 
-  async _sendCreditAlertEmail(userId, used, limit) {
+  async _sendCreditAlertEmail(userId, used, limit, threshold) {
     const user = await User.findById(userId).select('email name').lean();
     if (!user?.email) return;
     const portalUrl = DASHBOARD_URL ? `${DASHBOARD_URL}/billing` : 'https://app.augnovo.com/billing';
-    const pct = Math.round((used / limit) * 100);
+    const pct = Math.min(Math.round((used / limit) * 100), 100);
+
+    const isExhausted = threshold === 100;
+    const subject = isExhausted
+      ? 'Your Augnovo credits are used up for this month'
+      : `You've used ${pct}% of your Augnovo credits this month`;
+    const headline = isExhausted ? 'You\'ve used all your credits' : `You've used ${pct}% of your credits`;
+    const body = isExhausted
+      ? `You've used all <strong>${limit.toLocaleString()} credits</strong> for this month. Your chatbots are now responding with a fallback message asking visitors to contact you directly. Top up to restore full responses.`
+      : `You've used <strong>${used.toLocaleString()} of ${limit.toLocaleString()} credits</strong> (${pct}%) this month.${threshold === 90 ? ' Top up now to avoid your chatbots switching to fallback responses.' : ''}`;
+
     await sendEmail({
       to: user.email,
-      subject: `You've used ${pct}% of your Augnovo credits this month`,
+      subject,
       html: `
         <div style="font-family:system-ui,-apple-system,sans-serif;max-width:520px;margin:0 auto;padding:32px 20px;color:#1a1a2e;">
-          <h2 style="margin:0 0 16px 0;font-size:18px;">You're running low on credits</h2>
-          <p>Hi ${user.name || 'there'},</p>
-          <p>You've used <strong>${used.toLocaleString()} of ${limit.toLocaleString()} credits</strong> (${pct}%) this month.</p>
-          <p>When you run out, your chatbots will stop responding to visitors.</p>
+          <h2 style="margin:0 0 16px 0;font-size:18px;">${headline}</h2>
+          <p>Hi ${escapeHtml(user.name || 'there')},</p>
+          <p>${body}</p>
           <p style="margin-top:20px;">
-            <a href="${portalUrl}?buy=credits" style="background:#7C3AED;color:#fff;padding:10px 20px;border-radius:8px;text-decoration:none;font-weight:600;">Buy more credits</a>
+            <a href="${portalUrl}?buy=credits" style="background:#7C3AED;color:#fff;padding:10px 20px;border-radius:8px;text-decoration:none;font-weight:600;">
+              ${isExhausted ? 'Buy credits to resume' : 'Buy more credits'}
+            </a>
           </p>
           <p style="margin-top:12px;font-size:13px;color:#666;">Or <a href="${portalUrl}" style="color:#7C3AED;">upgrade your plan</a> for a higher monthly allowance.</p>
         </div>

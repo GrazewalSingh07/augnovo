@@ -27,8 +27,10 @@ const subscriptionSchema = new mongoose.Schema({
 
   // Extra credits purchased via one-time top-up — added to monthly allowance
   bonusCredits:        { type: Number, default: 0 },
-  // Track whether 90% usage alert has been sent this billing period
+  // Track credit usage alerts sent this billing period
+  creditAlert50Sent:   { type: Boolean, default: false },
   creditAlert90Sent:   { type: Boolean, default: false },
+  creditAlert100Sent:  { type: Boolean, default: false },
 
   // Scheduled plan change (downgrade) — applied at next renewal via webhook
   pendingPlanChange: {

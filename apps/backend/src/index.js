@@ -135,7 +135,7 @@ app.listen(PORT, () => {
     try { await processNext(); } catch (e) { console.error('[queue] error:', e.message); }
   });
 
-  // Daily 90% credit usage alert — runs at 9am UTC
+  // Daily credit usage alerts (50%, 90%, 100%) — runs at 9am UTC
   cron.schedule('0 9 * * *', async () => {
     try {
       const billing = require('./services/billing');

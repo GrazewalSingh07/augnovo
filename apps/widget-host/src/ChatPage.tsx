@@ -28,9 +28,27 @@ interface BotConfig {
   pwa?: { name: string | null; iconUrl: string | null };
 }
 
+function injectFavicon(href: string) {
+  let el = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+  if (!el) {
+    el = document.createElement('link');
+    el.rel = 'icon';
+    document.head.appendChild(el);
+  }
+  el.href = href;
+}
+
+function svgFavicon(letter: string, color: string): string {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+    <rect width="32" height="32" rx="6" fill="${color}"/>
+    <text x="16" y="22" text-anchor="middle" font-family="system-ui,sans-serif" font-size="18" font-weight="700" fill="white">${letter}</text>
+  </svg>`;
+  return 'data:image/svg+xml,' + encodeURIComponent(svg);
+}
+
 function applyPWABranding(config: BotConfig) {
   const appName = config.pwa?.name || config.theme.botName || 'Augnovo Chat';
-  const iconUrl = config.pwa?.iconUrl || null;
+  const iconUrl = config.pwa?.iconUrl || config.theme.avatarUrl || null;
   const primaryColor = config.theme.primaryColor || '#7C3AED';
 
   document.title = appName;
@@ -41,37 +59,47 @@ function applyPWABranding(config: BotConfig) {
   const appleTitleMeta = document.querySelector('meta[name="apple-mobile-web-app-title"]') as HTMLMetaElement | null;
   if (appleTitleMeta) appleTitleMeta.content = appName;
 
+  // Inject favicon: use real icon if available, otherwise SVG initial letter
   if (iconUrl) {
-    const appleIcon = document.querySelector('link[rel="apple-touch-icon"]') as HTMLLinkElement | null;
+    injectFavicon(iconUrl);
+    const appleIcon = document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]');
     if (appleIcon) appleIcon.href = iconUrl;
+  } else {
+    injectFavicon(svgFavicon(appName[0]?.toUpperCase() || 'A', primaryColor));
   }
 
-  // Persist the bot-specific manifest to CacheStorage via the SW so that on
-  // the NEXT page load, Chrome reads the custom name/icon before firing
-  // beforeinstallprompt. (First visit still shows generic branding.)
+  const manifest = {
+    name: appName,
+    short_name: appName.length > 12 ? appName.slice(0, 12) : appName,
+    description: `${appName} AI Chat`,
+    theme_color: primaryColor,
+    background_color: config.theme.backgroundColor || '#1A1A2E',
+    display: 'standalone',
+    orientation: 'portrait',
+    scope: '/',
+    start_url: '/',
+    icons: iconUrl
+      ? [
+          { src: iconUrl, sizes: '192x192', type: 'image/png' },
+          { src: iconUrl, sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
+        ]
+      : [
+          { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
+          { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
+        ],
+  };
+
+  // Replace the static manifest link with a blob URL so the browser reads
+  // the correct name/icon for the install prompt on the FIRST visit too.
+  try {
+    const blob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+    const blobUrl = URL.createObjectURL(blob);
+    const manifestLink = document.querySelector<HTMLLinkElement>('link[rel="manifest"]');
+    if (manifestLink) manifestLink.href = blobUrl;
+  } catch { /* blob URLs not supported — SW cache fallback below handles it */ }
+
+  // Also persist to CacheStorage via SW so subsequent visits use custom branding.
   if ('serviceWorker' in navigator) {
-    const manifest = {
-      name: appName,
-      short_name: appName.length > 12 ? appName.slice(0, 12) : appName,
-      description: `${appName} AI Chat`,
-      theme_color: primaryColor,
-      background_color: config.theme.backgroundColor || '#1A1A2E',
-      display: 'standalone',
-      orientation: 'portrait',
-      scope: '/',
-      start_url: '/',
-      icons: iconUrl
-        ? [
-            { src: iconUrl, sizes: '192x192', type: 'image/png' },
-            { src: iconUrl, sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
-          ]
-        : [
-            { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
-            { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
-          ],
-    };
-    // Use .ready so we wait for the SW to be active — controller can be null
-    // immediately after a SW update activates via skipWaiting/clientsClaim.
     navigator.serviceWorker.ready.then(reg => {
       reg.active?.postMessage({ type: 'SET_MANIFEST', manifest });
     });

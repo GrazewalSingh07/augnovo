@@ -27,8 +27,20 @@ router.get('/subscription', async (req, res) => {
 // Returns provider-specific checkout data.
 // Response always includes `provider` so the frontend renders the right UI.
 router.post('/checkout', async (req, res) => {
-  const { planId, interval, couponId } = req.body;
-  const result = await billing.createCheckoutSession(req.user.id, planId, interval, couponId || null);
+  const { planId, interval, couponId, couponCode } = req.body;
+  let resolvedCouponId = couponId || null;
+  if (!resolvedCouponId && couponCode) {
+    const { Coupon } = require('@augnovo/db');
+    const coupon = await Coupon.findOne({ code: couponCode.toUpperCase().trim(), isActive: true });
+    if (!coupon || (coupon.expiresAt && coupon.expiresAt < new Date()))
+      return res.status(400).json({ message: 'Invalid or expired coupon code' });
+    if (coupon.maxUses !== null && coupon.usedCount >= coupon.maxUses)
+      return res.status(400).json({ message: 'This coupon has reached its usage limit' });
+    if (coupon.usedBy.some(id => id.toString() === req.user._id.toString()))
+      return res.status(400).json({ message: 'You have already used this coupon' });
+    resolvedCouponId = coupon._id;
+  }
+  const result = await billing.createCheckoutSession(req.user.id, planId, interval, resolvedCouponId);
   res.json(result);
 });
 

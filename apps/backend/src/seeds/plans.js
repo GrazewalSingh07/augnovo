@@ -32,12 +32,12 @@ const PLANS = [
   {
     name: 'Starter',
     slug: 'starter',
-    price: 49,
+    price: 39,
     isFree: false,
     sortOrder: 1,
     limits: {
       projects: 3, bots: 3,
-      tokensPerMonth: 3000000, creditsPerMonth: 3000,
+      tokensPerMonth: 100000000, creditsPerMonth: 100000,
       knowledgeSources: 8, storageMB: 100,
       pagesPerCrawl: 50, teamMembers: 1,
     },
@@ -50,12 +50,12 @@ const PLANS = [
   {
     name: 'Pro',
     slug: 'pro',
-    price: 80,
+    price: 59,
     isFree: false,
     sortOrder: 2,
     limits: {
       projects: 8, bots: 8,
-      tokensPerMonth: 12000000, creditsPerMonth: 12000,
+      tokensPerMonth: 200000000, creditsPerMonth: 200000,
       knowledgeSources: 25, storageMB: 300,
       pagesPerCrawl: 200, teamMembers: 3,
     },
@@ -68,12 +68,12 @@ const PLANS = [
   {
     name: 'Business',
     slug: 'business',
-    price: 199,
+    price: 149,
     isFree: false,
     sortOrder: 3,
     limits: {
       projects: 20, bots: 20,
-      tokensPerMonth: 50000000, creditsPerMonth: 50000,
+      tokensPerMonth: 500000000, creditsPerMonth: 500000,
       knowledgeSources: 75, storageMB: 1024,
       pagesPerCrawl: 500, teamMembers: 10,
     },

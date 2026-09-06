@@ -13,8 +13,8 @@ from app.config import GUARD_MODEL
 logger = logging.getLogger(__name__)
 
 FALLBACK = (
-    "I want to make sure I give you the right information — "
-    "could you rephrase your question or reach out to our team directly?"
+    "Thanks for reaching out! Our team will be able to see this conversation "
+    "and follow up with you directly."
 )
 
 GUARD_PROMPT = """You are a technical safety checker for a customer-facing AI assistant.

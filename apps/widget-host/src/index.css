@@ -12,7 +12,18 @@ html, body, #root {
 }
 
 :root {
-  --app-height: 100dvh; /* overridden by JS via visualViewport for precise keyboard handling */
+  --app-height: 100dvh;    /* overridden by JS via visualViewport */
+  --keyboard-height: 0px;  /* actual keyboard height, updated on resize */
+}
+
+/* Prevents iOS auto-zoom on input focus (triggers when font-size < 16px) */
+input, textarea, select {
+  font-size: 16px;
+}
+
+/* Momentum scroll on iOS, prevents janky stops mid-swipe */
+.chat-messages {
+  -webkit-overflow-scrolling: touch;
 }
 
 /* Chat widget animations — subtle bounce for typing dots, gentle fade for

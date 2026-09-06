@@ -426,24 +426,44 @@ export default function ChatPage() {
       .catch(() => setConfigError('Bot not found.'));
   }, [slug, isIframe]);
 
+  // Scroll to bottom when messages update — wrapped in rAF so DOM is settled
+  // after React render before we issue the scroll command.
   useEffect(() => {
-    if (messagesRef.current) {
-      messagesRef.current.scrollTop = messagesRef.current.scrollHeight;
-    }
+    const frame = requestAnimationFrame(() => {
+      if (bottomRef.current) {
+        // block:'nearest' only scrolls the minimum needed — won't over-scroll
+        // if the bottom is already in view (e.g. streaming chunks that are visible)
+        bottomRef.current.scrollIntoView({ behavior: 'instant' as ScrollBehavior, block: 'nearest' });
+      }
+    });
+    return () => cancelAnimationFrame(frame);
   }, [messages]);
 
-  // Keep --app-height in sync with the visual viewport (shrinks when keyboard opens)
+  // Keep --app-height in sync with the visual viewport (shrinks when keyboard opens).
+  // Debounced to 50ms — keyboard animation fires 60+ resize events/sec which would
+  // cause React to re-render on every frame and create competing scroll commands.
   useEffect(() => {
-    const update = () => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+
+    const apply = () => {
       const h = window.visualViewport?.height ?? window.innerHeight;
+      const kbHeight = Math.max(0, window.innerHeight - h);
       document.documentElement.style.setProperty('--app-height', `${h}px`);
+      document.documentElement.style.setProperty('--keyboard-height', `${kbHeight}px`);
     };
-    update();
-    window.visualViewport?.addEventListener('resize', update);
-    window.visualViewport?.addEventListener('scroll', update);
+
+    const debounced = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(apply, 50);
+    };
+
+    apply();
+    window.visualViewport?.addEventListener('resize', debounced);
+    window.visualViewport?.addEventListener('scroll', apply);
     return () => {
-      window.visualViewport?.removeEventListener('resize', update);
-      window.visualViewport?.removeEventListener('scroll', update);
+      if (timer) clearTimeout(timer);
+      window.visualViewport?.removeEventListener('resize', debounced);
+      window.visualViewport?.removeEventListener('scroll', apply);
     };
   }, []);
 
@@ -633,7 +653,7 @@ export default function ChatPage() {
         )}
       </div>
 
-      <div ref={messagesRef} className="flex-1 overflow-y-auto p-5 space-y-4">
+      <div ref={messagesRef} className="chat-messages flex-1 overflow-y-auto p-5 space-y-4">
         {messages.length === 0 && (
           <div className="flex items-center justify-center h-full">
             <p className="text-center opacity-50 text-sm">{theme.welcomeMessage}</p>

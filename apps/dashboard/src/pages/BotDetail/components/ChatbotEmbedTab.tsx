@@ -284,8 +284,14 @@ function AppBrandingSection({ bot }: { bot: Bot }) {
       const { data } = await api.post(`/bots/${bot._id}/icon`, form, {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
+      // Auto-save immediately — the endpoint already wrote pwaIconUrl to the DB,
+      // but also update the full theme so the bot query cache stays consistent.
       setPwaIconUrl(data.url);
-      toast('Icon uploaded', 'success');
+      await updateBot.mutateAsync({
+        id: bot._id,
+        data: { theme: { ...bot.theme, pwaIconUrl: data.url } },
+      });
+      toast('Icon saved', 'success');
     } catch (e: any) {
       toast(e.response?.data?.message || 'Upload failed', 'error');
     } finally {
@@ -326,15 +332,18 @@ function AppBrandingSection({ bot }: { bot: Bot }) {
               )}
               <Button variant="outline" size="sm" onClick={() => iconRef.current?.click()} loading={uploading}>Upload icon</Button>
               {pwaIconUrl && (
-                <button onClick={() => setPwaIconUrl('')} className="w-8 h-8 rounded-lg border border-border flex items-center justify-center text-muted hover:text-red-400 transition-colors">
+                <button
+                  onClick={async () => {
+                    setPwaIconUrl('');
+                    await updateBot.mutateAsync({ id: bot._id, data: { theme: { ...bot.theme, pwaIconUrl: null } } });
+                    toast('Icon removed', 'success');
+                  }}
+                  className="w-8 h-8 rounded-lg border border-border flex items-center justify-center text-muted hover:text-red-400 transition-colors"
+                >
                   <Trash2 size={13} />
                 </button>
               )}
             </div>
-          </div>
-
-          <div className="flex justify-end">
-            <Button size="sm" onClick={save} loading={saving}>Save</Button>
           </div>
         </div>
       </div>

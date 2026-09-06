@@ -30,4 +30,19 @@ const uploadToS3 = async (filePath, folder = 'documents') => {
   return { key, url };
 };
 
-module.exports = { uploadToS3, BUCKET };
+const uploadBufferToS3 = async (buffer, mimeType, folder = 'icons') => {
+  const ext = mimeType.split('/')[1]?.replace('jpeg', 'jpg') || 'png';
+  const key = `${folder}/${randomUUID()}.${ext}`;
+
+  await s3.send(new PutObjectCommand({
+    Bucket: BUCKET,
+    Key: key,
+    Body: buffer,
+    ContentType: mimeType,
+  }));
+
+  const url = `https://${BUCKET}.s3.${process.env.AWS_REGION || 'eu-north-1'}.amazonaws.com/${key}`;
+  return { key, url };
+};
+
+module.exports = { uploadToS3, uploadBufferToS3, BUCKET };

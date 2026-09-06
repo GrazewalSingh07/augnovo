@@ -253,6 +253,7 @@ function NotificationsSection({ bot }: { bot: Bot }) {
 
 function AppBrandingSection({ bot }: { bot: Bot }) {
   const [pwaIconUrl, setPwaIconUrl] = useState(bot.theme?.pwaIconUrl || '');
+  const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const iconRef = useRef<HTMLInputElement>(null);
   const updateBot = useUpdateBot();
@@ -273,12 +274,24 @@ function AppBrandingSection({ bot }: { bot: Bot }) {
     } finally { setSaving(false); }
   };
 
-  const handleIcon = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleIcon = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => setPwaIconUrl(reader.result as string);
-    reader.readAsDataURL(file);
+    setUploading(true);
+    try {
+      const form = new FormData();
+      form.append('icon', file);
+      const { data } = await api.post(`/bots/${bot._id}/icon`, form, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      setPwaIconUrl(data.url);
+      toast('Icon uploaded', 'success');
+    } catch (e: any) {
+      toast(e.response?.data?.message || 'Upload failed', 'error');
+    } finally {
+      setUploading(false);
+      if (iconRef.current) iconRef.current.value = '';
+    }
   };
 
   return (
@@ -311,7 +324,7 @@ function AppBrandingSection({ bot }: { bot: Bot }) {
                   <Smartphone size={20} className="text-accent" />
                 </div>
               )}
-              <Button variant="outline" size="sm" onClick={() => iconRef.current?.click()}>Upload icon</Button>
+              <Button variant="outline" size="sm" onClick={() => iconRef.current?.click()} loading={uploading}>Upload icon</Button>
               {pwaIconUrl && (
                 <button onClick={() => setPwaIconUrl('')} className="w-8 h-8 rounded-lg border border-border flex items-center justify-center text-muted hover:text-red-400 transition-colors">
                   <Trash2 size={13} />

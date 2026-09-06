@@ -70,6 +70,26 @@ router.get('/:id', botController.getById);
 router.put('/:id', botController.update);
 router.delete('/:id', botController.remove);
 router.post('/:id/regenerate-key', botController.regenerateKey);
+
+// Icon upload — stores image in S3, saves permanent public URL to bot.theme.pwaIconUrl
+const multer = require('multer');
+const iconUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
+router.post('/:id/icon', iconUpload.single('icon'), async (req, res) => {
+  try {
+    if (!req.file) return res.status(400).json({ message: 'No file provided' });
+    const allowed = ['image/png', 'image/jpeg', 'image/webp'];
+    if (!allowed.includes(req.file.mimetype)) return res.status(400).json({ message: 'Only PNG, JPEG or WebP allowed' });
+    const { Bot } = require('@augnovo/db');
+    const bot = await Bot.findOne({ _id: req.params.id, owner: req.user.id });
+    if (!bot) return res.status(404).json({ message: 'Bot not found' });
+    const { uploadBufferToS3 } = require('../utils/s3');
+    const { url } = await uploadBufferToS3(req.file.buffer, req.file.mimetype, 'bot-icons');
+    await Bot.findByIdAndUpdate(bot._id, { $set: { 'theme.pwaIconUrl': url } });
+    res.json({ url });
+  } catch (e) {
+    res.status(500).json({ message: e.message });
+  }
+});
 router.get('/:id/leads', botController.getLeads);
 router.get('/:id/sessions', botController.getSessions);
 router.put('/:id/sessions/:sessionId', botController.updateSession);

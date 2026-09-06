@@ -12,9 +12,9 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['icons/*.png'],
       manifest: {
-        name: 'Augnovo Chat',
+        name: 'Chat',
         short_name: 'Chat',
-        description: 'Augnovo AI Chat',
+        description: 'AI Chat',
         theme_color: '#7C3AED',
         background_color: '#1A1A2E',
         display: 'standalone',

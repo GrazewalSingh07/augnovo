@@ -65,7 +65,7 @@ const requestMagicLink = async ({ email, slug }) => {
     ? `${baseUrl}?slug=${encodeURIComponent(slug)}&magic=${rawToken}`
     : `${baseUrl}?magic=${rawToken}`;
 
-  const botName = bot.theme?.botName || bot.name || 'Chat';
+  const botName = slug.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
   const html = `
     <div style="font-family:system-ui,-apple-system,sans-serif;max-width:480px;margin:0 auto;padding:40px 24px;color:#1a1a2e;">
       <h2 style="margin:0 0 8px 0;font-size:20px;">Sign in to ${escapeHtml(botName)}</h2>

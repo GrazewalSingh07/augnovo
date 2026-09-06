@@ -6,7 +6,13 @@ html, body, #root {
   margin: 0;
   padding: 0;
   height: 100%;
-  overflow: hidden; /* prevent page scroll — only the message area scrolls */
+  overflow: hidden;
+  position: fixed; /* prevents address-bar scroll and pull-to-refresh */
+  width: 100%;
+}
+
+:root {
+  --app-height: 100dvh; /* overridden by JS via visualViewport for precise keyboard handling */
 }
 
 /* Chat widget animations — subtle bounce for typing dots, gentle fade for

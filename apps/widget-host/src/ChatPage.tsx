@@ -336,7 +336,6 @@ export default function ChatPage() {
   const bottomRef = useRef<HTMLDivElement>(null);
   const messagesRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const abortRef = useRef<AbortController | null>(null);
 
   const isIframe = window.self !== window.top;
 
@@ -467,35 +466,21 @@ export default function ChatPage() {
     };
   }, []);
 
-  const stopStreaming = () => {
-    abortRef.current?.abort();
-    abortRef.current = null;
-    setStreaming(false);
-  };
-
   const sendMessage = async () => {
     const q = input.trim();
-    if (!q || !config) return;
-
-    // Cancel any in-flight stream before starting a new one
-    abortRef.current?.abort();
+    if (!q || !config || streaming) return;
 
     setInput('');
     setStreaming(true);
     setMessages(m => [...m, { role: 'user', content: q }, { role: 'assistant', content: '' }]);
-
-    // Re-focus input so user can type the next message immediately
-    setTimeout(() => inputRef.current?.focus(), 0);
-
-    const controller = new AbortController();
-    abortRef.current = controller;
 
     try {
       const body: Record<string, unknown> = {
         question: q,
         apiKey: config.apiKey,
         sessionId,
-        history: messages.slice(-8),
+        // Exclude empty/partial assistant messages from history
+        history: messages.filter(m => m.content.trim()).slice(-8),
       };
       if (chatToken) body.chatToken = chatToken;
 
@@ -503,7 +488,6 @@ export default function ChatPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
-        signal: controller.signal,
       });
       const reader = res.body?.getReader();
       const decoder = new TextDecoder();
@@ -549,10 +533,8 @@ export default function ChatPage() {
         return updated;
       });
     } finally {
-      if (abortRef.current === controller) {
-        abortRef.current = null;
-        setStreaming(false);
-      }
+      setStreaming(false);
+      setTimeout(() => inputRef.current?.focus(), 0);
     }
   };
 
@@ -698,35 +680,22 @@ export default function ChatPage() {
             type="text"
             value={input}
             onChange={e => setInput(e.target.value)}
-            placeholder="Type your message..."
-            className="flex-1 bg-transparent text-sm placeholder:opacity-40 outline-none"
+            placeholder={streaming ? 'Waiting for response…' : 'Type your message...'}
+            disabled={streaming}
+            className="flex-1 bg-transparent text-sm placeholder:opacity-40 outline-none disabled:opacity-50"
             style={{ color: theme.textColor }}
             autoFocus
           />
-          {streaming ? (
-            <button
-              type="button"
-              onClick={stopStreaming}
-              className="w-9 h-9 rounded-full flex items-center justify-center transition-opacity hover:opacity-80"
-              style={{ backgroundColor: theme.primaryColor }}
-              title="Stop"
-            >
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="white">
-                <rect x="4" y="4" width="16" height="16" rx="2" />
-              </svg>
-            </button>
-          ) : (
-            <button
-              type="submit"
-              disabled={!input.trim()}
-              className="w-9 h-9 rounded-full flex items-center justify-center disabled:opacity-30 transition-opacity"
-              style={{ backgroundColor: theme.primaryColor }}
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5">
-                <path d="M22 2L11 13M22 2L15 22l-4-9-9-4 20-7z" />
-              </svg>
-            </button>
-          )}
+          <button
+            type="submit"
+            disabled={!input.trim() || streaming}
+            className="w-9 h-9 rounded-full flex items-center justify-center disabled:opacity-30 transition-opacity"
+            style={{ backgroundColor: theme.primaryColor }}
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5">
+              <path d="M22 2L11 13M22 2L15 22l-4-9-9-4 20-7z" />
+            </svg>
+          </button>
         </form>
       </div>
     </div>

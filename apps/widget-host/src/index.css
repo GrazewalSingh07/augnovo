@@ -6,6 +6,7 @@ html, body, #root {
   margin: 0;
   padding: 0;
   height: 100%;
+  overflow: hidden; /* prevent page scroll — only the message area scrolls */
 }
 
 /* Chat widget animations — subtle bounce for typing dots, gentle fade for

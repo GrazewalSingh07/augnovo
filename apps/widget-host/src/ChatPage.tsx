@@ -148,7 +148,7 @@ function BotMessage({ content }: { content: string }) {
 // Shown while the magic link token in the URL is being exchanged for a session
 function VerifyingScreen({ theme, displayName }: { theme: BotConfig['theme']; displayName: string }) {
   return (
-    <div className="h-screen flex flex-col" style={{ backgroundColor: theme.backgroundColor, color: theme.textColor }}>
+    <div className="h-[100dvh] flex flex-col" style={{ backgroundColor: theme.backgroundColor, color: theme.textColor }}>
       <div className="flex items-center gap-3 px-5 py-4 shrink-0" style={{ backgroundColor: theme.primaryColor }}>
         {theme.avatarUrl ? (
           <img src={theme.avatarUrl} alt="" className="w-9 h-9 rounded-full object-cover" />
@@ -205,7 +205,7 @@ function LoginScreen({
   };
 
   return (
-    <div className="h-screen flex flex-col" style={{ backgroundColor: theme.backgroundColor, color: theme.textColor }}>
+    <div className="h-[100dvh] flex flex-col" style={{ backgroundColor: theme.backgroundColor, color: theme.textColor }}>
       <div className="flex items-center gap-3 px-5 py-4 shrink-0" style={{ backgroundColor: theme.primaryColor }}>
         {theme.avatarUrl ? (
           <img src={theme.avatarUrl} alt="" className="w-9 h-9 rounded-full object-cover" />
@@ -469,7 +469,7 @@ export default function ChatPage() {
 
   if (configError) {
     return (
-      <div className="h-screen flex items-center justify-center bg-gray-950 text-white">
+      <div className="h-[100dvh] flex items-center justify-center bg-gray-950 text-white">
         <p className="text-lg opacity-60">{configError}</p>
       </div>
     );
@@ -477,7 +477,7 @@ export default function ChatPage() {
 
   if (!config) {
     return (
-      <div className="h-screen flex items-center justify-center bg-gray-950">
+      <div className="h-[100dvh] flex items-center justify-center bg-gray-950">
         <div className="w-8 h-8 border-2 border-white/20 border-t-white rounded-full animate-spin" />
       </div>
     );
@@ -513,7 +513,7 @@ export default function ChatPage() {
     // chatAuth OFF → block entirely, only accessible via embed script
     if (!config.chatAuth?.enabled) {
       return (
-        <div className="h-screen flex items-center justify-center bg-gray-950">
+        <div className="h-[100dvh] flex items-center justify-center bg-gray-950">
           <div className="text-center max-w-md px-6">
             <div className="w-14 h-14 rounded-2xl bg-indigo-500/10 flex items-center justify-center mx-auto mb-5">
               <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#6366f1" strokeWidth="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
@@ -532,7 +532,7 @@ export default function ChatPage() {
   const { theme } = config;
 
   return (
-    <div className="h-screen flex flex-col" style={{ backgroundColor: theme.backgroundColor, color: theme.textColor }}>
+    <div className="h-[100dvh] flex flex-col" style={{ backgroundColor: theme.backgroundColor, color: theme.textColor }}>
       <div className="flex items-center gap-3 px-5 py-4 shrink-0" style={{ backgroundColor: theme.primaryColor }}>
         {theme.avatarUrl ? (
           <img src={theme.avatarUrl} alt="" className="w-9 h-9 rounded-full object-cover" />

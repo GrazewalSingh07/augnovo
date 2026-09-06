@@ -442,7 +442,7 @@ export default function ChatPage() {
   // Debounced to 50ms — keyboard animation fires 60+ resize events/sec which would
   // cause React to re-render on every frame and create competing scroll commands.
   useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | null = null;
+    let rafId: ReturnType<typeof requestAnimationFrame> | null = null;
 
     const apply = () => {
       const h = window.visualViewport?.height ?? window.innerHeight;
@@ -451,18 +451,20 @@ export default function ChatPage() {
       document.documentElement.style.setProperty('--keyboard-height', `${kbHeight}px`);
     };
 
-    const debounced = () => {
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(apply, 50);
+    // rAF batches updates to one per frame (~16ms) — fast enough to track
+    // keyboard animation without causing React re-renders on every event.
+    const rafApply = () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(apply);
     };
 
     apply();
-    window.visualViewport?.addEventListener('resize', debounced);
-    window.visualViewport?.addEventListener('scroll', apply);
+    window.visualViewport?.addEventListener('resize', rafApply);
+    window.visualViewport?.addEventListener('scroll', rafApply);
     return () => {
-      if (timer) clearTimeout(timer);
-      window.visualViewport?.removeEventListener('resize', debounced);
-      window.visualViewport?.removeEventListener('scroll', apply);
+      if (rafId) cancelAnimationFrame(rafId);
+      window.visualViewport?.removeEventListener('resize', rafApply);
+      window.visualViewport?.removeEventListener('scroll', rafApply);
     };
   }, []);
 
@@ -635,7 +637,7 @@ export default function ChatPage() {
         )}
       </div>
 
-      <div ref={messagesRef} className="chat-messages flex-1 overflow-y-auto p-5 space-y-4">
+      <div ref={messagesRef} className="chat-messages flex-1 overflow-y-auto p-5 space-y-4" style={{ paddingBottom: 'calc(5rem + var(--keyboard-height, 0px))' }}>
         {messages.length === 0 && (
           <div className="flex items-center justify-center h-full">
             <p className="text-center opacity-50 text-sm">{theme.welcomeMessage}</p>
@@ -670,7 +672,7 @@ export default function ChatPage() {
         <div ref={bottomRef} />
       </div>
 
-      <div className="px-4 py-4 shrink-0 border-t border-white/10">
+      <div className="px-4 py-3 border-t border-white/10" style={{ position: 'fixed', bottom: 'var(--keyboard-height, 0px)', left: 0, right: 0, zIndex: 10, backgroundColor: theme.backgroundColor }}>
         <form
           onSubmit={e => { e.preventDefault(); sendMessage(); }}
           className="flex items-center gap-3 rounded-full px-5 py-3 bg-white/[0.06]"

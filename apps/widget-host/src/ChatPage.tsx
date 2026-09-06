@@ -146,12 +146,12 @@ function BotMessage({ content }: { content: string }) {
 }
 
 // Shown while the magic link token in the URL is being exchanged for a session
-function VerifyingScreen({ theme, displayName }: { theme: BotConfig['theme']; displayName: string }) {
+function VerifyingScreen({ theme, displayName, iconUrl }: { theme: BotConfig['theme']; displayName: string; iconUrl?: string | null }) {
   return (
     <div className="h-[100dvh] flex flex-col" style={{ backgroundColor: theme.backgroundColor, color: theme.textColor }}>
       <div className="flex items-center gap-3 px-5 py-4 shrink-0" style={{ backgroundColor: theme.primaryColor }}>
-        {theme.avatarUrl ? (
-          <img src={theme.avatarUrl} alt="" className="w-9 h-9 rounded-full object-cover" />
+        {iconUrl ? (
+          <img src={iconUrl} alt="" className="w-9 h-9 rounded-full object-cover" />
         ) : (
           <div className="w-9 h-9 rounded-full bg-white/20 flex items-center justify-center text-sm font-bold">
             {displayName[0]?.toUpperCase()}
@@ -207,8 +207,8 @@ function LoginScreen({
   return (
     <div className="h-[100dvh] flex flex-col" style={{ backgroundColor: theme.backgroundColor, color: theme.textColor }}>
       <div className="flex items-center gap-3 px-5 py-4 shrink-0" style={{ backgroundColor: theme.primaryColor }}>
-        {theme.avatarUrl ? (
-          <img src={theme.avatarUrl} alt="" className="w-9 h-9 rounded-full object-cover" />
+        {config.pwa?.iconUrl ? (
+          <img src={config.pwa.iconUrl} alt="" className="w-9 h-9 rounded-full object-cover" />
         ) : (
           <div className="w-9 h-9 rounded-full bg-white/20 flex items-center justify-center text-sm font-bold">
             {displayName[0]?.toUpperCase()}
@@ -485,7 +485,8 @@ export default function ChatPage() {
 
   // Exchanging magic token
   const displayName = resolveDisplayName(slug, config);
-  if (verifying) return <VerifyingScreen theme={config.theme} displayName={displayName} />;
+  const brandIconUrl = config.pwa?.iconUrl || null;
+  if (verifying) return <VerifyingScreen theme={config.theme} displayName={displayName} iconUrl={brandIconUrl} />;
 
   // Magic link already used / expired
   if (verifyError) {
@@ -534,8 +535,8 @@ export default function ChatPage() {
   return (
     <div className="h-[100dvh] flex flex-col" style={{ backgroundColor: theme.backgroundColor, color: theme.textColor }}>
       <div className="flex items-center gap-3 px-5 py-4 shrink-0" style={{ backgroundColor: theme.primaryColor }}>
-        {theme.avatarUrl ? (
-          <img src={theme.avatarUrl} alt="" className="w-9 h-9 rounded-full object-cover" />
+        {brandIconUrl ? (
+          <img src={brandIconUrl} alt="" className="w-9 h-9 rounded-full object-cover" />
         ) : (
           <div className="w-9 h-9 rounded-full bg-white/20 flex items-center justify-center text-sm font-bold">
             {displayName[0]?.toUpperCase()}

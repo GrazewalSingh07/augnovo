@@ -29,6 +29,16 @@ interface BotConfig {
   pwa?: { name: string | null; iconUrl: string | null };
 }
 
+// slug "my-bot" → "My Bot"
+function formatSlug(slug: string): string {
+  return slug.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+}
+
+function resolveDisplayName(slug: string | null, config: BotConfig): string {
+  if (slug) return formatSlug(slug);
+  return config.name || config.theme.botName || 'Chat';
+}
+
 function injectFavicon(href: string) {
   let el = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
   if (!el) {
@@ -47,8 +57,7 @@ function svgFavicon(letter: string, color: string): string {
   return 'data:image/svg+xml,' + encodeURIComponent(svg);
 }
 
-function applyPWABranding(config: BotConfig) {
-  const appName = config.pwa?.name || config.theme.botName || 'Augnovo Chat';
+function applyPWABranding(config: BotConfig, appName: string) {
   const iconUrl = config.pwa?.iconUrl || config.theme.avatarUrl || null;
   const primaryColor = config.theme.primaryColor || '#7C3AED';
 
@@ -173,7 +182,7 @@ function LoginScreen({
   const [error, setError] = useState('');
 
   const { theme } = config;
-  const displayName = config.pwa?.name || config.name || theme.botName;
+  const displayName = resolveDisplayName(slug ?? null, config);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -324,7 +333,7 @@ export default function ChatPage() {
       })
       .then(async (data) => {
         setConfig(data);
-        applyPWABranding(data);
+        applyPWABranding(data, resolveDisplayName(slug, data));
 
         if (!data.chatAuth?.enabled || isIframe) return;
 
@@ -475,7 +484,7 @@ export default function ChatPage() {
   }
 
   // Exchanging magic token
-  const displayName = config.pwa?.name || config.name || config.theme.botName;
+  const displayName = resolveDisplayName(slug, config);
   if (verifying) return <VerifyingScreen theme={config.theme} displayName={displayName} />;
 
   // Magic link already used / expired

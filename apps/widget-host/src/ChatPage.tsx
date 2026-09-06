@@ -334,6 +334,7 @@ export default function ChatPage() {
   const [installPrompt, setInstallPrompt] = useState<any>(null);
   const [installed, setInstalled] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const messagesRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
 
@@ -426,7 +427,9 @@ export default function ChatPage() {
   }, [slug, isIframe]);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    if (messagesRef.current) {
+      messagesRef.current.scrollTop = messagesRef.current.scrollHeight;
+    }
   }, [messages]);
 
   // Keep --app-height in sync with the visual viewport (shrinks when keyboard opens)
@@ -630,7 +633,7 @@ export default function ChatPage() {
         )}
       </div>
 
-      <div className="flex-1 overflow-y-auto p-5 space-y-4">
+      <div ref={messagesRef} className="flex-1 overflow-y-auto p-5 space-y-4">
         {messages.length === 0 && (
           <div className="flex items-center justify-center h-full">
             <p className="text-center opacity-50 text-sm">{theme.welcomeMessage}</p>

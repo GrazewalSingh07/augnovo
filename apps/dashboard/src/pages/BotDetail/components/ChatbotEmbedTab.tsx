@@ -520,7 +520,7 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
             const defaults = {
               botName: bot.name, primaryColor: '#7C3AED', secondaryColor: '#2B2B2C',
               backgroundColor: '#1A1A2E', userBubbleColor: '#7C3AED', botBubbleColor: '#2D2D44',
-              textColor: '#FFFFFF', welcomeMessage: 'Hi! How can I help you today?',
+              textColor: '#FFFFFF', welcomeMessage: 'Hi! I\'m {name}. How can I help you today?',
               avatarUrl: '', position: 'bottom-right' as const,
             };
             setResetConfirmOpen(false);
@@ -566,6 +566,7 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
               <div className="flex flex-col gap-2">
                 <label className="text-white text-sm font-medium">Welcome Message</label>
                 <textarea value={welcomeMessage} onChange={(e) => setWelcomeMessage(e.target.value)} rows={2} className="w-full bg-input-bg border border-input-border rounded-xl px-4 py-3 text-sm text-white outline-none focus:border-accent resize-none" />
+                <p className="text-dim text-xs">Use <code className="text-accent">&#123;name&#125;</code> to insert the bot's display name (from your subdomain slug).</p>
               </div>
             </div>
 

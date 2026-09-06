@@ -639,8 +639,13 @@ export default function ChatPage() {
 
       <div ref={messagesRef} className="chat-messages flex-1 overflow-y-auto p-5 space-y-4" style={{ paddingBottom: 'calc(5rem + var(--keyboard-height, 0px))' }}>
         {messages.length === 0 && (
-          <div className="flex items-center justify-center h-full">
-            <p className="text-center opacity-50 text-sm">{theme.welcomeMessage}</p>
+          <div className="max-w-[75%]">
+            <div
+              className="rounded-2xl rounded-bl-sm px-4 py-3 text-sm leading-relaxed"
+              style={{ backgroundColor: theme.botBubbleColor, color: theme.textColor }}
+            >
+              {(theme.welcomeMessage || 'Hi! How can I help you today?').replace('{name}', displayName)}
+            </div>
           </div>
         )}
         {messages.map((msg, i) => {

@@ -12,7 +12,7 @@ const templates = [
     theme: {
       primaryColor: '#7C3AED',
       botName: 'Support Bot',
-      welcomeMessage: 'Hi there! How can I help you today?',
+      welcomeMessage: 'Hi! I\'m {name}. How can I help you today?',
     },
     leadCapture: {
       enabled: true,

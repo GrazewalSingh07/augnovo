@@ -26,7 +26,7 @@ interface BotConfig {
     avatarUrl?: string | null;
   };
   chatAuth?: { enabled: boolean };
-  pwa?: { name: string | null; iconUrl: string | null };
+  pwa?: { iconUrl: string | null };
 }
 
 // slug "my-bot" → "My Bot"

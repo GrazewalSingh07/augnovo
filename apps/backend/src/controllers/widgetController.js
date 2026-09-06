@@ -26,7 +26,10 @@ const getConfigBySlug = wrapController('widget', async (req, res) => {
 const getManifestBySlug = wrapController('widget', async (req, res) => {
   const slug = req.params.slug;
   const config = await widgetService.getWidgetConfigBySlug(slug);
-  const appName = config.pwa?.name || config.theme?.botName || 'Augnovo Chat';
+  // Slug is the brand name — format it the same way the widget does.
+  const appName = slug
+    ? slug.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')
+    : (config.theme?.botName || 'Augnovo Chat');
   const primaryColor = config.theme?.primaryColor || '#7C3AED';
   const backgroundColor = config.theme?.backgroundColor || '#1A1A2E';
 

@@ -13,6 +13,7 @@ interface ChatMessage {
 interface BotConfig {
   botId: string;
   apiKey: string;
+  name?: string;
   theme: {
     primaryColor: string;
     secondaryColor: string;
@@ -59,11 +60,29 @@ function applyPWABranding(config: BotConfig) {
   const appleTitleMeta = document.querySelector('meta[name="apple-mobile-web-app-title"]') as HTMLMetaElement | null;
   if (appleTitleMeta) appleTitleMeta.content = appName;
 
-  // Inject favicon: use real icon if available, otherwise SVG initial letter
+  // Inject favicon: use real icon if available, otherwise SVG initial letter.
+  // Data URIs must be resized to ≤32px via canvas — browsers ignore large ones.
   if (iconUrl) {
-    injectFavicon(iconUrl);
     const appleIcon = document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]');
     if (appleIcon) appleIcon.href = iconUrl;
+
+    if (iconUrl.startsWith('data:')) {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const canvas = document.createElement('canvas');
+          canvas.width = 32; canvas.height = 32;
+          canvas.getContext('2d')?.drawImage(img, 0, 0, 32, 32);
+          injectFavicon(canvas.toDataURL('image/png'));
+        } catch {
+          injectFavicon(svgFavicon(appName[0]?.toUpperCase() || 'A', primaryColor));
+        }
+      };
+      img.onerror = () => injectFavicon(svgFavicon(appName[0]?.toUpperCase() || 'A', primaryColor));
+      img.src = iconUrl;
+    } else {
+      injectFavicon(iconUrl);
+    }
   } else {
     injectFavicon(svgFavicon(appName[0]?.toUpperCase() || 'A', primaryColor));
   }
@@ -118,7 +137,7 @@ function BotMessage({ content }: { content: string }) {
 }
 
 // Shown while the magic link token in the URL is being exchanged for a session
-function VerifyingScreen({ theme }: { theme: BotConfig['theme'] }) {
+function VerifyingScreen({ theme, displayName }: { theme: BotConfig['theme']; displayName: string }) {
   return (
     <div className="h-screen flex flex-col" style={{ backgroundColor: theme.backgroundColor, color: theme.textColor }}>
       <div className="flex items-center gap-3 px-5 py-4 shrink-0" style={{ backgroundColor: theme.primaryColor }}>
@@ -126,10 +145,10 @@ function VerifyingScreen({ theme }: { theme: BotConfig['theme'] }) {
           <img src={theme.avatarUrl} alt="" className="w-9 h-9 rounded-full object-cover" />
         ) : (
           <div className="w-9 h-9 rounded-full bg-white/20 flex items-center justify-center text-sm font-bold">
-            {theme.botName?.[0]?.toUpperCase()}
+            {displayName[0]?.toUpperCase()}
           </div>
         )}
-        <h1 className="text-base font-semibold">{theme.botName}</h1>
+        <h1 className="text-base font-semibold">{displayName}</h1>
       </div>
       <div className="flex-1 flex items-center justify-center gap-3">
         <div className="w-5 h-5 border-2 border-white/20 border-t-white rounded-full animate-spin" />
@@ -154,6 +173,7 @@ function LoginScreen({
   const [error, setError] = useState('');
 
   const { theme } = config;
+  const displayName = config.pwa?.name || config.name || theme.botName;
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -182,11 +202,11 @@ function LoginScreen({
           <img src={theme.avatarUrl} alt="" className="w-9 h-9 rounded-full object-cover" />
         ) : (
           <div className="w-9 h-9 rounded-full bg-white/20 flex items-center justify-center text-sm font-bold">
-            {theme.botName?.[0]?.toUpperCase()}
+            {displayName[0]?.toUpperCase()}
           </div>
         )}
         <div>
-          <h1 className="text-base font-semibold">{theme.botName}</h1>
+          <h1 className="text-base font-semibold">{displayName}</h1>
           <p className="text-xs opacity-60">Sign in to continue</p>
         </div>
       </div>
@@ -455,7 +475,8 @@ export default function ChatPage() {
   }
 
   // Exchanging magic token
-  if (verifying) return <VerifyingScreen theme={config.theme} />;
+  const displayName = config.pwa?.name || config.name || config.theme.botName;
+  if (verifying) return <VerifyingScreen theme={config.theme} displayName={displayName} />;
 
   // Magic link already used / expired
   if (verifyError) {
@@ -508,11 +529,11 @@ export default function ChatPage() {
           <img src={theme.avatarUrl} alt="" className="w-9 h-9 rounded-full object-cover" />
         ) : (
           <div className="w-9 h-9 rounded-full bg-white/20 flex items-center justify-center text-sm font-bold">
-            {theme.botName?.[0]?.toUpperCase()}
+            {displayName[0]?.toUpperCase()}
           </div>
         )}
         <div className="flex-1">
-          <h1 className="text-base font-semibold">{theme.botName}</h1>
+          <h1 className="text-base font-semibold">{displayName}</h1>
           <p className="text-xs opacity-70">Online</p>
         </div>
         {installPrompt && !installed && (

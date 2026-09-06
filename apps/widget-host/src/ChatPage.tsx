@@ -199,10 +199,14 @@ function LoginScreen({
   config,
   slug,
   onAuthenticated,
+  installPrompt,
+  onInstall,
 }: {
   config: BotConfig;
   slug: string;
   onAuthenticated: (token: string) => void;
+  installPrompt?: any;
+  onInstall?: () => void;
 }) {
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
@@ -242,10 +246,21 @@ function LoginScreen({
             {displayName[0]?.toUpperCase()}
           </div>
         )}
-        <div>
+        <div className="flex-1">
           <h1 className="text-base font-semibold">{displayName}</h1>
           <p className="text-xs opacity-60">Sign in to continue</p>
         </div>
+        {installPrompt && onInstall && (
+          <button
+            onClick={onInstall}
+            className="flex items-center gap-1.5 bg-white/15 hover:bg-white/25 transition-colors rounded-full px-3 py-1.5 text-white text-xs font-medium shrink-0"
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+              <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/>
+            </svg>
+            Install App
+          </button>
+        )}
       </div>
 
       <div className="flex-1 flex items-center justify-center px-6">
@@ -532,6 +547,8 @@ export default function ChatPage() {
         config={config}
         slug={slug!}
         onAuthenticated={token => setChatToken(token)}
+        installPrompt={installPrompt}
+        onInstall={handleInstall}
       />
     );
   }

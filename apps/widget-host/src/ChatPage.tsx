@@ -167,6 +167,34 @@ function VerifyingScreen({ theme, displayName, iconUrl }: { theme: BotConfig['th
   );
 }
 
+// Shown when magic link was verified in a browser tab (not the installed PWA).
+// Session is already stored in localStorage so opening the PWA logs them straight in.
+function ReturnToAppScreen({ theme, displayName, iconUrl, appUrl }: {
+  theme: BotConfig['theme']; displayName: string; iconUrl?: string | null; appUrl: string;
+}) {
+  return (
+    <div className="h-[100dvh] flex flex-col items-center justify-center gap-6 px-8" style={{ backgroundColor: theme.backgroundColor, color: theme.textColor }}>
+      <div className="w-16 h-16 rounded-full flex items-center justify-center" style={{ backgroundColor: theme.primaryColor + '33' }}>
+        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke={theme.primaryColor} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+          <polyline points="20 6 9 17 4 12" />
+        </svg>
+      </div>
+      <div className="text-center">
+        <h1 className="text-lg font-semibold mb-2">You're signed in!</h1>
+        <p className="text-sm opacity-60">Open the {displayName} app to start chatting. Your session is ready.</p>
+      </div>
+      <a
+        href={appUrl}
+        className="px-6 py-3 rounded-full text-sm font-semibold text-white"
+        style={{ backgroundColor: theme.primaryColor }}
+      >
+        Open {displayName}
+      </a>
+      <p className="text-xs opacity-40 text-center">Or close this tab and switch back to the app on your home screen.</p>
+    </div>
+  );
+}
+
 function LoginScreen({
   config,
   slug,
@@ -285,6 +313,7 @@ export default function ChatPage() {
   const [sessionId] = useState(() => `s_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);
   const [chatToken, setChatToken] = useState<string | null>(null);
   const [verifying, setVerifying] = useState(false);
+  const [verifiedInBrowser, setVerifiedInBrowser] = useState(false);
   const [verifyError, setVerifyError] = useState('');
   const [installPrompt, setInstallPrompt] = useState<any>(null);
   const [installed, setInstalled] = useState(false);
@@ -354,7 +383,13 @@ export default function ChatPage() {
             const result = await res.json();
             if (!res.ok) throw new Error(result.message || 'Link expired or already used');
             localStorage.setItem(`augnovo_chat_token_${slug}`, result.token);
-            setChatToken(result.token);
+            const isStandalone = window.matchMedia('(display-mode: standalone)').matches;
+            if (!isStandalone && !isIframe) {
+              // Verified in browser tab — session is saved, prompt user to return to PWA
+              setVerifiedInBrowser(true);
+            } else {
+              setChatToken(result.token);
+            }
           } catch (err: any) {
             setVerifyError(err.message || 'Sign-in failed. Please request a new link.');
           } finally {
@@ -486,7 +521,9 @@ export default function ChatPage() {
   // Exchanging magic token
   const displayName = resolveDisplayName(slug, config);
   const brandIconUrl = config.pwa?.iconUrl || null;
+  const appUrl = `${window.location.protocol}//${window.location.host}`;
   if (verifying) return <VerifyingScreen theme={config.theme} displayName={displayName} iconUrl={brandIconUrl} />;
+  if (verifiedInBrowser) return <ReturnToAppScreen theme={config.theme} displayName={displayName} iconUrl={brandIconUrl} appUrl={appUrl} />;
 
   // Magic link already used / expired
   if (verifyError) {

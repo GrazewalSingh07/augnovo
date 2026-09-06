@@ -252,13 +252,12 @@ function NotificationsSection({ bot }: { bot: Bot }) {
 }
 
 function AppBrandingSection({ bot }: { bot: Bot }) {
-  const [pwaName, setPwaName] = useState(bot.theme?.pwaName || '');
   const [pwaIconUrl, setPwaIconUrl] = useState(bot.theme?.pwaIconUrl || '');
   const [saving, setSaving] = useState(false);
   const iconRef = useRef<HTMLInputElement>(null);
   const updateBot = useUpdateBot();
   const { toast } = useToast();
-  const { can, promptUpgrade } = useEntitlements();
+  const { can } = useEntitlements();
   const isPaid = can('customBranding');
 
   const save = async () => {
@@ -266,7 +265,7 @@ function AppBrandingSection({ bot }: { bot: Bot }) {
     try {
       await updateBot.mutateAsync({
         id: bot._id,
-        data: { theme: { ...bot.theme, pwaName: pwaName.trim() || null, pwaIconUrl: pwaIconUrl || null } },
+        data: { theme: { ...bot.theme, pwaIconUrl: pwaIconUrl || null } },
       });
       toast('App branding saved', 'success');
     } catch (e: any) {
@@ -293,25 +292,13 @@ function AppBrandingSection({ bot }: { bot: Bot }) {
             <h3 className="text-white text-sm font-semibold">App Branding</h3>
           </div>
           <p className="text-muted text-xs leading-relaxed">
-            Customize the name and icon shown when visitors install this chat as an app on their phone.
+            Upload a custom icon for when visitors install this chat as an app. The app name is taken from your subdomain slug.
           </p>
           {!isPaid && (
             <p className="text-accent text-xs mt-2 font-medium">Pro plan required</p>
           )}
         </div>
         <div className={`flex-1 space-y-4 ${!isPaid ? 'opacity-40 pointer-events-none' : ''}`}>
-          {/* App name */}
-          <div>
-            <label className="text-muted text-xs font-medium block mb-1.5">App name (shown on home screen)</label>
-            <input
-              value={pwaName}
-              onChange={e => setPwaName(e.target.value)}
-              placeholder={bot.theme?.botName || 'My Support Bot'}
-              className="w-full bg-input-bg border border-input-border rounded-xl px-4 py-2.5 text-white text-sm outline-none focus:border-accent/60"
-            />
-            <p className="text-dim text-xs mt-1">Leave blank to use the bot name.</p>
-          </div>
-
           {/* App icon */}
           <div>
             <label className="text-muted text-xs font-medium block mb-2">App icon (512×512 PNG recommended)</label>

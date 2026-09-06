@@ -25,7 +25,7 @@ FAIL: <short reason> — if the response must be blocked
 
 Block ONLY if the response contains:
 1. Raw technical error output — stack traces, exception messages, internal service names like "litellm", "traceback", "APIError", HTTP status codes in error context
-2. An explicit claim of having ALREADY saved or stored contact details typed in chat (e.g. "I've saved your email", "I've noted your details") — NOT if the bot simply asks for contact info
+2. An explicit first-person claim of having ALREADY saved or stored contact details, using phrases like: "I've saved your email", "I've noted your details", "I've recorded", "We've noted your email", "we have saved", "I've stored your contact". Do NOT block if the bot says "our team will see this", "our team has it", "the team will follow up" — these are fine.
 
 Everything else passes — content decisions, scope, and tone are handled elsewhere.
 

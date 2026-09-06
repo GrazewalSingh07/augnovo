@@ -296,6 +296,24 @@ const streamWidgetChat = async (botId, { question, sessionId = uuidv4(), history
           (e) => console.error('[chat-notify] failed:', e.message),
         );
       }
+
+      // Auto-capture lead if user typed an email in this message
+      const EMAIL_RE = /[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}/;
+      const emailMatch = question.match(EMAIL_RE);
+      if (emailMatch) {
+        const detectedEmail = emailMatch[0].toLowerCase();
+        const existing = await Lead.findOne({ bot: bot._id, sessionId });
+        if (!existing) {
+          const lead = await Lead.create({
+            bot: bot._id,
+            sessionId,
+            fields: { email: detectedEmail },
+          });
+          notifyLead(bot, lead).catch((e) => console.error('[auto-lead] notify failed:', e.message));
+        } else if (!existing.fields?.email) {
+          await Lead.findByIdAndUpdate(existing._id, { $set: { 'fields.email': detectedEmail } });
+        }
+      }
     });
     aiRes.data.on('error', () => {
       res.write(`data: ${JSON.stringify({ error: 'Stream error' })}\n\n`);
@@ -428,7 +446,7 @@ const validateEmbed = async (apiKey, origin) => {
   }
 
   const bot = await Bot.findOne({ _id: botId, isActive: true })
-    .select('publishedTheme publishedLeadCapture name supportEmail allowedDomains allowLocalhost owner publishedAt');
+    .select('publishedTheme publishedLeadCapture name supportEmail allowedDomains allowLocalhost owner publishedAt notifyOnNewConversation');
   if (!bot) {
     const err = new Error('Bot not found or inactive');
     err.status = 401;

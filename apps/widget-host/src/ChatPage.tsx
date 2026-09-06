@@ -62,6 +62,7 @@ function applyPWABranding(config: BotConfig, appName: string) {
   const primaryColor = config.theme.primaryColor || '#7C3AED';
 
   document.title = appName;
+  document.body.style.backgroundColor = config.theme.backgroundColor || '#1A1A2E';
 
   const themeMeta = document.querySelector('meta[name="theme-color"]') as HTMLMetaElement | null;
   if (themeMeta) themeMeta.content = primaryColor;

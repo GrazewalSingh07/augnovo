@@ -7,8 +7,9 @@ html, body, #root {
   padding: 0;
   height: 100%;
   overflow: hidden;
-  position: fixed; /* prevents address-bar scroll and pull-to-refresh */
+  position: fixed;
   width: 100%;
+  background-color: #1A1A2E; /* default dark — overridden per-bot via JS */
 }
 
 :root {

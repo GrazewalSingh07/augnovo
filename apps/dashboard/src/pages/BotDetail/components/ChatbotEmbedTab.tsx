@@ -713,15 +713,14 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
               )}
             </div>
 
-            {/* Divider */}
+            {/* Custom domain — Business plan only, hidden for free/starter */}
+            {can('customDomain') && (<>
             <div className="flex items-center gap-3">
               <div className="flex-1 h-px bg-border" />
               <span className="text-dim text-xs">or use your own domain</span>
               <div className="flex-1 h-px bg-border" />
             </div>
-
-            {/* Custom domain — Business plan only */}
-            {can('customDomain') ? (
+            {true ? (
               <div>
                 <label className="text-muted text-xs font-medium mb-1.5 block">Custom Domain</label>
                 <p className="text-dim text-xs mb-3">Point your domain to our servers so your bot is accessible at your own URL.</p>
@@ -760,6 +759,7 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
                 </button>
               </div>
             )}
+            </>)}
           </div>
         </div>
         <div className="flex justify-end mt-4">

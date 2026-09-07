@@ -139,7 +139,15 @@ export default function LeadFormTab({ bot }: { bot: Bot }) {
             </div>
             <button
               type="button"
-              onClick={() => !config.enabled ? setLeadEnableConfirm(true) : patch({ enabled: false })}
+              onClick={async () => {
+                if (!config.enabled) {
+                  setLeadEnableConfirm(true);
+                } else {
+                  patch({ enabled: false });
+                  // Auto-save toggle-off so tab switches don't reset it
+                  await updateBot.mutateAsync({ id: bot._id, data: { leadCapture: { ...config, enabled: false } } });
+                }
+              }}
               role="switch"
               aria-checked={config.enabled}
               aria-label="Ask for visitor details"

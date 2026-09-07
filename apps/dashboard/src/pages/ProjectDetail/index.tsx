@@ -27,7 +27,7 @@ export default function ProjectDetail() {
   const navigate = useNavigate();
   const deleteBot = useDeleteBot();
   const { toast, confirm } = useToast();
-  const { hasQuotaFor, promptUpgrade } = useEntitlements();
+  const { hasQuotaFor, promptUpgrade, entitlements } = useEntitlements();
 
   const requestCreateBot = () => {
     if (!hasQuotaFor('bots', 1)) return promptUpgrade({ resource: 'bots' });
@@ -101,10 +101,10 @@ export default function ProjectDetail() {
         <ProjectAnalytics projectId={id!} />
       </Gate>
 
-      {/* Team Members — gated */}
-      <Gate feature="teamEnabled" featureLabel="Team collaboration" mode="hide">
+      {/* Team Members — only shown on plans with teamEnabled */}
+      {entitlements?.features?.teamEnabled && (
         <TeamSection projectId={id!} />
-      </Gate>
+      )}
 
       <TemplatesModal
         open={showCreateBot}

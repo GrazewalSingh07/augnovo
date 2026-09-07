@@ -27,7 +27,7 @@ export function useMe() {
     queryKey: queryKeys.me(),
     queryFn: () => api.get<MeResponse>('/auth/me').then((r) => r.data),
     enabled: !!token,
-    staleTime: 30_000,
+    staleTime: 10_000,
   });
 
   useEffect(() => {
@@ -37,7 +37,9 @@ export function useMe() {
     // race during persist rehydration), just skip this pass; the next tick's
     // effect run will succeed.
     if (user?.id && typeof setUser === 'function') setUser(user as User);
-    if (entitlements && typeof setEntitlements === 'function') setEntitlements(entitlements);
+    // Always call setEntitlements when data arrives — even if entitlements is null,
+    // so stale persisted data gets cleared rather than keeping an old plan value.
+    if (typeof setEntitlements === 'function') setEntitlements(entitlements ?? null);
   }, [query.data, setUser, setEntitlements]);
 
   return query;

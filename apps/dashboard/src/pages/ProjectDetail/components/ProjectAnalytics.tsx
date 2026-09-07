@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { Zap, MessageSquare, DollarSign, Users } from 'lucide-react';
+import { Zap, MessageSquare, Users } from 'lucide-react';
 import { useProjectAnalyticsOverview } from '@/hooks/queries';
-import { fmtCredits, fmtCost } from '@/utils/formatters';
+import { fmtCredits } from '@/utils/formatters';
 import { RANGE_OPTIONS } from '@/constants/analytics';
 
 export default function ProjectAnalytics({ projectId }: { projectId: string }) {
@@ -53,13 +53,6 @@ export default function ProjectAnalytics({ projectId }: { projectId: string }) {
         </div>
         <div className="bg-card border border-border rounded-xl p-4">
           <div className="flex items-center justify-between mb-2">
-            <span className="text-muted text-xs font-medium">Est. Cost</span>
-            <DollarSign size={14} className="text-emerald-400" />
-          </div>
-          <p className="text-white text-xl font-bold">{fmtCost(overview.totals.cost)}</p>
-        </div>
-        <div className="bg-card border border-border rounded-xl p-4">
-          <div className="flex items-center justify-between mb-2">
             <span className="text-muted text-xs font-medium">Feedback</span>
             <MessageSquare size={14} className="text-green-400" />
           </div>
@@ -83,7 +76,6 @@ export default function ProjectAnalytics({ projectId }: { projectId: string }) {
                   <th className="pb-2 font-medium">Bot</th>
                   <th className="pb-2 font-medium text-right">Sessions</th>
                   <th className="pb-2 font-medium text-right">Credits used</th>
-                  <th className="pb-2 font-medium text-right">Est. cost</th>
                   <th className="pb-2 font-medium text-right hidden md:table-cell">Requests</th>
                   <th className="pb-2 font-medium text-right hidden md:table-cell">Avg response</th>
                 </tr>
@@ -94,7 +86,6 @@ export default function ProjectAnalytics({ projectId }: { projectId: string }) {
                     <td className="py-3 text-white font-medium">{b.botName}</td>
                     <td className="py-3 text-muted text-right">{b.sessions}</td>
                     <td className="py-3 text-muted text-right font-mono">{fmtCredits(b.tokens)}</td>
-                    <td className="py-3 text-emerald-400 text-right font-mono">{fmtCost(b.cost)}</td>
                     <td className="py-3 text-muted text-right hidden md:table-cell">{b.requests}</td>
                     <td className="py-3 text-muted text-right hidden md:table-cell">{b.avgLatency}ms</td>
                   </tr>

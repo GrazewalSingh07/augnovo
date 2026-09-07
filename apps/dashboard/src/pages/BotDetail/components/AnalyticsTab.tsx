@@ -4,7 +4,7 @@ import {
   XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
 } from 'recharts';
 import {
-  Zap, MessageSquare, Users, ThumbsUp, Clock, DollarSign, TrendingUp, HelpCircle,
+  Zap, MessageSquare, Users, ThumbsUp, Clock, TrendingUp, HelpCircle,
   Download, ChevronDown,
 } from 'lucide-react';
 import {
@@ -14,7 +14,7 @@ import {
   useBotFeedbackStats,
   useBotTopQuestions,
 } from '@/hooks/queries';
-import { fmtTokens, fmtCredits, fmtCost, fmtDuration } from '@/utils/formatters';
+import { fmtTokens, fmtCredits, fmtDuration } from '@/utils/formatters';
 import { CHART_COLORS, RANGE_OPTIONS } from '@/constants/analytics';
 import { useAuthStore } from '@/store/authStore';
 import api from '@/services/client';
@@ -224,13 +224,6 @@ export default function AnalyticsTab({ botId }: { botId: string }) {
           color="text-orange-400"
         />
         <StatCard
-          label="Est. Cost"
-          value={fmtCost(overview?.tokens?.cost || 0)}
-          sub={`${fmtCost(overview?.tokens?.total ? (overview.tokens.cost / (overview.sessions.total || 1)) : 0)}/conversation`}
-          icon={DollarSign}
-          color="text-emerald-400"
-        />
-        <StatCard
           label="Avg Latency"
           value={`${overview?.avgLatencyMs || 0}ms`}
           sub="response time"
@@ -298,21 +291,6 @@ export default function AnalyticsTab({ botId }: { botId: string }) {
 
       {/* Charts row 2: Cost + Feedback over time */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <ChartCard title="Estimated Cost Over Time">
-          <ResponsiveContainer width="100%" height={260}>
-            <AreaChart data={usageData || []}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#333" />
-              <XAxis dataKey="date" tick={{ fill: '#888', fontSize: 11 }} tickFormatter={(d) => d?.slice(5)} />
-              <YAxis tick={{ fill: '#888', fontSize: 11 }} tickFormatter={(v) => `$${v}`} />
-              <Tooltip
-                contentStyle={{ backgroundColor: '#1a1a2e', border: '1px solid #333', borderRadius: 8 }}
-                labelStyle={{ color: '#fff' }}
-                formatter={((v: any) => [fmtCost(Number(v)), 'Cost']) as any}
-              />
-              <Area type="monotone" dataKey="cost" stroke="#3ECF8E" fill="#3ECF8E" fillOpacity={0.3} name="Cost" />
-            </AreaChart>
-          </ResponsiveContainer>
-        </ChartCard>
 
         <ChartCard title="Feedback Over Time">
           <ResponsiveContainer width="100%" height={260}>

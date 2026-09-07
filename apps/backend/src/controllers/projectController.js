@@ -1,6 +1,7 @@
 const { wrapController, requireFields } = require('../utils/controllerWrapper');
 const projectService = require('../services/projectService');
 const botService = require('../services/botService');
+const { Message, Session, Bot } = require('@augnovo/db');
 
 const getStats = wrapController('project', async (req, res) => {
   const stats = await projectService.getStats(req.user._id);
@@ -20,7 +21,12 @@ const create = wrapController('project', async (req, res) => {
 
 const getById = wrapController('project', async (req, res) => {
   const project = await projectService.getById(req.params.id, req.user._id);
-  res.json(project);
+  const botIds = await Bot.distinct('_id', { project: project._id });
+  const [messageCount, conversationCount] = await Promise.all([
+    Message.countDocuments({ bot: { $in: botIds } }),
+    Session.countDocuments({ bot: { $in: botIds } }),
+  ]);
+  res.json({ ...project.toObject(), messageCount, conversationCount });
 });
 
 const update = wrapController('project', async (req, res) => {

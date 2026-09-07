@@ -57,12 +57,7 @@ const getById = async (projectId, userId) => {
     err.status = 404;
     throw err;
   }
-  const botIds = await Bot.distinct('_id', { project: project._id });
-  const [messageCount, conversationCount] = await Promise.all([
-    Message.countDocuments({ bot: { $in: botIds } }),
-    Session.countDocuments({ bot: { $in: botIds } }),
-  ]);
-  return { ...project.toObject(), messageCount, conversationCount };
+  return project;
 };
 
 const update = async (projectId, userId, updates) => {

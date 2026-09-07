@@ -4,6 +4,8 @@ import { useAuthStore } from '@/store/authStore';
 import api from '@/services/client';
 import Logo from '@/components/ui/Logo';
 
+const EMAIL_MISMATCH = 'This invite was sent to';
+
 type State = 'loading' | 'ready' | 'accepted' | 'error';
 
 export default function InviteAccept() {
@@ -112,6 +114,14 @@ export default function InviteAccept() {
             </div>
             <h1 className="text-white text-xl font-bold mb-2">Invite unavailable</h1>
             <p className="text-red-400 text-sm mb-5">{error || 'This invite link is invalid or has expired.'}</p>
+            {error.startsWith(EMAIL_MISMATCH) && (
+              <button
+                onClick={() => { useAuthStore.getState().logout(); navigate(`/login?redirect=/invites/${token}`); }}
+                className="w-full py-3 rounded-xl bg-accent hover:bg-accent/90 text-white text-sm font-semibold transition-colors mb-3"
+              >
+                Log out &amp; sign in with correct account
+              </button>
+            )}
             <button
               onClick={() => navigate('/')}
               className="text-accent text-sm hover:underline"

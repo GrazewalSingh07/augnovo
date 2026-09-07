@@ -7,15 +7,82 @@ const { sendEmail, escapeHtml } = require('../utils/email');
 
 const router = express.Router();
 router.use(protect);
-router.use(requireFeature('teamEnabled'));
+
+// ──────────────────────────────────────────────
+// Invite Handling (for the invited user)
+// No teamEnabled gate — invitee may be on any plan
+// ──────────────────────────────────────────────
+
+// GET /api/team/invites — list pending invites for current user
+router.get('/team/invites', async (req, res) => {
+  const invites = await TeamInvite.find({
+    email: req.user.email,
+    status: 'pending',
+    expiresAt: { $gt: new Date() },
+  })
+    .populate('project', 'name')
+    .populate('invitedBy', 'name email')
+    .sort({ createdAt: -1 });
+
+  res.json(invites);
+});
+
+// POST /api/team/invites/:token/accept — accept invite
+router.post('/team/invites/:token/accept', async (req, res) => {
+  const invite = await TeamInvite.findOne({
+    token: req.params.token,
+    status: 'pending',
+  });
+
+  if (!invite) return res.status(404).json({ message: 'Invite not found or already used' });
+
+  if (invite.expiresAt < new Date()) {
+    invite.status = 'expired';
+    await invite.save();
+    return res.status(400).json({ message: 'Invite has expired' });
+  }
+
+  if (req.user.email.toLowerCase() !== invite.email.toLowerCase()) {
+    return res.status(403).json({ message: `This invite was sent to ${invite.email}. Please log in with that account to accept it.` });
+  }
+
+  const member = await TeamMember.create({
+    project: invite.project,
+    user: req.user._id,
+    role: invite.role,
+    invitedBy: invite.invitedBy,
+  });
+
+  invite.status = 'accepted';
+  await invite.save();
+
+  res.json(member);
+});
+
+// POST /api/team/invites/:token/decline — decline invite
+router.post('/team/invites/:token/decline', async (req, res) => {
+  const invite = await TeamInvite.findOne({
+    token: req.params.token,
+    status: 'pending',
+  });
+
+  if (!invite) return res.status(404).json({ message: 'Invite not found or already used' });
+
+  invite.status = 'expired';
+  await invite.save();
+
+  res.json({ message: 'Invite declined' });
+});
 
 // ──────────────────────────────────────────────
 // Team Management (project owner / admin only)
+// Requires teamEnabled on the owner's plan
 // ──────────────────────────────────────────────
 
 // GET /api/projects/:projectId/team — list team members
 router.get(
   '/projects/:projectId/team',
+  requireFeature('teamEnabled'),
   requireProjectRole('owner', 'admin', 'editor', 'viewer'),
   async (req, res) => {
     const { projectId } = req.params;
@@ -39,6 +106,7 @@ router.get(
 // POST /api/projects/:projectId/team/invite — send invite
 router.post(
   '/projects/:projectId/team/invite',
+  requireFeature('teamEnabled'),
   requireProjectRole('owner', 'admin'),
   async (req, res) => {
     const { projectId } = req.params;
@@ -126,6 +194,7 @@ router.post(
 // DELETE /api/projects/:projectId/team/:memberId — remove team member
 router.delete(
   '/projects/:projectId/team/:memberId',
+  requireFeature('teamEnabled'),
   requireProjectRole('owner', 'admin'),
   async (req, res) => {
     const { memberId } = req.params;
@@ -148,6 +217,7 @@ router.delete(
 // PUT /api/projects/:projectId/team/:memberId — update role
 router.put(
   '/projects/:projectId/team/:memberId',
+  requireFeature('teamEnabled'),
   requireProjectRole('owner', 'admin'),
   async (req, res) => {
     const { memberId } = req.params;
@@ -174,6 +244,7 @@ router.put(
 // DELETE /api/projects/:projectId/team/invites/:inviteId — cancel a pending invite
 router.delete(
   '/projects/:projectId/team/invites/:inviteId',
+  requireFeature('teamEnabled'),
   requireProjectRole('owner', 'admin'),
   async (req, res) => {
     const invite = await TeamInvite.findById(req.params.inviteId);
@@ -185,72 +256,5 @@ router.delete(
     res.json({ message: 'Invite cancelled' });
   }
 );
-
-// ──────────────────────────────────────────────
-// Invite Handling (for the invited user)
-// ──────────────────────────────────────────────
-
-// GET /api/team/invites — list pending invites for current user
-router.get('/team/invites', async (req, res) => {
-  const invites = await TeamInvite.find({
-    email: req.user.email,
-    status: 'pending',
-    expiresAt: { $gt: new Date() },
-  })
-    .populate('project', 'name')
-    .populate('invitedBy', 'name email')
-    .sort({ createdAt: -1 });
-
-  res.json(invites);
-});
-
-// POST /api/team/invites/:token/accept — accept invite
-router.post('/team/invites/:token/accept', async (req, res) => {
-  const invite = await TeamInvite.findOne({
-    token: req.params.token,
-    status: 'pending',
-  });
-
-  if (!invite) return res.status(404).json({ message: 'Invite not found or already used' });
-
-  if (invite.expiresAt < new Date()) {
-    invite.status = 'expired';
-    await invite.save();
-    return res.status(400).json({ message: 'Invite has expired' });
-  }
-
-  // Verify the current user's email matches the invite
-  if (req.user.email.toLowerCase() !== invite.email.toLowerCase()) {
-    return res.status(403).json({ message: 'This invite is for a different email address' });
-  }
-
-  // Create team member record
-  const member = await TeamMember.create({
-    project: invite.project,
-    user: req.user._id,
-    role: invite.role,
-    invitedBy: invite.invitedBy,
-  });
-
-  invite.status = 'accepted';
-  await invite.save();
-
-  res.json(member);
-});
-
-// POST /api/team/invites/:token/decline — decline invite
-router.post('/team/invites/:token/decline', async (req, res) => {
-  const invite = await TeamInvite.findOne({
-    token: req.params.token,
-    status: 'pending',
-  });
-
-  if (!invite) return res.status(404).json({ message: 'Invite not found or already used' });
-
-  invite.status = 'expired';
-  await invite.save();
-
-  res.json({ message: 'Invite declined' });
-});
 
 module.exports = router;

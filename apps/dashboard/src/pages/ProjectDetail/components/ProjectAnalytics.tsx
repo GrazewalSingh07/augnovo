@@ -7,12 +7,12 @@ import { RANGE_OPTIONS } from '@/constants/analytics';
 export default function ProjectAnalytics({ projectId }: { projectId: string }) {
   const [days, setDays] = useState(30);
 
-  const { data: overview } = useProjectAnalyticsOverview(projectId, days);
+  const { data: overview, isFetching } = useProjectAnalyticsOverview(projectId, days);
 
   if (!overview) return null;
 
   return (
-    <div className="space-y-6">
+    <div className={`space-y-6 transition-opacity duration-150 ${isFetching ? 'opacity-60' : 'opacity-100'}`}>
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
           <h2 className="text-white text-lg font-bold">Analytics</h2>

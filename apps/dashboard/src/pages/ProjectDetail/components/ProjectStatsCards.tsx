@@ -29,7 +29,7 @@ export default function ProjectStatsCards({ botCount, messageCount, conversation
     {
       label: 'Credits Used',
       value: fmtCredits(tokenUsage?.total || 0),
-      sub: `${tokenUsage?.requests || 0} requests this month`,
+      sub: `${tokenUsage?.requests || 0} requests (last 30d)`,
       icon: Zap,
       gradient: 'bg-gradient-to-br from-orange-500/20 to-red-700/20',
       iconColor: 'text-orange-400',

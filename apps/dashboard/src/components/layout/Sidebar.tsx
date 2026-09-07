@@ -14,6 +14,7 @@ const navBase = 'flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-med
 export default function Sidebar() {
   const { user, logout } = useAuthStore();
   const { plan, usage, limits } = useEntitlements();
+  console.log('plan', plan);
   const { isOpen, close } = useSidebar();
   const navigate = useNavigate();
   const location = useLocation();

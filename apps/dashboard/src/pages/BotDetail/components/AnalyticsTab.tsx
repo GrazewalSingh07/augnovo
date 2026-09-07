@@ -108,7 +108,7 @@ function ExportDropdown({ botId, days }: { botId: string; days: number }) {
 export default function AnalyticsTab({ botId }: { botId: string }) {
   const [days, setDays] = useState(30);
 
-  const { data: overview, isLoading: overviewLoading, error: overviewError } = useBotAnalyticsOverview(botId, days);
+  const { data: overview, isLoading: overviewLoading, isFetching, error: overviewError } = useBotAnalyticsOverview(botId, days);
   const { data: usageData } = useBotUsageOverTime(botId, days);
   const { data: breakdown } = useBotSessionsBreakdown(botId, days);
   const { data: feedbackData } = useBotFeedbackStats(botId, days);
@@ -185,7 +185,7 @@ export default function AnalyticsTab({ botId }: { botId: string }) {
   })) || [];
 
   return (
-    <div className="space-y-6">
+    <div className={`space-y-6 transition-opacity duration-150 ${isFetching && !overviewLoading ? 'opacity-60' : 'opacity-100'}`}>
       {/* Date range selector + export */}
       <div className="flex items-center gap-2">
         <span className="text-muted text-xs">Period:</span>

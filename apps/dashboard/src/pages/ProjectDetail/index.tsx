@@ -1,9 +1,8 @@
 import { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
 import { useProject, useProjectBots, useDeleteBot } from '@/hooks/queries';
+import { useProjectAnalyticsOverview } from '@/hooks/queries';
 import { useToast } from '@/components/ui/Toast';
-import api from '@/services/client';
 import ProjectHeader from './components/ProjectHeader';
 import ProjectStatsCards from './components/ProjectStatsCards';
 import ProjectAnalytics from './components/ProjectAnalytics';
@@ -18,11 +17,7 @@ export default function ProjectDetail() {
   const { id } = useParams<{ id: string }>();
   const { data: project, isLoading: projectLoading } = useProject(id!);
   const { data: bots = [], isLoading: botsLoading } = useProjectBots(id!);
-  const { data: tokenUsage } = useQuery({
-    queryKey: ['project-token-usage', id],
-    queryFn: () => api.get(`/projects/${id}/token-usage`).then(r => r.data),
-    enabled: !!id,
-  });
+  const { data: analyticsOverview } = useProjectAnalyticsOverview(id!, 30);
   const [showCreateBot, setShowCreateBot] = useState(false);
   const navigate = useNavigate();
   const deleteBot = useDeleteBot();
@@ -76,7 +71,7 @@ export default function ProjectDetail() {
         botCount={bots.length}
         messageCount={project.messageCount || 0}
         conversationCount={project.conversationCount || 0}
-        tokenUsage={tokenUsage?.month}
+        tokenUsage={analyticsOverview ? { total: analyticsOverview.totals.tokens, requests: analyticsOverview.totals.requests } : undefined}
       />
 
       {/* Bots section — most important, shown first */}

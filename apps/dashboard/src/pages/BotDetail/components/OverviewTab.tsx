@@ -1,20 +1,13 @@
-import { useQuery } from '@tanstack/react-query';
 import { Shield, FileText, MessageSquare, Zap } from 'lucide-react';
-import ProgressBar from '@/components/ui/ProgressBar';
-import { useSubscription } from '@/hooks/queries';
-import api from '@/services/client';
+import { useBotAnalyticsOverview } from '@/hooks/queries';
 import { fmtCredits } from '@/utils/formatters';
 import type { OverviewTabProps } from '../types';
 
 export default function OverviewTab({ bot, docCount, messageCount }: OverviewTabProps) {
-  const { data: tokenUsage } = useQuery({
-    queryKey: ['bot-token-usage', bot._id],
-    queryFn: () => api.get(`/bots/${bot._id}/token-usage`).then(r => r.data),
-  });
-  const { data: sub } = useSubscription();
+  const { data: analyticsOverview } = useBotAnalyticsOverview(bot._id, 30);
 
-  const botTokens = tokenUsage?.total || 0;
-  const tokensLimit = sub?.plan?.limits?.tokensPerMonth || 0;
+  const botTokens = analyticsOverview?.tokens?.total || 0;
+  const botRequests = analyticsOverview?.tokens?.requests || 0;
 
   return (
     <div className="space-y-4">
@@ -62,7 +55,7 @@ export default function OverviewTab({ bot, docCount, messageCount }: OverviewTab
           <div className="flex items-baseline gap-1.5">
             <span className="text-orange-400 text-2xl font-bold font-mono">{fmtCredits(botTokens)}</span>
           </div>
-          <p className="text-muted text-xs mt-1">{tokenUsage?.requests || 0} requests this month</p>
+          <p className="text-muted text-xs mt-1">{botRequests} requests (last 30d)</p>
         </div>
       </div>
 

@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import api from '@/services/client';
 
 type Period = '7d' | '14d' | '30d' | '90d';
@@ -17,7 +17,8 @@ export function useBotAnalyticsOverview(botId: string, days: number = 30) {
     queryKey: ['analytics', 'bot', botId, 'overview', period],
     queryFn: () => api.get(`/analytics/bots/${botId}/overview?period=${period}`).then(r => r.data),
     enabled: !!botId,
-    staleTime: 5 * 60 * 1000, // 5 min — snapshots refresh every 10 min
+    staleTime: 5 * 60 * 1000,
+    placeholderData: keepPreviousData,
   });
 }
 
@@ -28,6 +29,7 @@ export function useBotUsageOverTime(botId: string, days: number = 30) {
     queryFn: () => api.get(`/analytics/bots/${botId}/usage-over-time?days=${days}`).then(r => r.data),
     enabled: !!botId,
     staleTime: 5 * 60 * 1000,
+    placeholderData: keepPreviousData,
   });
 }
 
@@ -38,6 +40,7 @@ export function useBotSessionsBreakdown(botId: string, days: number = 30) {
     queryFn: () => api.get(`/analytics/bots/${botId}/sessions-breakdown?period=${period}`).then(r => r.data),
     enabled: !!botId,
     staleTime: 5 * 60 * 1000,
+    placeholderData: keepPreviousData,
   });
 }
 
@@ -48,6 +51,7 @@ export function useBotFeedbackStats(botId: string, days: number = 30) {
     queryFn: () => api.get(`/analytics/bots/${botId}/feedback-stats?period=${period}&days=${days}`).then(r => r.data),
     enabled: !!botId,
     staleTime: 5 * 60 * 1000,
+    placeholderData: keepPreviousData,
   });
 }
 
@@ -58,6 +62,7 @@ export function useBotTopQuestions(botId: string, days: number = 30) {
     queryFn: () => api.get(`/analytics/bots/${botId}/top-questions?period=${period}`).then(r => r.data),
     enabled: !!botId,
     staleTime: 5 * 60 * 1000,
+    placeholderData: keepPreviousData,
   });
 }
 
@@ -68,6 +73,7 @@ export function useProjectAnalyticsOverview(projectId: string, days: number = 30
     queryFn: () => api.get(`/analytics/projects/${projectId}/overview?period=${period}`).then(r => r.data),
     enabled: !!projectId,
     staleTime: 5 * 60 * 1000,
+    placeholderData: keepPreviousData,
   });
 }
 
@@ -77,5 +83,6 @@ export function useProjectUsageOverTime(projectId: string, days: number = 30) {
     queryFn: () => api.get(`/analytics/projects/${projectId}/usage-over-time?days=${days}`).then(r => r.data),
     enabled: !!projectId,
     staleTime: 5 * 60 * 1000,
+    placeholderData: keepPreviousData,
   });
 }

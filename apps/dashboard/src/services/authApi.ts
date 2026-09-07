@@ -13,3 +13,6 @@ export const sendEmailOtp = (target: string, purpose: 'register' | 'reset-passwo
 
 export const getCurrentUser = () =>
   api.get('/auth/me').then((r) => r.data);
+
+export const checkEmailAvailability = (email: string) =>
+  api.post('/auth/check-email', { email }).then((r) => r.data);

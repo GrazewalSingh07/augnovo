@@ -4,7 +4,7 @@ import { User, Mail, Phone, ArrowRight, ArrowLeft, KeyRound } from 'lucide-react
 import AuthLayout from '@/components/auth/AuthLayout';
 import LightInput from '@/components/auth/LightInput';
 import PasswordField, { ConfirmPasswordField, passwordIsAcceptable } from '@/components/auth/PasswordField';
-import { sendEmailOtp, registerUser } from '@/services/authApi';
+import { sendEmailOtp, registerUser, checkEmailAvailability } from '@/services/authApi';
 import { useAuthStore } from '@/store/authStore';
 import { useResendCooldown } from '@/hooks/useResendCooldown';
 
@@ -103,7 +103,12 @@ export default function Register() {
 
             <form onSubmit={(e) => { e.preventDefault(); if (detailsValid) sendCode(); }} className="flex flex-col gap-4">
               <LightInput icon={User} label="Full Name" placeholder="Enter your full name" value={form.name} onChange={set('name')} required />
-              <LightInput icon={Mail} label="Email" type="email" placeholder="name@company.com" value={form.email} onChange={set('email')} required />
+              <LightInput icon={Mail} label="Email" type="email" placeholder="name@company.com" value={form.email} onChange={set('email')} onBlur={async () => {
+                if (/^\S+@\S+\.\S+$/.test(form.email.trim())) {
+                  try { await checkEmailAvailability(form.email.trim()); setError(''); }
+                  catch (e: any) { setError(e.response?.data?.message || ''); }
+                }
+              }} required />
               <LightInput
                 icon={Phone}
                 label="Phone Number (optional)"

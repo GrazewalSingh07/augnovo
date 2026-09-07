@@ -1,8 +1,7 @@
 export const PROFILE_FIELDS = [
-  { key: 'name', label: 'Full Name', placeholder: 'Enter your full name' },
-  { key: 'email', label: 'Email Address', placeholder: 'Enter your email' },
-  { key: 'jobTitle', label: 'Job Title', placeholder: 'Enter your job title' },
-  { key: 'location', label: 'Location', placeholder: 'Enter your location' },
+  { key: 'name', label: 'Full Name', placeholder: 'Enter your full name', disabled: true },
+  { key: 'email', label: 'Email Address', placeholder: 'Enter your email', disabled: true },
+  { key: 'phone', label: 'Phone Number', placeholder: '+91 98765 43210', disabled: false },
 ] as const;
 
 export const PASSWORD_FIELDS = [

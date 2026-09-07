@@ -45,6 +45,16 @@ const loginLimiter = rateLimit({
   },
 });
 
+// Lightweight email availability check — called on blur before sending OTP
+router.post('/check-email', wrapController('auth', async (req, res) => {
+  const { email } = req.body;
+  if (!email) return res.status(400).json({ message: 'Email is required' });
+  const { User } = require('@augnovo/db');
+  const exists = await User.exists({ email: email.trim().toLowerCase() });
+  if (exists) return res.status(409).json({ message: 'An account with this email already exists.' });
+  res.json({ available: true });
+}));
+
 router.post('/register', authController.register);
 router.post('/login', loginLimiter, authController.login);
 router.get('/me', protect, authController.getMe);

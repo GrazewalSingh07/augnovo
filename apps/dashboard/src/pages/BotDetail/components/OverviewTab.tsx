@@ -66,20 +66,6 @@ export default function OverviewTab({ bot, docCount, messageCount }: OverviewTab
         </div>
       </div>
 
-      {/* Account token usage bar */}
-      {tokensLimit > 0 && tokensLimit < 999999999 && (
-        <div className="bg-card border border-border rounded-xl p-5">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-white text-sm font-medium">Account Credit Usage</span>
-            <span className="text-muted text-xs">{fmtCredits(tokensLimit)} limit ({sub?.plan?.name})</span>
-          </div>
-          <ProgressBar value={Math.min(Math.round((botTokens / tokensLimit) * 100), 100)} max={100} />
-          <div className="flex justify-between mt-2">
-            <span className="text-muted text-xs">{fmtCredits(botTokens)} used by this bot</span>
-            <span className="text-muted text-xs">{fmtCredits(Math.max(0, tokensLimit - botTokens))} remaining</span>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

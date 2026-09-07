@@ -1,4 +1,4 @@
-import { Camera, AlertTriangle, X } from 'lucide-react';
+import { AlertTriangle, X } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
 import { useSubscription, useResumeSubscription } from '@/hooks/queries';
 import Button from '@/components/ui/Button';
@@ -39,28 +39,19 @@ export default function Settings() {
       {/* Profile Card */}
       <div className="bg-card border border-border rounded-xl p-8">
         <h2 className="text-white text-lg font-bold mb-6">Profile Information</h2>
-        <div className="flex items-center gap-5 mb-8">
-          <div className="w-16 h-16 rounded-full border-2 border-dashed border-border flex items-center justify-center text-muted">
-            <Camera size={22} />
-          </div>
-          <div className="flex items-center gap-3">
-            <Button variant="outline" size="sm">Upload New</Button>
-            <button className="text-accent text-sm font-medium hover:underline">Remove</button>
-          </div>
-          <span className="text-dim text-xs">Recommended size: 800x800px. Max 2MB.</span>
-        </div>
-
         <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-5 mb-6">
           {PROFILE_FIELDS.map((field) => (
             <div key={field.key} className="flex flex-col gap-2">
               <label className="text-muted text-xs font-medium">{field.label}</label>
               <input
                 type={field.key === 'email' ? 'email' : 'text'}
-                value={profile[field.key as keyof typeof profile]}
-                onChange={(e) => updateProfile(field.key, e.target.value)}
+                value={profile[field.key as keyof typeof profile] ?? ''}
+                onChange={(e) => !field.disabled && updateProfile(field.key, e.target.value)}
                 placeholder={field.placeholder}
-                className="w-full bg-input-bg border border-input-border rounded-xl px-4 py-3 text-sm text-white placeholder:text-dim outline-none focus:border-accent transition-colors"
+                disabled={field.disabled}
+                className="w-full bg-input-bg border border-input-border rounded-xl px-4 py-3 text-sm text-white placeholder:text-dim outline-none focus:border-accent transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               />
+              {field.disabled && <p className="text-dim text-xs">Cannot be changed after account creation.</p>}
             </div>
           ))}
         </div>

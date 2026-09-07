@@ -76,7 +76,11 @@ export default function UpgradeModal() {
         )}
 
         <div className="flex justify-end gap-2 pt-2">
-          <Button variant="outline" onClick={closeModal}>Not now</Button>
+          <Button variant="outline" onClick={() => {
+            if (reason?.feature) sessionStorage.setItem(`upgrade-dismissed:${reason.feature}`, '1');
+            if (reason?.resource) sessionStorage.setItem(`upgrade-dismissed:${reason.resource}`, '1');
+            closeModal();
+          }}>Not now</Button>
           <Button onClick={handleUpgrade}>
             Upgrade <ArrowRight size={14} />
           </Button>

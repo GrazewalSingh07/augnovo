@@ -25,10 +25,10 @@ export default function Login() {
         )}
 
         <form onSubmit={e => { e.preventDefault(); login({ ...form, rememberMe }); }} className="flex flex-col gap-6">
-          <LightInput icon={Mail} label="Email" type="email" placeholder="Enter your email" value={form.email} onChange={set('email')} required />
+          <LightInput icon={Mail} label="Email" type="email" placeholder="Enter your email" value={form.email} onChange={set('email')} autoComplete="email" required />
 
           <div className="flex flex-col gap-2">
-            <LightInput icon={Lock} label="Password" type="password" placeholder="Enter your password" value={form.password} onChange={set('password')} required />
+            <LightInput icon={Lock} label="Password" type="password" placeholder="Enter your password" value={form.password} onChange={set('password')} autoComplete="current-password" required />
             <div className="flex items-center justify-between">
               <label className="flex items-center gap-2 cursor-pointer select-none">
                 <div

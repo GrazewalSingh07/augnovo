@@ -1,4 +1,4 @@
-import { ArrowLeft, MoreHorizontal, Bot } from 'lucide-react';
+import { ArrowLeft, Bot } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import Avatar from '@/components/ui/Avatar';
 import Badge from '@/components/ui/Badge';
@@ -24,9 +24,6 @@ export default function ProjectHeader({ project, onCreateBot }: ProjectHeaderPro
               <Badge variant={project.status === 'active' ? 'green' : 'gray'}>
                 {project.status === 'active' ? 'Active' : 'Inactive'}
               </Badge>
-              <button className="text-muted hover:text-white transition-colors">
-                <MoreHorizontal size={18} />
-              </button>
             </div>
             <p className="text-muted text-sm mt-1">
               Manage chatbots, knowledge sources, and deployment settings for this project.

@@ -138,7 +138,6 @@ export default function TeamSection({ projectId }: { projectId: string }) {
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
           <h2 className="text-white text-lg font-bold">Team Members</h2>
-          <div className="w-8 h-0.5 bg-accent rounded-full" />
         </div>
         <Button size="sm" onClick={() => setShowInvite(true)}>
           <UserPlus size={14} />

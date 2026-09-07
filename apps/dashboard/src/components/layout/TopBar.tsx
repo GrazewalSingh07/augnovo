@@ -1,4 +1,4 @@
-import { Bell, ChevronDown, Menu } from 'lucide-react';
+import { Menu } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
 import { useSidebar } from '@/store/sidebarStore';
 import Avatar from '@/components/ui/Avatar';
@@ -22,20 +22,13 @@ export default function TopBar() {
         <Logo size="sm" />
       </div>
 
-      {/* Right — bell + user */}
+      {/* Right — user info */}
       <div className="flex items-center gap-3 md:gap-4 ml-auto">
-        <button className="relative p-2 rounded-lg text-muted hover:text-white hover:bg-white/5 transition-colors">
-          <Bell size={18} />
-        </button>
-
-        <div className="hidden sm:block w-px h-6 bg-border" />
-
         <div className="flex items-center gap-2 md:gap-3">
           <div className="text-right hidden sm:block">
-            <p className="text-white text-sm font-medium leading-tight truncate max-w-[140px]">{user?.name}</p>
+            <p className="text-white text-sm font-medium leading-tight truncate max-w-[140px]" style={{ textTransform: 'capitalize' }}>{user?.name}</p>
             <p className="text-muted text-xs leading-tight">Owner</p>
           </div>
-          <ChevronDown size={14} className="text-muted hidden sm:block" />
           <Avatar name={user?.name || 'User'} size="sm" />
         </div>
       </div>

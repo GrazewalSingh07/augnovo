@@ -151,7 +151,7 @@ export default function Sidebar() {
       <div className="mx-1 mt-1 flex items-center gap-3 rounded-xl bg-card p-3 border border-border">
         <Avatar name={user?.name || 'User'} size="sm" />
         <div className="flex-1 min-w-0">
-          <p className="text-white text-sm font-medium truncate">{user?.name}</p>
+          <p className="text-white text-sm font-medium truncate capitalize">{user?.name}</p>
           <p className="text-muted text-xs truncate">{user?.email}</p>
         </div>
         <button

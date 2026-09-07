@@ -16,7 +16,6 @@ export default function ProjectAnalytics({ projectId }: { projectId: string }) {
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
           <h2 className="text-white text-lg font-bold">Analytics</h2>
-          <div className="w-8 h-0.5 bg-accent rounded-full" />
         </div>
         <div className="flex items-center gap-2">
           {RANGE_OPTIONS.map(opt => (

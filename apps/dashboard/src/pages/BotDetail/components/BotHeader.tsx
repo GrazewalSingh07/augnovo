@@ -67,7 +67,7 @@ export default function BotHeader({ bot, onClone }: BotHeaderProps) {
             <Button
               onClick={() => setConfirmOpen(true)}
               loading={deployBot.isPending}
-              className={hasUndeployedChanges ? 'ring-2 ring-yellow-400/60' : ''}
+              className=""
             >
               <Rocket size={14} />
               <span className="hidden sm:inline">Deploy Changes</span>

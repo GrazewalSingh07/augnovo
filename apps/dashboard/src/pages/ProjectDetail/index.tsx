@@ -83,7 +83,6 @@ export default function ProjectDetail() {
       <div>
         <div className="flex items-center gap-3 mb-5">
           <h2 className="text-white text-lg font-bold">Bots</h2>
-          <div className="w-8 h-0.5 bg-accent rounded-full" />
         </div>
 
         <BotGrid

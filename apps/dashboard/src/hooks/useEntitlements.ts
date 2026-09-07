@@ -1,6 +1,9 @@
 import { useMemo } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useAuthStore } from '@/store/authStore';
 import { useUpgradeModal } from '@/store/upgradeModalStore';
+import { queryKeys } from './queries/keys';
+import api from '@/services/client';
 import type { FeatureName, QuotaResource, Entitlements } from '@/types/entitlements';
 
 /**
@@ -13,7 +16,14 @@ import type { FeatureName, QuotaResource, Entitlements } from '@/types/entitleme
  * fresh after any 402 response.
  */
 export function useEntitlements() {
-  const ent = useAuthStore((s) => s.entitlements);
+  const token = useAuthStore((s) => s.token);
+  const { data: meData } = useQuery({
+    queryKey: queryKeys.me(),
+    queryFn: () => api.get<{ entitlements?: Entitlements }>('/auth/me').then((r) => r.data),
+    enabled: !!token,
+    staleTime: 10_000,
+  });
+  const ent = meData?.entitlements ?? null;
   const openModal = useUpgradeModal((s) => s.openModal);
 
   return useMemo(() => {

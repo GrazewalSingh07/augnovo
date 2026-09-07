@@ -19,14 +19,12 @@ export const useAuthStore = create<AuthState>()(
       // Bump when the persisted shape changes — mismatching versions cause
       // Zustand to reset to initial state, which is what we want after the
       // action-serialization bug we just fixed.
-      version: 2,
-      // Only persist data fields — never persist the actions. When persist
-      // rehydrates from localStorage, functions can be shadowed to undefined
-      // and cause "setX is not a function" runtime errors.
+      version: 3,
+      // Only persist the token — user and entitlements are re-fetched fresh
+      // by useMe on every page load. Persisting them caused Zustand's replace-mode
+      // rehydration to wipe all action functions from the store.
       partialize: (state) => ({
         token: state.token,
-        user: state.user,
-        entitlements: state.entitlements,
       }),
     }
   )

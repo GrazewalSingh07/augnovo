@@ -10,18 +10,9 @@ interface MeResponse extends User {
   entitlements?: Entitlements;
 }
 
-/**
- * Fetch /auth/me and mirror the result into the Zustand auth store so any
- * component (Sidebar, gates, upgrade modal) reads the same source of truth.
- *
- * Any mutation that changes usage counts (create/delete bot, project, doc)
- * should call `queryClient.invalidateQueries({ queryKey: queryKeys.me() })`
- * on success — that refetches this, updates the store, and re-renders gates.
- */
 export function useMe() {
   const token = useAuthStore((s) => s.token);
   const setUser = useAuthStore((s) => s.setUser);
-  const setEntitlements = useAuthStore((s) => s.setEntitlements);
 
   const query = useQuery({
     queryKey: queryKeys.me(),
@@ -30,17 +21,12 @@ export function useMe() {
     staleTime: 10_000,
   });
 
+  // Sync user into Zustand (needed for components reading s.user directly)
   useEffect(() => {
     if (!query.data) return;
-    const { entitlements, ...user } = query.data;
-    // Defensive — if the store hasn't fully hydrated its actions yet (rare
-    // race during persist rehydration), just skip this pass; the next tick's
-    // effect run will succeed.
+    const { entitlements: _ent, ...user } = query.data;
     if (user?.id && typeof setUser === 'function') setUser(user as User);
-    // Always call setEntitlements when data arrives — even if entitlements is null,
-    // so stale persisted data gets cleared rather than keeping an old plan value.
-    if (typeof setEntitlements === 'function') setEntitlements(entitlements ?? null);
-  }, [query.data, setUser, setEntitlements]);
+  }, [query.data, setUser]);
 
   return query;
 }

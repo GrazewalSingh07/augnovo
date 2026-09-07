@@ -8,8 +8,7 @@ export function useProfileEdit(user: User | null) {
   const [profile, setProfile] = useState({
     name: user?.name || '',
     email: user?.email || '',
-    jobTitle: '',
-    location: '',
+    phone: user?.phone || '',
   });
   const [profileSaving, setProfileSaving] = useState(false);
   const { toast } = useToast();
@@ -18,7 +17,7 @@ export function useProfileEdit(user: User | null) {
   const handleSaveProfile = async () => {
     setProfileSaving(true);
     try {
-      const { data } = await api.put('/auth/profile', { name: profile.name, phone: profile.email });
+      const { data } = await api.put('/auth/profile', { name: profile.name, phone: profile.phone });
       setUser(data);
       toast('Profile updated', 'success');
     } catch (err: any) {

@@ -2,7 +2,7 @@ const { Project, Bot, Document, Message, Session, TokenUsage, Lead, CrawledPage,
 
 const getStats = async (userId) => {
   const botIds = await Bot.distinct('_id', { owner: userId, deletedAt: null });
-  const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+  const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
   const [totalProjects, totalBots, totalMessages, totalConversations, totalDocuments, totalLeads, tokenAgg] = await Promise.all([
     Project.countDocuments({ owner: userId }),
     Bot.countDocuments({ owner: userId, deletedAt: null }),
@@ -11,7 +11,7 @@ const getStats = async (userId) => {
     Document.countDocuments({ bot: { $in: botIds } }),
     Lead.countDocuments({ bot: { $in: botIds } }),
     TokenUsage.aggregate([
-      { $match: { user: userId, createdAt: { $gte: monthStart } } },
+      { $match: { user: userId, createdAt: { $gte: thirtyDaysAgo } } },
       { $group: { _id: null, total: { $sum: '$totalTokens' } } },
     ]),
   ]);
@@ -28,7 +28,7 @@ const getStats = async (userId) => {
 
 const list = async (userId) => {
   const projects = await Project.find({ owner: userId }).sort({ updatedAt: -1 });
-  const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+  const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
   return Promise.all(projects.map(async (p) => {
     const botIds = await Bot.distinct('_id', { project: p._id });
     const [botCount, messageCount, conversationCount, docCount, tokenAgg] = await Promise.all([
@@ -37,7 +37,7 @@ const list = async (userId) => {
       Session.countDocuments({ bot: { $in: botIds } }),
       Document.countDocuments({ bot: { $in: botIds } }),
       TokenUsage.aggregate([
-        { $match: { bot: { $in: botIds }, createdAt: { $gte: monthStart } } },
+        { $match: { bot: { $in: botIds }, createdAt: { $gte: thirtyDaysAgo } } },
         { $group: { _id: null, total: { $sum: '$totalTokens' } } },
       ]),
     ]);

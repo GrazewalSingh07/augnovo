@@ -7,7 +7,7 @@ import ProjectHeader from './components/ProjectHeader';
 import ProjectStatsCards from './components/ProjectStatsCards';
 import ProjectAnalytics from './components/ProjectAnalytics';
 import BotGrid from './components/BotGrid';
-import TeamSection from './components/TeamSection';
+// import TeamSection from './components/TeamSection';
 import TemplatesModal from '@/components/modals/TemplatesModal';
 import Gate from '@/components/Gate';
 import { useEntitlements } from '@/hooks/useEntitlements';
@@ -96,10 +96,11 @@ export default function ProjectDetail() {
         <ProjectAnalytics projectId={id!} />
       </Gate>
 
-      {/* Team Members — only shown on plans with teamEnabled */}
+      {/* Team Members — commented out until feature is ready
       {entitlements?.features?.teamEnabled && (
         <TeamSection projectId={id!} />
       )}
+      */}
 
       <TemplatesModal
         open={showCreateBot}

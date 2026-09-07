@@ -15,7 +15,8 @@ const create = wrapController('bot', async (req, res) => {
 
 const getById = wrapController('bot', async (req, res) => {
   const bot = await botService.getById(req.params.id, req.user._id);
-  res.json(bot);
+  const msgCount = await Message.countDocuments({ bot: req.params.id });
+  res.json({ ...bot.toObject(), msgCount });
 });
 
 const update = wrapController('bot', async (req, res) => {

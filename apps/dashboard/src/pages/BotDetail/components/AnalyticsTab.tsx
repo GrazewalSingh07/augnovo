@@ -4,7 +4,7 @@ import {
   XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
 } from 'recharts';
 import {
-  Zap, MessageSquare, Users, ThumbsUp, Clock, TrendingUp, HelpCircle,
+  Zap, MessageSquare, Users, ThumbsUp, TrendingUp, HelpCircle,
   Download, ChevronDown,
 } from 'lucide-react';
 import {
@@ -14,7 +14,7 @@ import {
   useBotFeedbackStats,
   useBotTopQuestions,
 } from '@/hooks/queries';
-import { fmtTokens, fmtCredits, fmtDuration } from '@/utils/formatters';
+import { fmtTokens, fmtCredits } from '@/utils/formatters';
 import { CHART_COLORS, RANGE_OPTIONS } from '@/constants/analytics';
 import { useAuthStore } from '@/store/authStore';
 import api from '@/services/client';
@@ -222,13 +222,6 @@ export default function AnalyticsTab({ botId }: { botId: string }) {
           sub={`${overview?.tokens?.requests || 0} requests`}
           icon={Zap}
           color="text-orange-400"
-        />
-        <StatCard
-          label="Avg Latency"
-          value={`${overview?.avgLatencyMs || 0}ms`}
-          sub="response time"
-          icon={Clock}
-          color="text-blue-400"
         />
         <StatCard
           label="CSAT Score"

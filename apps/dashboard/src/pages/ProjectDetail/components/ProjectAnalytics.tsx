@@ -77,7 +77,6 @@ export default function ProjectAnalytics({ projectId }: { projectId: string }) {
                   <th className="pb-2 font-medium text-right">Sessions</th>
                   <th className="pb-2 font-medium text-right">Credits used</th>
                   <th className="pb-2 font-medium text-right hidden md:table-cell">Requests</th>
-                  <th className="pb-2 font-medium text-right hidden md:table-cell">Avg response</th>
                 </tr>
               </thead>
               <tbody>
@@ -87,7 +86,6 @@ export default function ProjectAnalytics({ projectId }: { projectId: string }) {
                     <td className="py-3 text-muted text-right">{b.sessions}</td>
                     <td className="py-3 text-muted text-right font-mono">{fmtCredits(b.tokens)}</td>
                     <td className="py-3 text-muted text-right hidden md:table-cell">{b.requests}</td>
-                    <td className="py-3 text-muted text-right hidden md:table-cell">{b.avgLatency}ms</td>
                   </tr>
                 ))}
               </tbody>

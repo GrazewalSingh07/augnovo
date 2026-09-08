@@ -59,7 +59,7 @@ export function useEntitlements() {
     // PlanLimitError payload so the modal renders the right context.
     const promptUpgrade = (opts: { feature?: FeatureName; resource?: QuotaResource }): void => {
       const key = opts.feature ? `upgrade-dismissed:${opts.feature}` : `upgrade-dismissed:${opts.resource}`;
-      if (sessionStorage.getItem(key) === '1') return;
+      if (localStorage.getItem(key) === '1') return;
       openModal({
         code: 'PLAN_LIMIT_EXCEEDED',
         message: opts.feature

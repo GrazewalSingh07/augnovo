@@ -72,8 +72,10 @@
 
   iframe.onload = function () {
     ready = true;
+    var navEntry = performance.getEntriesByType('navigation')[0];
+    var isRefresh = navEntry && navEntry.type === 'reload';
     iframe.contentWindow.postMessage(
-      { type: 'augnovo:init', key: key, origin: parentOrigin, position: position },
+      { type: 'augnovo:init', key: key, origin: parentOrigin, position: position, isRefresh: isRefresh },
       host
     );
   };

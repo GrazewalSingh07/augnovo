@@ -36,6 +36,7 @@ function getBrowser(): string {
 interface ChatMessage {
   role: 'user' | 'assistant';
   content: string;
+  messageId?: string;
   feedback?: 'thumbs_up' | 'thumbs_down' | null;
 }
 
@@ -87,11 +88,22 @@ export default function EmbedPage() {
   const [error, setError] = useState('');
   const [isOpen, setIsOpen] = useState(false);
   const [position, setPosition] = useState('bottom-right');
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [sessionId] = useState(() => {
+    const stored = sessionStorage.getItem('augnovo:sessionId');
+    if (stored) return stored;
+    const id = `s_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    sessionStorage.setItem('augnovo:sessionId', id);
+    return id;
+  });
+  const [messages, setMessages] = useState<ChatMessage[]>(() => {
+    try {
+      const stored = sessionStorage.getItem('augnovo:messages');
+      return stored ? JSON.parse(stored) : [];
+    } catch { return []; }
+  });
   const [input, setInput] = useState('');
   const [streaming, setStreaming] = useState(false);
   const [status, setStatus] = useState('');
-  const [sessionId] = useState(() => `s_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);
   const [leadSubmitted, setLeadSubmitted] = useState(false);
   // Skip is separate from Submit so we can suppress the "Thanks — we'll be in
   // touch." toast when the visitor explicitly declined to leave details.
@@ -104,6 +116,11 @@ export default function EmbedPage() {
     const handler = (e: MessageEvent) => {
       if (e.data?.type === 'augnovo:open') { setIsOpen(true); return; }
       if (e.data?.type !== 'augnovo:init') return;
+      if (e.data.isRefresh) {
+        sessionStorage.removeItem('augnovo:sessionId');
+        sessionStorage.removeItem('augnovo:messages');
+        setMessages([]);
+      }
       const key = e.data.key;
       const parentOrigin = e.data.origin || '';
       if (!key) return;
@@ -155,6 +172,12 @@ export default function EmbedPage() {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, showLeadForm]);
 
+  useEffect(() => {
+    if (messages.length > 0) {
+      try { sessionStorage.setItem('augnovo:messages', JSON.stringify(messages)); } catch {}
+    }
+  }, [messages]);
+
   const userMessageCount = messages.filter((m) => m.role === 'user').length;
   const shouldShowLead = config?.leadCapture?.enabled && !leadSubmitted && !leadSkipped && userMessageCount >= (config.leadCapture.askAfterMessages ?? 3);
 
@@ -177,19 +200,24 @@ export default function EmbedPage() {
 
   const submitFeedback = useCallback(async (index: number, feedback: 'thumbs_up' | 'thumbs_down') => {
     if (!config) return;
+    let newFeedback: 'thumbs_up' | 'thumbs_down' | null = null;
     setMessages((m) => {
       const updated = [...m];
-      // Toggle: if same feedback clicked again, remove it
-      updated[index] = { ...updated[index], feedback: updated[index].feedback === feedback ? null : feedback };
+      // Toggle: clicking same button removes feedback, different button changes it
+      newFeedback = updated[index].feedback === feedback ? null : feedback;
+      updated[index] = { ...updated[index], feedback: newFeedback };
       return updated;
     });
-    try {
-      await fetch(`${API_URL}/widget/${config.botId}/feedback`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessionId, feedback, apiKey }),
-      });
-    } catch {}
+    // Only call API when setting feedback, not when removing it
+    if (newFeedback !== null) {
+      try {
+        await fetch(`${API_URL}/widget/${config.botId}/feedback`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sessionId, feedback: newFeedback, apiKey }),
+        });
+      } catch {}
+    }
   }, [config, sessionId, apiKey]);
 
   const sendMessage = async () => {
@@ -291,7 +319,7 @@ export default function EmbedPage() {
             <button onClick={() => window.parent.postMessage({ type: 'augnovo:closed' }, '*')} className="opacity-70 hover:opacity-100 p-1 transition-opacity">
               <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}><path d="M5 12h14" /></svg>
             </button>
-            <button onClick={() => { setMessages([]); window.parent.postMessage({ type: 'augnovo:closed' }, '*'); }} className="opacity-70 hover:opacity-100 p-1 transition-opacity">
+            <button onClick={() => { setMessages([]); sessionStorage.removeItem('augnovo:messages'); sessionStorage.removeItem('augnovo:sessionId'); window.parent.postMessage({ type: 'augnovo:closed' }, '*'); }} className="opacity-70 hover:opacity-100 p-1 transition-opacity">
               <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}><path d="M18 6L6 18M6 6l12 12" /></svg>
             </button>
           </div>
@@ -347,7 +375,7 @@ export default function EmbedPage() {
                 {showFeedback && (
                   <div className="flex gap-1 mt-1 ml-1">
                     <button
-                      onClick={() => submitFeedback(i, 'thumbs_up')}
+                      onClick={() => submitFeedback(welcome ? i - 1 : i, 'thumbs_up')}
                       className={`p-1 rounded transition-opacity ${msg.feedback === 'thumbs_up' ? 'opacity-100' : 'opacity-30 hover:opacity-70'}`}
                       title="Helpful"
                     >
@@ -356,7 +384,7 @@ export default function EmbedPage() {
                       </svg>
                     </button>
                     <button
-                      onClick={() => submitFeedback(i, 'thumbs_down')}
+                      onClick={() => submitFeedback(welcome ? i - 1 : i, 'thumbs_down')}
                       className={`p-1 rounded transition-opacity ${msg.feedback === 'thumbs_down' ? 'opacity-100' : 'opacity-30 hover:opacity-70'}`}
                       title="Not helpful"
                     >

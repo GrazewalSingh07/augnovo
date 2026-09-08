@@ -22,7 +22,9 @@ api.interceptors.response.use(
       useAuthStore.getState().logout();
       window.location.href = '/login';
     } else if (err.response?.status === 402 && err.response?.data?.code === 'PLAN_LIMIT_EXCEEDED') {
-      useUpgradeModal.getState().openModal(err.response.data);
+      const data = err.response.data;
+      const key = data.feature ? `upgrade-dismissed:${data.feature}` : `upgrade-dismissed:${data.resource}`;
+      if (!localStorage.getItem(key)) useUpgradeModal.getState().openModal(data);
     } else if (!err.response) {
       // Network error — API is down
       useApiStatus.getState().setDown(true);

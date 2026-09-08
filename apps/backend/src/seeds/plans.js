@@ -60,7 +60,7 @@ const PLANS = [
       pagesPerCrawl: 200, teamMembers: 3,
     },
     features: {
-      model: 'sonnet', analytics: 'advanced', support: 'priority',
+      model: 'haiku', analytics: 'advanced', support: 'priority',
       slaGuarantee: false, customBranding: true,
       customDomain: false, clientPortal: false, teamEnabled: true,
     },
@@ -78,7 +78,7 @@ const PLANS = [
       pagesPerCrawl: 500, teamMembers: 10,
     },
     features: {
-      model: 'sonnet', analytics: 'advanced', support: 'dedicated',
+      model: 'haiku', analytics: 'advanced', support: 'dedicated',
       slaGuarantee: true, customBranding: true,
       customDomain: true, clientPortal: true, teamEnabled: true,
     },

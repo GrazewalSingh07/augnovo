@@ -1,7 +1,6 @@
 const { Subscription, Plan } = require('@augnovo/db');
 
 const HAIKU = process.env.CHAT_MODEL_HAIKU || 'openrouter/google/gemini-2.5-flash';
-const SONNET = process.env.CHAT_MODEL_SONNET || 'openrouter/google/gemini-2.5-flash';
 
 const _planCache = new Map();
 const CACHE_TTL_MS = 60_000;
@@ -28,14 +27,12 @@ const chatModelForUser = async (userId) => {
     const sub = await Subscription.findOne({ user: userId, status: 'active' }).lean();
     if (!sub) { _cacheSet(String(userId), HAIKU); return HAIKU; }
     const plan = await Plan.findById(sub.plan).lean();
-    const tier = plan?.features?.model || 'haiku';
-    const model = tier === 'sonnet' ? SONNET : HAIKU;
-    _cacheSet(String(userId), model);
-    return model;
+    _cacheSet(String(userId), HAIKU);
+    return HAIKU;
   } catch (e) {
     console.error('chatModelForUser lookup failed, defaulting to Haiku:', e.message);
     return HAIKU;
   }
 };
 
-module.exports = { chatModelForUser, HAIKU, SONNET };
+module.exports = { chatModelForUser, HAIKU };

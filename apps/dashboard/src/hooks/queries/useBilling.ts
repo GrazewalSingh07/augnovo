@@ -89,3 +89,8 @@ export const useValidateCreditCoupon = () =>
     mutationFn: ({ code, amount }: { code: string; amount: number }) =>
       api.post('/billing/validate-credit-coupon', { code, amount }).then((r) => r.data),
   });
+
+export const useMarkOnboarded = () =>
+  useMutation({
+    mutationFn: () => api.post('/auth/onboarding-complete').then((r) => r.data),
+  });

@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { CheckCircle, Loader2, ArrowDownCircle } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import usePaymentConfirmation from './hooks/usePaymentConfirmation';
@@ -5,10 +6,16 @@ import CurrentPlanCard from './components/CurrentPlanCard';
 import AvailablePlans from './components/AvailablePlans';
 import CompareFeatures from './components/CompareFeatures';
 import CustomSolutionCTA from './components/CustomSolutionCTA';
+import { useMarkOnboarded } from '@/hooks/queries';
 
 export default function Billing() {
   const { status } = usePaymentConfirmation();
   const [params] = useSearchParams();
+  const markOnboarded = useMarkOnboarded();
+
+  useEffect(() => {
+    markOnboarded.mutate();
+  }, []);
   const downgradePlan = params.get('plan');
   const downgradeDate = params.get('date');
   const isDowngradeNotice = params.get('downgrade') === '1' && downgradePlan && downgradeDate;

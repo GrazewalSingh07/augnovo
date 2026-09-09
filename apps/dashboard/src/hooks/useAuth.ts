@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { loginUser, registerUser } from '@/services/authApi';
 import { useAuthStore } from '@/store/authStore';
 import type { LoginPayload, RegisterPayload } from '@/types/auth';
@@ -9,6 +9,7 @@ export function useLogin() {
   const [error, setError]     = useState('');
   const { setAuth }           = useAuthStore();
   const navigate              = useNavigate();
+  const [params]              = useSearchParams();
 
   const login = async (payload: LoginPayload) => {
     setError('');
@@ -16,7 +17,14 @@ export function useLogin() {
     try {
       const data = await loginUser(payload);
       setAuth(data.token, data.user);
-      navigate('/', { replace: true });
+      const redirect = params.get('redirect');
+      if (redirect) {
+        navigate(redirect, { replace: true });
+      } else if (!data.user.onboardingCompleted) {
+        navigate('/billing', { replace: true });
+      } else {
+        navigate('/', { replace: true });
+      }
     } catch (err: any) {
       setError(err.response?.data?.message || 'Login failed. Please try again.');
     } finally {
@@ -32,6 +40,7 @@ export function useRegister() {
   const [error, setError]     = useState('');
   const { setAuth }           = useAuthStore();
   const navigate              = useNavigate();
+  const [params]              = useSearchParams();
 
   const register = async (payload: RegisterPayload) => {
     setError('');
@@ -39,7 +48,7 @@ export function useRegister() {
     try {
       const data = await registerUser(payload);
       setAuth(data.token, data.user);
-      navigate('/', { replace: true });
+      navigate(params.get('redirect') || '/billing', { replace: true });
     } catch (err: any) {
       setError(err.response?.data?.message || 'Registration failed. Please try again.');
     } finally {

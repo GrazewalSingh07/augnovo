@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { User, Mail, Phone, ArrowRight, ArrowLeft, KeyRound } from 'lucide-react';
 import AuthLayout from '@/components/auth/AuthLayout';
 import LightInput from '@/components/auth/LightInput';
@@ -27,6 +27,7 @@ export default function Register() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const nav = useNavigate();
+  const [params] = useSearchParams();
   const setAuth = useAuthStore((s) => s.setAuth);
   const resend = useResendCooldown();
 
@@ -70,7 +71,7 @@ export default function Register() {
         otp,
       });
       setAuth(data.token, data.user);
-      nav('/');
+      nav(params.get('redirect') || '/billing', { replace: true });
     } catch (e: any) {
       setError(e.response?.data?.message || 'Could not verify. Check the code and try again.');
     } finally {

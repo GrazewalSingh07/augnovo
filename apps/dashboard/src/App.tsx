@@ -1,5 +1,5 @@
 import React from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useAuthStore } from '@/store/authStore';
 import Login from '@/pages/Login';
 import Register from '@/pages/Register';
@@ -21,7 +21,12 @@ import ErrorBoundary from '@/components/ErrorBoundary';
 
 function Guard({ children }: { children: React.ReactNode }) {
   const token = useAuthStore((s) => s.token);
-  return token ? <>{children}</> : <Navigate to="/login" replace />;
+  const location = useLocation();
+  if (!token) {
+    const redirect = location.pathname !== '/' ? `?redirect=${encodeURIComponent(location.pathname)}` : '';
+    return <Navigate to={`/login${redirect}`} replace />;
+  }
+  return <>{children}</>;
 }
 
 function Wrap({ children }: { children: React.ReactNode }) {

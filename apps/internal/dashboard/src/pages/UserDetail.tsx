@@ -75,7 +75,7 @@ export default function UserDetail() {
             <div className="space-y-1.5">
               {user.tokenUsage.perBot.map((b: any, i: number) => (
                 <div key={i} className="flex items-center justify-between text-sm">
-                  <span className="text-white">{b.botName || 'Unknown'}</span>
+                  <span className="text-gray-400 font-mono text-xs">{b.botId ? String(b.botId).slice(-8) : 'unknown'}</span>
                   <div className="flex items-center gap-3">
                     <span className="text-gray-500 text-xs">{b.requests} req</span>
                     <span className="text-orange-400 text-xs font-mono">{fmtTokens(b.total)}</span>
@@ -111,7 +111,7 @@ export default function UserDetail() {
           <div className="space-y-2">
             {user.bots?.map((bot: any) => (
               <div key={bot._id} className="flex items-center justify-between text-sm">
-                <span className="text-white">{bot.name}</span>
+                <span className="text-gray-400 font-mono text-xs">{String(bot._id).slice(-8)}</span>
                 <span className={`text-xs px-2 py-0.5 rounded-full ${bot.isActive ? 'bg-green-500/20 text-green-400' : 'bg-red-500/20 text-red-400'}`}>
                   {bot.isActive ? 'Active' : 'Inactive'}
                 </span>

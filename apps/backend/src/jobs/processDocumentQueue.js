@@ -87,19 +87,30 @@ const processOne = async (doc) => {
       }).on('error', reject);
     });
 
-    const form = new FormData();
+    let form = new FormData();
     form.append('file', fs.createReadStream(tmpPath), {
       filename: doc.originalName,
       contentType: doc.mimeType,
     });
     form.append('bot_id', doc.bot.toString());
 
-    // Submit the file — the AI service indexes in the background and we poll,
-    // so this timeout only covers the upload itself
-    const { data: submitted } = await aiPost('/index', form, {
-      headers: form.getHeaders(),
-      timeout: 120000,
-    });
+    // Submit the file — retry up to 3 times to handle transient startup issues
+    let submitted;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        const res = await aiPost('/index', form, { headers: form.getHeaders(), timeout: 120000 });
+        submitted = res.data;
+        break;
+      } catch (err) {
+        if (attempt === 3) throw err;
+        console.warn(`[queue] AI service unreachable (attempt ${attempt}/3), retrying in 10s...`);
+        await sleep(10000);
+        // Rebuild form for retry since stream was consumed
+        form = new FormData();
+        form.append('file', fs.createReadStream(tmpPath), { filename: doc.originalName, contentType: doc.mimeType });
+        form.append('bot_id', doc.bot.toString());
+      }
+    }
     if (!submitted.job_id) throw new Error('AI service did not return a job_id');
 
     const data = await waitForIndexJob(submitted.job_id);

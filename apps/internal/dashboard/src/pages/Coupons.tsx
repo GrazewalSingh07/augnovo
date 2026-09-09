@@ -8,6 +8,7 @@ const PLAN_OPTIONS = ['starter', 'pro', 'business'];
 const EMPTY: any = {
   code: '', description: '', type: 'percentage', value: '',
   maxUses: '', appliesTo: [], isActive: true, expiresAt: '',
+  duration: 'once', durationInMonths: '',
 };
 
 export default function Coupons() {
@@ -43,6 +44,8 @@ export default function Coupons() {
     value: c.value, maxUses: c.maxUses ?? '',
     expiresAt: c.expiresAt ? c.expiresAt.slice(0, 10) : '',
     appliesTo: c.appliesTo || [],
+    duration: c.duration || 'once',
+    durationInMonths: c.durationInMonths ?? '',
   });
 
   const togglePlan = (slug: string) => {
@@ -69,6 +72,7 @@ export default function Coupons() {
               <th className="text-left px-5 py-3">Discount</th>
               <th className="text-left px-5 py-3">Used</th>
               <th className="text-left px-5 py-3">Applies To</th>
+              <th className="text-left px-5 py-3">Duration</th>
               <th className="text-left px-5 py-3">Expires</th>
               <th className="text-left px-5 py-3">Status</th>
               <th className="px-5 py-3" />
@@ -99,6 +103,11 @@ export default function Coupons() {
                 </td>
                 <td className="px-5 py-3 text-gray-400 text-sm">
                   {c.appliesTo?.length ? c.appliesTo.join(', ') : 'All plans'}
+                </td>
+                <td className="px-5 py-3 text-gray-400 text-xs">
+                  {c.duration === 'forever' ? <span className="text-green-400">Forever</span>
+                    : c.duration === 'repeating' ? `${c.durationInMonths}mo`
+                    : 'Once'}
                 </td>
                 <td className="px-5 py-3 text-gray-500 text-xs">
                   {c.expiresAt ? new Date(c.expiresAt).toLocaleDateString() : '—'}
@@ -158,6 +167,23 @@ export default function Coupons() {
                 </div>
               </div>
 
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-gray-500 text-xs block mb-1">Duration</label>
+                  <select value={editing.duration} onChange={e => setEditing({ ...editing, duration: e.target.value, durationInMonths: '' })} className={inp}>
+                    <option value="once">Once (first payment only)</option>
+                    <option value="repeating">Repeating (N months)</option>
+                    <option value="forever">Forever (every renewal)</option>
+                  </select>
+                </div>
+                {editing.duration === 'repeating' && (
+                  <div>
+                    <label className="text-gray-500 text-xs block mb-1">Months</label>
+                    <input type="number" min={1} value={editing.durationInMonths} onChange={e => setEditing({ ...editing, durationInMonths: e.target.value })} placeholder="3" className={inp} />
+                  </div>
+                )}
+              </div>
+
               <div>
                 <label className="text-gray-500 text-xs block mb-1">Expires At</label>
                 <input type="date" value={editing.expiresAt} onChange={e => setEditing({ ...editing, expiresAt: e.target.value })} className={inp} />
@@ -184,7 +210,7 @@ export default function Coupons() {
             <div className="flex justify-end gap-3 mt-6">
               <button onClick={() => setEditing(null)} className="px-4 py-2 text-gray-400 text-sm hover:text-white">Cancel</button>
               <button
-                onClick={() => save.mutate({ ...editing, value: Number(editing.value), maxUses: editing.maxUses ? Number(editing.maxUses) : null, expiresAt: editing.expiresAt || null })}
+                onClick={() => save.mutate({ ...editing, value: Number(editing.value), maxUses: editing.maxUses ? Number(editing.maxUses) : null, expiresAt: editing.expiresAt || null, durationInMonths: editing.duration === 'repeating' && editing.durationInMonths ? Number(editing.durationInMonths) : null })}
                 disabled={save.isPending}
                 className="bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-2 rounded-lg text-sm disabled:opacity-50"
               >

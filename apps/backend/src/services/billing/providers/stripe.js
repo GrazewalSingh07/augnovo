@@ -166,11 +166,13 @@ class StripeProvider extends PaymentProvider {
       const { Coupon } = require('@augnovo/db');
       const coupon = await Coupon.findById(couponId);
       if (coupon?.isActive) {
+        const dur = coupon.duration || 'once';
         const stripeCoupon = await stripe.coupons.create({
           ...(coupon.type === 'percentage'
             ? { percent_off: coupon.value }
             : { amount_off: Math.round(coupon.value * 100), currency: 'gbp' }),
-          duration: 'once',
+          duration: dur,
+          ...(dur === 'repeating' && coupon.durationInMonths ? { duration_in_months: coupon.durationInMonths } : {}),
           name: coupon.code,
         });
         stripeCouponId = stripeCoupon.id;
@@ -262,6 +264,44 @@ class StripeProvider extends PaymentProvider {
     if (!lastSub?.plan) throw Object.assign(new Error('No previous subscription found'), { status: 404 });
 
     return this.createCheckoutSession(userId, lastSub.plan.toString(), lastSub.interval || 'monthly');
+  }
+
+  // ── Upgrade preview — proration without executing ───────────────────────────
+  async previewUpgrade(userId, planId, interval = 'monthly') {
+    if (!stripe) throw Object.assign(new Error('Stripe not configured'), { status: 500 });
+    const [plan, activeSub] = await Promise.all([
+      Plan.findById(planId),
+      Subscription.findOne({ user: userId, status: 'active', 'stripe.subscriptionId': { $ne: null } }),
+    ]);
+    if (!plan) throw Object.assign(new Error('Plan not found'), { status: 404 });
+
+    const priceId = interval === 'yearly' ? plan.stripe?.yearlyPriceId : plan.stripe?.monthlyPriceId;
+    const currentPlan = activeSub ? await Plan.findById(activeSub.plan).select('name price').lean() : null;
+    const isDowngrade = currentPlan && plan.price < currentPlan.price;
+
+    let proratedAmount = null;
+    if (activeSub?.stripe?.subscriptionId && priceId && !isDowngrade) {
+      try {
+        const existingSub = await stripe.subscriptions.retrieve(activeSub.stripe.subscriptionId);
+        const currentItemId = existingSub.items.data[0]?.id;
+        const invoice = await stripe.invoices.retrieveUpcoming({
+          customer: existingSub.customer,
+          subscription: activeSub.stripe.subscriptionId,
+          subscription_items: [{ id: currentItemId, price: priceId }],
+          subscription_proration_behavior: 'always_invoice',
+        });
+        proratedAmount = invoice.amount_due / 100;
+      } catch {}
+    }
+
+    return {
+      plan: { name: plan.name, price: plan.price, limits: plan.limits, features: plan.features },
+      currentPlan: currentPlan ? { name: currentPlan.name, price: currentPlan.price } : null,
+      isDowngrade,
+      proratedAmount,
+      interval,
+      hasExistingSubscription: !!activeSub?.stripe?.subscriptionId,
+    };
   }
 
   // ── Customer portal (update card, download invoices, manage subscription) ───

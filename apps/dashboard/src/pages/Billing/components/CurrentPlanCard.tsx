@@ -187,8 +187,8 @@ export default function CurrentPlanCard() {
           )}
         </div>
 
-        {/* Buy credits card — always visible for paid plans */}
-        {!plan.isFree && (
+        {/* Buy credits card — visible for all plans */}
+        {(
           <div className="bg-card border border-border rounded-xl p-5 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3">
               <div className="w-9 h-9 rounded-xl bg-accent/10 flex items-center justify-center shrink-0">
@@ -196,7 +196,7 @@ export default function CurrentPlanCard() {
               </div>
               <div>
                 <p className="text-white text-sm font-semibold">Need more credits?</p>
-                <p className="text-muted text-xs mt-0.5">1,000 credits for $50 — applied instantly</p>
+                <p className="text-muted text-xs mt-0.5">1,000 credits for £50 — applied instantly</p>
               </div>
             </div>
             <button
@@ -238,9 +238,9 @@ export default function CurrentPlanCard() {
 
             {/* Amount input */}
             <div className="mb-4">
-              <label className="text-muted text-xs block mb-1.5">Amount (USD)</label>
+              <label className="text-muted text-xs block mb-1.5">Amount (GBP)</label>
               <div className="relative">
-                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted text-sm">$</span>
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted text-sm">£</span>
                 <input
                   type="number" min={10} step={5}
                   value={buyAmount}
@@ -249,7 +249,7 @@ export default function CurrentPlanCard() {
                 />
               </div>
               <p className="text-accent text-xs mt-1.5 font-medium">
-                You'll get <span className="font-bold">{Math.floor(buyAmount * CREDITS_PER_DOLLAR).toLocaleString()} credits</span> — ${(1 / CREDITS_PER_DOLLAR).toFixed(2)} per credit
+                You'll get <span className="font-bold">{Math.floor(buyAmount * CREDITS_PER_DOLLAR).toLocaleString()} credits</span> — £{(1 / CREDITS_PER_DOLLAR).toFixed(2)} per credit
               </p>
             </div>
 
@@ -257,7 +257,7 @@ export default function CurrentPlanCard() {
             <div className="bg-surface border border-border rounded-xl p-4 mb-4 space-y-2">
               <div className="flex justify-between text-sm">
                 <span className="text-muted">{Math.floor(buyAmount * CREDITS_PER_DOLLAR).toLocaleString()} credits</span>
-                <span className="text-white font-medium">${buyAmount.toFixed(2)}</span>
+                <span className="text-white font-medium">£{buyAmount.toFixed(2)}</span>
               </div>
               {couponData && (
                 <div className="flex justify-between text-sm">

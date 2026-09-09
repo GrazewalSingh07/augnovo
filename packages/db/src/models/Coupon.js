@@ -4,9 +4,13 @@ const couponSchema = new mongoose.Schema({
   code:        { type: String, required: true, unique: true, uppercase: true, trim: true },
   description: { type: String, default: '' },
 
-  // 'percentage' = % off, 'fixed' = $ off flat
+  // 'percentage' = % off, 'fixed' = £ off flat
   type:        { type: String, enum: ['percentage', 'fixed'], required: true },
-  value:       { type: Number, required: true },  // 20 = 20% or $20
+  value:       { type: Number, required: true },  // 20 = 20% or £20
+
+  // Stripe duration: once | repeating | forever
+  duration:          { type: String, enum: ['once', 'repeating', 'forever'], default: 'once' },
+  durationInMonths:  { type: Number, default: null }, // only used when duration='repeating'
 
   maxUses:     { type: Number, default: null },    // null = unlimited
   usedCount:   { type: Number, default: 0 },

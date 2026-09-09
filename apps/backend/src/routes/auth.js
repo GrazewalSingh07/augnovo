@@ -3,7 +3,7 @@ const rateLimit = require('express-rate-limit');
 const { protect } = require('../middleware/auth');
 const authController = require('../controllers/authController');
 const otpService = require('../services/otpService');
-const { User } = require('@augnovo/db');
+const { User, Bot, Project, Message, Session, Lead, Document, Subscription, TokenUsage, TeamMember, TeamInvite } = require('@augnovo/db');
 const { wrapController } = require('../utils/controllerWrapper');
 
 const router = express.Router();
@@ -61,6 +61,31 @@ router.get('/me', protect, authController.getMe);
 router.put('/profile', protect, authController.updateProfile);
 router.post('/change-password', protect, authController.changePassword);
 router.post('/onboarding-complete', protect, authController.completeOnboarding);
+
+// DELETE /auth/account — permanently wipes the user and all their data
+router.delete('/account', protect, wrapController('auth', async (req, res) => {
+  const userId = req.user._id;
+
+  // Collect all bots owned by this user
+  const botIds = await Bot.distinct('_id', { owner: userId });
+
+  // Cascade delete all user data in parallel
+  await Promise.all([
+    Message.deleteMany({ bot: { $in: botIds } }),
+    Session.deleteMany({ bot: { $in: botIds } }),
+    Lead.deleteMany({ bot: { $in: botIds } }),
+    Document.deleteMany({ bot: { $in: botIds } }),
+    TeamMember.deleteMany({ user: userId }),
+    TeamInvite.deleteMany({ invitedBy: userId }),
+    TokenUsage.deleteMany({ user: userId }),
+    Subscription.deleteMany({ user: userId }),
+    Bot.deleteMany({ owner: userId }),
+    Project.deleteMany({ owner: userId }),
+  ]);
+
+  await User.deleteOne({ _id: userId });
+  res.json({ message: 'Account deleted' });
+}));
 
 // Send OTP
 router.post('/send-otp', otpLimiter, wrapController('auth', async (req, res) => {

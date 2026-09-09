@@ -171,12 +171,17 @@ function RightSkeleton() {
 export default function CheckoutPage() {
   const [params] = useSearchParams();
   const nav = useNavigate();
-  const [order, setOrder] = useState<any>(null); // full response from /billing/checkout
+  const [order, setOrder] = useState<any>(null);
   const [plan, setPlan] = useState<any>(null);
   const [currentPlan, setCurrentPlan] = useState<any>(null);
   const [error, setError] = useState('');
   const [rzpPaying, setRzpPaying] = useState(false);
   const rzpRef = useRef<any>(null);
+  const [couponInput, setCouponInput] = useState('');
+  const [appliedCoupon, setAppliedCoupon] = useState('');
+  const [couponError, setCouponError] = useState('');
+  const [couponLoading, setCouponLoading] = useState(false);
+  const [discount, setDiscount] = useState<{ amount: number; code: string } | null>(null);
 
   const planId = params.get('plan') || '';
   const interval = params.get('interval') || 'monthly';
@@ -189,30 +194,62 @@ export default function CheckoutPage() {
     return () => window.removeEventListener('popstate', handlePopState);
   }, [nav]);
 
-  useEffect(() => {
-    if (!planId) { nav('/billing', { replace: true }); return; }
-
+  const doCheckout = (couponCode?: string) =>
     api.get('/billing/subscription')
       .then(({ data }) => {
         if (data?.plan?._id === planId) { nav('/billing', { replace: true }); return null; }
-        return api.post('/billing/checkout', { planId, interval });
+        return api.post('/billing/checkout', { planId, interval, ...(couponCode ? { couponCode } : {}) });
       })
       .then((res) => {
         if (!res) return;
-        // Scheduled downgrade — no payment, goes back with notice
         if (res.data.isScheduledDowngrade) {
           nav(`/billing?downgrade=1&plan=${encodeURIComponent(res.data.plan.name)}&date=${encodeURIComponent(res.data.effectiveDate)}`, { replace: true });
           return;
         }
-        // Auto-charged upgrade or immediate no-payment case
         if (res.data.isUpgrade && !res.data.clientSecret) {
           nav('/billing?success=true', { replace: true }); return;
         }
         setOrder(res.data);
         setPlan(res.data.plan);
         if (res.data.currentPlan) setCurrentPlan(res.data.currentPlan);
+        if (res.data.discount) setDiscount(res.data.discount);
+      });
+
+  const applyCoupon = async () => {
+    if (!couponInput.trim()) return;
+    setCouponLoading(true);
+    setCouponError('');
+    setOrder(null); // unmount Stripe Elements before reinitialising with new clientSecret
+    try {
+      await doCheckout(couponInput.trim());
+      setAppliedCoupon(couponInput.trim());
+    } catch (e: any) {
+      setCouponError(e.response?.data?.message || 'Invalid coupon code');
+      // restore previous order so payment form comes back
+      await doCheckout();
+    } finally {
+      setCouponLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!planId) { nav('/billing', { replace: true }); return; }
+
+    // First check if this is an upgrade (existing subscriber) — if so, show
+    // a confirm screen rather than immediately executing the charge.
+    api.get(`/billing/upgrade-preview?planId=${planId}&interval=${interval}`)
+      .then(({ data }) => {
+        if (data.hasExistingSubscription) {
+          // Show confirmation — don't execute yet
+          setPlan(data.plan);
+          setCurrentPlan(data.currentPlan);
+          setOrder({ isUpgradePreview: true, proratedAmount: data.proratedAmount, isDowngrade: data.isDowngrade });
+        } else {
+          // New subscriber — run normal checkout to get Stripe Elements
+          doCheckout().catch(() => setError('Unable to start checkout. Please try again.'));
+        }
       })
-      .catch(() => setError('Unable to start checkout. Please try again.'));
+      .catch(() => doCheckout().catch(() => setError('Unable to start checkout. Please try again.')));
   }, [planId, interval]);
 
   if (error) {
@@ -318,11 +355,80 @@ export default function CheckoutPage() {
       <div className="w-full lg:w-1/2 lg:overflow-y-auto bg-[#0e0e1c] border-t lg:border-t-0 lg:border-l border-white/5">
         <div className="max-w-[420px] mx-auto lg:mr-auto lg:ml-16 px-5 lg:px-0 py-6 lg:py-14">
           <h2 className="text-white text-lg font-semibold mb-1">Payment details</h2>
-          <p className="text-gray-500 text-sm mb-8">Complete your subscription setup.</p>
+          <p className="text-gray-500 text-sm mb-6">Complete your subscription setup.</p>
+
+          {/* Coupon code */}
+          <div className="mb-6">
+            {appliedCoupon ? (
+              <div className="flex items-center justify-between bg-green-500/10 border border-green-500/20 rounded-xl px-4 py-3">
+                <span className="text-green-400 text-sm font-mono font-medium">{appliedCoupon} applied ✓</span>
+                <button onClick={() => { setAppliedCoupon(''); setCouponInput(''); setDiscount(null); doCheckout().catch(() => {}); }} className="text-gray-500 hover:text-white text-xs">Remove</button>
+              </div>
+            ) : (
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  placeholder="Have a coupon code?"
+                  value={couponInput}
+                  onChange={e => { setCouponInput(e.target.value.toUpperCase()); setCouponError(''); }}
+                  onKeyDown={e => e.key === 'Enter' && applyCoupon()}
+                  className="flex-1 bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-white text-sm outline-none focus:border-accent/50 placeholder:text-gray-600"
+                />
+                <button
+                  onClick={applyCoupon}
+                  disabled={!couponInput.trim() || couponLoading}
+                  className="px-4 py-2.5 bg-white/5 border border-white/10 hover:border-accent/40 text-white text-sm rounded-xl disabled:opacity-40 transition-colors"
+                >
+                  {couponLoading ? <Loader2 size={14} className="animate-spin" /> : 'Apply'}
+                </button>
+              </div>
+            )}
+            {couponError && <p className="text-red-400 text-xs mt-1.5">{couponError}</p>}
+          </div>
+
+          {/* ── Upgrade confirmation (existing subscriber) ───────────────────── */}
+          {order?.isUpgradePreview && plan ? (
+            <div className="space-y-4">
+              {error && <div className="bg-red-500/10 border border-red-500/20 rounded-lg px-4 py-3 text-red-400 text-sm">{error}</div>}
+              <div className="bg-white/[0.04] border border-white/[0.08] rounded-xl p-4 space-y-3 text-sm">
+                <div className="flex justify-between"><span className="text-gray-400">{plan.name} plan</span><span className="text-white font-medium">£{interval === 'yearly' ? Math.round(plan.price * 12 * 0.8) : plan.price}/{interval === 'yearly' ? 'year' : 'month'}</span></div>
+                {order.proratedAmount !== null && (
+                  <div className="flex justify-between"><span className="text-gray-400">Due today (prorated)</span><span className="text-white font-medium">£{order.proratedAmount?.toFixed(2)}</span></div>
+                )}
+                <div className="h-px bg-white/[0.08]" />
+                <p className="text-gray-500 text-xs">Your card on file will be charged. Future renewals at the full plan price.</p>
+              </div>
+              {/* Coupon for upgrade */}
+              <div>
+                {appliedCoupon ? (
+                  <div className="flex items-center justify-between bg-green-500/10 border border-green-500/20 rounded-xl px-4 py-3">
+                    <span className="text-green-400 text-sm font-mono font-medium">{appliedCoupon} ✓</span>
+                    <button onClick={() => { setAppliedCoupon(''); setCouponInput(''); }} className="text-gray-500 hover:text-white text-xs">Remove</button>
+                  </div>
+                ) : (
+                  <div className="flex gap-2">
+                    <input type="text" placeholder="Have a coupon?" value={couponInput} onChange={e => { setCouponInput(e.target.value.toUpperCase()); setCouponError(''); }} className="flex-1 bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-white text-sm outline-none focus:border-accent/50 placeholder:text-gray-600" />
+                    <button onClick={async () => { setCouponLoading(true); setCouponError(''); try { await api.get(`/billing/validate-coupon?code=${couponInput.trim()}`); setAppliedCoupon(couponInput.trim()); } catch (e: any) { setCouponError(e.response?.data?.message || 'Invalid coupon'); } finally { setCouponLoading(false); } }} disabled={!couponInput.trim() || couponLoading} className="px-4 py-2.5 bg-white/5 border border-white/10 hover:border-accent/40 text-white text-sm rounded-xl disabled:opacity-40 transition-colors">
+                      {couponLoading ? <Loader2 size={14} className="animate-spin" /> : 'Apply'}
+                    </button>
+                  </div>
+                )}
+                {couponError && <p className="text-red-400 text-xs mt-1.5">{couponError}</p>}
+              </div>
+              <button
+                onClick={async () => { setError(''); setOrder(null); await doCheckout(appliedCoupon || undefined).catch(e => setError(e.response?.data?.message || 'Upgrade failed')); }}
+                className="w-full bg-accent hover:bg-accent/90 text-white py-3.5 rounded-xl text-sm font-semibold transition-colors flex items-center justify-center gap-2"
+              >
+                Confirm upgrade
+              </button>
+              <button onClick={() => nav('/billing')} className="w-full text-gray-500 hover:text-white text-sm py-2 transition-colors">← Back to plans</button>
+            </div>
+          ) : null}
 
           {/* ── Stripe ───────────────────────────────────────────────────────── */}
           {provider === 'stripe' && order?.clientSecret && plan ? (
             <Elements
+              key={order.clientSecret}
               stripe={stripePromise}
               options={{
                 clientSecret: order.clientSecret,

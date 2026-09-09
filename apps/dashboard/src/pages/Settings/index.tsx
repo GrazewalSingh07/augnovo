@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import { AlertTriangle, X } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '@/store/authStore';
 import { useSubscription, useResumeSubscription } from '@/hooks/queries';
 import Button from '@/components/ui/Button';
@@ -6,10 +8,16 @@ import { PROFILE_FIELDS, PASSWORD_FIELDS, CANCEL_REASONS } from '@/constants/set
 import { useProfileEdit } from './hooks/useProfileEdit';
 import { usePasswordChange } from './hooks/usePasswordChange';
 import { useSubscriptionCancel } from './hooks/useSubscriptionCancel';
+import api from '@/services/client';
 
 export default function Settings() {
   const user = useAuthStore((s) => s.user);
+  const { logout } = useAuthStore();
   const { data: sub } = useSubscription();
+  const navigate = useNavigate();
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deleteConfirm, setDeleteConfirm] = useState('');
+  const [deleting, setDeleting] = useState(false);
   const resumeSub = useResumeSubscription();
 
   const { profile, profileSaving, updateProfile, handleSaveProfile } = useProfileEdit(user);
@@ -20,6 +28,17 @@ export default function Settings() {
     cancelNote, setCancelNote,
     handleCancel, isPending: cancelPending,
   } = useSubscriptionCancel();
+
+  const handleDeleteAccount = async () => {
+    setDeleting(true);
+    try {
+      await api.delete('/auth/account');
+      logout();
+      navigate('/login', { replace: true });
+    } catch {
+      setDeleting(false);
+    }
+  };
 
   const hasPaidPlan = sub?.plan && !sub.plan.isFree;
   const renewDate = sub?.currentPeriodEnd
@@ -124,10 +143,47 @@ export default function Settings() {
       <div className="bg-card border border-red-500/20 rounded-xl p-8">
         <h2 className="text-red-400 text-lg font-bold mb-2">Danger Zone</h2>
         <p className="text-muted text-sm mb-4">Permanently delete your account and all associated data. This action cannot be undone.</p>
-        <button className="bg-red-500/10 text-red-400 hover:bg-red-500/20 px-4 py-2.5 rounded-xl text-sm font-medium transition-colors">
+        <button
+          onClick={() => { setShowDeleteModal(true); setDeleteConfirm(''); }}
+          className="bg-red-500/10 text-red-400 hover:bg-red-500/20 px-4 py-2.5 rounded-xl text-sm font-medium transition-colors"
+        >
           Delete Account
         </button>
       </div>
+
+      {/* Delete Account Modal */}
+      {showDeleteModal && (
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
+          <div className="bg-card border border-red-500/30 rounded-2xl w-full max-w-[420px] p-6">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-white text-lg font-semibold">Delete Account</h3>
+              <button onClick={() => setShowDeleteModal(false)} className="text-muted hover:text-white"><X size={18} /></button>
+            </div>
+            <div className="bg-red-500/10 border border-red-500/20 rounded-xl px-4 py-3 mb-5 flex items-start gap-3">
+              <AlertTriangle size={16} className="text-red-400 shrink-0 mt-0.5" />
+              <p className="text-red-400 text-sm">This permanently deletes your account, all bots, projects, conversations, and data. This cannot be undone.</p>
+            </div>
+            <p className="text-muted text-sm mb-2">Type <span className="text-white font-mono">DELETE</span> to confirm:</p>
+            <input
+              type="text"
+              value={deleteConfirm}
+              onChange={e => setDeleteConfirm(e.target.value)}
+              placeholder="DELETE"
+              className="w-full bg-surface border border-border rounded-xl px-4 py-2.5 text-white text-sm outline-none focus:border-red-500/50 mb-4"
+            />
+            <div className="flex justify-end gap-3">
+              <Button variant="outline" onClick={() => setShowDeleteModal(false)}>Cancel</Button>
+              <button
+                onClick={handleDeleteAccount}
+                disabled={deleteConfirm !== 'DELETE' || deleting}
+                className="bg-red-500 hover:bg-red-600 disabled:opacity-40 text-white px-5 py-2 rounded-xl text-sm font-semibold transition-colors"
+              >
+                {deleting ? 'Deleting...' : 'Delete my account'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Cancel Modal */}
       {showCancelModal && (

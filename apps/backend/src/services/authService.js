@@ -51,7 +51,7 @@ const register = async ({ name, email, phone, password, otp }) => {
 
   return {
     token: signToken(user._id),
-    user: { id: user._id, name: user.name, email: user.email, phone: user.phone },
+    user: { id: user._id, name: user.name, email: user.email, phone: user.phone, onboardingCompleted: false },
   };
 };
 
@@ -65,7 +65,7 @@ const login = async ({ email, password, rememberMe }) => {
   const expiresIn = rememberMe ? REMEMBERED_EXPIRY : DEFAULT_EXPIRY;
   return {
     token: signToken(user._id, expiresIn),
-    user: { id: user._id, name: user.name, email: user.email, phone: user.phone },
+    user: { id: user._id, name: user.name, email: user.email, phone: user.phone, onboardingCompleted: !!user.onboardingCompleted },
   };
 };
 

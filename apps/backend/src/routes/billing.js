@@ -24,6 +24,29 @@ router.get('/subscription', async (req, res) => {
   res.json(sub);
 });
 
+// Validate coupon code without marking it used
+router.get('/validate-coupon', async (req, res) => {
+  const { code } = req.query;
+  if (!code) return res.status(400).json({ message: 'code required' });
+  const { Coupon } = require('@augnovo/db');
+  const coupon = await Coupon.findOne({ code: code.toUpperCase().trim(), isActive: true });
+  if (!coupon || (coupon.expiresAt && coupon.expiresAt < new Date()))
+    return res.status(400).json({ message: 'Invalid or expired coupon code' });
+  if (coupon.maxUses !== null && coupon.usedCount >= coupon.maxUses)
+    return res.status(400).json({ message: 'This coupon has reached its usage limit' });
+  if (coupon.usedBy.some(id => id.toString() === req.user._id.toString()))
+    return res.status(400).json({ message: 'You have already used this coupon' });
+  res.json({ valid: true, code: coupon.code, type: coupon.type, value: coupon.value });
+});
+
+// Preview an upgrade — shows proration amount without executing anything
+router.get('/upgrade-preview', async (req, res) => {
+  const { planId, interval } = req.query;
+  if (!planId) return res.status(400).json({ message: 'planId required' });
+  const result = await billing.previewUpgrade(req.user.id, planId, interval || 'monthly');
+  res.json(result);
+});
+
 // Returns provider-specific checkout data.
 // Response always includes `provider` so the frontend renders the right UI.
 router.post('/checkout', async (req, res) => {

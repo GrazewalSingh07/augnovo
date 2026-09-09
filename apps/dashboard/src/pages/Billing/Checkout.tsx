@@ -206,7 +206,7 @@ export default function CheckoutPage() {
           nav(`/billing?downgrade=1&plan=${encodeURIComponent(res.data.plan.name)}&date=${encodeURIComponent(res.data.effectiveDate)}`, { replace: true });
           return;
         }
-        if (res.data.isUpgrade && !res.data.clientSecret) {
+        if (!res.data.clientSecret) {
           nav('/billing?success=true', { replace: true }); return;
         }
         setOrder(res.data);

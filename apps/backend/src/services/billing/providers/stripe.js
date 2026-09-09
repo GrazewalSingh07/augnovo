@@ -195,11 +195,33 @@ class StripeProvider extends PaymentProvider {
     if (stripeCouponId) subParams.discounts = [{ coupon: stripeCouponId }];
 
     const stripeSub = await stripe.subscriptions.create(subParams);
+    const pi = stripeSub.latest_invoice?.payment_intent;
+
+    // Coupon made invoice £0 — Stripe auto-paid it, no payment_intent created.
+    // Activate in DB immediately so confirm() is not needed.
+    if (!pi) {
+      await Subscription.updateMany({ user: userId, status: 'active' }, { status: 'cancelled', cancelledAt: new Date() });
+      await Subscription.create({
+        user: userId, plan: planId, status: 'active', interval,
+        stripe: { subscriptionId: stripeSub.id, customerId: stripeSub.customer },
+        currentPeriodStart: new Date(stripeSub.current_period_start * 1000),
+        currentPeriodEnd: new Date(stripeSub.current_period_end * 1000),
+      });
+      invalidateEntitlements(userId);
+      return {
+        provider: this.name,
+        subscriptionId: stripeSub.id,
+        clientSecret: null,
+        plan: planData,
+        interval,
+        currentPlan: null,
+      };
+    }
 
     return {
       provider: this.name,
       subscriptionId: stripeSub.id,
-      clientSecret: stripeSub.latest_invoice.payment_intent.client_secret,
+      clientSecret: pi.client_secret,
       plan: planData,
       interval,
       currentPlan: null,

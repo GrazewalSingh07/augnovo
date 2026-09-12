@@ -220,8 +220,9 @@ router.get('/token-usage', async (req, res) => {
       requests: monthlyTotal[0]?.count || 0,
     },
     perBot: perBot.map(b => ({
-      botId: b._id, botName: botMap[b._id.toString()] || 'Unknown',
+      botId: b._id, botName: botMap[b._id?.toString()] || 'Deleted bot',
       total: b.total, credits: b.credits, requests: b.count,
+      deleted: !botMap[b._id?.toString()],
     })),
   });
 });

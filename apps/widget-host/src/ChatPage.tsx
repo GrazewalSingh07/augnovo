@@ -49,13 +49,6 @@ function injectFavicon(href: string) {
   el.href = href;
 }
 
-function svgFavicon(letter: string, color: string): string {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-    <rect width="32" height="32" rx="6" fill="${color}"/>
-    <text x="16" y="22" text-anchor="middle" font-family="system-ui,sans-serif" font-size="18" font-weight="700" fill="white">${letter}</text>
-  </svg>`;
-  return 'data:image/svg+xml,' + encodeURIComponent(svg);
-}
 
 function applyPWABranding(config: BotConfig, appName: string) {
   const iconUrl = config.pwa?.iconUrl || config.theme.avatarUrl || null;
@@ -70,8 +63,10 @@ function applyPWABranding(config: BotConfig, appName: string) {
   const appleTitleMeta = document.querySelector('meta[name="apple-mobile-web-app-title"]') as HTMLMetaElement | null;
   if (appleTitleMeta) appleTitleMeta.content = appName;
 
-  // Inject favicon: use real icon if available, otherwise SVG initial letter.
-  // Data URIs must be resized to ≤32px via canvas — browsers ignore large ones.
+  const DEFAULT_ICON = '/logo.png';
+
+  // Inject favicon: use bot's custom icon if available, otherwise Augnovo logo.
+  // Data URIs must be resized via canvas — browsers ignore large ones as favicons.
   if (iconUrl) {
     const appleIcon = document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]');
     if (appleIcon) appleIcon.href = iconUrl;
@@ -85,17 +80,22 @@ function applyPWABranding(config: BotConfig, appName: string) {
           canvas.getContext('2d')?.drawImage(img, 0, 0, 32, 32);
           injectFavicon(canvas.toDataURL('image/png'));
         } catch {
-          injectFavicon(svgFavicon(appName[0]?.toUpperCase() || 'A', primaryColor));
+          injectFavicon(DEFAULT_ICON);
         }
       };
-      img.onerror = () => injectFavicon(svgFavicon(appName[0]?.toUpperCase() || 'A', primaryColor));
+      img.onerror = () => injectFavicon(DEFAULT_ICON);
       img.src = iconUrl;
     } else {
       injectFavicon(iconUrl);
     }
   } else {
-    injectFavicon(svgFavicon(appName[0]?.toUpperCase() || 'A', primaryColor));
+    injectFavicon(DEFAULT_ICON);
   }
+
+  const defaultIcons = [
+    { src: DEFAULT_ICON, sizes: '192x192', type: 'image/png' },
+    { src: DEFAULT_ICON, sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
+  ];
 
   const manifest = {
     name: appName,
@@ -112,10 +112,7 @@ function applyPWABranding(config: BotConfig, appName: string) {
           { src: iconUrl, sizes: '192x192', type: 'image/png' },
           { src: iconUrl, sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
         ]
-      : [
-          { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
-          { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
-        ],
+      : defaultIcons,
   };
 
   // Persist to CacheStorage via SW — the primary manifest is now served
@@ -146,18 +143,72 @@ function BotMessage({ content }: { content: string }) {
   );
 }
 
+// Shown when the email+bot already has an active session on another device
+function DeviceConflictScreen({
+  theme,
+  displayName,
+  iconUrl,
+  deviceLabel,
+  onForceLogin,
+  onCancel,
+  loading,
+}: {
+  theme: BotConfig['theme'];
+  displayName: string;
+  iconUrl?: string | null;
+  deviceLabel: string;
+  onForceLogin: () => void;
+  onCancel: () => void;
+  loading: boolean;
+}) {
+  return (
+    <div className="flex flex-col" style={{ height: 'var(--app-height, 100dvh)', backgroundColor: theme.backgroundColor, color: theme.textColor }}>
+      <div className="flex items-center gap-3 px-5 py-4 shrink-0" style={{ backgroundColor: theme.primaryColor }}>
+        <img src={iconUrl || '/logo.png'} alt="" className="w-9 h-9 rounded-full object-cover" />
+        <h1 className="text-base font-semibold">{displayName}</h1>
+      </div>
+      <div className="flex-1 flex items-center justify-center px-6">
+        <div className="w-full max-w-sm space-y-5 text-center">
+          <div className="w-14 h-14 rounded-full bg-white/10 flex items-center justify-center mx-auto">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>
+            </svg>
+          </div>
+          <div>
+            <p className="font-semibold text-base mb-1">Already signed in</p>
+            <p className="text-sm opacity-60">You're currently logged in on <span className="opacity-90 font-medium">{deviceLabel}</span>. Only one device can be active at a time.</p>
+          </div>
+          <div className="space-y-3 pt-1">
+            <button
+              onClick={onForceLogin}
+              disabled={loading}
+              className="w-full py-3 rounded-xl text-sm font-semibold disabled:opacity-40 transition-opacity flex items-center justify-center gap-2"
+              style={{ backgroundColor: theme.primaryColor, color: '#fff' }}
+            >
+              {loading ? (
+                <><span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin inline-block" /> Signing in…</>
+              ) : 'Log out from there, sign in here'}
+            </button>
+            <button
+              onClick={onCancel}
+              disabled={loading}
+              className="w-full py-2.5 rounded-xl text-sm opacity-50 hover:opacity-80 transition-opacity"
+            >
+              Stay logged in on {deviceLabel}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // Shown while the magic link token in the URL is being exchanged for a session
 function VerifyingScreen({ theme, displayName, iconUrl }: { theme: BotConfig['theme']; displayName: string; iconUrl?: string | null }) {
   return (
     <div className="flex flex-col" style={{ height: 'var(--app-height, 100dvh)', backgroundColor: theme.backgroundColor, color: theme.textColor }}>
       <div className="flex items-center gap-3 px-5 py-4 shrink-0" style={{ backgroundColor: theme.primaryColor }}>
-        {iconUrl ? (
-          <img src={iconUrl} alt="" className="w-9 h-9 rounded-full object-cover" />
-        ) : (
-          <div className="w-9 h-9 rounded-full bg-white/20 flex items-center justify-center text-sm font-bold">
-            {displayName[0]?.toUpperCase()}
-          </div>
-        )}
+        <img src={iconUrl || '/logo.png'} alt="" className="w-9 h-9 rounded-full object-cover" />
         <h1 className="text-base font-semibold">{displayName}</h1>
       </div>
       <div className="flex-1 flex items-center justify-center gap-3">
@@ -240,13 +291,7 @@ function LoginScreen({
   return (
     <div className="flex flex-col" style={{ height: 'var(--app-height, 100dvh)', backgroundColor: theme.backgroundColor, color: theme.textColor }}>
       <div className="flex items-center gap-3 px-5 py-4 shrink-0" style={{ backgroundColor: theme.primaryColor }}>
-        {config.pwa?.iconUrl ? (
-          <img src={config.pwa.iconUrl} alt="" className="w-9 h-9 rounded-full object-cover" />
-        ) : (
-          <div className="w-9 h-9 rounded-full bg-white/20 flex items-center justify-center text-sm font-bold">
-            {displayName[0]?.toUpperCase()}
-          </div>
-        )}
+        <img src={config.pwa?.iconUrl || '/logo.png'} alt="" className="w-9 h-9 rounded-full object-cover" />
         <div className="flex-1">
           <h1 className="text-base font-semibold">{displayName}</h1>
           <p className="text-xs opacity-60">Sign in to continue</p>
@@ -331,6 +376,9 @@ export default function ChatPage() {
   const [verifying, setVerifying] = useState(false);
   const [verifiedInBrowser, setVerifiedInBrowser] = useState(false);
   const [verifyError, setVerifyError] = useState('');
+  const [pendingMagicToken, setPendingMagicToken] = useState<string | null>(null);
+  const [conflictDevice, setConflictDevice] = useState<string | null>(null);
+  const [forceLoginLoading, setForceLoginLoading] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<any>(null);
   const [installed, setInstalled] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -398,10 +446,16 @@ export default function ChatPage() {
             });
             const result = await res.json();
             if (!res.ok) throw new Error(result.message || 'Link expired or already used');
+            if (result.conflict) {
+              // Already logged in on another device — show conflict screen
+              setPendingMagicToken(magicToken);
+              setConflictDevice(result.deviceLabel || 'another device');
+              setVerifying(false);
+              return;
+            }
             localStorage.setItem(`augnovo_chat_token_${slug}`, result.token);
             const isStandalone = window.matchMedia('(display-mode: standalone)').matches;
             if (!isStandalone && !isIframe) {
-              // Verified in browser tab — session is saved, prompt user to return to PWA
               setVerifiedInBrowser(true);
             } else {
               setChatToken(result.token);
@@ -556,11 +610,62 @@ export default function ChatPage() {
     );
   }
 
+  const handleForceLogin = async () => {
+    if (!pendingMagicToken || !slug) return;
+    setForceLoginLoading(true);
+    try {
+      const res = await fetch(`${API_URL}/widget/chat-auth/verify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: pendingMagicToken, forceLogin: true }),
+      });
+      const result = await res.json();
+      if (!res.ok) throw new Error(result.message || 'Sign-in failed. Please request a new link.');
+      localStorage.setItem(`augnovo_chat_token_${slug}`, result.token);
+      setConflictDevice(null);
+      setPendingMagicToken(null);
+      const isStandalone = window.matchMedia('(display-mode: standalone)').matches;
+      if (!isStandalone && !isIframe) {
+        setVerifiedInBrowser(true);
+      } else {
+        setChatToken(result.token);
+      }
+    } catch (err: any) {
+      setConflictDevice(null);
+      setPendingMagicToken(null);
+      setVerifyError(err.message || 'Sign-in failed. Please request a new link.');
+    } finally {
+      setForceLoginLoading(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    const token = chatToken;
+    localStorage.removeItem(`augnovo_chat_token_${slug}`);
+    setChatToken(null);
+    if (token) {
+      fetch(`${API_URL}/widget/chat-auth/logout`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chatToken: token }),
+      }).catch(() => {});
+    }
+  };
+
   // Exchanging magic token
   const displayName = resolveDisplayName(slug, config);
   const brandIconUrl = config.pwa?.iconUrl || null;
   const appUrl = `${window.location.protocol}//${window.location.host}`;
   if (verifying) return <VerifyingScreen theme={config.theme} displayName={displayName} iconUrl={brandIconUrl} />;
+  if (conflictDevice) return (
+    <DeviceConflictScreen
+      theme={config.theme} displayName={displayName} iconUrl={brandIconUrl}
+      deviceLabel={conflictDevice}
+      onForceLogin={handleForceLogin}
+      onCancel={() => { setConflictDevice(null); setPendingMagicToken(null); }}
+      loading={forceLoginLoading}
+    />
+  );
   if (verifiedInBrowser) return <ReturnToAppScreen theme={config.theme} displayName={displayName} iconUrl={brandIconUrl} appUrl={appUrl} />;
 
   // Magic link already used / expired
@@ -612,29 +717,37 @@ export default function ChatPage() {
   return (
     <div className="flex flex-col" style={{ height: 'var(--app-height, 100dvh)', backgroundColor: theme.backgroundColor, color: theme.textColor }}>
       <div className="flex items-center gap-3 px-5 py-4 shrink-0" style={{ backgroundColor: theme.primaryColor }}>
-        {brandIconUrl ? (
-          <img src={brandIconUrl} alt="" className="w-9 h-9 rounded-full object-cover" />
-        ) : (
-          <div className="w-9 h-9 rounded-full bg-white/20 flex items-center justify-center text-sm font-bold">
-            {displayName[0]?.toUpperCase()}
-          </div>
-        )}
+        <img src={brandIconUrl || '/logo.png'} alt="" className="w-9 h-9 rounded-full object-cover" />
         <div className="flex-1">
           <h1 className="text-base font-semibold">{displayName}</h1>
           <p className="text-xs opacity-70">Online</p>
         </div>
-        {installPrompt && !installed && (
-          <button
-            onClick={handleInstall}
-            className="flex items-center gap-1.5 bg-white/15 hover:bg-white/25 transition-colors rounded-full px-3 py-1.5 text-white text-xs font-medium shrink-0"
-            title="Install app"
-          >
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-              <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/>
-            </svg>
-            Install App
-          </button>
-        )}
+        <div className="flex items-center gap-2 shrink-0">
+          {installPrompt && !installed && (
+            <button
+              onClick={handleInstall}
+              className="flex items-center gap-1.5 bg-white/15 hover:bg-white/25 transition-colors rounded-full px-3 py-1.5 text-white text-xs font-medium"
+              title="Install app"
+            >
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/>
+              </svg>
+              Install App
+            </button>
+          )}
+          {chatToken && config.chatAuth?.enabled && (
+            <button
+              onClick={handleLogout}
+              className="flex items-center gap-1.5 bg-white/15 hover:bg-white/25 transition-colors rounded-full px-3 py-1.5 text-white text-xs font-medium"
+              title="Sign out"
+            >
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9"/>
+              </svg>
+              Sign out
+            </button>
+          )}
+        </div>
       </div>
 
       <div ref={messagesRef} className="chat-messages flex-1 overflow-y-auto p-5 space-y-4" style={{ paddingBottom: 'calc(5rem + var(--keyboard-height, 0px))' }}>

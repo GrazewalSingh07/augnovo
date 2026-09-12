@@ -175,10 +175,10 @@ export default function CurrentPlanCard() {
               <div className="space-y-2">
                 {tokenUsage.perBot.map((b: any) => (
                   <div key={b.botId} className="flex items-center justify-between text-sm">
-                    <span className="text-white">{b.botName}</span>
+                    <span className={b.deleted ? 'text-muted line-through text-xs' : 'text-white'}>{b.botName}</span>
                     <div className="flex items-center gap-3">
                       <span className="text-muted text-xs">{b.requests} requests</span>
-                      <span className="text-accent text-xs font-mono">{fmtCreditCount(b.credits || 0)}</span>
+                      <span className={`text-xs font-mono ${b.deleted ? 'text-muted' : 'text-accent'}`}>{fmtCreditCount(b.credits || 0)}</span>
                     </div>
                   </div>
                 ))}

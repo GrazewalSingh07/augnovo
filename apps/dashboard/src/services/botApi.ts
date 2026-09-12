@@ -7,8 +7,11 @@ export const getBots = () =>
 export const getBot = (id: string) =>
   api.get<Bot>(`/bots/${id}`).then((r) => r.data);
 
-export const createBot = (data: { name: string; slug?: string; description?: string; projectId?: string; type?: string; customInstructions?: string }) =>
+export const createBot = (data: { name: string; slug?: string; description?: string; projectId?: string; type?: string; customInstructions?: string; deploymentMode?: string; chatAuth?: { enabled: boolean; allowedDomains: string[] } }) =>
   api.post<Bot>('/bots', data).then((r) => r.data);
+
+export const getChatSessions = (botId: string) =>
+  api.get<{ email: string; deviceLabel: string; loggedInAt: string; expiresAt: string }[]>(`/bots/${botId}/chat-sessions`).then((r) => r.data);
 
 export const updateBot = (id: string, data: Partial<Bot>) =>
   api.put<Bot>(`/bots/${id}`, data).then((r) => r.data);

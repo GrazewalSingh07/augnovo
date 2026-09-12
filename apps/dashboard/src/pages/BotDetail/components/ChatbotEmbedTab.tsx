@@ -426,6 +426,7 @@ function AccessControlSection({ bot }: { bot: Bot }) {
 }
 
 export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
+  const isPwa = bot.deploymentMode === 'pwa';
   const [copied, setCopied] = useState<string | null>(null);
   const [slug, setSlug] = useState(bot.slug || '');
   const [chatbotName, setChatbotName] = useState(bot.theme?.botName || bot.name);
@@ -506,12 +507,17 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
   return (
     <div className="flex flex-col gap-8">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
-          <h2 className="text-white text-xl font-bold">Chatbot & Embed</h2>
-          <p className="text-muted text-sm mt-1">Customize your chatbot, preview changes in real time, and embed it on your website.</p>
+          <h2 className="text-white text-xl font-bold">{isPwa ? 'App Settings' : 'Chatbot & Embed'}</h2>
+          <p className="text-muted text-sm mt-1">{isPwa ? 'Customize your installable app, manage access control, and share the app link.' : 'Customize your chatbot, preview changes in real time, and embed it on your website.'}</p>
         </div>
-        <Button variant="outline" onClick={() => setResetConfirmOpen(true)}>Reset to Default</Button>
+        <div className="flex items-center gap-3">
+          <span className={`inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full border ${isPwa ? 'text-purple-400 border-purple-500/30 bg-purple-500/10' : 'text-accent border-accent/30 bg-accent/10'}`}>
+            {isPwa ? 'Installable App (PWA)' : 'Embeddable Widget'}
+          </span>
+          <Button variant="outline" onClick={() => setResetConfirmOpen(true)}>Reset to Default</Button>
+        </div>
 
         <ConfirmModal
           open={resetConfirmOpen}
@@ -655,32 +661,61 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
         <div className="flex justify-end mt-4"><Button onClick={saveAppearance} loading={updateBot.isPending}>Save Changes</Button></div>
       </div>
 
-      <div className="bg-card border border-border rounded-xl p-4 md:p-6">
-        <div className="flex flex-col md:flex-row gap-4 md:gap-8">
-          <div className="md:w-64 md:shrink-0 pt-2">
-            <div className="flex items-center gap-2 mb-1">
-              <div className="w-5 h-5 rounded-full bg-green-500/20 flex items-center justify-center text-[10px] text-green-400 font-bold">2</div>
-              <h3 className="text-white text-sm font-semibold">Embed on Your Website</h3>
+      {isPwa ? (
+        <div className="bg-card border border-border rounded-xl p-4 md:p-6">
+          <div className="flex flex-col md:flex-row gap-4 md:gap-8">
+            <div className="md:w-64 md:shrink-0 pt-2">
+              <div className="flex items-center gap-2 mb-1">
+                <div className="w-5 h-5 rounded-full bg-green-500/20 flex items-center justify-center text-[10px] text-green-400 font-bold">2</div>
+                <h3 className="text-white text-sm font-semibold">App Link</h3>
+              </div>
+              <p className="text-muted text-xs leading-relaxed">Share this link with your team. They can install it as an app from their device browser.</p>
             </div>
-            <p className="text-muted text-xs leading-relaxed">Copy and paste the code below into your website.</p>
-          </div>
-          <div className="flex-1 min-w-0">
-            <pre className="bg-[#0a0a14] border border-[#252535] rounded-xl p-4 md:p-6 font-mono text-xs leading-relaxed mb-4 overflow-x-auto whitespace-pre">
-              <span className="text-gray-500">&lt;</span><span className="text-[#4EC9B0]">script</span>{'\n'}
-              {'  '}<span className="text-[#9CDCFE]">src</span><span className="text-gray-500">=</span><span className="text-[#CE9178]">"{loaderUrl}"</span>{'\n'}
-              {'  '}<span className="text-[#9CDCFE]">data-key</span><span className="text-gray-500">=</span><span className="text-[#CE9178]">"{bot.apiKey}"</span>{'\n'}
-              {position !== 'bottom-right' && <>{'  '}<span className="text-[#9CDCFE]">data-position</span><span className="text-gray-500">=</span><span className="text-[#CE9178]">"{position}"</span>{'\n'}</>}
-              {primaryColor !== '#7C3AED' && <>{'  '}<span className="text-[#9CDCFE]">data-color</span><span className="text-gray-500">=</span><span className="text-[#CE9178]">"{primaryColor}"</span>{'\n'}</>}
-              <span className="text-gray-500">&gt;&lt;/</span><span className="text-[#4EC9B0]">script</span><span className="text-gray-500">&gt;</span>
-            </pre>
-            <div className="flex justify-end">
-              <Button variant="outline" size="sm" onClick={() => copyText(embedCode, 'embed')}>
-                {copied === 'embed' ? <Check size={14} /> : <Copy size={14} />} Copy Code
-              </Button>
+            <div className="flex-1 space-y-3">
+              {bot.slug ? (
+                <>
+                  <div className="flex items-center gap-2 bg-surface border border-border rounded-xl px-4 py-3">
+                    <code className="text-accent text-sm font-mono flex-1 truncate">https://{bot.slug}.chat.augnovo.com</code>
+                    <button onClick={() => copyText(`https://${bot.slug}.chat.augnovo.com`, 'applink')} className="text-muted hover:text-white transition-colors shrink-0">
+                      {copied === 'applink' ? <Check size={14} className="text-green-400" /> : <Copy size={14} />}
+                    </button>
+                  </div>
+                  <p className="text-dim text-xs">Users open this URL in their mobile browser and tap "Add to Home Screen" to install the app.</p>
+                </>
+              ) : (
+                <p className="text-yellow-400/80 text-xs">Set a subdomain slug below to generate your app link.</p>
+              )}
             </div>
           </div>
         </div>
-      </div>
+      ) : (
+        <div className="bg-card border border-border rounded-xl p-4 md:p-6">
+          <div className="flex flex-col md:flex-row gap-4 md:gap-8">
+            <div className="md:w-64 md:shrink-0 pt-2">
+              <div className="flex items-center gap-2 mb-1">
+                <div className="w-5 h-5 rounded-full bg-green-500/20 flex items-center justify-center text-[10px] text-green-400 font-bold">2</div>
+                <h3 className="text-white text-sm font-semibold">Embed on Your Website</h3>
+              </div>
+              <p className="text-muted text-xs leading-relaxed">Copy and paste the code below into your website.</p>
+            </div>
+            <div className="flex-1 min-w-0">
+              <pre className="bg-[#0a0a14] border border-[#252535] rounded-xl p-4 md:p-6 font-mono text-xs leading-relaxed mb-4 overflow-x-auto whitespace-pre">
+                <span className="text-gray-500">&lt;</span><span className="text-[#4EC9B0]">script</span>{'\n'}
+                {'  '}<span className="text-[#9CDCFE]">src</span><span className="text-gray-500">=</span><span className="text-[#CE9178]">"{loaderUrl}"</span>{'\n'}
+                {'  '}<span className="text-[#9CDCFE]">data-key</span><span className="text-gray-500">=</span><span className="text-[#CE9178]">"{bot.apiKey}"</span>{'\n'}
+                {position !== 'bottom-right' && <>{'  '}<span className="text-[#9CDCFE]">data-position</span><span className="text-gray-500">=</span><span className="text-[#CE9178]">"{position}"</span>{'\n'}</>}
+                {primaryColor !== '#7C3AED' && <>{'  '}<span className="text-[#9CDCFE]">data-color</span><span className="text-gray-500">=</span><span className="text-[#CE9178]">"{primaryColor}"</span>{'\n'}</>}
+                <span className="text-gray-500">&gt;&lt;/</span><span className="text-[#4EC9B0]">script</span><span className="text-gray-500">&gt;</span>
+              </pre>
+              <div className="flex justify-end">
+                <Button variant="outline" size="sm" onClick={() => copyText(embedCode, 'embed')}>
+                  {copied === 'embed' ? <Check size={14} /> : <Copy size={14} />} Copy Code
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Chat Page URL */}
       <div className="bg-card border border-border rounded-xl p-4 md:p-6">
@@ -774,16 +809,15 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
         </div>
       </div>
 
-      <AuthorizedDomains bot={bot} />
+      {/* Embed-only sections */}
+      {!isPwa && <AuthorizedDomains bot={bot} />}
+      {!isPwa && <NotificationsSection bot={bot} />}
 
-      {/* Notifications */}
-      <NotificationsSection bot={bot} />
-
-      {/* App Branding (PWA name + icon) */}
+      {/* App Branding (PWA icon) */}
       <AppBrandingSection bot={bot} />
 
-      {/* Access Control — Pro/Business only */}
-      {can('customBranding') && <AccessControlSection bot={bot} />}
+      {/* Access Control — always shown for PWA (it's their auth), plan-gated for embed */}
+      {(isPwa || can('customBranding')) && <AccessControlSection bot={bot} />}
     </div>
   );
 }

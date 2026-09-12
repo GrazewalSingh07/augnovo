@@ -20,7 +20,7 @@ export function useBot(id: string) {
 export function useCreateBot() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (data: { name: string; slug?: string; description?: string; projectId?: string; type?: string; customInstructions?: string }) =>
+    mutationFn: (data: { name: string; slug?: string; description?: string; projectId?: string; type?: string; customInstructions?: string; deploymentMode?: string; chatAuth?: { enabled: boolean; allowedDomains: string[] } }) =>
       botApi.createBot(data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.bots.all() });
@@ -89,6 +89,15 @@ export function useDeployBot() {
       queryClient.setQueryData(queryKeys.bots.detail(id), updatedBot);
       queryClient.invalidateQueries({ queryKey: queryKeys.bots.list() });
     },
+  });
+}
+
+export function useChatSessions(botId: string) {
+  return useQuery({
+    queryKey: ['bots', botId, 'chat-sessions'],
+    queryFn: () => botApi.getChatSessions(botId),
+    enabled: !!botId,
+    refetchInterval: 30_000,
   });
 }
 

@@ -1,5 +1,5 @@
 const express = require('express');
-const { TokenUsage, Message, BotTemplate, Bot, Lead } = require('@augnovo/db');
+const { TokenUsage, Message, BotTemplate, Bot, Lead, ChatSession } = require('@augnovo/db');
 const { protect } = require('../middleware/auth');
 const { requireQuota } = require('../middleware/entitlements');
 const botController = require('../controllers/botController');
@@ -112,6 +112,21 @@ router.post('/:id/messages/:messageId/feedback', async (req, res) => {
   );
   if (!msg) return res.status(404).json({ message: 'Message not found' });
   res.json({ success: true, feedback });
+});
+
+// Active PWA users (ChatSessions) for a bot
+router.get('/:id/chat-sessions', async (req, res) => {
+  const bot = await Bot.findOne({ _id: req.params.id, owner: req.user._id, deletedAt: null });
+  if (!bot) return res.status(404).json({ message: 'Bot not found' });
+  const sessions = await ChatSession.find({ botId: req.params.id, expiresAt: { $gt: new Date() } })
+    .sort({ createdAt: -1 })
+    .lean();
+  res.json(sessions.map(s => ({
+    email: s.email,
+    deviceLabel: s.deviceLabel,
+    loggedInAt: s.createdAt,
+    expiresAt: s.expiresAt,
+  })));
 });
 
 // Bot token usage

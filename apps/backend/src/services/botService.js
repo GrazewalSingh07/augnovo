@@ -10,7 +10,7 @@ const list = async (userId) => {
   return Bot.find({ owner: userId, deletedAt: null }).select('-apiKey').sort({ createdAt: -1 });
 };
 
-const create = async (userId, { name, slug, description, projectId, type, customInstructions }) => {
+const create = async (userId, { name, slug, description, projectId, type, customInstructions, deploymentMode, chatAuth }) => {
   if (!projectId) {
     const err = new Error('A bot must belong to a project');
     err.status = 400;
@@ -30,11 +30,16 @@ const create = async (userId, { name, slug, description, projectId, type, custom
       throw err;
     }
   }
-  return Bot.create({
+  const doc = {
     owner: userId, name, slug: slug || undefined, description,
     project: projectId || undefined,
     type, customInstructions,
-  });
+    deploymentMode: deploymentMode || 'embed',
+  };
+  if (chatAuth) {
+    doc.chatAuth = { enabled: !!chatAuth.enabled, allowedDomains: chatAuth.allowedDomains || [] };
+  }
+  return Bot.create(doc);
 };
 
 const getById = async (botId, userId) => {

@@ -54,6 +54,8 @@ export interface ChatAuth {
   allowedDomains: string[];
 }
 
+export type DeploymentMode = 'embed' | 'pwa';
+
 export interface Bot {
   _id: string;
   project?: string;
@@ -61,6 +63,7 @@ export interface Bot {
   slug?: string;
   description?: string;
   type: BotType;
+  deploymentMode?: DeploymentMode;
   customInstructions: string;
   supportEmail: string;
   notifyOnNewConversation: boolean;

@@ -41,8 +41,8 @@ const getManifestBySlug = wrapController('widget', async (req, res) => {
   // which origin serves this manifest (api.augnovo.com vs the widget subdomain).
   const staticBase = `https://${slug}.chat.augnovo.com`;
   const staticIcons = [
-    { src: `${staticBase}/icons/icon-192.png`, sizes: '192x192', type: 'image/png' },
-    { src: `${staticBase}/icons/icon-512.png`, sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
+    { src: `${staticBase}/logo.png`, sizes: '192x192', type: 'image/png' },
+    { src: `${staticBase}/logo.png`, sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
   ];
 
   const manifest = {
@@ -81,8 +81,14 @@ const requestMagicLink = wrapController('widget', async (req, res) => {
 
 const verifyMagicLink = wrapController('widget', async (req, res) => {
   if (!requireFields(req.body, ['token'], res)) return;
-  const result = await widgetService.verifyMagicLink(req.body);
+  const result = await widgetService.verifyMagicLink(req.body, req.headers['user-agent'] || '');
   res.json(result);
 });
 
-module.exports = { chat, saveLead, validateEmbed, getConfigBySlug, getManifestBySlug, submitFeedback, requestMagicLink, verifyMagicLink };
+const logoutChatSession = wrapController('widget', async (req, res) => {
+  const token = req.body.chatToken || req.headers['x-chat-token'];
+  await widgetService.logoutChatSession(token);
+  res.json({ ok: true });
+});
+
+module.exports = { chat, saveLead, validateEmbed, getConfigBySlug, getManifestBySlug, submitFeedback, requestMagicLink, verifyMagicLink, logoutChatSession };

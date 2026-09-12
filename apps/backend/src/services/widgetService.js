@@ -1,7 +1,7 @@
 const { v4: uuidv4 } = require('uuid');
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
-const { Bot, Document, Message, Lead, Session, TokenUsage, Subscription, botKey, ChatMagicLink } = require('@augnovo/db');
+const { Bot, Document, Message, Lead, Session, TokenUsage, Subscription, botKey, ChatMagicLink, ChatSession } = require('@augnovo/db');
 const { aiPost } = require('./aiServiceClient');
 const { chatModelForUser } = require('../utils/planModel');
 const { makeStreamProcessor } = require('../utils/chatStreamParser');
@@ -84,7 +84,25 @@ const requestMagicLink = async ({ email, slug }) => {
   return { message: 'If this email is authorized, a login link has been sent.' };
 };
 
-const verifyMagicLink = async ({ token }) => {
+function parseDeviceLabel(userAgent = '') {
+  let os = 'Unknown device';
+  if (/iPhone/.test(userAgent)) os = 'iPhone';
+  else if (/iPad/.test(userAgent)) os = 'iPad';
+  else if (/Android/.test(userAgent)) os = 'Android';
+  else if (/Windows/.test(userAgent)) os = 'Windows';
+  else if (/Macintosh/.test(userAgent)) os = 'Mac';
+  else if (/Linux/.test(userAgent)) os = 'Linux';
+
+  let browser = '';
+  if (/Edg\//.test(userAgent)) browser = 'Edge';
+  else if (/Chrome\//.test(userAgent)) browser = 'Chrome';
+  else if (/Firefox\//.test(userAgent)) browser = 'Firefox';
+  else if (/Safari\//.test(userAgent)) browser = 'Safari';
+
+  return browser ? `${os} · ${browser}` : os;
+}
+
+const verifyMagicLink = async ({ token, forceLogin = false }, userAgent = '') => {
   if (!token) {
     const err = new Error('Token is required');
     err.status = 400;
@@ -100,17 +118,43 @@ const verifyMagicLink = async ({ token }) => {
     throw err;
   }
 
-  // Mark used immediately — one-time only
+  // Check for an existing active session on another device
+  if (!forceLogin) {
+    const existing = await ChatSession.findOne({ email: link.email, botId: link.botId, expiresAt: { $gt: new Date() } });
+    if (existing) {
+      return { conflict: true, deviceLabel: existing.deviceLabel };
+    }
+  }
+
+  // Mark used — one-time only
   link.used = true;
   await link.save();
 
-  const chatToken = jwt.sign(
+  const rawChatToken = jwt.sign(
     { type: 'chat_access', botId: link.botId.toString(), email: link.email },
     JWT_SECRET,
     { expiresIn: CHAT_TOKEN_EXPIRY },
   );
 
-  return { token: chatToken, email: link.email };
+  const sessionHash = ChatSession.hashToken(rawChatToken);
+  const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+  const deviceLabel = parseDeviceLabel(userAgent);
+
+  // Replace any existing session for this email+bot
+  await ChatSession.deleteMany({ email: link.email, botId: link.botId });
+  await ChatSession.create({ email: link.email, botId: link.botId, tokenHash: sessionHash, expiresAt, deviceLabel });
+
+  return { token: rawChatToken, email: link.email };
+};
+
+const logoutChatSession = async (chatToken) => {
+  if (!chatToken) return;
+  try {
+    const hash = ChatSession.hashToken(chatToken);
+    await ChatSession.deleteOne({ tokenHash: hash });
+  } catch {
+    // best-effort — token may already be gone
+  }
 };
 
 // Check if user has exceeded their credit limit (includes bonus top-up credits)
@@ -181,6 +225,14 @@ const streamWidgetChat = async (botId, { question, sessionId = uuidv4(), history
     }
     if (payload.type !== 'chat_access' || payload.botId !== botId) {
       const err = new Error('Invalid session token');
+      err.status = 401;
+      throw err;
+    }
+    // Verify the session is still active in DB (catches force-logged-out tokens)
+    const sessionHash = ChatSession.hashToken(chatToken);
+    const activeSession = await ChatSession.exists({ tokenHash: sessionHash });
+    if (!activeSession) {
+      const err = new Error('Session ended. Please log in again.');
       err.status = 401;
       throw err;
     }
@@ -578,4 +630,4 @@ const submitFeedback = async (botId, { messageId, sessionId, feedback, apiKey })
   return { success: true, feedback };
 };
 
-module.exports = { streamWidgetChat, saveLead, validateEmbed, getWidgetConfigBySlug, submitFeedback, requestMagicLink, verifyMagicLink };
+module.exports = { streamWidgetChat, saveLead, validateEmbed, getWidgetConfigBySlug, submitFeedback, requestMagicLink, verifyMagicLink, logoutChatSession };

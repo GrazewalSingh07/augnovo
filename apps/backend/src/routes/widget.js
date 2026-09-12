@@ -39,6 +39,7 @@ const otpLimiter = rateLimit({
 
 router.post('/chat-auth/request', otpLimiter, widgetController.requestMagicLink);
 router.post('/chat-auth/verify', otpLimiter, widgetController.verifyMagicLink);
+router.post('/chat-auth/logout', widgetController.logoutChatSession);
 router.post('/embed/validate', validateLimiter, widgetController.validateEmbed);
 router.post('/:botId/chat', chatLimiter, widgetController.chat);
 router.post('/:botId/lead', leadLimiter, widgetController.saveLead);

@@ -64,6 +64,7 @@ const botSchema = new mongoose.Schema({
   isActive:    { type: Boolean, default: true },
   allowedDomains: [{ domain: String, addedAt: { type: Date, default: Date.now } }],
   allowLocalhost: { type: Boolean, default: false },
+  deploymentMode: { type: String, enum: ['embed', 'pwa'], default: 'embed' },
   chatAuth: {
     enabled:        { type: Boolean, default: false },
     allowedDomains: [{ type: String, lowercase: true, trim: true }],

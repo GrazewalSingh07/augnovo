@@ -132,10 +132,13 @@ const processOne = async (doc) => {
     if (tokensUsed?.input > 0 || tokensUsed?.output > 0) {
       const bot = await Bot.findById(doc.bot);
       if (bot) {
+        const { tokensToCredits } = require('../utils/credits');
         await TokenUsage.create({
           user: bot.owner, bot: bot._id, project: bot.project,
           inputTokens: tokensUsed.input, outputTokens: tokensUsed.output,
-          totalTokens: tokensUsed.total, model: '', source: 'api',
+          totalTokens: tokensUsed.total,
+          credits: tokensToCredits(tokensUsed.total || 0),
+          model: '', source: 'api',
         });
       }
     }

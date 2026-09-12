@@ -649,6 +649,8 @@ class StripeProvider extends PaymentProvider {
       customer: customerId,
       payment_method_types: ['card'],
       mode: 'payment',
+      currency: 'gbp',
+      adaptive_pricing: { enabled: false },
       line_items: [{
         price_data: {
           currency: 'gbp',

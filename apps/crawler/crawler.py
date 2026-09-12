@@ -437,12 +437,24 @@ async def _crawl_with_playwright(
             while queue and crawled < max_pages:
                 url, depth = queue.pop(0)
                 try:
-                    await page.goto(url, wait_until="networkidle", timeout=30000)
+                    # domcontentloaded is reliable for WordPress/JS sites —
+                    # networkidle never fires when GTM/analytics keep polling.
+                    await page.goto(url, wait_until="domcontentloaded", timeout=30000)
+                    # Extra wait for JS-rendered content to appear in DOM
+                    await page.wait_for_timeout(1500)
                     html = await page.content()
                     title = await page.title()
                 except Exception as e:
-                    yield {"type": "page", "url": url, "status": "failed", "error": str(e)}
-                    continue
+                    # Fall back to plain HTTP for this page rather than skipping it
+                    try:
+                        async with httpx.AsyncClient(follow_redirects=True, timeout=REQUEST_TIMEOUT,
+                            headers={"User-Agent": "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"}) as hclient:
+                            resp = await hclient.get(url)
+                            html = resp.text
+                            title = _extract_title(html)
+                    except Exception as e2:
+                        yield {"type": "page", "url": url, "status": "failed", "error": str(e2)}
+                        continue
 
                 markdown = _html_to_markdown(html)
                 word_count = len(markdown.split())

@@ -1,5 +1,7 @@
+import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { CheckCircle, XCircle, Clock, AlertTriangle, CreditCard } from 'lucide-react';
 import api from '@/services/api';
 
 function fmtTokens(n: number) {
@@ -9,9 +11,33 @@ function fmtTokens(n: number) {
   return String(n);
 }
 
+function fmtAmount(amount: number, currency = 'gbp') {
+  const sym = currency?.toLowerCase() === 'gbp' ? '£' : currency?.toLowerCase() === 'usd' ? '$' : '£';
+  return `${sym}${(amount / 100).toFixed(2)}`;
+}
+
+function StatusBadge({ status }: { status: string }) {
+  const map: Record<string, { color: string; icon: React.ReactNode }> = {
+    active:    { color: 'text-green-400 bg-green-500/10 border-green-500/20', icon: <CheckCircle size={11} /> },
+    cancelled: { color: 'text-red-400 bg-red-500/10 border-red-500/20', icon: <XCircle size={11} /> },
+    past_due:  { color: 'text-yellow-400 bg-yellow-500/10 border-yellow-500/20', icon: <AlertTriangle size={11} /> },
+    trialing:  { color: 'text-blue-400 bg-blue-500/10 border-blue-500/20', icon: <Clock size={11} /> },
+    succeeded: { color: 'text-green-400 bg-green-500/10 border-green-500/20', icon: <CheckCircle size={11} /> },
+    failed:    { color: 'text-red-400 bg-red-500/10 border-red-500/20', icon: <XCircle size={11} /> },
+    refunded:  { color: 'text-gray-400 bg-gray-500/10 border-gray-500/20', icon: <CreditCard size={11} /> },
+  };
+  const s = map[status] || { color: 'text-gray-400 bg-gray-500/10 border-gray-500/20', icon: null };
+  return (
+    <span className={`inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full border font-medium ${s.color}`}>
+      {s.icon}{status}
+    </span>
+  );
+}
+
 export default function UserDetail() {
   const { id } = useParams();
   const qc = useQueryClient();
+  const [cancelReasonEdit, setCancelReasonEdit] = useState<{ subId: string; value: string } | null>(null);
 
   const { data: user, isLoading } = useQuery({
     queryKey: ['user', id],
@@ -28,14 +54,21 @@ export default function UserDetail() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['user', id] }),
   });
 
+  const saveCancelReason = useMutation({
+    mutationFn: ({ subId, reason }: { subId: string; reason: string }) =>
+      api.patch(`/users/${id}/subscriptions/${subId}/cancel-reason`, { reason }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['user', id] }); setCancelReasonEdit(null); },
+  });
+
   if (isLoading) return <div className="text-gray-500">Loading...</div>;
   if (!user) return <div className="text-gray-500">User not found</div>;
 
   const allActive = user.bots?.every((b: any) => b.isActive);
 
   return (
-    <div>
-      <div className="flex items-center justify-between mb-6">
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex items-center justify-between">
         <div>
           <h1 className="text-white text-2xl font-bold">{user.name}</h1>
           <p className="text-gray-400 text-sm">{user.email}</p>
@@ -48,56 +81,49 @@ export default function UserDetail() {
         </button>
       </div>
 
-      {/* Token Usage This Month */}
-      <div className="bg-[#111122] border border-white/10 rounded-xl p-5 mb-6">
+      {/* Token Usage */}
+      <div className="bg-[#111122] border border-white/10 rounded-xl p-5">
         <h2 className="text-white font-semibold mb-3">Token Usage This Month</h2>
         <div className="grid grid-cols-4 gap-4 mb-4">
-          <div>
-            <p className="text-gray-500 text-xs mb-1">Total Tokens</p>
-            <p className="text-orange-400 text-xl font-bold font-mono">{fmtTokens(user.tokenUsage?.month?.total || 0)}</p>
-          </div>
-          <div>
-            <p className="text-gray-500 text-xs mb-1">Input</p>
-            <p className="text-sky-400 text-xl font-bold font-mono">{fmtTokens(user.tokenUsage?.month?.input || 0)}</p>
-          </div>
-          <div>
-            <p className="text-gray-500 text-xs mb-1">Output</p>
-            <p className="text-pink-400 text-xl font-bold font-mono">{fmtTokens(user.tokenUsage?.month?.output || 0)}</p>
-          </div>
-          <div>
-            <p className="text-gray-500 text-xs mb-1">Requests</p>
-            <p className="text-white text-xl font-bold">{user.tokenUsage?.month?.requests || 0}</p>
-          </div>
+          <div><p className="text-gray-500 text-xs mb-1">Total Tokens</p><p className="text-orange-400 text-xl font-bold font-mono">{fmtTokens(user.tokenUsage?.month?.total || 0)}</p></div>
+          <div><p className="text-gray-500 text-xs mb-1">Input</p><p className="text-sky-400 text-xl font-bold font-mono">{fmtTokens(user.tokenUsage?.month?.input || 0)}</p></div>
+          <div><p className="text-gray-500 text-xs mb-1">Output</p><p className="text-pink-400 text-xl font-bold font-mono">{fmtTokens(user.tokenUsage?.month?.output || 0)}</p></div>
+          <div><p className="text-gray-500 text-xs mb-1">Requests</p><p className="text-white text-xl font-bold">{user.tokenUsage?.month?.requests || 0}</p></div>
         </div>
         {user.tokenUsage?.perBot?.length > 0 && (
-          <div className="border-t border-white/10 pt-3">
+          <div className="border-t border-white/10 pt-3 space-y-1.5">
             <p className="text-gray-500 text-xs mb-2">By bot</p>
-            <div className="space-y-1.5">
-              {user.tokenUsage.perBot.map((b: any, i: number) => (
-                <div key={i} className="flex items-center justify-between text-sm">
-                  <span className="text-gray-400 font-mono text-xs">{b.botId ? String(b.botId).slice(-8) : 'unknown'}</span>
-                  <div className="flex items-center gap-3">
-                    <span className="text-gray-500 text-xs">{b.requests} req</span>
-                    <span className="text-orange-400 text-xs font-mono">{fmtTokens(b.total)}</span>
-                  </div>
+            {user.tokenUsage.perBot.map((b: any, i: number) => (
+              <div key={i} className="flex items-center justify-between text-sm">
+                <span className="text-gray-400 text-xs">{b.botName || String(b._id || '').slice(-8)}</span>
+                <div className="flex items-center gap-3">
+                  <span className="text-gray-500 text-xs">{b.requests} req</span>
+                  <span className="text-orange-400 text-xs font-mono">{fmtTokens(b.total)}</span>
                 </div>
-              ))}
-            </div>
+              </div>
+            ))}
           </div>
         )}
       </div>
 
       <div className="grid grid-cols-2 gap-6">
-        {/* Subscription */}
+        {/* Active Subscription */}
         <div className="bg-[#111122] border border-white/10 rounded-xl p-5">
-          <h2 className="text-white font-semibold mb-3">Subscription</h2>
+          <h2 className="text-white font-semibold mb-3">Active Subscription</h2>
           {user.subscription ? (
-            <div className="space-y-2 text-sm">
-              <div className="flex justify-between"><span className="text-gray-400">Plan</span><span className="text-white">{user.subscription.plan?.name}</span></div>
-              <div className="flex justify-between"><span className="text-gray-400">Status</span><span className="text-green-400">{user.subscription.status}</span></div>
-              <div className="flex justify-between"><span className="text-gray-400">Since</span><span className="text-white">{new Date(user.subscription.currentPeriodStart).toLocaleDateString()}</span></div>
-              {user.subscription.plan?.limits?.tokensPerMonth && (
-                <div className="flex justify-between"><span className="text-gray-400">Token Limit</span><span className="text-white">{fmtTokens(user.subscription.plan.limits.tokensPerMonth)}/mo</span></div>
+            <div className="space-y-2.5 text-sm">
+              <div className="flex justify-between"><span className="text-gray-400">Plan</span><span className="text-white font-medium">{user.subscription.plan?.name}</span></div>
+              <div className="flex justify-between items-center"><span className="text-gray-400">Status</span><StatusBadge status={user.subscription.cancelAtPeriodEnd ? 'cancelling' : user.subscription.status} /></div>
+              <div className="flex justify-between"><span className="text-gray-400">Interval</span><span className="text-white capitalize">{user.subscription.interval}</span></div>
+              <div className="flex justify-between"><span className="text-gray-400">Period start</span><span className="text-white">{user.subscription.currentPeriodStart ? new Date(user.subscription.currentPeriodStart).toLocaleDateString() : '—'}</span></div>
+              <div className="flex justify-between"><span className="text-gray-400">Renews</span><span className="text-white">{user.subscription.currentPeriodEnd ? new Date(user.subscription.currentPeriodEnd).toLocaleDateString() : '—'}</span></div>
+              {user.subscription.plan?.limits?.creditsPerMonth && (
+                <div className="flex justify-between"><span className="text-gray-400">Credits/mo</span><span className="text-white">{user.subscription.plan.limits.creditsPerMonth.toLocaleString()}</span></div>
+              )}
+              {user.subscription.cancelAtPeriodEnd && (
+                <div className="mt-2 bg-yellow-500/10 border border-yellow-500/20 rounded-lg px-3 py-2 text-yellow-400 text-xs">
+                  Cancels at end of period — {user.subscription.currentPeriodEnd ? new Date(user.subscription.currentPeriodEnd).toLocaleDateString() : 'unknown date'}
+                </div>
               )}
             </div>
           ) : (
@@ -111,10 +137,16 @@ export default function UserDetail() {
           <div className="space-y-2">
             {user.bots?.map((bot: any) => (
               <div key={bot._id} className="flex items-center justify-between text-sm">
-                <span className="text-gray-400 font-mono text-xs">{String(bot._id).slice(-8)}</span>
-                <span className={`text-xs px-2 py-0.5 rounded-full ${bot.isActive ? 'bg-green-500/20 text-green-400' : 'bg-red-500/20 text-red-400'}`}>
-                  {bot.isActive ? 'Active' : 'Inactive'}
-                </span>
+                <div>
+                  <p className="text-white text-sm">{bot.name || '—'}</p>
+                  <p className="text-gray-600 text-xs font-mono">{String(bot._id).slice(-8)}</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  {bot.deploymentMode === 'pwa' && <span className="text-xs text-purple-400 bg-purple-500/10 px-1.5 py-0.5 rounded">PWA</span>}
+                  <span className={`text-xs px-2 py-0.5 rounded-full ${bot.isActive ? 'bg-green-500/20 text-green-400' : 'bg-red-500/20 text-red-400'}`}>
+                    {bot.isActive ? 'Active' : 'Inactive'}
+                  </span>
+                </div>
               </div>
             ))}
             {!user.bots?.length && <p className="text-gray-500 text-sm">No bots</p>}
@@ -122,8 +154,88 @@ export default function UserDetail() {
         </div>
       </div>
 
-      {/* Account info */}
-      <div className="bg-[#111122] border border-white/10 rounded-xl p-5 mt-6">
+      {/* Payment History */}
+      <div className="bg-[#111122] border border-white/10 rounded-xl p-5">
+        <h2 className="text-white font-semibold mb-4">Payment History</h2>
+        {user.payments?.length > 0 ? (
+          <div className="space-y-0 divide-y divide-white/5">
+            {user.payments.map((p: any) => (
+              <div key={p._id} className="flex items-center justify-between py-3 text-sm">
+                <div className="flex-1">
+                  <p className="text-white">{p.description || 'Payment'}</p>
+                  <p className="text-gray-500 text-xs">{new Date(p.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</p>
+                </div>
+                <div className="flex items-center gap-4">
+                  <span className="text-white font-mono font-medium">{fmtAmount(p.amount, p.currency)}</span>
+                  <StatusBadge status={p.status} />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="text-gray-500 text-sm">No payments recorded</p>
+        )}
+      </div>
+
+      {/* Subscription History */}
+      {user.subscriptions?.length > 1 && (
+        <div className="bg-[#111122] border border-white/10 rounded-xl p-5">
+          <h2 className="text-white font-semibold mb-4">Subscription History</h2>
+          <div className="space-y-0 divide-y divide-white/5">
+            {user.subscriptions.map((sub: any) => (
+              <div key={sub._id} className="py-3">
+                <div className="flex items-center justify-between text-sm mb-1">
+                  <div className="flex items-center gap-2">
+                    <span className="text-white font-medium">{sub.plan?.name || 'Unknown plan'}</span>
+                    <StatusBadge status={sub.status} />
+                  </div>
+                  <span className="text-gray-500 text-xs">{new Date(sub.createdAt).toLocaleDateString()}</span>
+                </div>
+                {sub.cancelledAt && (
+                  <p className="text-gray-500 text-xs">Cancelled: {new Date(sub.cancelledAt).toLocaleDateString()}</p>
+                )}
+                {/* Cancellation reason */}
+                {sub.status === 'cancelled' && (
+                  <div className="mt-1.5">
+                    {cancelReasonEdit?.subId === sub._id && cancelReasonEdit ? (
+                      <div className="flex items-center gap-2 mt-1">
+                        <input
+                          value={cancelReasonEdit.value}
+                          onChange={e => setCancelReasonEdit(prev => prev ? { ...prev, value: e.target.value } : null)}
+                          placeholder="Enter cancellation reason..."
+                          className="flex-1 bg-white/5 border border-white/10 rounded px-2 py-1 text-white text-xs outline-none focus:border-indigo-500"
+                        />
+                        <button
+                          onClick={() => cancelReasonEdit && saveCancelReason.mutate({ subId: sub._id, reason: cancelReasonEdit.value })}
+                          className="text-xs text-indigo-400 hover:text-white px-2 py-1 rounded bg-indigo-500/10"
+                        >Save</button>
+                        <button onClick={() => setCancelReasonEdit(null)} className="text-xs text-gray-500 hover:text-white">Cancel</button>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-2">
+                        {sub.cancelReason ? (
+                          <span className="text-xs text-red-400/80 bg-red-500/10 border border-red-500/20 rounded px-2 py-0.5">
+                            Reason: {sub.cancelReason}
+                          </span>
+                        ) : (
+                          <span className="text-gray-600 text-xs">No cancellation reason</span>
+                        )}
+                        <button
+                          onClick={() => setCancelReasonEdit({ subId: sub._id, value: sub.cancelReason || '' })}
+                          className="text-xs text-gray-500 hover:text-indigo-400"
+                        >{sub.cancelReason ? 'Edit' : '+ Add reason'}</button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Account Info */}
+      <div className="bg-[#111122] border border-white/10 rounded-xl p-5">
         <h2 className="text-white font-semibold mb-3">Account Info</h2>
         <div className="grid grid-cols-3 gap-4 text-sm">
           <div><span className="text-gray-400 block mb-1">User ID</span><span className="text-white font-mono text-xs">{user._id}</span></div>

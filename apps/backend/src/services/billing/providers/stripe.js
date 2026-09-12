@@ -592,7 +592,7 @@ class StripeProvider extends PaymentProvider {
         body: `
           <p>Hi ${escapeHtml(user.name || 'there')},</p>
           <p>Your Augnovo subscription has been renewed successfully.</p>
-          ${invoice ? `<p><strong>Amount charged:</strong> $${(invoice.amount_paid / 100).toFixed(2)} ${invoice.currency?.toUpperCase()}</p>` : ''}
+          ${invoice ? `<p><strong>Amount charged:</strong> £${(invoice.amount_paid / 100).toFixed(2)}</p>` : ''}
           ${nextRenewalDate ? `<p><strong>Next renewal:</strong> ${new Date(nextRenewalDate).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}</p>` : ''}
           <p><a href="${portalUrl}" style="color:#7C3AED;">View billing details →</a></p>
         `,
@@ -602,7 +602,7 @@ class StripeProvider extends PaymentProvider {
         body: `
           <p>Hi ${escapeHtml(user.name || 'there')},</p>
           <p>We were unable to process your Augnovo subscription renewal payment.</p>
-          ${invoice ? `<p><strong>Amount due:</strong> $${(invoice.amount_due / 100).toFixed(2)} ${invoice.currency?.toUpperCase()}</p>` : ''}
+          ${invoice ? `<p><strong>Amount due:</strong> £${(invoice.amount_due / 100).toFixed(2)}</p>` : ''}
           <p>Please update your payment method to keep your subscription active.</p>
           <p><a href="${portalUrl}" style="color:#7C3AED;font-weight:600;">Update payment method →</a></p>
           <p style="color:#999;font-size:13px;">If not updated, your subscription will be cancelled after a few retry attempts.</p>
@@ -854,7 +854,7 @@ class StripeProvider extends PaymentProvider {
       user: sub.user, subscription: sub._id,
       amount: pi?.amount || invoice.amount_paid || 0,
       amountUsd: plan?.price || 0,
-      currency: pi?.currency || invoice.currency || 'usd',
+      currency: pi?.currency || invoice.currency || 'gbp',
       status: 'succeeded',
       stripe: { paymentIntentId: pi?.id || invoice.payment_intent, invoiceId: invoice.id },
       invoiceUrl: invoice.hosted_invoice_url || invoice.invoice_pdf || null,

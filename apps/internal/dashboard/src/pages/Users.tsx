@@ -1,22 +1,44 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { Search } from 'lucide-react';
+import { Search, CheckCircle } from 'lucide-react';
 import api from '@/services/api';
+
+const PLAN_TABS = [
+  { label: 'All', value: '' },
+  { label: 'Free', value: 'free' },
+  { label: 'Starter', value: 'starter' },
+  { label: 'Pro', value: 'pro' },
+  { label: 'Business', value: 'business' },
+];
+
+const PLAN_COLORS: Record<string, string> = {
+  free: 'bg-gray-500/20 text-gray-400',
+  starter: 'bg-blue-500/20 text-blue-400',
+  pro: 'bg-indigo-500/20 text-indigo-400',
+  business: 'bg-purple-500/20 text-purple-400',
+  test: 'bg-yellow-500/20 text-yellow-400',
+};
 
 export default function Users() {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
+  const [planFilter, setPlanFilter] = useState('');
   const nav = useNavigate();
 
   const { data, isLoading } = useQuery({
-    queryKey: ['users', search, page],
-    queryFn: () => api.get('/users', { params: { search, page } }).then((r) => r.data),
+    queryKey: ['users', search, page, planFilter],
+    queryFn: () => api.get('/users', { params: { search, page, plan: planFilter || undefined } }).then((r) => r.data),
   });
+
+  const handlePlanTab = (val: string) => {
+    setPlanFilter(val);
+    setPage(1);
+  };
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex items-center justify-between mb-5">
         <h1 className="text-white text-2xl font-bold">Users</h1>
         <div className="flex items-center gap-2 bg-[#111122] border border-white/10 rounded-lg px-3 py-2">
           <Search size={14} className="text-gray-500" />
@@ -27,6 +49,23 @@ export default function Users() {
             className="bg-transparent text-white text-sm outline-none w-48"
           />
         </div>
+      </div>
+
+      {/* Plan filter tabs */}
+      <div className="flex items-center gap-1 mb-4 bg-[#0d0d1a] border border-white/10 rounded-xl p-1 w-fit">
+        {PLAN_TABS.map(tab => (
+          <button
+            key={tab.value}
+            onClick={() => handlePlanTab(tab.value)}
+            className={`px-4 py-1.5 rounded-lg text-sm font-medium transition-colors ${
+              planFilter === tab.value
+                ? 'bg-indigo-600 text-white'
+                : 'text-gray-400 hover:text-white'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
       </div>
 
       <div className="bg-[#111122] border border-white/10 rounded-xl overflow-hidden">
@@ -46,23 +85,31 @@ export default function Users() {
             ) : data?.data?.length === 0 ? (
               <tr><td colSpan={5} className="px-5 py-8 text-center text-gray-500">No users found</td></tr>
             ) : (
-              data?.data?.map((user: any) => (
-                <tr
-                  key={user._id}
-                  onClick={() => nav(`/users/${user._id}`)}
-                  className="border-b border-white/5 hover:bg-white/5 cursor-pointer transition-colors"
-                >
-                  <td className="px-5 py-3 text-white text-sm">{user.name}</td>
-                  <td className="px-5 py-3 text-gray-400 text-sm">{user.email}</td>
-                  <td className="px-5 py-3">
-                    <span className={`text-xs px-2 py-1 rounded-full ${user.subscription ? 'bg-indigo-500/20 text-indigo-400' : 'bg-gray-500/20 text-gray-400'}`}>
-                      {user.subscription?.plan?.name || 'No plan'}
-                    </span>
-                  </td>
-                  <td className="px-5 py-3 text-gray-400 text-sm">{user.botCount}</td>
-                  <td className="px-5 py-3 text-gray-500 text-sm">{new Date(user.createdAt).toLocaleDateString()}</td>
-                </tr>
-              ))
+              data?.data?.map((user: any) => {
+                const planSlug = user.subscription?.plan?.slug || 'free';
+                const planName = user.subscription?.plan?.name || 'Free';
+                const isPaid = !!user.subscription;
+                return (
+                  <tr
+                    key={user._id}
+                    onClick={() => nav(`/users/${user._id}`)}
+                    className="border-b border-white/5 hover:bg-white/5 cursor-pointer transition-colors"
+                  >
+                    <td className="px-5 py-3 text-white text-sm font-medium">{user.name}</td>
+                    <td className="px-5 py-3 text-gray-400 text-sm">{user.email}</td>
+                    <td className="px-5 py-3">
+                      <div className="flex items-center gap-1.5">
+                        {isPaid && <CheckCircle size={13} className="text-green-400 shrink-0" />}
+                        <span className={`text-xs px-2.5 py-1 rounded-full font-medium ${PLAN_COLORS[planSlug] || 'bg-gray-500/20 text-gray-400'}`}>
+                          {planName}
+                        </span>
+                      </div>
+                    </td>
+                    <td className="px-5 py-3 text-gray-400 text-sm">{user.botCount}</td>
+                    <td className="px-5 py-3 text-gray-500 text-sm">{new Date(user.createdAt).toLocaleDateString()}</td>
+                  </tr>
+                );
+              })
             )}
           </tbody>
         </table>

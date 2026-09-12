@@ -1,5 +1,5 @@
 const express = require('express');
-const { SalesLead, TokenUsage, Bot } = require('@augnovo/db');
+const { SalesLead, TokenUsage, Bot, Subscription } = require('@augnovo/db');
 const { protect } = require('../middleware/auth');
 const billing = require('../services/billing');
 
@@ -193,16 +193,20 @@ router.post('/validate-coupon', async (req, res) => {
 });
 
 router.get('/token-usage', async (req, res) => {
-  const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
   const userId = req.user._id;
+
+  // Use subscription billing period start so usage before plan purchase is excluded.
+  const sub = await Subscription.findOne({ user: userId, status: 'active' }).lean();
+  const periodStart = sub?.currentPeriodStart
+    || new Date(new Date().getFullYear(), new Date().getMonth(), 1);
 
   const [monthlyTotal, perBot] = await Promise.all([
     TokenUsage.aggregate([
-      { $match: { user: userId, createdAt: { $gte: monthStart } } },
+      { $match: { user: userId, createdAt: { $gte: periodStart } } },
       { $group: { _id: null, input: { $sum: '$inputTokens' }, output: { $sum: '$outputTokens' }, total: { $sum: '$totalTokens' }, credits: { $sum: '$credits' }, count: { $sum: 1 } } },
     ]),
     TokenUsage.aggregate([
-      { $match: { user: userId, createdAt: { $gte: monthStart } } },
+      { $match: { user: userId, createdAt: { $gte: periodStart } } },
       { $group: { _id: '$bot', total: { $sum: '$totalTokens' }, credits: { $sum: '$credits' }, count: { $sum: 1 } } },
       { $sort: { total: -1 } },
       { $limit: 20 },

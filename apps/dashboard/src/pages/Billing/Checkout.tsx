@@ -288,7 +288,7 @@ export default function CheckoutPage() {
 
             {currentPlan ? (
               <div className="flex items-center gap-2 mb-5">
-                <span className="text-gray-500 text-xs line-through">{currentPlan.name} ${currentPlan.price}/mo</span>
+                <span className="text-gray-500 text-xs line-through">{currentPlan.name} £{currentPlan.price}/mo</span>
                 <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="text-accent"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
                 <div className="inline-flex items-center gap-2 bg-accent/10 border border-accent/20 rounded-full px-3 py-1">
                   <div className="w-2 h-2 rounded-full bg-accent" />
@@ -489,14 +489,14 @@ export default function CheckoutPage() {
               <div className="space-y-4">
                 {error && <div className="bg-red-500/10 border border-red-500/20 rounded-lg px-4 py-3 text-red-400 text-sm">{error}</div>}
                 <div className="bg-white/[0.04] border border-white/[0.08] rounded-xl p-4 space-y-3">
-                  <div className="flex justify-between text-sm"><span className="text-gray-400">{plan.name} plan</span><span className="text-white font-medium">${priceUsd}/{interval === 'yearly' ? 'year' : 'month'}</span></div>
+                  <div className="flex justify-between text-sm"><span className="text-gray-400">{plan.name} plan</span><span className="text-white font-medium">£{priceUsd}/{interval === 'yearly' ? 'year' : 'month'}</span></div>
                   <div className="flex justify-between text-sm"><span className="text-gray-400">Currency</span><span className="text-white">{order.currency || 'INR'}</span></div>
                   <div className="h-px bg-white/[0.08]" />
-                  <div className="flex justify-between font-semibold"><span className="text-white">Total today</span><span className="text-white">${priceUsd}</span></div>
+                  <div className="flex justify-between font-semibold"><span className="text-white">Total today</span><span className="text-white">£{priceUsd}</span></div>
                 </div>
                 <button onClick={openRzp} disabled={!rzpReady || rzpPaying}
                   className="w-full bg-accent hover:bg-accent/90 text-white py-3.5 rounded-xl text-sm font-semibold disabled:opacity-50 transition-colors flex items-center justify-center gap-2">
-                  {rzpPaying || !rzpReady ? <><Loader2 size={16} className="animate-spin" /> Loading...</> : `Pay $${priceUsd} with Razorpay`}
+                  {rzpPaying || !rzpReady ? <><Loader2 size={16} className="animate-spin" /> Loading...</> : `Pay £${priceUsd} with Razorpay`}
                 </button>
                 <p className="text-center text-gray-600 text-xs">Secured by Razorpay · Cancel anytime</p>
                 <button onClick={() => nav('/billing')} className="w-full text-gray-500 hover:text-white text-sm py-2 transition-colors">← Back to plans</button>

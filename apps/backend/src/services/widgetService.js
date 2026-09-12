@@ -167,9 +167,12 @@ const checkTokenLimit = async (userId) => {
 
   const totalLimit = planLimit + (sub.bonusCredits || 0);
 
-  const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+  // Count usage from billing period start, not calendar month start.
+  // This means credits used before the plan was purchased don't count against the new limit.
+  const periodStart = sub.currentPeriodStart
+    || new Date(new Date().getFullYear(), new Date().getMonth(), 1);
   const usage = await TokenUsage.aggregate([
-    { $match: { user: userId, createdAt: { $gte: monthStart } } },
+    { $match: { user: userId, createdAt: { $gte: periodStart } } },
     { $group: { _id: null, total: { $sum: '$credits' } } },
   ]);
   const used = usage[0]?.total || 0;

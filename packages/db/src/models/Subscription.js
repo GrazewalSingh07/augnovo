@@ -24,6 +24,7 @@ const subscriptionSchema = new mongoose.Schema({
   currentPeriodEnd:    { type: Date, default: null },
   cancelledAt:         { type: Date, default: null },
   cancelAtPeriodEnd:   { type: Boolean, default: false },
+  cancelReason:        { type: String, default: null },
 
   // Extra credits purchased via one-time top-up — added to monthly allowance
   bonusCredits:        { type: Number, default: 0 },

@@ -41,7 +41,7 @@ export default function BillingHistory() {
               className={`grid grid-cols-5 gap-4 px-6 py-4 items-center ${i < payments.length - 1 ? 'border-b border-border' : ''}`}
             >
               <p className="text-sm text-muted">{new Date(payment.createdAt).toLocaleDateString()}</p>
-              <p className="text-sm text-white font-semibold">${(payment.amount / 100).toFixed(2)}</p>
+              <p className="text-sm text-white font-semibold">£{(payment.amount / 100).toFixed(2)}</p>
               <p className="text-sm text-muted">{payment.description || '—'}</p>
               <div>
                 <Badge variant={STATUS_VARIANT[payment.status] || 'yellow'}>{payment.status}</Badge>

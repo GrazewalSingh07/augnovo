@@ -86,7 +86,7 @@ export default function CurrentPlanCard() {
               </Badge>
             </div>
             <div className="text-right">
-              <span className="text-white text-3xl font-bold">{plan.isFree ? 'Free' : `$${plan.price}`}</span>
+              <span className="text-white text-3xl font-bold">{plan.isFree ? 'Free' : `£${plan.price}`}</span>
               {!plan.isFree && <span className="text-muted text-sm">/mo</span>}
             </div>
           </div>
@@ -262,14 +262,14 @@ export default function CurrentPlanCard() {
               {couponData && (
                 <div className="flex justify-between text-sm">
                   <span className="text-green-400 flex items-center gap-1"><Tag size={11} /> {couponData.code}</span>
-                  <span className="text-green-400">− ${couponData.discountAmount.toFixed(2)}</span>
+                  <span className="text-green-400">− £{couponData.discountAmount.toFixed(2)}</span>
                 </div>
               )}
               <div className="border-t border-border pt-2 flex justify-between">
                 <span className="text-white font-semibold text-sm">
                   Total {couponData && <span className="text-green-400 text-xs font-normal">({creditsToReceive.toLocaleString()} credits)</span>}
                 </span>
-                <span className="text-white font-bold">${finalAmount.toFixed(2)}</span>
+                <span className="text-white font-bold">£{finalAmount.toFixed(2)}</span>
               </div>
             </div>
 

@@ -40,7 +40,7 @@ def llm_completion(model, prompt, chat_history=None, return_finish_reason=False)
                 model=model,
                 messages=messages,
                 temperature=0,
-                max_tokens=4096,
+                max_tokens=8192,
             )
             content = response.choices[0].message.content
             if return_finish_reason:

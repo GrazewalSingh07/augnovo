@@ -37,9 +37,20 @@ router.post('/:botId/crawl', async (req, res) => {
   res.setHeader('Cache-Control', 'no-cache');
   res.setHeader('Connection', 'keep-alive');
 
+  let cancelled = false;
+
+  // Detect client disconnect (user cancelled) — abort the AI stream + mark cancelled
+  req.on('close', async () => {
+    if (cancelled) return;
+    cancelled = true;
+    await CrawlJob.findByIdAndUpdate(job._id, {
+      status: 'cancelled',
+      pagesFound: 0,
+      pagesCrawled: 0,
+    });
+  });
+
   try {
-    // Tell the client up front what cap is being applied — so a Free user who
-    // requested 100 pages knows we're only crawling their plan limit.
     res.write(JSON.stringify({ type: 'status', message: `Crawling up to ${effectiveMax} pages…`, planCap, requested: maxPages }) + '\n');
 
     const aiRes = await aiPost('/crawl', {
@@ -49,13 +60,17 @@ router.post('/:botId/crawl', async (req, res) => {
       max_depth: job.maxDepth,
     }, { responseType: 'stream', timeout: 600000 });
 
+    // If client already disconnected before AI stream started, abort it
+    req.on('close', () => { try { aiRes.data.destroy(); } catch {} });
+
     let pagesFound = 0;
     let buffer = '';
 
     aiRes.data.on('data', async (chunk) => {
+      if (cancelled) { try { aiRes.data.destroy(); } catch {} return; }
       buffer += chunk.toString();
       const lines = buffer.split('\n');
-      buffer = lines.pop(); // Keep incomplete line in buffer
+      buffer = lines.pop();
 
       for (const line of lines) {
         if (!line.trim()) continue;
@@ -64,7 +79,6 @@ router.post('/:botId/crawl', async (req, res) => {
 
           if (data.type === 'page' && data.status === 'crawled') {
             pagesFound++;
-            // Save discovered page with markdown so indexing has real content to work with
             await CrawledPage.findOneAndUpdate(
               { bot: bot._id, url: data.url },
               {
@@ -85,34 +99,43 @@ router.post('/:botId/crawl', async (req, res) => {
             );
           }
 
-          // Forward to client — strip markdown to save bandwidth (UI doesn't need it)
           const { markdown: _md, ...clientData } = data;
-          res.write(JSON.stringify(clientData) + '\n');
+          if (!res.writableEnded) res.write(JSON.stringify(clientData) + '\n');
         } catch {}
       }
     });
 
     aiRes.data.on('end', async () => {
+      if (cancelled) return;
       await CrawlJob.findByIdAndUpdate(job._id, {
         status: 'completed',
         pagesFound,
         pagesCrawled: pagesFound,
         lastCompletedAt: new Date(),
       });
-      res.write(JSON.stringify({ type: 'done', jobId: job._id, pagesFound }) + '\n');
-      res.end();
+      if (!res.writableEnded) {
+        res.write(JSON.stringify({ type: 'done', jobId: job._id, pagesFound }) + '\n');
+        res.end();
+      }
     });
 
     aiRes.data.on('error', async (err) => {
+      if (cancelled) return;
       await CrawlJob.findByIdAndUpdate(job._id, { status: 'failed', errorMessage: err.message });
-      res.write(JSON.stringify({ type: 'error', message: err.message }) + '\n');
-      res.end();
+      if (!res.writableEnded) {
+        res.write(JSON.stringify({ type: 'error', message: err.message }) + '\n');
+        res.end();
+      }
     });
 
   } catch (err) {
-    await CrawlJob.findByIdAndUpdate(job._id, { status: 'failed', errorMessage: err.message });
-    res.write(JSON.stringify({ type: 'error', message: 'Crawl service unavailable' }) + '\n');
-    res.end();
+    if (!cancelled) {
+      await CrawlJob.findByIdAndUpdate(job._id, { status: 'failed', errorMessage: err.message });
+      if (!res.writableEnded) {
+        res.write(JSON.stringify({ type: 'error', message: 'Crawl service unavailable' }) + '\n');
+        res.end();
+      }
+    }
   }
 });
 
@@ -186,10 +209,13 @@ router.post('/:botId/crawl/index', async (req, res) => {
 
     const tokensUsed = data.tokens_used;
     if (tokensUsed && (tokensUsed.input > 0 || tokensUsed.output > 0)) {
+      const { tokensToCredits } = require('../utils/credits');
+      const totalTok = tokensUsed.total || (tokensUsed.input + tokensUsed.output);
       await TokenUsage.create({
         user: bot.owner, bot: bot._id, project: bot.project,
         inputTokens: tokensUsed.input, outputTokens: tokensUsed.output,
-        totalTokens: tokensUsed.total || (tokensUsed.input + tokensUsed.output),
+        totalTokens: totalTok,
+        credits: tokensToCredits(totalTok),
         model: '', source: 'api',
         estimatedCostUsd: estimateCost(tokensUsed.input, tokensUsed.output, ''),
       });

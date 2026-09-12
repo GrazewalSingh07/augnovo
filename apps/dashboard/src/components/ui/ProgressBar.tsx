@@ -11,7 +11,7 @@ export default function ProgressBar({ value, max, className = '' }: ProgressBarP
     <div className={`h-1.5 w-full rounded-full bg-white/10 overflow-hidden ${className}`}>
       <div
         className="h-full rounded-full bg-accent transition-all duration-300"
-        style={{ width: `${percent}%` }}
+        style={{ width: percent > 0 ? `max(4px, ${percent}%)` : '0' }}
       />
     </div>
   );

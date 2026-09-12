@@ -35,8 +35,8 @@ function formatSlug(slug: string): string {
 }
 
 function resolveDisplayName(slug: string | null, config: BotConfig): string {
-  if (slug) return formatSlug(slug);
-  return config.name || config.theme.botName || 'Chat';
+  // theme.botName is what the client sets in the dashboard "Chatbot Name" field — always prefer it
+  return config.theme.botName || config.name || (slug ? formatSlug(slug) : 'Chat');
 }
 
 function injectFavicon(href: string) {

@@ -253,12 +253,14 @@ function LoginScreen({
   onAuthenticated,
   installPrompt,
   onInstall,
+  onShowIosPrompt,
 }: {
   config: BotConfig;
   slug: string;
   onAuthenticated: (token: string) => void;
   installPrompt?: any;
   onInstall?: () => void;
+  onShowIosPrompt?: () => void;
 }) {
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
@@ -291,14 +293,17 @@ function LoginScreen({
   return (
     <div className="flex flex-col" style={{ height: 'var(--app-height, 100dvh)', backgroundColor: theme.backgroundColor, color: theme.textColor }}>
       <div className="flex items-center gap-3 px-5 py-4 shrink-0" style={{ backgroundColor: theme.primaryColor }}>
-        <img src={config.pwa?.iconUrl || '/logo.png'} alt="" className="w-9 h-9 rounded-full object-cover" />
+        {(config.theme.avatarUrl || config.pwa?.iconUrl)
+          ? <img src={config.theme.avatarUrl || config.pwa?.iconUrl || ''} alt="" className="w-9 h-9 rounded-full object-cover" />
+          : <div className="w-9 h-9 rounded-full bg-white/20 flex items-center justify-center text-sm font-bold">{displayName[0]?.toUpperCase()}</div>
+        }
         <div className="flex-1">
           <h1 className="text-base font-semibold">{displayName}</h1>
           <p className="text-xs opacity-60">Sign in to continue</p>
         </div>
-        {installPrompt && onInstall && (
+        {(installPrompt || onShowIosPrompt) && (
           <button
-            onClick={onInstall}
+            onClick={installPrompt ? onInstall : onShowIosPrompt}
             className="flex items-center gap-1.5 bg-white/15 hover:bg-white/25 transition-colors rounded-full px-3 py-1.5 text-white text-xs font-medium shrink-0"
           >
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
@@ -328,6 +333,27 @@ function LoginScreen({
                 className="text-xs opacity-40 hover:opacity-70 transition-opacity mt-2"
               >
                 Use a different email
+              </button>
+            </div>
+          ) : error && error.toLowerCase().includes('not authorized') ? (
+            <div className="text-center space-y-4">
+              <div className="w-14 h-14 rounded-full bg-red-500/15 flex items-center justify-center mx-auto">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-red-400">
+                  <circle cx="12" cy="12" r="10"/><path d="M15 9l-6 6M9 9l6 6"/>
+                </svg>
+              </div>
+              <div>
+                <p className="text-white font-semibold text-base mb-1">Not authorized</p>
+                <p className="text-sm opacity-60">
+                  <strong className="opacity-90">{email}</strong> is not allowed to access this chat.<br />
+                  Please use your work email or contact the administrator.
+                </p>
+              </div>
+              <button
+                onClick={() => { setError(''); setEmail(''); }}
+                className="text-xs opacity-50 hover:opacity-80 transition-opacity"
+              >
+                Try a different email
               </button>
             </div>
           ) : (
@@ -386,6 +412,7 @@ export default function ChatPage() {
   const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
   const isStandalonePwa = window.matchMedia('(display-mode: standalone)').matches;
   const isSafari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
+  const isDesktop = !isIOS && !/Android/i.test(navigator.userAgent);
   const bottomRef = useRef<HTMLDivElement>(null);
   const messagesRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -660,18 +687,19 @@ export default function ChatPage() {
   // Exchanging magic token
   const displayName = resolveDisplayName(slug, config);
   const brandIconUrl = config.pwa?.iconUrl || null;
+  const avatarUrl = config.theme.avatarUrl || brandIconUrl || null;
   const appUrl = `${window.location.protocol}//${window.location.host}`;
-  if (verifying) return <VerifyingScreen theme={config.theme} displayName={displayName} iconUrl={brandIconUrl} />;
+  if (verifying) return <VerifyingScreen theme={config.theme} displayName={displayName} iconUrl={avatarUrl} />;
   if (conflictDevice) return (
     <DeviceConflictScreen
-      theme={config.theme} displayName={displayName} iconUrl={brandIconUrl}
+      theme={config.theme} displayName={displayName} iconUrl={avatarUrl}
       deviceLabel={conflictDevice}
       onForceLogin={handleForceLogin}
       onCancel={() => { setConflictDevice(null); setPendingMagicToken(null); }}
       loading={forceLoginLoading}
     />
   );
-  if (verifiedInBrowser) return <ReturnToAppScreen theme={config.theme} displayName={displayName} iconUrl={brandIconUrl} appUrl={appUrl} />;
+  if (verifiedInBrowser) return <ReturnToAppScreen theme={config.theme} displayName={displayName} iconUrl={avatarUrl} appUrl={appUrl} />;
 
   // Magic link already used / expired
   if (verifyError) {
@@ -682,6 +710,7 @@ export default function ChatPage() {
         onAuthenticated={token => setChatToken(token)}
         installPrompt={installPrompt}
         onInstall={handleInstall}
+        onShowIosPrompt={isIOS && isSafari && !isStandalonePwa ? () => setShowIosPrompt(true) : undefined}
       />
     );
   }
@@ -695,6 +724,9 @@ export default function ChatPage() {
           config={config}
           slug={slug!}
           onAuthenticated={token => setChatToken(token)}
+          installPrompt={installPrompt}
+          onInstall={handleInstall}
+          onShowIosPrompt={isIOS && isSafari && !isStandalonePwa ? () => setShowIosPrompt(true) : undefined}
         />
       );
     }
@@ -722,16 +754,19 @@ export default function ChatPage() {
   return (
     <div className="flex flex-col" style={{ height: 'var(--app-height, 100dvh)', backgroundColor: theme.backgroundColor, color: theme.textColor }}>
       <div className="flex items-center gap-3 px-5 py-4 shrink-0" style={{ backgroundColor: theme.primaryColor }}>
-        <img src={brandIconUrl || '/logo.png'} alt="" className="w-9 h-9 rounded-full object-cover" />
+        {avatarUrl
+          ? <img src={avatarUrl} alt="" className="w-9 h-9 rounded-full object-cover" />
+          : <div className="w-9 h-9 rounded-full bg-white/20 flex items-center justify-center text-sm font-bold">{displayName[0]?.toUpperCase()}</div>
+        }
         <div className="flex-1">
           <h1 className="text-base font-semibold">{displayName}</h1>
           <p className="text-xs opacity-70">Online</p>
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          {/* Android — native install prompt */}
-          {installPrompt && !installed && !isIOS && (
+          {/* Android + Desktop — native install prompt or address-bar fallback */}
+          {!isIOS && !isStandalonePwa && !installed && (
             <button
-              onClick={handleInstall}
+              onClick={installPrompt ? handleInstall : () => setShowIosPrompt(true)}
               className="flex items-center gap-1.5 bg-white/15 hover:bg-white/25 transition-colors rounded-full px-3 py-1.5 text-white text-xs font-medium"
               title="Install app"
             >
@@ -771,37 +806,51 @@ export default function ChatPage() {
 
       <div ref={messagesRef} className="chat-messages flex-1 overflow-y-auto p-5 space-y-4" style={{ paddingBottom: 'calc(5rem + var(--keyboard-height, 0px))' }}>
         {messages.length === 0 && (
-          <div className="max-w-[75%]">
-            <div
-              className="rounded-2xl rounded-bl-sm px-4 py-3 text-sm leading-relaxed"
-              style={{ backgroundColor: theme.botBubbleColor, color: theme.textColor }}
-            >
-              {(theme.welcomeMessage || 'Hi! How can I help you today?').replace('{name}', displayName)}
+          <div className="flex items-end gap-2">
+            {avatarUrl
+              ? <img src={avatarUrl} alt="" className="w-7 h-7 rounded-full object-cover shrink-0" />
+              : <div className="w-7 h-7 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0" style={{ backgroundColor: theme.primaryColor, color: theme.textColor }}>{displayName[0]?.toUpperCase()}</div>
+            }
+            <div className="max-w-[75%]">
+              <div
+                className="rounded-2xl rounded-bl-sm px-4 py-3 text-sm leading-relaxed"
+                style={{ backgroundColor: theme.botBubbleColor, color: theme.textColor }}
+              >
+                {(theme.welcomeMessage || 'Hi! How can I help you today?').replace('{name}', displayName)}
+              </div>
             </div>
           </div>
         )}
         {messages.map((msg, i) => {
           const isUser = msg.role === 'user';
+          const botAvatar = !isUser && (
+            avatarUrl
+              ? <img src={avatarUrl} alt="" className="w-7 h-7 rounded-full object-cover shrink-0" />
+              : <div className="w-7 h-7 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0" style={{ backgroundColor: theme.primaryColor, color: theme.textColor }}>{displayName[0]?.toUpperCase()}</div>
+          );
           return (
-            <div key={i} className={`aw-fade-in ${msg.content ? 'max-w-[75%]' : 'w-fit'} ${isUser ? 'ml-auto' : ''}`}>
-              <div
-                className={`rounded-2xl px-4 py-3 text-sm leading-relaxed ${isUser ? 'rounded-br-sm' : 'rounded-bl-sm'}`}
-                style={{
-                  backgroundColor: isUser ? theme.userBubbleColor : theme.botBubbleColor,
-                  color: theme.textColor,
-                }}
-              >
-                {msg.content ? (
-                  isUser ? msg.content : <BotMessage content={msg.content} />
-                ) : (
-                  !isUser && i === messages.length - 1 ? (
-                    <span className="flex gap-1.5 items-center py-0.5">
-                      <span className="w-2 h-2 rounded-full bg-current aw-bounce" style={{ animationDelay: '0ms' }} />
-                      <span className="w-2 h-2 rounded-full bg-current aw-bounce" style={{ animationDelay: '160ms' }} />
-                      <span className="w-2 h-2 rounded-full bg-current aw-bounce" style={{ animationDelay: '320ms' }} />
-                    </span>
-                  ) : null
-                )}
+            <div key={i} className={`flex items-end gap-2 aw-fade-in ${isUser ? 'justify-end' : ''}`}>
+              {botAvatar}
+              <div className={`${msg.content ? 'max-w-[75%]' : 'w-fit'}`}>
+                <div
+                  className={`rounded-2xl px-4 py-3 text-sm leading-relaxed ${isUser ? 'rounded-br-sm' : 'rounded-bl-sm'}`}
+                  style={{
+                    backgroundColor: isUser ? theme.userBubbleColor : theme.botBubbleColor,
+                    color: theme.textColor,
+                  }}
+                >
+                  {msg.content ? (
+                    isUser ? msg.content : <BotMessage content={msg.content} />
+                  ) : (
+                    !isUser && i === messages.length - 1 ? (
+                      <span className="flex gap-1.5 items-center py-0.5">
+                        <span className="w-2 h-2 rounded-full bg-current aw-bounce" style={{ animationDelay: '0ms' }} />
+                        <span className="w-2 h-2 rounded-full bg-current aw-bounce" style={{ animationDelay: '160ms' }} />
+                        <span className="w-2 h-2 rounded-full bg-current aw-bounce" style={{ animationDelay: '320ms' }} />
+                      </span>
+                    ) : null
+                  )}
+                </div>
               </div>
             </div>
           );
@@ -848,11 +897,15 @@ export default function ChatPage() {
               <p className="text-sm opacity-60">Add to your home screen for quick access.</p>
             </div>
             <div className="space-y-2 text-left">
-              {[
+              {(isDesktop ? [
+                { step: '1', title: 'Click the install icon', sub: 'Look for ⊕ or a computer icon in your browser\'s address bar', icon: <span className="text-lg">⊕</span> },
+                { step: '2', title: 'Click "Install"', sub: 'A dialog will appear to confirm installation', icon: <span className="text-lg">✓</span> },
+                { step: '3', title: 'Open from your taskbar', sub: 'The app appears as a standalone window', icon: <span className="text-lg">🖥</span> },
+              ] : [
                 { step: '1', title: 'Tap the Share button', sub: 'Box with arrow at the bottom of Safari', icon: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 12v8a2 2 0 002 2h12a2 2 0 002-2v-8M16 6l-4-4-4 4M12 2v13"/></svg> },
                 { step: '2', title: 'Tap "Add to Home Screen"', sub: 'Scroll down in the share sheet', icon: <span className="text-lg">⊕</span> },
                 { step: '3', title: 'Tap "Add"', sub: 'App appears on your home screen', icon: <span className="text-lg">✓</span> },
-              ].map(({ step, title, sub, icon }) => (
+              ]).map(({ step, title, sub, icon }) => (
                 <div key={step} className="flex items-center gap-3 bg-white/10 rounded-xl px-4 py-3">
                   <span className="text-white font-bold text-sm w-5 shrink-0">{step}</span>
                   <div className="flex-1">

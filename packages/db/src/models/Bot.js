@@ -8,7 +8,7 @@ const themeSchema = new mongoose.Schema({
   userBubbleColor: { type: String, default: '#7C3AED' },
   botBubbleColor:  { type: String, default: '#2D2D44' },
   textColor:       { type: String, default: '#FFFFFF' },
-  botName:         { type: String, default: 'Assistant' },
+  botName:         { type: String, default: '' },
   welcomeMessage:  { type: String, default: 'Hi! How can I help you today?' },
   position:        { type: String, enum: ['bottom-right', 'bottom-left', 'top-right', 'top-left'], default: 'bottom-right' },
   avatarUrl:       { type: String, default: null },

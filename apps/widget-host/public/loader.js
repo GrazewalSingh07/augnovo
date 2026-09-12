@@ -1,6 +1,14 @@
 (function () {
-  var script = document.currentScript;
+  // document.currentScript is null when loaded with defer/async (e.g. WordPress wp_enqueue_script).
+  // Fall back to finding the script tag by id or by src ending in loader.js.
+  var script = document.currentScript
+    || document.getElementById('augnovo-loader')
+    || document.querySelector('script[src*="loader.js"][data-key]');
   if (!script) return;
+
+  // Guard against running twice if both wp_enqueue and wp_footer methods are used
+  if (script.getAttribute('data-augnovo-loaded')) return;
+  script.setAttribute('data-augnovo-loaded', '1');
 
   var key      = script.getAttribute('data-key');
   if (!key) { console.error('[Augnovo] data-key is required'); return; }

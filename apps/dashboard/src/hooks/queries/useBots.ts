@@ -111,7 +111,7 @@ export function useTemplates() {
 export function useCreateFromTemplate() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ templateId, data }: { templateId: string; data: { name: string; projectId?: string } }) =>
+    mutationFn: ({ templateId, data }: { templateId: string; data: { name: string; slug?: string; projectId?: string } }) =>
       botApi.createFromTemplate(templateId, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.bots.all() });

@@ -20,7 +20,7 @@ router.post('/:botId/crawl', async (req, res) => {
   // Silently clamp maxPages by the user's plan. Frontend already caps the
   // dropdown to the plan limit; this is defense-in-depth for API abuse.
   const ent = await getForUser(req.user._id);
-  const planCap = ent.limits?.pagesPerCrawl || 10;
+  const planCap = Math.min(ent.limits?.pagesPerCrawl || 10, 100); // hard cap at 100
   const effectiveMax = Math.min(maxPages, planCap);
 
   // Create crawl job

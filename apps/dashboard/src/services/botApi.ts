@@ -31,5 +31,5 @@ export const deployBot = (id: string) =>
 export const getTemplates = () =>
   api.get('/bots/templates').then((r) => r.data);
 
-export const createFromTemplate = (templateId: string, data: { name: string; projectId?: string }) =>
+export const createFromTemplate = (templateId: string, data: { name: string; slug?: string; projectId?: string }) =>
   api.post(`/bots/from-template/${templateId}`, data).then((r) => r.data);

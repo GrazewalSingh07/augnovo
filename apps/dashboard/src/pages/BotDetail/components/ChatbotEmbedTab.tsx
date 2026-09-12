@@ -429,7 +429,7 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
   const isPwa = bot.deploymentMode === 'pwa';
   const [copied, setCopied] = useState<string | null>(null);
   const [slug, setSlug] = useState(bot.slug || '');
-  const [chatbotName, setChatbotName] = useState(bot.theme?.botName || bot.name);
+  const [chatbotName, setChatbotName] = useState(bot.name || bot.theme?.botName || '');
   const [primaryColor, setPrimaryColor] = useState(bot.theme?.primaryColor || '#7C3AED');
   const [secondaryColor, setSecondaryColor] = useState(bot.theme?.secondaryColor || '#2B2B2C');
   const [backgroundColor, setBackgroundColor] = useState(bot.theme?.backgroundColor || '#1A1A2E');

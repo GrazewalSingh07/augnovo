@@ -42,8 +42,9 @@ const requestMagicLink = async ({ email, slug }) => {
   const emailDomain = normalizedEmail.split('@')[1];
   const allowed = (bot.chatAuth.allowedDomains || []).some(d => d === emailDomain);
   if (!allowed) {
-    // Return same message as success to avoid domain enumeration
-    return { message: 'If this email is authorized, a login link has been sent.' };
+    const err = new Error('Your email is not authorized to access this chat.');
+    err.status = 403;
+    throw err;
   }
 
   // Invalidate any existing unused links for this email+bot so only one is live at a time

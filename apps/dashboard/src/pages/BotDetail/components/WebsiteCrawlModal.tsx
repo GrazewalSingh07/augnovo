@@ -29,7 +29,7 @@ export default function WebsiteCrawlModal({ open, onClose, botId, onComplete }: 
   const { limits, plan } = useEntitlements();
   const planCap = limits?.pagesPerCrawl ?? 10;
   const pageOptions = useMemo(
-    () => [10, 25, 50, 100, 200, 500, 1000].filter((n) => n <= planCap),
+    () => [10, 25, 50, 100].filter((n) => n <= planCap),
     [planCap],
   );
   const [step, setStep] = useState<Step>('input');

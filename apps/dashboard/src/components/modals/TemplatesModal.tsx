@@ -19,6 +19,40 @@ interface TemplatesModalProps {
 
 type Step = 'mode' | 'templates' | 'name-embed' | 'name-pwa';
 
+function toSlug(val: string): string {
+  return val
+    .toLowerCase()
+    .replace(/\s+/g, '-')
+    .replace(/[^a-z0-9-]/g, '')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '');
+}
+
+function toDisplayName(slug: string): string {
+  return slug.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+}
+
+function SlugInput({ value, onChange, placeholder, autoFocus }: { value: string; onChange: (v: string) => void; placeholder?: string; autoFocus?: boolean }) {
+  return (
+    <div className="space-y-1.5">
+      <input
+        value={value}
+        onChange={e => onChange(toSlug(e.target.value))}
+        onKeyDown={e => { if (e.key === ' ') { e.preventDefault(); onChange(value + '-'); } }}
+        placeholder={placeholder}
+        required
+        autoFocus={autoFocus}
+        className="w-full bg-input-bg border border-input-border rounded-xl px-4 py-3 text-sm text-white outline-none focus:border-accent font-mono"
+        spellCheck={false}
+      />
+      <p className="text-dim text-xs">Only lowercase letters, numbers and hyphens. Spaces auto-convert to <code className="text-muted">-</code></p>
+      {value && (
+        <p className="text-accent text-xs font-mono">{value}.chat.augnovo.com</p>
+      )}
+    </div>
+  );
+}
+
 const iconMap: Record<string, React.ElementType> = {
   headphones: Headphones,
   'trending-up': TrendingUp,
@@ -121,6 +155,7 @@ export default function TemplatesModal({ open, onClose, projectId }: TemplatesMo
       if (!name.trim()) return;
       const bot = await createBot.mutateAsync({
         name: name.trim(),
+        slug: name.trim(),
         projectId,
         deploymentMode: 'pwa',
         chatAuth: { enabled: true, allowedDomains: [] },
@@ -133,17 +168,11 @@ export default function TemplatesModal({ open, onClose, projectId }: TemplatesMo
       <Modal open={open} onClose={handleClose} title="Name your app" subtitle="Installable PWA — access via email login">
         <form onSubmit={handleCreatePwa} className="flex flex-col gap-5 mt-4">
           <div>
-            <label className="text-muted text-sm font-medium mb-1.5 block">App Name *</label>
-            <Input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. HR Assistant"
-              required
-              autoFocus
-            />
+            <label className="text-muted text-sm font-medium mb-1.5 block">App slug *</label>
+            <SlugInput value={name} onChange={setName} placeholder="e.g. hr-assistant" autoFocus />
           </div>
           <p className="text-dim text-xs leading-relaxed">
-            After creating, set a subdomain slug and add your team's email domain in Access Control — then share the app link.
+            Add your team's email domain in Access Control after creating — then share the app link.
           </p>
           <div className="flex justify-end gap-3 mt-2">
             <Button variant="outline" type="button" onClick={() => setStep('mode')}>Back</Button>
@@ -214,7 +243,7 @@ export default function TemplatesModal({ open, onClose, projectId }: TemplatesMo
       if (!name.trim()) return;
       const bot = await createFromTemplate.mutateAsync({
         templateId: selected._id,
-        data: { name: name.trim(), projectId },
+        data: { name: name.trim(), slug: name.trim(), projectId },
       });
       handleClose();
       navigate(`/bots/${bot._id}?tab=knowledge`);
@@ -224,14 +253,8 @@ export default function TemplatesModal({ open, onClose, projectId }: TemplatesMo
       <Modal open={open} onClose={handleClose} title="Name your bot" subtitle={`Based on "${selected.name}" template`}>
         <form onSubmit={handleCreate} className="flex flex-col gap-5 mt-4">
           <div>
-            <label className="text-muted text-sm font-medium mb-1.5 block">Bot Name *</label>
-            <Input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. My Support Bot"
-              required
-              autoFocus
-            />
+            <label className="text-muted text-sm font-medium mb-1.5 block">Bot slug *</label>
+            <SlugInput value={name} onChange={setName} placeholder="e.g. support-bot" autoFocus />
           </div>
           <p className="text-dim text-xs">{selected.description}</p>
           <div className="flex justify-end gap-3 mt-2">

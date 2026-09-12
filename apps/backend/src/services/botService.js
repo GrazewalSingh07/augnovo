@@ -30,11 +30,17 @@ const create = async (userId, { name, slug, description, projectId, type, custom
       throw err;
     }
   }
+  // Auto-derive display name from slug so theme.botName matches what's in the URL
+  const displayName = slug
+    ? slug.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')
+    : name;
+
   const doc = {
     owner: userId, name, slug: slug || undefined, description,
     project: projectId || undefined,
     type, customInstructions,
     deploymentMode: deploymentMode || 'embed',
+    theme: { botName: displayName },
   };
   if (chatAuth) {
     doc.chatAuth = { enabled: !!chatAuth.enabled, allowedDomains: chatAuth.allowedDomains || [] };

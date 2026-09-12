@@ -41,16 +41,30 @@ router.post('/from-template/:templateId', requireQuota('bots', 1), async (req, r
   const template = await BotTemplate.findById(req.params.templateId);
   if (!template) return res.status(404).json({ message: 'Template not found' });
 
-  const { name, projectId } = req.body;
+  const { name, slug, projectId } = req.body;
   if (!projectId) return res.status(400).json({ message: 'A bot must belong to a project' });
+
+  const displayName = slug
+    ? slug.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')
+    : (name || template.name);
+
+  // Verify slug uniqueness if provided
+  if (slug) {
+    const existing = await Bot.findOne({ slug });
+    if (existing) {
+      return res.status(400).json({ message: `Slug "${slug}" is already taken. Try a different name.` });
+    }
+  }
+
   const bot = await Bot.create({
     owner: req.user._id,
     project: projectId,
     name: name || template.name,
+    slug: slug || undefined,
     description: template.description,
     type: template.type || 'general',
     customInstructions: template.customInstructions || '',
-    theme: template.theme || {},
+    theme: { ...(template.theme || {}), botName: displayName },
     leadCapture: template.leadCapture || undefined,
     isActive: true,
   });

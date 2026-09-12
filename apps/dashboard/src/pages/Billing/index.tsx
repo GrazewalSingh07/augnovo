@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { CheckCircle, Loader2, ArrowDownCircle } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import usePaymentConfirmation from './hooks/usePaymentConfirmation';
@@ -12,10 +12,19 @@ export default function Billing() {
   const { status } = usePaymentConfirmation();
   const [params] = useSearchParams();
   const markOnboarded = useMarkOnboarded();
+  const plansRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     markOnboarded.mutate();
   }, []);
+
+  // Scroll to plans section on first visit (no subscription yet) or after redirect
+  useEffect(() => {
+    const shouldScroll = params.get('scrollToPlans') === '1';
+    if (shouldScroll && plansRef.current) {
+      setTimeout(() => plansRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300);
+    }
+  }, [params]);
   const downgradePlan = params.get('plan');
   const downgradeDate = params.get('date');
   const isDowngradeNotice = params.get('downgrade') === '1' && downgradePlan && downgradeDate;
@@ -70,7 +79,9 @@ export default function Billing() {
       </div>
 
       <CurrentPlanCard />
-      <AvailablePlans />
+      <div ref={plansRef}>
+        <AvailablePlans />
+      </div>
       {/* <CompareFeatures /> */}
       <CustomSolutionCTA />
 

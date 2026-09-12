@@ -12,6 +12,7 @@
 
   var CHAT_ICON  = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
   var CLOSE_ICON = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>';
+  var welcomeMessage = script.getAttribute('data-message') || 'Hi! How can I help you today?';
 
   var CHAT_W = 390;   // px — chat panel width
   var CHAT_H = 620;   // px — chat panel height
@@ -84,6 +85,7 @@
   function openChat() {
     if (!ready) return;
     isOpen = true;
+    hideBubble();
     btn.innerHTML = CLOSE_ICON;
     iframe.style.transform = 'scale(1)';
     iframe.style.opacity = '1';
@@ -110,18 +112,80 @@
       closeChat();
     } else if (e.data.type === 'augnovo:config') {
       position = e.data.position || position;
-      if (e.data.color) btn.style.background = e.data.color;
-      // Reposition both button and iframe to correct corner
+      if (e.data.color) {
+        btn.style.background = e.data.color;
+        bubble.style.borderBottom = '2px solid ' + e.data.color;
+      }
       applyPosition(btn, position);
       applyPosition(iframe, position);
+      positionBubble(position);
       btn.style.display = 'flex';
+      // Show bubble after 1.5s, auto-hide after 8s
+      setTimeout(function () {
+        showBubble();
+        setTimeout(hideBubble, 8000);
+      }, 1500);
     }
   });
+
+  // ── Welcome bubble ────────────────────────────────────────────────────────
+  var bubble = document.createElement('div');
+  bubble.id = '__augnovo_bubble';
+  bubble.style.cssText = [
+    'position:fixed',
+    'z-index:2147483646',
+    'max-width:220px',
+    'background:#1e1e2e',
+    'color:#fff',
+    'font-family:system-ui,-apple-system,sans-serif',
+    'font-size:13px',
+    'line-height:1.4',
+    'padding:10px 14px',
+    'border-radius:16px 16px 4px 16px',
+    'box-shadow:0 4px 20px rgba(0,0,0,0.3)',
+    'cursor:pointer',
+    'opacity:0',
+    'transform:translateY(8px) scale(0.95)',
+    'transition:opacity 0.3s ease, transform 0.3s ease',
+    'pointer-events:none',
+  ].join(';');
+  bubble.textContent = welcomeMessage;
+
+  // small close × inside bubble
+  var bubbleClose = document.createElement('span');
+  bubbleClose.textContent = '×';
+  bubbleClose.style.cssText = 'margin-left:8px;opacity:0.5;font-size:15px;vertical-align:middle;';
+  bubble.appendChild(bubbleClose);
+
+  function showBubble() {
+    bubble.style.pointerEvents = 'auto';
+    bubble.style.opacity = '1';
+    bubble.style.transform = 'translateY(0) scale(1)';
+  }
+  function hideBubble() {
+    bubble.style.opacity = '0';
+    bubble.style.transform = 'translateY(8px) scale(0.95)';
+    bubble.style.pointerEvents = 'none';
+  }
+
+  bubble.addEventListener('click', function () { hideBubble(); openChat(); });
+  bubbleClose.addEventListener('click', function (e) { e.stopPropagation(); hideBubble(); });
+
+  function positionBubble(pos) {
+    var isTop  = pos.startsWith('top');
+    var isLeft = pos.endsWith('left');
+    bubble.style.top = ''; bubble.style.bottom = '';
+    bubble.style.left = ''; bubble.style.right = '';
+    if (isTop)  bubble.style.top    = (MARGIN + 56 + 10) + 'px';
+    else        bubble.style.bottom = (MARGIN + 56 + 10) + 'px';
+    if (isLeft) bubble.style.left   = MARGIN + 'px';
+    else        bubble.style.right  = MARGIN + 'px';
+  }
 
   function mount() {
     document.body.appendChild(iframe);
     document.body.appendChild(btn);
-    // Apply initial position to iframe (button position set after augnovo:config)
+    document.body.appendChild(bubble);
     applyPosition(iframe, position);
   }
   if (document.body) { mount(); }

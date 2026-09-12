@@ -381,6 +381,11 @@ export default function ChatPage() {
   const [forceLoginLoading, setForceLoginLoading] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<any>(null);
   const [installed, setInstalled] = useState(false);
+  const [showIosPrompt, setShowIosPrompt] = useState(false);
+
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+  const isStandalonePwa = window.matchMedia('(display-mode: standalone)').matches;
+  const isSafari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
   const bottomRef = useRef<HTMLDivElement>(null);
   const messagesRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -723,9 +728,23 @@ export default function ChatPage() {
           <p className="text-xs opacity-70">Online</p>
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          {installPrompt && !installed && (
+          {/* Android — native install prompt */}
+          {installPrompt && !installed && !isIOS && (
             <button
               onClick={handleInstall}
+              className="flex items-center gap-1.5 bg-white/15 hover:bg-white/25 transition-colors rounded-full px-3 py-1.5 text-white text-xs font-medium"
+              title="Install app"
+            >
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/>
+              </svg>
+              Install App
+            </button>
+          )}
+          {/* iOS Safari — manual instructions */}
+          {isIOS && isSafari && !isStandalonePwa && !installed && (
+            <button
+              onClick={() => setShowIosPrompt(true)}
               className="flex items-center gap-1.5 bg-white/15 hover:bg-white/25 transition-colors rounded-full px-3 py-1.5 text-white text-xs font-medium"
               title="Install app"
             >
@@ -818,6 +837,43 @@ export default function ChatPage() {
           </button>
         </form>
       </div>
+
+      {/* iOS install instructions overlay */}
+      {showIosPrompt && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center" style={{ backgroundColor: 'rgba(0,0,0,0.6)' }} onClick={() => setShowIosPrompt(false)}>
+          <div className="w-full max-w-sm mx-4 mb-10 rounded-2xl p-6 text-center space-y-4" style={{ backgroundColor: theme.botBubbleColor, color: theme.textColor }} onClick={e => e.stopPropagation()}>
+            <img src="/logo.png" alt="" className="w-12 h-12 rounded-xl object-cover mx-auto" />
+            <div>
+              <p className="text-white font-semibold text-base mb-1">Install {displayName}</p>
+              <p className="text-sm opacity-60">Add to your home screen for quick access.</p>
+            </div>
+            <div className="space-y-2 text-left">
+              {[
+                { step: '1', title: 'Tap the Share button', sub: 'Box with arrow at the bottom of Safari', icon: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 12v8a2 2 0 002 2h12a2 2 0 002-2v-8M16 6l-4-4-4 4M12 2v13"/></svg> },
+                { step: '2', title: 'Tap "Add to Home Screen"', sub: 'Scroll down in the share sheet', icon: <span className="text-lg">⊕</span> },
+                { step: '3', title: 'Tap "Add"', sub: 'App appears on your home screen', icon: <span className="text-lg">✓</span> },
+              ].map(({ step, title, sub, icon }) => (
+                <div key={step} className="flex items-center gap-3 bg-white/10 rounded-xl px-4 py-3">
+                  <span className="text-white font-bold text-sm w-5 shrink-0">{step}</span>
+                  <div className="flex-1">
+                    <p className="text-white text-sm font-medium">{title}</p>
+                    <p className="text-xs opacity-50">{sub}</p>
+                  </div>
+                  <span className="text-white/60 shrink-0">{icon}</span>
+                </div>
+              ))}
+            </div>
+            <button onClick={() => setShowIosPrompt(false)} className="w-full py-3 rounded-xl text-sm font-semibold opacity-50 hover:opacity-80 transition-opacity">
+              Got it
+            </button>
+          </div>
+          <div className="absolute bottom-1 left-1/2 -translate-x-1/2">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" className="animate-bounce opacity-60">
+              <path d="M12 5v14M5 12l7 7 7-7"/>
+            </svg>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

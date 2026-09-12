@@ -71,7 +71,7 @@ export default function Register() {
         otp,
       });
       setAuth(data.token, data.user);
-      nav(params.get('redirect') || '/billing', { replace: true });
+      nav(params.get('redirect') || '/billing?scrollToPlans=1', { replace: true });
     } catch (e: any) {
       setError(e.response?.data?.message || 'Could not verify. Check the code and try again.');
     } finally {

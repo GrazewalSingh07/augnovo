@@ -21,7 +21,7 @@ export function useLogin() {
       if (redirect) {
         navigate(redirect, { replace: true });
       } else if (!data.user.onboardingCompleted) {
-        navigate('/billing', { replace: true });
+        navigate('/billing?scrollToPlans=1', { replace: true });
       } else {
         navigate('/', { replace: true });
       }

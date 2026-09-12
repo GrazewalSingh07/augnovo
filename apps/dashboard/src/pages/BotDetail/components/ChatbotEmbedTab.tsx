@@ -748,8 +748,8 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
               )}
             </div>
 
-            {/* Custom domain — Business plan only, hidden for free/starter */}
-            {can('customDomain') && (<>
+            {/* Custom domain — PWA only + Business plan */}
+            {isPwa && can('customDomain') && (<>
             <div className="flex items-center gap-3">
               <div className="flex-1 h-px bg-border" />
               <span className="text-dim text-xs">or use your own domain</span>
@@ -810,14 +810,13 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
       </div>
 
       {/* Embed-only sections */}
+      {/* Embed-only sections */}
       {!isPwa && <AuthorizedDomains bot={bot} />}
       {!isPwa && <NotificationsSection bot={bot} />}
 
-      {/* App Branding (PWA icon) */}
-      <AppBrandingSection bot={bot} />
-
-      {/* Access Control — always shown for PWA (it's their auth), plan-gated for embed */}
-      {(isPwa || can('customBranding')) && <AccessControlSection bot={bot} />}
+      {/* PWA-only sections */}
+      {isPwa && <AppBrandingSection bot={bot} />}
+      {isPwa && <AccessControlSection bot={bot} />}
     </div>
   );
 }

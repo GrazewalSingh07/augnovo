@@ -52,18 +52,20 @@ export default function CurrentPlanCard() {
   const planCredits = plan.limits?.creditsPerMonth || 0;
   const bonusCredits = sub.bonusCredits || 0;
   const tokensLimit = planCredits + bonusCredits;
-  const tokensPercent = tokensLimit > 0 && tokensLimit < 999999 ? Math.round((tokensUsed / tokensLimit) * 100) : 0;
+  // Keep full precision — don't round here. ProgressBar uses max(4px, N%) so
+  // even tiny values like 0.1% show a visible indicator.
+  const tokensPercent = tokensLimit > 0 && tokensLimit < 999999 ? Math.min((tokensUsed / tokensLimit) * 100, 100) : 0;
   const botsUsed = sub.usage?.bots || 0;
   const botsLimit = plan.limits?.bots || 0;
-  const botsPercent = botsLimit > 0 && botsLimit < 999999 ? Math.round((botsUsed / botsLimit) * 100) : 0;
+  const botsPercent = botsLimit > 0 && botsLimit < 999999 ? Math.min((botsUsed / botsLimit) * 100, 100) : 0;
 
   const creditLabel = bonusCredits > 0
     ? `${fmtCreditCount(tokensLimit)} (${fmtCreditCount(planCredits)} + ${fmtCreditCount(bonusCredits)} bonus)`
     : tokensLimit > 0 && tokensLimit < 999999 ? fmtCreditCount(tokensLimit) : 'Unlimited';
 
   const usage = [
-    { label: 'AI Credits', used: tokensUsed > 0 ? fmtCreditCount(tokensUsed) : '0', total: creditLabel, percent: Math.min(tokensPercent, 100) },
-    { label: 'Bots', used: String(botsUsed), total: botsLimit > 99999 ? 'Unlimited' : String(botsLimit), percent: Math.min(botsPercent, 100) },
+    { label: 'AI Credits', used: tokensUsed > 0 ? fmtCreditCount(tokensUsed) : '0', total: creditLabel, percent: tokensPercent },
+    { label: 'Bots', used: String(botsUsed), total: botsLimit > 99999 ? 'Unlimited' : String(botsLimit), percent: botsPercent },
   ];
 
   const renewDate = sub.currentPeriodEnd ? new Date(sub.currentPeriodEnd).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) : null;
@@ -160,7 +162,7 @@ export default function CurrentPlanCard() {
             <div className="mt-3 flex items-center justify-between gap-3 bg-yellow-500/10 border border-yellow-500/30 rounded-xl px-4 py-3">
               <div className="flex items-center gap-2">
                 <AlertTriangle size={14} className="text-yellow-400 shrink-0" />
-                <span className="text-yellow-300 text-xs">You've used {tokensPercent}% of your credits this month. Top up to keep your bots running.</span>
+                <span className="text-yellow-300 text-xs">You've used {Math.round(tokensPercent)}% of your credits this month. Top up to keep your bots running.</span>
               </div>
               <button onClick={() => setShowBuyModal(true)} className="shrink-0 bg-yellow-400 hover:bg-yellow-300 text-black text-xs font-bold px-3 py-1.5 rounded-lg transition-colors whitespace-nowrap">
                 Top up now

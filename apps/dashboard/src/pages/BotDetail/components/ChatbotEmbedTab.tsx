@@ -515,21 +515,19 @@ export default function AugnovoChat() {
 
     case 'nextjs':
       return `// Add to app/layout.jsx (App Router) or pages/_app.jsx (Pages Router)
+// next/script handles defer/async automatically — no dangerouslySetInnerHTML needed.
 import Script from 'next/script';
 
 export default function Layout({ children }) {
   return (
     <html><body>
       {children}
-      <Script id="augnovo-loader" strategy="afterInteractive"
-        dangerouslySetInnerHTML={{ __html: \`(function(){
-  if(document.getElementById('augnovo-loader'))return;
-  var s=document.createElement('script');
-  s.id='augnovo-loader';
-  s.src='${loaderUrl}';
-  s.setAttribute('data-key','${apiKey}');
-  (document.body||document.head).appendChild(s);
-})()\` }} />
+      <Script
+        id="augnovo-loader"
+        src="${loaderUrl}"
+        data-key="${apiKey}"
+        strategy="afterInteractive"
+      />
     </body></html>
   );
 }`;
@@ -616,8 +614,10 @@ function EmbedCodeSection({ loaderUrl, apiKey, copied, copyText, embedCode }: {
   copyText: (text: string, key: string) => void; embedCode: string;
 }) {
   const [activeTab, setActiveTab] = useState<EmbedTab>('html');
+  const [keyRevealed, setKeyRevealed] = useState(false);
   const activeTabMeta = EMBED_TABS.find(t => t.id === activeTab)!;
   const snippet = getEmbedSnippet(activeTab, loaderUrl, apiKey);
+  const maskedKey = apiKey.slice(0, 8) + '•'.repeat(32) + apiKey.slice(-8);
 
   return (
     <div className="bg-card border border-border rounded-xl p-4 md:p-6">
@@ -630,6 +630,30 @@ function EmbedCodeSection({ loaderUrl, apiKey, copied, copyText, embedCode }: {
           <p className="text-muted text-xs leading-relaxed">Select your platform and paste the snippet into your site.</p>
         </div>
         <div className="flex-1 min-w-0">
+          {/* Secret Key box */}
+          <div className="bg-yellow-500/5 border border-yellow-500/20 rounded-xl px-4 py-3 mb-4 flex items-center gap-3">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#EAB308" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
+            <div className="flex-1 min-w-0">
+              <p className="text-yellow-400 text-[11px] font-semibold mb-0.5">Secret API Key — keep this private</p>
+              <p className="font-mono text-xs text-gray-300 truncate select-all">{keyRevealed ? apiKey : maskedKey}</p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                onClick={() => setKeyRevealed(v => !v)}
+                className="text-xs text-muted hover:text-white transition-colors"
+              >
+                {keyRevealed ? 'Hide' : 'Reveal'}
+              </button>
+              <button
+                onClick={() => copyText(apiKey, 'apikey')}
+                className="flex items-center gap-1 text-xs text-muted hover:text-white transition-colors"
+              >
+                {copied === 'apikey' ? <Check size={12} className="text-green-400" /> : <Copy size={12} />}
+                {copied === 'apikey' ? 'Copied' : 'Copy'}
+              </button>
+            </div>
+          </div>
+
           {/* Framework tabs */}
           <div className="flex flex-wrap gap-1 mb-3">
             {EMBED_TABS.map(t => (

@@ -122,8 +122,10 @@ export default function EmbedPage() {
       if (e.data?.type === 'augnovo:open') { setIsOpen(true); return; }
       if (e.data?.type !== 'augnovo:init') return;
       if (e.data.isRefresh) {
-        sessionStorage.removeItem('augnovo:sessionId');
-        sessionStorage.removeItem('augnovo:messages');
+        try {
+          sessionStorage.removeItem('augnovo:sessionId');
+          sessionStorage.removeItem('augnovo:messages');
+        } catch {}
         setMessages([]);
       }
       const key = e.data.key;
@@ -324,7 +326,7 @@ export default function EmbedPage() {
             <button onClick={() => window.parent.postMessage({ type: 'augnovo:closed' }, '*')} className="opacity-70 hover:opacity-100 p-1 transition-opacity">
               <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}><path d="M5 12h14" /></svg>
             </button>
-            <button onClick={() => { setMessages([]); sessionStorage.removeItem('augnovo:messages'); sessionStorage.removeItem('augnovo:sessionId'); window.parent.postMessage({ type: 'augnovo:closed' }, '*'); }} className="opacity-70 hover:opacity-100 p-1 transition-opacity">
+            <button onClick={() => { setMessages([]); try { sessionStorage.removeItem('augnovo:messages'); sessionStorage.removeItem('augnovo:sessionId'); } catch {} window.parent.postMessage({ type: 'augnovo:closed' }, '*'); }} className="opacity-70 hover:opacity-100 p-1 transition-opacity">
               <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}><path d="M18 6L6 18M6 6l12 12" /></svg>
             </button>
           </div>

@@ -118,8 +118,16 @@
     3. That's it. The bot will appear as a floating chat widget.
     ============================================================
   -->
-  <script src="https://insect.chat.augnovo.com/loader.js" data-key="91f92b7327011fd3eabe74e15b215025bb2a52accdf1448544cd46d76811745080bf67dc393e9065fb9a8aa828ed3b7f"></script>
-
+  <script>
+    (function(){
+      if(document.getElementById('augnovo-loader'))return;
+      var s=document.createElement('script');
+      s.id='augnovo-loader';
+      s.src='https://customer-support.chat.augnovo.com/loader.js';
+      s.setAttribute('data-key','4474034c43eade383aa433121def336b03b728bd446a4cb8c02647aa8bffdc15cdf99f460870e53a4397ef1d92400967');
+      (document.body||document.head).appendChild(s);
+    })();
+    </script>
 
 </body>
 </html>

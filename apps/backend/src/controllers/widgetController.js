@@ -54,6 +54,7 @@ const getManifestBySlug = wrapController('widget', async (req, res) => {
   ];
 
   const manifest = {
+    id: `${chatOrigin}/`,
     name: appName,
     short_name: appName.length > 12 ? appName.slice(0, 12) : appName,
     description: `${appName} AI Chat`,

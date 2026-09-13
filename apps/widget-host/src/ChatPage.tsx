@@ -763,10 +763,10 @@ export default function ChatPage() {
           <p className="text-xs opacity-70">Online</p>
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          {/* Android + Desktop — native install prompt or address-bar fallback */}
-          {!isIOS && !isStandalonePwa && !installed && (
+          {/* Android + Desktop — native install prompt only; hide if Chrome hasn't offered it yet */}
+          {!isIOS && !isStandalonePwa && !installed && installPrompt && (
             <button
-              onClick={installPrompt ? handleInstall : () => setShowIosPrompt(true)}
+              onClick={handleInstall}
               className="flex items-center gap-1.5 bg-white/15 hover:bg-white/25 transition-colors rounded-full px-3 py-1.5 text-white text-xs font-medium"
               title="Install app"
             >

@@ -10,19 +10,23 @@
     <meta name="apple-mobile-web-app-title" content="Chat" />
     <link rel="icon" type="image/png" href="/logo.png" />
     <link rel="apple-touch-icon" href="/logo.png" />
-    <link rel="manifest" href="/manifest.webmanifest" id="pwa-manifest" />
+    <link rel="manifest" href="/manifest.webmanifest" id="pwa-manifest" crossorigin="anonymous" />
     <title>Augnovo Chat</title>
     <script>
       // Runs synchronously during HTML parse — before Chrome fetches the manifest.
       // Swap the manifest href to the backend dynamic endpoint so Chrome reads
       // the correct bot name/icon on the very first visit.
+      // crossorigin="anonymous" is required so Chrome fetches the cross-origin
+      // manifest with CORS — without it Chrome uses no-cors (opaque response)
+      // and can't read the manifest JSON, so beforeinstallprompt never fires.
       (function () {
         var host = location.hostname; // e.g. grace.chat.augnovo.com
         var slug = host.split('.')[0];
         if (slug && slug !== 'localhost' && slug !== 'chat') {
           var api = (typeof VITE_API_URL !== 'undefined' ? VITE_API_URL : 'https://api.augnovo.com/api');
-          document.getElementById('pwa-manifest').href =
-            api + '/widget/slug/' + slug + '/manifest.webmanifest';
+          var el = document.getElementById('pwa-manifest');
+          el.crossOrigin = 'anonymous';
+          el.href = api + '/widget/slug/' + slug + '/manifest.webmanifest';
         }
       })();
     </script>

@@ -49,8 +49,9 @@ const getManifestBySlug = wrapController('widget', async (req, res) => {
   // icons where the declared size doesn't match the real dimensions.
   const staticBase = chatOrigin;
   const staticIcons = [
-    { src: `${staticBase}/icons/icon-192.png`, sizes: '1254x1254', type: 'image/png', purpose: 'any' },
-    { src: `${staticBase}/icons/icon-512.png`, sizes: '1254x1254', type: 'image/png', purpose: 'maskable' },
+    { src: `${staticBase}/icons/icon-192.png`, sizes: '192x192', type: 'image/png' },
+    { src: `${staticBase}/icons/icon-512.png`, sizes: '512x512', type: 'image/png' },
+    { src: `${staticBase}/icons/icon-512.png`, sizes: '512x512', type: 'image/png', purpose: 'maskable' },
   ];
 
   const manifest = {

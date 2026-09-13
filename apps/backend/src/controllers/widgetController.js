@@ -41,8 +41,9 @@ const getManifestBySlug = wrapController('widget', async (req, res) => {
   // which origin serves this manifest (api.augnovo.com vs the widget subdomain).
   const staticBase = `https://${slug}.chat.augnovo.com`;
   const staticIcons = [
-    { src: `${staticBase}/logo.png`, sizes: '192x192', type: 'image/png' },
-    { src: `${staticBase}/logo.png`, sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
+    { src: `${staticBase}/icons/icon-192.png`, sizes: '192x192', type: 'image/png' },
+    { src: `${staticBase}/icons/icon-512.png`, sizes: '512x512', type: 'image/png' },
+    { src: `${staticBase}/icons/icon-512.png`, sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
   ];
 
   const manifest = {
@@ -63,6 +64,10 @@ const getManifestBySlug = wrapController('widget', async (req, res) => {
       : staticIcons,
   };
 
+  // Cross-origin CORS required — manifest is served from api.augnovo.com but
+  // fetched by Chrome from the chat subdomain (slug.chat.augnovo.com).
+  // Without this header Chrome silently ignores the manifest for PWA installability.
+  res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Content-Type', 'application/manifest+json');
   res.setHeader('Cache-Control', 'public, max-age=300');
   res.send(JSON.stringify(manifest));

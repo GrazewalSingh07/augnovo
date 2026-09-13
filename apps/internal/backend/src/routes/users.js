@@ -11,16 +11,12 @@ router.get('/', async (req, res) => {
   const filter = search ? { $or: [{ name: new RegExp(search, 'i') }, { email: new RegExp(search, 'i') }] } : {};
 
   // Resolve plan filter to a user ID set BEFORE paginating, so counts and pages are correct
+  // All users have a Subscription doc (even free plan), so filter by plan.slug for every case.
   if (plan) {
-    if (plan === 'free') {
-      const paidUserIds = await Subscription.find({ status: { $in: ['active', 'past_due'] } }).distinct('user');
-      filter._id = { $nin: paidUserIds };
-    } else {
-      const planDoc = await Plan.findOne({ slug: plan }).lean();
-      if (!planDoc) return res.json({ data: [], total: 0, page: 1, pages: 0 });
-      const matchingSubs = await Subscription.find({ plan: planDoc._id, status: { $in: ['active', 'past_due'] } }).distinct('user');
-      filter._id = { $in: matchingSubs };
-    }
+    const planDoc = await Plan.findOne({ slug: plan }).lean();
+    if (!planDoc) return res.json({ data: [], total: 0, page: 1, pages: 0 });
+    const matchingUserIds = await Subscription.find({ plan: planDoc._id, status: { $in: ['active', 'past_due'] } }).distinct('user');
+    filter._id = { $in: matchingUserIds };
   }
 
   const [users, total] = await Promise.all([

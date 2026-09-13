@@ -940,8 +940,8 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
         <EmbedCodeSection loaderUrl={loaderUrl} apiKey={bot.apiKey} copied={copied} copyText={copyText} embedCode={embedCode} />
       )}
 
-      {/* Chat Page URL */}
-      <div className="bg-card border border-border rounded-xl p-4 md:p-6">
+      {/* Chat Page URL — only relevant for PWA bots */}
+      {isPwa && <div className="bg-card border border-border rounded-xl p-4 md:p-6">
         <div className="flex flex-col md:flex-row gap-4 md:gap-8">
           <div className="md:w-64 md:shrink-0 pt-2">
             <div className="flex items-center gap-2 mb-1">
@@ -1030,7 +1030,7 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
             }
           }}>Save</Button>
         </div>
-      </div>
+      </div>}
 
       {/* Embed-only sections */}
       {/* Embed-only sections */}

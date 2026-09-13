@@ -437,9 +437,13 @@ export default function ChatPage() {
   }, []);
 
   const handleInstall = async () => {
-    if (installPrompt) {
-      // Native prompt available — one click install
-      const p = installPrompt as any;
+    // Get existing prompt or wait up to 1.5s for Chrome to fire it
+    // (Chrome 124+ fires beforeinstallprompt after first user interaction —
+    // the button click itself is that interaction, event fires within ms)
+    const prompt = installPrompt || await waitForInstallPrompt(1500);
+
+    if (prompt) {
+      const p = prompt as any;
       try {
         const result = await p.prompt();
         const outcome = result?.userChoice ?? (await p.userChoice)?.outcome;
@@ -453,7 +457,7 @@ export default function ChatPage() {
     } else if (isIOS) {
       setShowIosPrompt(true);
     } else {
-      // Chrome cooldown on this profile — guide to Chrome menu immediately (no wait)
+      // Chrome cooldown on this profile — guide to menu
       setInstallHint(true);
       setTimeout(() => setInstallHint(false), 8000);
     }

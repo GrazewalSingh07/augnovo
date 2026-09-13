@@ -13,6 +13,7 @@ import Subscriptions from '@/pages/Subscriptions';
 import Payments from '@/pages/Payments';
 import SalesLeads from '@/pages/SalesLeads';
 import Coupons from '@/pages/Coupons';
+import Broadcast from '@/pages/Broadcast';
 import './index.css';
 
 const qc = new QueryClient();
@@ -37,6 +38,7 @@ function App() {
             <Route path="payments" element={<Payments />} />
             <Route path="sales-leads" element={<SalesLeads />} />
             <Route path="coupons" element={<Coupons />} />
+            <Route path="broadcast" element={<Broadcast />} />
           </Route>
         </Routes>
       </BrowserRouter>

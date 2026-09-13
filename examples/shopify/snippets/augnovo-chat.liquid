@@ -1,0 +1,44 @@
+{%- comment -%}
+  Augnovo Chat Widget — Shopify Liquid Snippet
+  =============================================
+  HOW TO INSTALL:
+    1. In Shopify Admin → Online Store → Themes → Edit code
+    2. Copy this file to Snippets/augnovo-chat.liquid
+    3. In Layout/theme.liquid, paste just before </body>:
+         {% render 'augnovo-chat' %}
+    4. Fill in your bot slug and API key below.
+{%- endcomment -%}
+
+{%- assign augnovo_loader_url = 'https://YOUR-BOT-SLUG.chat.augnovo.com/loader.js' -%}
+{%- assign augnovo_api_key    = 'YOUR_API_KEY' -%}
+{%- assign augnovo_position   = 'bottom-right' -%}  {%- comment -%} bottom-right | bottom-left | top-right | top-left {%- endcomment -%}
+{%- assign augnovo_color      = '' -%}               {%- comment -%} e.g. '#6366f1' — leave blank to use dashboard setting {%- endcomment -%}
+
+<link rel="preconnect" href="https://YOUR-BOT-SLUG.chat.augnovo.com" crossorigin>
+<link rel="dns-prefetch" href="//YOUR-BOT-SLUG.chat.augnovo.com">
+
+<script>
+  (function () {
+    function loadAugnovo() {
+      if (document.getElementById('augnovo-loader')) return;
+      var s = document.createElement('script');
+      s.id = 'augnovo-loader';
+      s.src = {{ augnovo_loader_url | json }};
+      s.async = true;
+      s.setAttribute('data-key', {{ augnovo_api_key | json }});
+      {%- if augnovo_position != blank %}
+      s.setAttribute('data-position', {{ augnovo_position | json }});
+      {%- endif %}
+      {%- if augnovo_color != blank %}
+      s.setAttribute('data-color', {{ augnovo_color | json }});
+      {%- endif %}
+      (document.body || document.head).appendChild(s);
+    }
+    // Wait for window.load so Shopify's own scripts don't compete
+    if (document.readyState === 'complete') {
+      loadAugnovo();
+    } else {
+      window.addEventListener('load', loadAugnovo);
+    }
+  })();
+</script>

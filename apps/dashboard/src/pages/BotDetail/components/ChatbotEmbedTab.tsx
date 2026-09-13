@@ -506,23 +506,17 @@ add_action( 'wp_footer', function () {
 </script>`;
 
     case 'nextjs':
-      return `// Add to app/layout.jsx (App Router) or pages/_app.jsx (Pages Router)
-// next/script handles defer/async automatically — no dangerouslySetInnerHTML needed.
+      return `// In app/layout.jsx (App Router) or pages/_app.jsx (Pages Router)
+// 1. Add this import at the top:
 import Script from 'next/script';
 
-export default function Layout({ children }) {
-  return (
-    <html><body>
-      {children}
-      <Script
-        id="augnovo-loader"
-        src="${loaderUrl}"
-        data-key="${apiKey}"
-        strategy="afterInteractive"
-      />
-    </body></html>
-  );
-}`;
+// 2. Add this inside your layout, anywhere inside <body>:
+<Script
+  id="augnovo-loader"
+  src="${loaderUrl}"
+  data-key="${apiKey}"
+  strategy="afterInteractive"
+/>`;
 
     case 'vue':
       return `<!-- Paste into index.html just before </body> -->

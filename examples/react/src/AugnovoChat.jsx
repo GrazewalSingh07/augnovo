@@ -1,35 +1,19 @@
+// AugnovoChat.jsx — add <AugnovoChat /> anywhere in your app (e.g. App.jsx)
 import { useEffect } from 'react';
 
-/**
- * Drop this component anywhere in your React app (e.g. in App.jsx).
- * It injects the Augnovo loader script once and cleans up on unmount.
- *
- * Props:
- *   loaderUrl  — e.g. "https://your-bot.chat.augnovo.com/loader.js"
- *   apiKey     — your bot's API key from the dashboard
- *   position   — "bottom-right" | "bottom-left" | "top-right" | "top-left"
- *   color      — hex string, e.g. "#6366f1"
- */
-export default function AugnovoChat({ loaderUrl, apiKey, position, color }) {
+export default function AugnovoChat() {
   useEffect(() => {
     if (document.getElementById('augnovo-loader')) return;
-
     const s = document.createElement('script');
     s.id = 'augnovo-loader';
-    s.src = loaderUrl;
-    s.setAttribute('data-key', apiKey);
-    if (position) s.setAttribute('data-position', position);
-    if (color)    s.setAttribute('data-color', color);
-
+    s.src = 'https://help-desk.chat.augnovo.com/loader.js';
+    s.setAttribute('data-key', 'febeb284e7a121330202eac4abf62fdbe821b9494f5b5bb577e628f8714e09a6c8f398c6295cba231923553724e95dd7');
     document.body.appendChild(s);
-
     return () => {
-      // Remove the script and the injected widget elements on unmount
       document.getElementById('augnovo-loader')?.remove();
       document.getElementById('__augnovo_launcher')?.remove();
       document.getElementById('__augnovo_bubble')?.remove();
     };
-  }, [loaderUrl, apiKey, position, color]);
-
+  }, []);
   return null;
 }

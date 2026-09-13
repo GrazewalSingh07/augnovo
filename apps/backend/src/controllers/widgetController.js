@@ -37,13 +37,20 @@ const getManifestBySlug = wrapController('widget', async (req, res) => {
   const rawIcon = config.pwa?.iconUrl || config.theme?.avatarUrl || null;
   const iconUrl = rawIcon && rawIcon.startsWith('http') ? rawIcon : null;
 
+  // start_url and scope must be absolute URLs matching the chat page origin.
+  // If they're relative ("/"), Chrome resolves them against api.augnovo.com
+  // (where the manifest is hosted), not the chat subdomain — causing the
+  // "start_url ignored, should be same origin" DevTools error.
+  const chatOrigin = `https://${slug}.chat.augnovo.com`;
+
   // Static icons use absolute URLs so they resolve correctly regardless of
   // which origin serves this manifest (api.augnovo.com vs the widget subdomain).
-  const staticBase = `https://${slug}.chat.augnovo.com`;
+  // Declare the ACTUAL pixel size of the files (1254×1254) — Chrome ignores
+  // icons where the declared size doesn't match the real dimensions.
+  const staticBase = chatOrigin;
   const staticIcons = [
-    { src: `${staticBase}/icons/icon-192.png`, sizes: '192x192', type: 'image/png' },
-    { src: `${staticBase}/icons/icon-512.png`, sizes: '512x512', type: 'image/png' },
-    { src: `${staticBase}/icons/icon-512.png`, sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
+    { src: `${staticBase}/icons/icon-192.png`, sizes: '1254x1254', type: 'image/png', purpose: 'any' },
+    { src: `${staticBase}/icons/icon-512.png`, sizes: '1254x1254', type: 'image/png', purpose: 'maskable' },
   ];
 
   const manifest = {
@@ -54,12 +61,12 @@ const getManifestBySlug = wrapController('widget', async (req, res) => {
     background_color: backgroundColor,
     display: 'standalone',
     orientation: 'portrait',
-    scope: '/',
-    start_url: '/',
+    scope: `${chatOrigin}/`,
+    start_url: `${chatOrigin}/`,
     icons: iconUrl
       ? [
-          { src: iconUrl, sizes: '192x192', type: 'image/png' },
-          { src: iconUrl, sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
+          { src: iconUrl, sizes: '1254x1254', type: 'image/png', purpose: 'any' },
+          { src: iconUrl, sizes: '1254x1254', type: 'image/png', purpose: 'maskable' },
         ]
       : staticIcons,
   };

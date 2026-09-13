@@ -406,8 +406,9 @@ export default function ChatPage() {
   const [conflictDevice, setConflictDevice] = useState<string | null>(null);
   const [forceLoginLoading, setForceLoginLoading] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<any>(null);
-  const [installed, setInstalled] = useState(false);
+  const [installed, setInstalled] = useState(() => !!localStorage.getItem('pwa_installed'));
   const [showIosPrompt, setShowIosPrompt] = useState(false);
+  const [installHint, setInstallHint] = useState(false);
 
   const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
   const isStandalonePwa = window.matchMedia('(display-mode: standalone)').matches;
@@ -427,29 +428,41 @@ export default function ChatPage() {
 
     const handler = (e: Event) => { e.preventDefault(); setInstallPrompt(e); };
     window.addEventListener('beforeinstallprompt', handler);
-    window.addEventListener('appinstalled', () => { setInstalled(true); setInstallPrompt(null); });
+    window.addEventListener('appinstalled', () => {
+      localStorage.setItem('pwa_installed', '1');
+      setInstalled(true);
+      setInstallPrompt(null);
+    });
     return () => window.removeEventListener('beforeinstallprompt', handler);
   }, []);
 
   const handleInstall = async () => {
-    // Chrome 124+ fires beforeinstallprompt after user interaction.
-    // The click on Install App IS that interaction — wait up to 3s for Chrome
-    // to fire the event, then show the native dialog directly.
+    // Chrome 124+ fires beforeinstallprompt after the first user interaction.
+    // The Install App click IS that interaction — wait briefly for Chrome to fire it.
     let prompt = installPrompt;
     if (!prompt) {
-      prompt = await waitForInstallPrompt(3000);
+      prompt = await waitForInstallPrompt(2500);
     }
-    if (!prompt) {
-      // Truly no install available — show address-bar instructions
-      setShowIosPrompt(true);
-      return;
+    if (prompt) {
+      const p = prompt as any;
+      const result = await p.prompt();
+      const outcome = result?.userChoice ?? (await p.userChoice)?.outcome;
+      if (outcome === 'accepted') {
+        localStorage.setItem('pwa_installed', '1');
+        setInstalled(true);
+      }
+      setInstallPrompt(null);
+      clearInstallPrompt();
+    } else {
+      // Already installed or Chrome declined — open the three-dot menu path
+      // iOS Safari still needs the share sheet instructions
+      if (isIOS) {
+        setShowIosPrompt(true);
+      } else {
+        setInstallHint(true);
+        setTimeout(() => setInstallHint(false), 5000);
+      }
     }
-    const p = prompt as any;
-    const result = await p.prompt();
-    const outcome = result?.userChoice ?? (await p.userChoice)?.outcome;
-    if (outcome === 'accepted') setInstalled(true);
-    setInstallPrompt(null);
-    clearInstallPrompt();
   };
 
   // On load: try to restore a stored session token, and handle ?magic= param
@@ -762,6 +775,11 @@ export default function ChatPage() {
 
   return (
     <div className="flex flex-col" style={{ height: 'var(--app-height, 100dvh)', backgroundColor: theme.backgroundColor, color: theme.textColor }}>
+      {installHint && (
+        <div className="text-white text-xs text-center px-4 py-2 shrink-0" style={{ backgroundColor: 'rgba(255,255,255,0.15)' }}>
+          Already installed? Open from your taskbar or Dock. Or use Chrome menu ⋮ → <strong>Install app</strong>
+        </div>
+      )}
       <div className="flex items-center gap-3 px-5 py-4 shrink-0" style={{ backgroundColor: theme.primaryColor }}>
         {avatarUrl
           ? <img src={avatarUrl} alt="" className="w-9 h-9 rounded-full object-cover" />

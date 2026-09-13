@@ -487,17 +487,24 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
     reader.readAsDataURL(file);
   };
 
-  const loaderUrl = bot.slug
-    ? `https://${bot.slug}.chat.augnovo.com/loader.js`
+  const safeSlug = bot.slug?.trim().toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
+  const loaderUrl = safeSlug
+    ? `https://${safeSlug}.chat.augnovo.com/loader.js`
     : 'https://chat.augnovo.com/loader.js';
-  const embedCode = [
-    `<script src="${loaderUrl}"`,
-    `  id="augnovo-loader"`,
-    `  data-key="${bot.apiKey}"`,
-    position !== 'bottom-right' ? `  data-position="${position}"` : null,
-    primaryColor !== '#7C3AED' ? `  data-color="${primaryColor}"` : null,
-    `></script>`,
-  ].filter(Boolean).join('\n');
+  const extraAttrs = [
+    position !== 'bottom-right' ? `script.setAttribute('data-position','${position}');` : null,
+    primaryColor !== '#7C3AED' ? `script.setAttribute('data-color','${primaryColor}');` : null,
+  ].filter(Boolean).join(' ');
+  const embedCode = `<script>
+(function(){
+  if(document.getElementById('augnovo-loader'))return;
+  var s=document.createElement('script');
+  s.id='augnovo-loader';
+  s.src='${loaderUrl}';
+  s.setAttribute('data-key','${bot.apiKey}');${extraAttrs ? '\n  ' + extraAttrs : ''}
+  (document.body||document.head).appendChild(s);
+})();
+</script>`;
 
   const copyText = (text: string, key: string) => {
     navigator.clipboard.writeText(text);
@@ -701,12 +708,13 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
             </div>
             <div className="flex-1 min-w-0">
               <pre className="bg-[#0a0a14] border border-[#252535] rounded-xl p-4 md:p-6 font-mono text-xs leading-relaxed mb-4 overflow-x-auto whitespace-pre">
-                <span className="text-gray-500">&lt;</span><span className="text-[#4EC9B0]">script</span>{'\n'}
-                {'  '}<span className="text-[#9CDCFE]">src</span><span className="text-gray-500">=</span><span className="text-[#CE9178]">"{loaderUrl}"</span>{'\n'}
-                {'  '}<span className="text-[#9CDCFE]">data-key</span><span className="text-gray-500">=</span><span className="text-[#CE9178]">"{bot.apiKey}"</span>{'\n'}
-                {position !== 'bottom-right' && <>{'  '}<span className="text-[#9CDCFE]">data-position</span><span className="text-gray-500">=</span><span className="text-[#CE9178]">"{position}"</span>{'\n'}</>}
-                {primaryColor !== '#7C3AED' && <>{'  '}<span className="text-[#9CDCFE]">data-color</span><span className="text-gray-500">=</span><span className="text-[#CE9178]">"{primaryColor}"</span>{'\n'}</>}
-                <span className="text-gray-500">&gt;&lt;/</span><span className="text-[#4EC9B0]">script</span><span className="text-gray-500">&gt;</span>
+                <span className="text-gray-500">&lt;</span><span className="text-[#4EC9B0]">script</span><span className="text-gray-500">&gt;</span>{'\n'}
+                <span className="text-[#C586C0]">{'(function(){'}</span>{'\n'}
+                {'  '}<span className="text-[#569CD6]">var</span>{' '}<span className="text-[#9CDCFE]">s</span><span className="text-gray-500">=</span><span className="text-[#9CDCFE]">document</span><span className="text-gray-500">.</span><span className="text-[#DCDCAA]">createElement</span><span className="text-gray-500">(</span><span className="text-[#CE9178]">'script'</span><span className="text-gray-500">);</span>{'\n'}
+                {'  '}<span className="text-[#9CDCFE]">s</span><span className="text-gray-500">.</span><span className="text-[#9CDCFE]">src</span><span className="text-gray-500">=</span><span className="text-[#CE9178]">'{loaderUrl}'</span><span className="text-gray-500">;</span>{'\n'}
+                {'  '}<span className="text-[#9CDCFE]">s</span><span className="text-gray-500">.</span><span className="text-[#DCDCAA]">setAttribute</span><span className="text-gray-500">(</span><span className="text-[#CE9178]">'data-key'</span><span className="text-gray-500">,</span><span className="text-[#CE9178]">'{bot.apiKey}'</span><span className="text-gray-500">);</span>{'\n'}
+                <span className="text-[#C586C0]">{'})();'}</span>{'\n'}
+                <span className="text-gray-500">&lt;/</span><span className="text-[#4EC9B0]">script</span><span className="text-gray-500">&gt;</span>
               </pre>
               <div className="flex justify-end">
                 <Button variant="outline" size="sm" onClick={() => copyText(embedCode, 'embed')}>

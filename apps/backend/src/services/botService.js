@@ -59,6 +59,11 @@ const update = async (botId, userId, updates) => {
   const { name, slug, description, theme, isActive, type, customInstructions, leadCapture, supportEmail } = updates;
   if (name) bot.name = name;
   if (slug !== undefined) {
+    if (slug && !/^[a-z0-9-]+$/.test(slug)) {
+      const err = new Error('Slug may only contain lowercase letters, numbers, and hyphens');
+      err.status = 400;
+      throw err;
+    }
     if (slug) {
       const existing = await Bot.findOne({ slug, _id: { $ne: botId } });
       if (existing) {

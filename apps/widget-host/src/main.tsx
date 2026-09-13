@@ -8,6 +8,7 @@ import './index.css';
 
 // Capture beforeinstallprompt as early as possible — it can fire before React
 // mounts, so a useEffect listener inside a component will miss it.
+// Chrome 124+ fires this AFTER the first user interaction (click/keypress).
 let _deferredInstallPrompt: Event | null = null;
 window.addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
@@ -15,6 +16,26 @@ window.addEventListener('beforeinstallprompt', (e) => {
 });
 export function getInstallPrompt() { return _deferredInstallPrompt; }
 export function clearInstallPrompt() { _deferredInstallPrompt = null; }
+
+// Wait for beforeinstallprompt to fire — useful when the user clicks "Install App"
+// before Chrome has fired the event (Chrome 124+ fires it after user interaction,
+// so the click itself may trigger it within milliseconds).
+export function waitForInstallPrompt(timeoutMs = 3000): Promise<Event | null> {
+  return new Promise((resolve) => {
+    if (_deferredInstallPrompt) { resolve(_deferredInstallPrompt); return; }
+    const handler = (e: Event) => {
+      e.preventDefault();
+      _deferredInstallPrompt = e;
+      clearTimeout(timer);
+      resolve(e);
+    };
+    window.addEventListener('beforeinstallprompt', handler, { once: true });
+    const timer = setTimeout(() => {
+      window.removeEventListener('beforeinstallprompt', handler);
+      resolve(null);
+    }, timeoutMs);
+  });
+}
 
 function Root() {
   // If there's a slug (from subdomain or ?slug= param), render the chat page.

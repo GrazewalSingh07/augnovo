@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import ReactMarkdown from 'react-markdown';
 import { getSlug } from './getSlug';
-import { getInstallPrompt, clearInstallPrompt } from './main';
+import { getInstallPrompt, clearInstallPrompt, waitForInstallPrompt } from './main';
 
 const API_URL = import.meta.env.VITE_API_URL || 'https://api.augnovo.com/api';
 
@@ -301,9 +301,9 @@ function LoginScreen({
           <h1 className="text-base font-semibold">{displayName}</h1>
           <p className="text-xs opacity-60">Sign in to continue</p>
         </div>
-        {(installPrompt || onShowIosPrompt) && (
+        {(installPrompt || onShowIosPrompt || onInstall) && (
           <button
-            onClick={installPrompt ? onInstall : onShowIosPrompt}
+            onClick={onInstall ?? onShowIosPrompt}
             className="flex items-center gap-1.5 bg-white/15 hover:bg-white/25 transition-colors rounded-full px-3 py-1.5 text-white text-xs font-medium shrink-0"
           >
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
@@ -432,10 +432,19 @@ export default function ChatPage() {
   }, []);
 
   const handleInstall = async () => {
-    if (!installPrompt) return;
-    // prompt() is synchronous in older Chrome (use userChoice), async in Chrome 119+
-    // (returns { userChoice: 'accepted' | 'dismissed' } directly).
-    const p = installPrompt as any;
+    // Chrome 124+ fires beforeinstallprompt after user interaction.
+    // The click on Install App IS that interaction — wait up to 3s for Chrome
+    // to fire the event, then show the native dialog directly.
+    let prompt = installPrompt;
+    if (!prompt) {
+      prompt = await waitForInstallPrompt(3000);
+    }
+    if (!prompt) {
+      // Truly no install available — show address-bar instructions
+      setShowIosPrompt(true);
+      return;
+    }
+    const p = prompt as any;
     const result = await p.prompt();
     const outcome = result?.userChoice ?? (await p.userChoice)?.outcome;
     if (outcome === 'accepted') setInstalled(true);
@@ -766,7 +775,7 @@ export default function ChatPage() {
           {/* Android + Desktop — trigger native prompt if available, else show address-bar instructions */}
           {!isIOS && !isStandalonePwa && !installed && (
             <button
-              onClick={installPrompt ? handleInstall : () => setShowIosPrompt(true)}
+              onClick={handleInstall}
               className="flex items-center gap-1.5 bg-white/15 hover:bg-white/25 transition-colors rounded-full px-3 py-1.5 text-white text-xs font-medium"
               title="Install app"
             >

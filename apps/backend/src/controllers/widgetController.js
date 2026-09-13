@@ -69,6 +69,10 @@ const getManifestBySlug = wrapController('widget', async (req, res) => {
           { src: iconUrl, sizes: '1254x1254', type: 'image/png', purpose: 'maskable' },
         ]
       : staticIcons,
+    screenshots: [
+      { src: `${staticBase}/screenshot-wide.png`, sizes: '1280x720', type: 'image/png', form_factor: 'wide', label: `${appName} on desktop` },
+      { src: `${staticBase}/screenshot-narrow.png`, sizes: '390x844', type: 'image/png', form_factor: 'narrow', label: `${appName} on mobile` },
+    ],
   };
 
   // Cross-origin CORS required — manifest is served from api.augnovo.com but

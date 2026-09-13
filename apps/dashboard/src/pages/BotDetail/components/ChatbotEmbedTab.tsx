@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { Copy, Check, Plus, Trash2, Bell, Smartphone } from 'lucide-react';
+import { Highlight, themes } from 'prism-react-renderer';
 import { useEntitlements } from '@/hooks/useEntitlements';
 import type { Bot } from '@/types/bot';
 import Button from '@/components/ui/Button';
@@ -430,16 +431,18 @@ function AccessControlSection({ bot }: { bot: Bot }) {
   );
 }
 
-type EmbedTab = 'html' | 'wordpress' | 'shopify' | 'react' | 'nextjs' | 'vue' | 'angular';
+type EmbedTab = 'html' | 'wordpress' | 'shopify' | 'react' | 'nextjs' | 'vue' | 'angular' | 'php' | 'other';
 
-const EMBED_TABS: { id: EmbedTab; label: string }[] = [
-  { id: 'html',      label: 'HTML' },
-  { id: 'wordpress', label: 'WordPress' },
-  { id: 'shopify',   label: 'Shopify' },
-  { id: 'react',     label: 'React' },
-  { id: 'nextjs',    label: 'Next.js' },
-  { id: 'vue',       label: 'Vue' },
-  { id: 'angular',   label: 'Angular' },
+const EMBED_TABS: { id: EmbedTab; label: string; lang: string }[] = [
+  { id: 'html',      label: 'HTML',      lang: 'html'       },
+  { id: 'wordpress', label: 'WordPress', lang: 'php'        },
+  { id: 'shopify',   label: 'Shopify',   lang: 'liquid'     },
+  { id: 'react',     label: 'React',     lang: 'jsx'        },
+  { id: 'nextjs',    label: 'Next.js',   lang: 'jsx'        },
+  { id: 'vue',       label: 'Vue',       lang: 'html'       },
+  { id: 'angular',   label: 'Angular',   lang: 'typescript' },
+  { id: 'php',       label: 'PHP',       lang: 'php'        },
+  { id: 'other',     label: 'Other',     lang: 'javascript' },
 ];
 
 function getEmbedSnippet(tab: EmbedTab, loaderUrl: string, apiKey: string): string {
@@ -575,6 +578,36 @@ export class AugnovoChatService implements OnDestroy {
 // In your AppComponent:
 // constructor(private chat: AugnovoChatService) {}
 // ngOnInit() { this.chat.load(); }`;
+
+    case 'php':
+      return `<?php
+// Paste into functions.php or a custom plugin
+
+add_action( 'wp_footer', function () { ?>
+<script>
+(function(){
+  if(document.getElementById('augnovo-loader'))return;
+  var s=document.createElement('script');
+  s.id='augnovo-loader';
+  s.src='${loaderUrl}';
+  s.setAttribute('data-key','${apiKey}');
+  (document.body||document.head).appendChild(s);
+})();
+</script>
+<?php }, 999 );`;
+
+    case 'other':
+      return `<!-- Universal snippet — paste just before </body> on any platform -->
+<script>
+(function(){
+  if(document.getElementById('augnovo-loader'))return;
+  var s=document.createElement('script');
+  s.id='augnovo-loader';
+  s.src='${loaderUrl}';
+  s.setAttribute('data-key','${apiKey}');
+  (document.body||document.head).appendChild(s);
+})();
+</script>`;
   }
 }
 
@@ -583,6 +616,7 @@ function EmbedCodeSection({ loaderUrl, apiKey, copied, copyText, embedCode }: {
   copyText: (text: string, key: string) => void; embedCode: string;
 }) {
   const [activeTab, setActiveTab] = useState<EmbedTab>('html');
+  const activeTabMeta = EMBED_TABS.find(t => t.id === activeTab)!;
   const snippet = getEmbedSnippet(activeTab, loaderUrl, apiKey);
 
   return (
@@ -612,10 +646,27 @@ function EmbedCodeSection({ loaderUrl, apiKey, copied, copyText, embedCode }: {
               </button>
             ))}
           </div>
-          {/* Code block */}
-          <pre className="bg-[#0a0a14] border border-[#252535] rounded-xl p-4 font-mono text-xs leading-relaxed mb-3 overflow-x-auto whitespace-pre text-gray-300">
-            {snippet}
-          </pre>
+
+          {/* Syntax-highlighted code block */}
+          <div className="rounded-xl overflow-hidden border border-[#252535] mb-3">
+            <Highlight theme={themes.vsDark} code={snippet} language={activeTabMeta.lang as any}>
+              {({ className, style, tokens, getLineProps, getTokenProps }) => (
+                <pre
+                  className={className}
+                  style={{ ...style, background: '#0a0a14', margin: 0, padding: '1rem', fontSize: '0.75rem', lineHeight: '1.6', overflowX: 'auto' }}
+                >
+                  {tokens.map((line, i) => (
+                    <div key={i} {...getLineProps({ line })}>
+                      {line.map((token, key) => (
+                        <span key={key} {...getTokenProps({ token })} />
+                      ))}
+                    </div>
+                  ))}
+                </pre>
+              )}
+            </Highlight>
+          </div>
+
           <div className="flex justify-end">
             <Button variant="outline" size="sm" onClick={() => copyText(snippet, 'embed')}>
               {copied === 'embed' ? <Check size={14} /> : <Copy size={14} />} Copy Code

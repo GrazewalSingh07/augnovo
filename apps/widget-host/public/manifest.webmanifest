@@ -1,19 +1,14 @@
 {
+  "id": "/",
   "name": "Chat",
   "short_name": "Chat",
-  "description": "AI Chat",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
   "theme_color": "#7C3AED",
   "background_color": "#1A1A2E",
-  "display": "standalone",
-  "orientation": "portrait",
-  "scope": "/",
-  "start_url": "/",
   "icons": [
-    { "src": "/icons/icon-192.png", "sizes": "1254x1254", "type": "image/png", "purpose": "any" },
-    { "src": "/icons/icon-512.png", "sizes": "1254x1254", "type": "image/png", "purpose": "maskable" }
-  ],
-  "screenshots": [
-    { "src": "/screenshot-wide.png", "sizes": "1280x720", "type": "image/png", "form_factor": "wide", "label": "Chat on desktop" },
-    { "src": "/screenshot-narrow.png", "sizes": "390x844", "type": "image/png", "form_factor": "narrow", "label": "Chat on mobile" }
+    { "src": "/icons/icon-192.png", "sizes": "1254x1254", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "1254x1254", "type": "image/png" }
   ]
 }

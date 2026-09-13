@@ -18,8 +18,8 @@ export class AppComponent implements OnInit {
 
   ngOnInit() {
     this.chat.load(
-      'https://YOUR-BOT.chat.augnovo.com/loader.js',
-      'YOUR_API_KEY',
+      'https://help-desk.chat.augnovo.com/loader.js',
+      'febeb284e7a121330202eac4abf62fdbe821b9494f5b5bb577e628f8714e09a6c8f398c6295cba231923553724e95dd7',
       // 'bottom-left',
       // '#6366f1',
     );

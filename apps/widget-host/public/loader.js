@@ -159,11 +159,9 @@
       applySize(iframe);
       positionBubble(position);
       btn.style.display = 'flex';
-      // Show bubble after 1.5s, auto-hide after 8s
-      setTimeout(function () {
-        showBubble();
-        setTimeout(hideBubble, 8000);
-      }, 1500);
+      // Show bubble immediately with the chat icon, auto-hide after 8s
+      showBubble();
+      setTimeout(hideBubble, 8000);
     }
   });
 

@@ -67,8 +67,8 @@ export default function CurrentPlanCard() {
   const periodStart = sub.currentPeriodStart ? new Date(sub.currentPeriodStart).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : null;
 
   const usage = [
-    { label: periodStart ? `AI Credits (since ${periodStart})` : 'AI Credits', used: tokensUsed > 0 ? fmtCreditCount(tokensUsed) : '0', total: creditLabel, percent: tokensPercent },
-    { label: 'Bots', used: String(botsUsed), total: botsLimit > 99999 ? 'Unlimited' : String(botsLimit), percent: botsPercent },
+    { key: 'credits', label: 'AI Credits', sublabel: periodStart ? `since ${periodStart}` : null, used: tokensUsed > 0 ? fmtCreditCount(tokensUsed) : '0', total: creditLabel, percent: tokensPercent },
+    { key: 'bots', label: 'Bots', sublabel: null, used: String(botsUsed), total: botsLimit > 99999 ? 'Unlimited' : String(botsLimit), percent: botsPercent },
   ];
   const defaultCard = methods[0];
 
@@ -148,11 +148,12 @@ export default function CurrentPlanCard() {
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 md:gap-4">
             {usage.map((item) => (
-              <div key={item.label} className={`bg-surface border rounded-xl p-4 ${item.label === 'AI Credits' && tokensPercent >= 90 ? 'border-yellow-500/40' : 'border-border'}`}>
-                <div className="flex items-center justify-between mb-3">
+              <div key={item.key} className={`bg-surface border rounded-xl p-4 ${item.key === 'credits' && tokensPercent >= 90 ? 'border-yellow-500/40' : 'border-border'}`}>
+                <div className="flex items-center justify-between mb-1">
                   <span className="text-muted text-xs font-medium">{item.label}</span>
                   <span className="text-muted text-xs">{item.used} / {item.total}</span>
                 </div>
+                {item.sublabel && <p className="text-dim text-[10px] mb-2">{item.sublabel}</p>}
                 <ProgressBar value={item.percent} max={100} />
               </div>
             ))}

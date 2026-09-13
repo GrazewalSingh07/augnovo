@@ -10,6 +10,19 @@ router.get('/', async (req, res) => {
   const { search, page = 1, limit = 25, plan } = req.query;
   const filter = search ? { $or: [{ name: new RegExp(search, 'i') }, { email: new RegExp(search, 'i') }] } : {};
 
+  // Resolve plan filter to a user ID set BEFORE paginating, so counts and pages are correct
+  if (plan) {
+    if (plan === 'free') {
+      const paidUserIds = await Subscription.find({ status: { $in: ['active', 'past_due'] } }).distinct('user');
+      filter._id = { $nin: paidUserIds };
+    } else {
+      const planDoc = await Plan.findOne({ slug: plan }).lean();
+      if (!planDoc) return res.json({ data: [], total: 0, page: 1, pages: 0 });
+      const matchingSubs = await Subscription.find({ plan: planDoc._id, status: { $in: ['active', 'past_due'] } }).distinct('user');
+      filter._id = { $in: matchingSubs };
+    }
+  }
+
   const [users, total] = await Promise.all([
     User.find(filter).select('-password').sort({ createdAt: -1 }).skip((page - 1) * limit).limit(Number(limit)).lean(),
     User.countDocuments(filter),
@@ -25,20 +38,11 @@ router.get('/', async (req, res) => {
   const botMap = Object.fromEntries(botCounts.map(b => [b._id.toString(), b.count]));
   const subMap = Object.fromEntries(subs.map(s => [s.user.toString(), s]));
 
-  let data = users.map(u => ({
+  const data = users.map(u => ({
     ...u,
     botCount: botMap[u._id.toString()] || 0,
     subscription: subMap[u._id.toString()] || null,
   }));
-
-  // Filter by plan slug after joining (free = no active sub)
-  if (plan) {
-    if (plan === 'free') {
-      data = data.filter(u => !u.subscription);
-    } else {
-      data = data.filter(u => u.subscription?.plan?.slug === plan);
-    }
-  }
 
   res.json({ data, total, page: Number(page), pages: Math.ceil(total / limit) });
 });

@@ -63,12 +63,13 @@ export default function CurrentPlanCard() {
     ? `${fmtCreditCount(tokensLimit)} (${fmtCreditCount(planCredits)} + ${fmtCreditCount(bonusCredits)} bonus)`
     : tokensLimit > 0 && tokensLimit < 999999 ? fmtCreditCount(tokensLimit) : 'Unlimited';
 
+  const renewDate = sub.currentPeriodEnd ? new Date(sub.currentPeriodEnd).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) : null;
+  const periodStart = sub.currentPeriodStart ? new Date(sub.currentPeriodStart).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : null;
+
   const usage = [
-    { label: 'AI Credits', used: tokensUsed > 0 ? fmtCreditCount(tokensUsed) : '0', total: creditLabel, percent: tokensPercent },
+    { label: periodStart ? `AI Credits (since ${periodStart})` : 'AI Credits', used: tokensUsed > 0 ? fmtCreditCount(tokensUsed) : '0', total: creditLabel, percent: tokensPercent },
     { label: 'Bots', used: String(botsUsed), total: botsLimit > 99999 ? 'Unlimited' : String(botsLimit), percent: botsPercent },
   ];
-
-  const renewDate = sub.currentPeriodEnd ? new Date(sub.currentPeriodEnd).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) : null;
   const defaultCard = methods[0];
 
   const handleCancel = () => {

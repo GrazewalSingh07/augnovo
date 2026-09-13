@@ -9,5 +9,5 @@ export const STATS_CARDS = [
   { key: 'totalProjects' as const, label: 'Total Projects', icon: FolderKanban },
   { key: 'totalBots' as const, label: 'Total Chatbots', icon: MessageSquare },
   { key: 'totalConversations' as const, label: 'Total Conversations', icon: MessagesSquare },
-  { key: 'totalTokens' as const, label: 'Token Usage', icon: Database },
+  { key: 'totalTokens' as const, label: 'Tokens (All-time)', icon: Database },
 ];

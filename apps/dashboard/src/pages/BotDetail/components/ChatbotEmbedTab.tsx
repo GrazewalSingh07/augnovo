@@ -616,7 +616,7 @@ function EmbedCodeSection({ loaderUrl, apiKey, copied, copyText, embedCode }: {
   const [activeTab, setActiveTab] = useState<EmbedTab>('html');
   const [keyRevealed, setKeyRevealed] = useState(false);
   const activeTabMeta = EMBED_TABS.find(t => t.id === activeTab)!;
-  const snippet = getEmbedSnippet(activeTab, loaderUrl, apiKey);
+  const snippet = getEmbedSnippet(activeTab, loaderUrl, 'YOUR_API_KEY');
   const maskedKey = apiKey.slice(0, 8) + '•'.repeat(32) + apiKey.slice(-8);
 
   return (

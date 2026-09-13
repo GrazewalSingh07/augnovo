@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const auth = require('../middleware/auth');
+const { protect: auth } = require('../middleware/auth');
 const { User, Subscription } = require('@augnovo/db');
 const { sendEmail } = require('../utils/email');
 

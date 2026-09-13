@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import json
 import logging
 import shutil
@@ -23,9 +24,82 @@ def get_client(bot_id: str) -> PageIndexClient:
     return _clients[bot_id]
 
 
+MIN_CHARS_PER_PAGE = 80  # below this we consider a page "image-only"
+
+
+def _is_image_heavy_pdf(file_path: str) -> bool:
+    """Return True if the PDF has very little extractable text (canvas/design PDF)."""
+    try:
+        import pymupdf
+        doc = pymupdf.open(file_path)
+        if not doc.page_count:
+            return False
+        total_chars = sum(len(page.get_text().strip()) for page in doc)
+        avg = total_chars / doc.page_count
+        return avg < MIN_CHARS_PER_PAGE
+    except Exception:
+        return False
+
+
+async def _pdf_to_markdown_via_vision(file_path: str, filename: str) -> str:
+    """
+    Render each page of an image-heavy PDF to a PNG and ask the LLM to
+    transcribe it. Returns a single markdown string ready for indexing.
+    """
+    import pymupdf
+    import litellm
+
+    doc = pymupdf.open(file_path)
+    md_parts = [f"# {Path(filename).stem}\n"]
+
+    for i, page in enumerate(doc):
+        mat = pymupdf.Matrix(2.0, 2.0)  # 2× zoom for clarity
+        pix = page.get_pixmap(matrix=mat)
+        img_bytes = pix.tobytes("png")
+        b64 = base64.b64encode(img_bytes).decode()
+
+        prompt = (
+            "You are transcribing a page from a PDF document. "
+            "Extract ALL text content visible on this page and format it as clean Markdown. "
+            "Preserve headings, bullet points, tables, and paragraph structure. "
+            "Do not add commentary — output only the transcribed content."
+        )
+        try:
+            resp = await asyncio.get_event_loop().run_in_executor(None, lambda: litellm.completion(
+                model=INDEXING_MODEL,
+                messages=[{
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": prompt},
+                        {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{b64}"}},
+                    ],
+                }],
+                max_tokens=2048,
+            ))
+            page_md = resp.choices[0].message.content or ""
+        except Exception as e:
+            logger.warning(f"Vision extraction failed for page {i+1}: {e}")
+            page_md = f"*[Page {i+1}: could not extract text]*"
+
+        md_parts.append(f"\n## Page {i + 1}\n\n{page_md.strip()}\n")
+
+    return "\n".join(md_parts)
+
+
 async def index_document(bot_id: str, file_path: str, filename: str) -> dict:
     """Index a document with PageIndex, then store in ConDB and compile to KB."""
     import litellm
+
+    # For image-heavy PDFs (design proposals, canvas-based docs) PyMuPDF still
+    # returns near-empty text. Fall back to vision extraction → index as markdown.
+    if file_path.lower().endswith(".pdf") and _is_image_heavy_pdf(file_path):
+        logger.info(f"Image-heavy PDF detected: {filename} — using vision extraction")
+        md_text = await _pdf_to_markdown_via_vision(file_path, filename)
+        md_path = Path(file_path).with_suffix(".md")
+        md_path.write_text(md_text, encoding="utf-8")
+        logger.info(f"Vision-extracted markdown saved to {md_path}")
+        file_path = str(md_path)
+        filename = md_path.name
 
     # Track tokens used during indexing via litellm callback
     index_tokens = {"input": 0, "output": 0, "calls": 0}

@@ -22,9 +22,26 @@
   var CLOSE_ICON = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>';
   var welcomeMessage = script.getAttribute('data-message') || 'Hi! How can I help you today?';
 
-  var CHAT_W = 390;   // px — chat panel width
-  var CHAT_H = 620;   // px — chat panel height
+  var CHAT_W = 390;   // px — max chat panel width
+  var CHAT_H = 620;   // px — max chat panel height
   var MARGIN = 24;    // px — distance from screen edge
+
+  // Responsive dimensions — clamp to viewport so widget never overflows on mobile
+  function calcDimensions() {
+    var vw = window.innerWidth;
+    var vh = window.innerHeight;
+    return {
+      w: Math.min(CHAT_W, vw - MARGIN * 2),
+      // leave room for the launcher button (56px) + gap + margin at the bottom
+      h: Math.min(CHAT_H, vh - MARGIN - 90),
+    };
+  }
+
+  function applySize(el) {
+    var d = calcDimensions();
+    el.style.width  = d.w + 'px';
+    el.style.height = d.h + 'px';
+  }
 
   // ── Position helpers ────────────────────────────────────────────────────────
   function applyPosition(el, pos) {
@@ -38,6 +55,7 @@
     else        el.style.right  = MARGIN + 'px';
     // Scale origin matches the button corner so the panel grows from the button
     el.style.transformOrigin = (isTop ? 'top' : 'bottom') + ' ' + (isLeft ? 'left' : 'right');
+    applySize(el);
   }
 
   // ── Launcher button ────────────────────────────────────────────────────────
@@ -63,10 +81,11 @@
   // Only covers the chat panel corner → parent page stays fully interactive.
   var iframe = document.createElement('iframe');
   iframe.src = host + '/embed';
+  var _initDim = calcDimensions();
   iframe.style.cssText = [
     'position:fixed',
     'bottom:' + MARGIN + 'px', 'right:' + MARGIN + 'px',
-    'width:' + CHAT_W + 'px', 'height:' + CHAT_H + 'px',
+    'width:' + _initDim.w + 'px', 'height:' + _initDim.h + 'px',
     'border:none', 'z-index:2147483647',
     'background:transparent', 'pointer-events:none',
     'border-radius:16px', 'overflow:hidden',
@@ -198,4 +217,11 @@
   }
   if (document.body) { mount(); }
   else { document.addEventListener('DOMContentLoaded', mount); }
+
+  // Recalculate iframe size on resize / orientation change
+  var resizeTimer;
+  window.addEventListener('resize', function () {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(function () { applySize(iframe); }, 100);
+  });
 })();

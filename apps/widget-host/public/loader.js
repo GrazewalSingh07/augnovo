@@ -55,7 +55,6 @@
     else        el.style.right  = MARGIN + 'px';
     // Scale origin matches the button corner so the panel grows from the button
     el.style.transformOrigin = (isTop ? 'top' : 'bottom') + ' ' + (isLeft ? 'left' : 'right');
-    applySize(el);
   }
 
   // ── Launcher button ────────────────────────────────────────────────────────
@@ -145,6 +144,7 @@
       }
       applyPosition(btn, position);
       applyPosition(iframe, position);
+      applySize(iframe);
       positionBubble(position);
       btn.style.display = 'flex';
       // Show bubble after 1.5s, auto-hide after 8s
@@ -214,6 +214,7 @@
     document.body.appendChild(btn);
     document.body.appendChild(bubble);
     applyPosition(iframe, position);
+    applySize(iframe);
   }
   if (document.body) { mount(); }
   else { document.addEventListener('DOMContentLoaded', mount); }

@@ -160,6 +160,14 @@ export default function EmbedPage() {
     };
 
     window.addEventListener('message', handler);
+
+    // Signal to the parent page that React has mounted and we're ready to
+    // receive augnovo:init. Fixes race condition on Safari where iframe.onload
+    // fires before React's useEffect, causing the init message to be dropped.
+    if (window.parent !== window) {
+      window.parent.postMessage({ type: 'augnovo:ready' }, '*');
+    }
+
     return () => window.removeEventListener('message', handler);
   }, []);
 

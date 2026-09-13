@@ -97,14 +97,21 @@
   var isOpen = false;
   var ready  = false;
 
-  iframe.onload = function () {
-    ready = true;
+  function sendInit() {
     var navEntry = performance.getEntriesByType('navigation')[0];
     var isRefresh = navEntry && navEntry.type === 'reload';
     iframe.contentWindow.postMessage(
       { type: 'augnovo:init', key: key, origin: parentOrigin, position: position, isRefresh: isRefresh },
       host
     );
+  }
+
+  // onload fires when the HTML shell parses, but React may not have mounted yet
+  // (consistently on Safari). We send optimistically here, but the real trigger
+  // is augnovo:ready below which fires after React's useEffect runs.
+  iframe.onload = function () {
+    ready = true;
+    sendInit();
   };
 
   // ── Open / close ───────────────────────────────────────────────────────────
@@ -134,7 +141,12 @@
   // ── Messages from iframe ───────────────────────────────────────────────────
   window.addEventListener('message', function (e) {
     if (!e.data) return;
-    if (e.data.type === 'augnovo:closed') {
+    if (e.data.type === 'augnovo:ready') {
+      // EmbedPage signals React has mounted and the message listener is live.
+      // Resend init — this is the reliable path on Safari.
+      ready = true;
+      sendInit();
+    } else if (e.data.type === 'augnovo:closed') {
       closeChat();
     } else if (e.data.type === 'augnovo:config') {
       position = e.data.position || position;

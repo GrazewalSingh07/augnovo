@@ -2,6 +2,9 @@ const jwt = require('jsonwebtoken');
 const { User, Plan, Subscription } = require('@augnovo/db');
 const { JWT_SECRET } = require('../config');
 const otpService = require('./otpService');
+const { sendEmail } = require('../utils/email');
+
+const ADMIN_EMAIL = 'augnovo.com@gmail.com';
 
 const DEFAULT_EXPIRY = '30d';
 const REMEMBERED_EXPIRY = '90d';
@@ -48,6 +51,16 @@ const register = async ({ name, email, phone, password, otp }) => {
   if (freePlan) {
     await Subscription.create({ user: user._id, plan: freePlan._id, status: 'active' });
   }
+
+  // Notify admin of new signup — fire and forget
+  sendEmail({
+    to: ADMIN_EMAIL,
+    subject: `🎉 New user signed up — ${user.name}`,
+    html: `<p><strong>${user.name}</strong> just created an Augnovo account.</p>
+           <p>Email: ${user.email}</p>
+           ${user.phone ? `<p>Phone: ${user.phone}</p>` : ''}
+           <p>Time: ${new Date().toUTCString()}</p>`,
+  }).catch(() => {});
 
   return {
     token: signToken(user._id),

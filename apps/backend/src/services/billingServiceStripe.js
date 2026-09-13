@@ -1,8 +1,10 @@
 const Stripe = require('stripe');
 const { Plan, Subscription, Payment, User, Bot, Message } = require('@augnovo/db');
 const { STRIPE_SECRET_KEY, DASHBOARD_URL } = require('../config');
+const { sendEmail } = require('../utils/email');
 
 const stripe = STRIPE_SECRET_KEY ? new Stripe(STRIPE_SECRET_KEY) : null;
+const ADMIN_EMAIL = 'augnovo.com@gmail.com';
 
 const getPlans = async () => {
   return Plan.find({ isActive: true }).sort({ sortOrder: 1 }).lean();
@@ -309,6 +311,20 @@ const handleSubscriptionUpdated = async (subscription) => {
         customerId: subscription.customer,
       },
     });
+
+    // Notify admin of new plan purchase/upgrade
+    const [user, plan] = await Promise.all([
+      User.findById(userId).select('name email').lean(),
+      Plan.findById(planId).select('name').lean(),
+    ]);
+    sendEmail({
+      to: ADMIN_EMAIL,
+      subject: `💰 New plan purchase — ${plan?.name || planId}`,
+      html: `<p><strong>${user?.name || 'Unknown'}</strong> just subscribed to <strong>${plan?.name || planId}</strong>.</p>
+             <p>Email: ${user?.email || userId}</p>
+             <p>Stripe subscription: ${subscription.id}</p>
+             <p>Time: ${new Date().toUTCString()}</p>`,
+    }).catch(() => {});
   }
 
   if (!sub) return;
@@ -325,10 +341,22 @@ const handleSubscriptionUpdated = async (subscription) => {
 };
 
 const handleSubscriptionDeleted = async (subscription) => {
-  await Subscription.findOneAndUpdate(
+  const sub = await Subscription.findOneAndUpdate(
     { 'stripe.subscriptionId': subscription.id },
     { status: 'cancelled', cancelledAt: new Date() },
-  );
+  ).populate('user', 'name email').populate('plan', 'name');
+
+  // Notify admin of cancellation
+  if (sub) {
+    sendEmail({
+      to: ADMIN_EMAIL,
+      subject: `❌ Subscription cancelled — ${sub.plan?.name || 'Unknown plan'}`,
+      html: `<p><strong>${sub.user?.name || 'Unknown'}</strong> cancelled their <strong>${sub.plan?.name || 'plan'}</strong> subscription.</p>
+             <p>Email: ${sub.user?.email || sub.user}</p>
+             <p>Stripe subscription: ${subscription.id}</p>
+             <p>Time: ${new Date().toUTCString()}</p>`,
+    }).catch(() => {});
+  }
 };
 
 const handlePaymentSucceeded = async (invoice) => {

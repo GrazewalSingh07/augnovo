@@ -430,6 +430,203 @@ function AccessControlSection({ bot }: { bot: Bot }) {
   );
 }
 
+type EmbedTab = 'html' | 'wordpress' | 'shopify' | 'react' | 'nextjs' | 'vue' | 'angular';
+
+const EMBED_TABS: { id: EmbedTab; label: string }[] = [
+  { id: 'html',      label: 'HTML' },
+  { id: 'wordpress', label: 'WordPress' },
+  { id: 'shopify',   label: 'Shopify' },
+  { id: 'react',     label: 'React' },
+  { id: 'nextjs',    label: 'Next.js' },
+  { id: 'vue',       label: 'Vue' },
+  { id: 'angular',   label: 'Angular' },
+];
+
+function getEmbedSnippet(tab: EmbedTab, loaderUrl: string, apiKey: string): string {
+  switch (tab) {
+    case 'html':
+      return `<script>
+(function(){
+  if(document.getElementById('augnovo-loader'))return;
+  var s=document.createElement('script');
+  s.id='augnovo-loader';
+  s.src='${loaderUrl}';
+  s.setAttribute('data-key','${apiKey}');
+  (document.body||document.head).appendChild(s);
+})();
+</script>`;
+
+    case 'wordpress':
+      return `// Paste into your child theme's functions.php
+
+add_action( 'wp_footer', function () {
+    echo '<script>
+(function(){
+  if(document.getElementById("augnovo-loader"))return;
+  var s=document.createElement("script");
+  s.id="augnovo-loader";
+  s.src="${loaderUrl}";
+  s.setAttribute("data-key","${apiKey}");
+  (document.body||document.head).appendChild(s);
+})();
+</script>';
+}, 999 );`;
+
+    case 'shopify':
+      return `{%- comment -%} Paste just before </body> in Layout/theme.liquid {%- endcomment -%}
+<script>
+(function(){
+  function load(){
+    if(document.getElementById('augnovo-loader'))return;
+    var s=document.createElement('script');
+    s.id='augnovo-loader';
+    s.src='${loaderUrl}';
+    s.async=true;
+    s.setAttribute('data-key','${apiKey}');
+    (document.body||document.head).appendChild(s);
+  }
+  document.readyState==='complete'?load():window.addEventListener('load',load);
+})();
+</script>`;
+
+    case 'react':
+      return `// AugnovoChat.jsx — add <AugnovoChat /> anywhere in your app (e.g. App.jsx)
+import { useEffect } from 'react';
+
+export default function AugnovoChat() {
+  useEffect(() => {
+    if (document.getElementById('augnovo-loader')) return;
+    const s = document.createElement('script');
+    s.id = 'augnovo-loader';
+    s.src = '${loaderUrl}';
+    s.setAttribute('data-key', '${apiKey}');
+    document.body.appendChild(s);
+    return () => {
+      document.getElementById('augnovo-loader')?.remove();
+      document.getElementById('__augnovo_launcher')?.remove();
+      document.getElementById('__augnovo_bubble')?.remove();
+    };
+  }, []);
+  return null;
+}`;
+
+    case 'nextjs':
+      return `// Add to app/layout.jsx (App Router) or pages/_app.jsx (Pages Router)
+import Script from 'next/script';
+
+export default function Layout({ children }) {
+  return (
+    <html><body>
+      {children}
+      <Script id="augnovo-loader" strategy="afterInteractive"
+        dangerouslySetInnerHTML={{ __html: \`(function(){
+  if(document.getElementById('augnovo-loader'))return;
+  var s=document.createElement('script');
+  s.id='augnovo-loader';
+  s.src='${loaderUrl}';
+  s.setAttribute('data-key','${apiKey}');
+  (document.body||document.head).appendChild(s);
+})()\` }} />
+    </body></html>
+  );
+}`;
+
+    case 'vue':
+      return `<!-- AugnovoChat.vue — add <AugnovoChat /> to your App.vue -->
+<script setup>
+import { onMounted, onBeforeUnmount } from 'vue';
+onMounted(() => {
+  if (document.getElementById('augnovo-loader')) return;
+  const s = document.createElement('script');
+  s.id = 'augnovo-loader';
+  s.src = '${loaderUrl}';
+  s.setAttribute('data-key', '${apiKey}');
+  document.body.appendChild(s);
+});
+onBeforeUnmount(() => {
+  document.getElementById('augnovo-loader')?.remove();
+  document.getElementById('__augnovo_launcher')?.remove();
+  document.getElementById('__augnovo_bubble')?.remove();
+});
+</script>
+<template><!-- renders nothing --></template>`;
+
+    case 'angular':
+      return `// augnovo-chat.service.ts
+import { Injectable, OnDestroy } from '@angular/core';
+
+@Injectable({ providedIn: 'root' })
+export class AugnovoChatService implements OnDestroy {
+  load() {
+    if (document.getElementById('augnovo-loader')) return;
+    const s = document.createElement('script');
+    s.id = 'augnovo-loader';
+    s.src = '${loaderUrl}';
+    s.setAttribute('data-key', '${apiKey}');
+    document.body.appendChild(s);
+  }
+  ngOnDestroy() {
+    document.getElementById('augnovo-loader')?.remove();
+    document.getElementById('__augnovo_launcher')?.remove();
+    document.getElementById('__augnovo_bubble')?.remove();
+  }
+}
+
+// In your AppComponent:
+// constructor(private chat: AugnovoChatService) {}
+// ngOnInit() { this.chat.load(); }`;
+  }
+}
+
+function EmbedCodeSection({ loaderUrl, apiKey, copied, copyText, embedCode }: {
+  loaderUrl: string; apiKey: string; copied: string | null;
+  copyText: (text: string, key: string) => void; embedCode: string;
+}) {
+  const [activeTab, setActiveTab] = useState<EmbedTab>('html');
+  const snippet = getEmbedSnippet(activeTab, loaderUrl, apiKey);
+
+  return (
+    <div className="bg-card border border-border rounded-xl p-4 md:p-6">
+      <div className="flex flex-col md:flex-row gap-4 md:gap-8">
+        <div className="md:w-64 md:shrink-0 pt-2">
+          <div className="flex items-center gap-2 mb-1">
+            <div className="w-5 h-5 rounded-full bg-green-500/20 flex items-center justify-center text-[10px] text-green-400 font-bold">2</div>
+            <h3 className="text-white text-sm font-semibold">Embed on Your Website</h3>
+          </div>
+          <p className="text-muted text-xs leading-relaxed">Select your platform and paste the snippet into your site.</p>
+        </div>
+        <div className="flex-1 min-w-0">
+          {/* Framework tabs */}
+          <div className="flex flex-wrap gap-1 mb-3">
+            {EMBED_TABS.map(t => (
+              <button
+                key={t.id}
+                onClick={() => setActiveTab(t.id)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                  activeTab === t.id
+                    ? 'bg-accent/20 text-accent border border-accent/40'
+                    : 'text-muted hover:text-white hover:bg-white/5 border border-transparent'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+          {/* Code block */}
+          <pre className="bg-[#0a0a14] border border-[#252535] rounded-xl p-4 font-mono text-xs leading-relaxed mb-3 overflow-x-auto whitespace-pre text-gray-300">
+            {snippet}
+          </pre>
+          <div className="flex justify-end">
+            <Button variant="outline" size="sm" onClick={() => copyText(snippet, 'embed')}>
+              {copied === 'embed' ? <Check size={14} /> : <Copy size={14} />} Copy Code
+            </Button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
   const isPwa = bot.deploymentMode === 'pwa';
   const [copied, setCopied] = useState<string | null>(null);
@@ -702,33 +899,7 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
           </div>
         </div>
       ) : (
-        <div className="bg-card border border-border rounded-xl p-4 md:p-6">
-          <div className="flex flex-col md:flex-row gap-4 md:gap-8">
-            <div className="md:w-64 md:shrink-0 pt-2">
-              <div className="flex items-center gap-2 mb-1">
-                <div className="w-5 h-5 rounded-full bg-green-500/20 flex items-center justify-center text-[10px] text-green-400 font-bold">2</div>
-                <h3 className="text-white text-sm font-semibold">Embed on Your Website</h3>
-              </div>
-              <p className="text-muted text-xs leading-relaxed">Copy and paste the code below into your website.</p>
-            </div>
-            <div className="flex-1 min-w-0">
-              <pre className="bg-[#0a0a14] border border-[#252535] rounded-xl p-4 md:p-6 font-mono text-xs leading-relaxed mb-4 overflow-x-auto whitespace-pre">
-                <span className="text-gray-500">&lt;</span><span className="text-[#4EC9B0]">script</span><span className="text-gray-500">&gt;</span>{'\n'}
-                <span className="text-[#C586C0]">{'(function(){'}</span>{'\n'}
-                {'  '}<span className="text-[#569CD6]">var</span>{' '}<span className="text-[#9CDCFE]">s</span><span className="text-gray-500">=</span><span className="text-[#9CDCFE]">document</span><span className="text-gray-500">.</span><span className="text-[#DCDCAA]">createElement</span><span className="text-gray-500">(</span><span className="text-[#CE9178]">'script'</span><span className="text-gray-500">);</span>{'\n'}
-                {'  '}<span className="text-[#9CDCFE]">s</span><span className="text-gray-500">.</span><span className="text-[#9CDCFE]">src</span><span className="text-gray-500">=</span><span className="text-[#CE9178]">'{loaderUrl}'</span><span className="text-gray-500">;</span>{'\n'}
-                {'  '}<span className="text-[#9CDCFE]">s</span><span className="text-gray-500">.</span><span className="text-[#DCDCAA]">setAttribute</span><span className="text-gray-500">(</span><span className="text-[#CE9178]">'data-key'</span><span className="text-gray-500">,</span><span className="text-[#CE9178]">'{bot.apiKey}'</span><span className="text-gray-500">);</span>{'\n'}
-                <span className="text-[#C586C0]">{'})();'}</span>{'\n'}
-                <span className="text-gray-500">&lt;/</span><span className="text-[#4EC9B0]">script</span><span className="text-gray-500">&gt;</span>
-              </pre>
-              <div className="flex justify-end">
-                <Button variant="outline" size="sm" onClick={() => copyText(embedCode, 'embed')}>
-                  {copied === 'embed' ? <Check size={14} /> : <Copy size={14} />} Copy Code
-                </Button>
-              </div>
-            </div>
-          </div>
-        </div>
+        <EmbedCodeSection loaderUrl={loaderUrl} apiKey={bot.apiKey} copied={copied} copyText={copyText} embedCode={embedCode} />
       )}
 
       {/* Chat Page URL */}

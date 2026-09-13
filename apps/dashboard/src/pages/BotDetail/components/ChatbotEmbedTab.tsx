@@ -86,6 +86,11 @@ function AuthorizedDomains({ bot }: { bot: Bot }) {
   const saveDomain = async () => {
     const d = domain.trim().toLowerCase();
     if (d === existing) return;
+    if (d && (d.startsWith('file://') || d.startsWith('http') || d.includes('/') || d.includes(' '))) {
+      toast('Enter just the domain name, e.g. yoursite.com — no http:// or file://', 'error');
+      setDomain(existing);
+      return;
+    }
     setSaving(true);
     try {
       if (existingId) await api.delete(`/bots/${bot._id}/domains/${existingId}`);

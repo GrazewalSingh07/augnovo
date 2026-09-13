@@ -89,11 +89,16 @@ export default function EmbedPage() {
   const [isOpen, setIsOpen] = useState(false);
   const [position, setPosition] = useState('bottom-right');
   const [sessionId] = useState(() => {
-    const stored = sessionStorage.getItem('augnovo:sessionId');
-    if (stored) return stored;
-    const id = `s_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-    sessionStorage.setItem('augnovo:sessionId', id);
-    return id;
+    try {
+      const stored = sessionStorage.getItem('augnovo:sessionId');
+      if (stored) return stored;
+      const id = `s_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      sessionStorage.setItem('augnovo:sessionId', id);
+      return id;
+    } catch {
+      // Safari blocks sessionStorage in cross-origin iframes with ITP enabled
+      return `s_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    }
   });
   const [messages, setMessages] = useState<ChatMessage[]>(() => {
     try {

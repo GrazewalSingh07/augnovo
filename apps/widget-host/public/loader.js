@@ -161,7 +161,7 @@
   bubble.style.cssText = [
     'position:fixed',
     'z-index:2147483646',
-    'max-width:220px',
+    'max-width:240px',
     'background:#1e1e2e',
     'color:#fff',
     'font-family:system-ui,-apple-system,sans-serif',
@@ -175,13 +175,20 @@
     'transform:translateY(8px) scale(0.95)',
     'transition:opacity 0.3s ease, transform 0.3s ease',
     'pointer-events:none',
+    'display:flex',
+    'align-items:flex-start',
+    'gap:8px',
   ].join(';');
-  bubble.textContent = welcomeMessage;
 
-  // small close × inside bubble
+  var bubbleText = document.createElement('span');
+  bubbleText.textContent = welcomeMessage;
+  bubbleText.style.cssText = 'flex:1;min-width:0;';
+  bubble.appendChild(bubbleText);
+
+  // small close × inside bubble — flex-shrink:0 keeps it on the same line always
   var bubbleClose = document.createElement('span');
   bubbleClose.textContent = '×';
-  bubbleClose.style.cssText = 'margin-left:8px;opacity:0.5;font-size:15px;vertical-align:middle;';
+  bubbleClose.style.cssText = 'flex-shrink:0;opacity:0.5;font-size:15px;line-height:1.4;';
   bubble.appendChild(bubbleClose);
 
   function showBubble() {

@@ -492,6 +492,7 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
     : 'https://chat.augnovo.com/loader.js';
   const embedCode = [
     `<script src="${loaderUrl}"`,
+    `  id="augnovo-loader"`,
     `  data-key="${bot.apiKey}"`,
     position !== 'bottom-right' ? `  data-position="${position}"` : null,
     primaryColor !== '#7C3AED' ? `  data-color="${primaryColor}"` : null,

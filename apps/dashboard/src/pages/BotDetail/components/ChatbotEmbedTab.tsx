@@ -479,16 +479,12 @@ add_action( 'wp_footer', function () {
       return `{%- comment -%} Paste just before </body> in Layout/theme.liquid {%- endcomment -%}
 <script>
 (function(){
-  function load(){
-    if(document.getElementById('augnovo-loader'))return;
-    var s=document.createElement('script');
-    s.id='augnovo-loader';
-    s.src='${loaderUrl}';
-    s.async=true;
-    s.setAttribute('data-key','${apiKey}');
-    (document.body||document.head).appendChild(s);
-  }
-  document.readyState==='complete'?load():window.addEventListener('load',load);
+  if(document.getElementById('augnovo-loader'))return;
+  var s=document.createElement('script');
+  s.id='augnovo-loader';
+  s.src='${loaderUrl}';
+  s.setAttribute('data-key','${apiKey}');
+  (document.body||document.head).appendChild(s);
 })();
 </script>`;
 

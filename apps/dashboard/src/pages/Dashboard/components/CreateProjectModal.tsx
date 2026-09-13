@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { sanitizeText } from '@/utils/sanitize';
 import { useNavigate } from 'react-router-dom';
 import Modal from '@/components/ui/Modal';
 import Input from '@/components/ui/Input';
@@ -36,7 +37,7 @@ export default function CreateProjectModal({ open, onClose }: CreateProjectModal
           label="PROJECT NAME"
           placeholder="e.g. Client Name"
           value={name}
-          onChange={(e) => setName(e.target.value)}
+          onChange={(e) => setName(sanitizeText(e.target.value).slice(0, 15))}
         />
         <Select
           label="INDUSTRY"

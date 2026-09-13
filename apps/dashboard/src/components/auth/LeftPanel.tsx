@@ -10,10 +10,10 @@ const TABS = [
 
 const TAB_CONTENT: Record<string, { icon: any; title: string; description: string }[]> = {
   integration: [
-    { icon: Code, title: 'One-Line Embed', description: 'Add a single script tag to any website — React, WordPress, HTML' },
-    { icon: Shield, title: 'Domain Whitelisting', description: 'Control exactly which websites can load your chatbot' },
+    { icon: Code, title: 'One-Line Embed', description: 'Paste one script tag — works on any website, framework, or CMS' },
     { icon: MessageSquare, title: 'Encrypted Auth Keys', description: 'Each bot gets a unique encrypted key — no credentials exposed' },
-    { icon: FileText, title: 'Custom Domains', description: 'Use your own domain for the hosted chat page' },
+    { icon: Zap, title: 'All Frameworks Supported', description: 'React, Vue, Angular, Next.js, WordPress, Shopify and more' },
+    { icon: Shield, title: 'Secure by Default', description: 'HTTPS only, API key protected, no data leaks between bots' },
   ],
   knowledge: [
     { icon: FileText, title: 'PDF & Document Upload', description: 'Upload PDFs, text files, and markdown — auto-indexed by AI' },

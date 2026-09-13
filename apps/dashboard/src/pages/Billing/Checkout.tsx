@@ -65,9 +65,9 @@ function MobilePlanCard({ plan, interval, price, currentPlan }: { plan: any; int
         </div>
       )}
       <div className="grid grid-cols-3 gap-2 mb-3">
-        <MetricCell value={plan.limits.bots > 9999 ? '∞' : plan.limits.bots} label="Bots" />
+        <MetricCell value={Math.min(plan.limits.bots, 1000)} label="Bots" />
         <MetricCell value={formatTokens(plan.limits.tokensPerMonth || 0)} label="Tokens/mo" />
-        <MetricCell value={plan.limits.knowledgeSources > 9999 ? '∞' : plan.limits.knowledgeSources} label="Sources" />
+        <MetricCell value={Math.min(plan.limits.knowledgeSources, 1000)} label="Sources" />
       </div>
       <div className="flex items-center gap-3 flex-wrap text-[11px] text-gray-500">
         <span className="inline-flex items-center gap-1"><Shield size={11} className="text-green-500" /> SSL</span>
@@ -267,7 +267,7 @@ export default function CheckoutPage() {
   const features = plan ? [
     { icon: Zap, text: `${(plan.limits.tokensPerMonth || 0).toLocaleString()} tokens/mo` },
     { icon: BarChart3, text: `${plan.limits.bots} bot${plan.limits.bots === 1 ? '' : 's'}` },
-    { icon: Shield, text: `${plan.limits.knowledgeSources > 9999 ? 'Unlimited' : plan.limits.knowledgeSources} knowledge sources` },
+    { icon: Shield, text: `${Math.min(plan.limits.knowledgeSources, 1000)} knowledge sources` },
     { icon: BarChart3, text: `${plan.features.analytics === 'advanced' ? 'Advanced' : 'Basic'} analytics` },
     ...(plan.features.prioritySupport ? [{ icon: Headphones, text: 'Priority support' }] : []),
     ...(plan.features.customBranding ? [{ icon: Check, text: 'Custom branding' }] : []),
@@ -325,9 +325,9 @@ export default function CheckoutPage() {
                   </div>
                 </div>
                 <div className="grid grid-cols-3 gap-3">
-                  <MetricCell value={plan.limits.bots > 9999 ? '∞' : plan.limits.bots} label="Bots" />
+                  <MetricCell value={Math.min(plan.limits.bots, 1000)} label="Bots" />
                   <MetricCell value={formatTokens(plan.limits.tokensPerMonth || 0)} label="Tokens/mo" />
-                  <MetricCell value={plan.limits.knowledgeSources > 9999 ? '∞' : plan.limits.knowledgeSources} label="Sources" />
+                  <MetricCell value={Math.min(plan.limits.knowledgeSources, 1000)} label="Sources" />
                 </div>
               </div>
             </div>

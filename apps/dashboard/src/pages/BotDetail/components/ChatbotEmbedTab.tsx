@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { Copy, Check, Plus, Trash2, Bell, Smartphone } from 'lucide-react';
 import { Highlight, themes } from 'prism-react-renderer';
+import { sanitizeText } from '@/utils/sanitize';
 import { useEntitlements } from '@/hooks/useEntitlements';
 import type { Bot } from '@/types/bot';
 import Button from '@/components/ui/Button';
@@ -815,11 +816,11 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-5 mb-6">
               <div className="flex flex-col gap-2">
                 <label className="text-white text-sm font-medium">Chatbot Name</label>
-                <input value={chatbotName} onChange={(e) => setChatbotName(e.target.value)} className="w-full bg-input-bg border border-input-border rounded-xl px-4 py-3 text-sm text-white outline-none focus:border-accent" />
+                <input value={chatbotName} maxLength={15} onChange={(e) => setChatbotName(sanitizeText(e.target.value).slice(0, 15))} className="w-full bg-input-bg border border-input-border rounded-xl px-4 py-3 text-sm text-white outline-none focus:border-accent" />
               </div>
               <div className="flex flex-col gap-2">
                 <label className="text-white text-sm font-medium">Welcome Message</label>
-                <textarea value={welcomeMessage} onChange={(e) => setWelcomeMessage(e.target.value)} rows={2} className="w-full bg-input-bg border border-input-border rounded-xl px-4 py-3 text-sm text-white outline-none focus:border-accent resize-none" />
+                <textarea value={welcomeMessage} maxLength={300} onChange={(e) => setWelcomeMessage(sanitizeText(e.target.value).slice(0, 300))} rows={2} className="w-full bg-input-bg border border-input-border rounded-xl px-4 py-3 text-sm text-white outline-none focus:border-accent resize-none" />
                 <p className="text-dim text-xs">Use <code className="text-accent">&#123;name&#125;</code> to insert the bot's display name (from your subdomain slug).</p>
               </div>
             </div>
@@ -956,7 +957,7 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
               <label className="text-muted text-xs font-medium mb-1.5 block">Subdomain Slug</label>
               <input
                 value={slug}
-                onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))}
+                onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 50))}
                 className="w-full bg-input-bg border border-input-border rounded-xl px-4 py-3 text-sm text-white outline-none focus:border-accent font-mono"
                 placeholder="e.g. support-bot"
               />
@@ -971,8 +972,8 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
               )}
             </div>
 
-            {/* Custom domain — PWA only + Business plan */}
-            {isPwa && can('customDomain') && (<>
+            {/* PHASE 2: Custom domain — disabled for phase 1 launch */}
+            {false && isPwa && can('customDomain') && (<>
             <div className="flex items-center gap-3">
               <div className="flex-1 h-px bg-border" />
               <span className="text-dim text-xs">or use your own domain</span>

@@ -5,6 +5,7 @@ import Input from '@/components/ui/Input';
 import Button from '@/components/ui/Button';
 import { useCreateBot } from '@/hooks/queries';
 import { BOT_TYPE_OPTIONS, type BotType } from '@/types/bot';
+import { sanitizeText } from '@/utils/sanitize';
 
 interface CreateBotModalProps {
   open: boolean;
@@ -46,7 +47,7 @@ export default function CreateBotModal({ open, onClose, projectId }: CreateBotMo
           <label className="text-muted text-sm font-medium mb-1.5 block">Bot Name *</label>
           <Input
             value={name}
-            onChange={(e) => { setName(e.target.value); setSlug(autoSlug(e.target.value)); }}
+            onChange={(e) => { const v = sanitizeText(e.target.value).slice(0, 15); setName(v); setSlug(autoSlug(v)); }}
             placeholder="e.g. Support Bot"
             required
           />
@@ -55,7 +56,7 @@ export default function CreateBotModal({ open, onClose, projectId }: CreateBotMo
           <label className="text-muted text-sm font-medium mb-1.5 block">Slug</label>
           <Input
             value={slug}
-            onChange={(e) => setSlug(autoSlug(e.target.value))}
+            onChange={(e) => setSlug(autoSlug(e.target.value).slice(0, 50))}
             placeholder="e.g. support-bot"
           />
           <p className="text-dim text-xs mt-1">Chat URL: {slug ? `chat.augnovo.com/${slug}` : '—'}</p>

@@ -437,10 +437,10 @@ const EMBED_TABS: { id: EmbedTab; label: string; lang: string }[] = [
   { id: 'html',      label: 'HTML',      lang: 'html'       },
   { id: 'wordpress', label: 'WordPress', lang: 'php'        },
   { id: 'shopify',   label: 'Shopify',   lang: 'liquid'     },
-  { id: 'react',     label: 'React',     lang: 'jsx'        },
+  { id: 'react',     label: 'React',     lang: 'html'       },
   { id: 'nextjs',    label: 'Next.js',   lang: 'jsx'        },
   { id: 'vue',       label: 'Vue',       lang: 'html'       },
-  { id: 'angular',   label: 'Angular',   lang: 'typescript' },
+  { id: 'angular',   label: 'Angular',   lang: 'html'       },
   { id: 'php',       label: 'PHP',       lang: 'php'        },
   { id: 'other',     label: 'Other',     lang: 'javascript' },
 ];
@@ -493,25 +493,17 @@ add_action( 'wp_footer', function () {
 </script>`;
 
     case 'react':
-      return `// AugnovoChat.jsx — add <AugnovoChat /> anywhere in your app (e.g. App.jsx)
-import { useEffect } from 'react';
-
-export default function AugnovoChat() {
-  useEffect(() => {
-    if (document.getElementById('augnovo-loader')) return;
-    const s = document.createElement('script');
-    s.id = 'augnovo-loader';
-    s.src = '${loaderUrl}';
-    s.setAttribute('data-key', '${apiKey}');
-    document.body.appendChild(s);
-    return () => {
-      document.getElementById('augnovo-loader')?.remove();
-      document.getElementById('__augnovo_launcher')?.remove();
-      document.getElementById('__augnovo_bubble')?.remove();
-    };
-  }, []);
-  return null;
-}`;
+      return `<!-- Paste into public/index.html just before </body> -->
+<script>
+(function(){
+  if(document.getElementById('augnovo-loader'))return;
+  var s=document.createElement('script');
+  s.id='augnovo-loader';
+  s.src='${loaderUrl}';
+  s.setAttribute('data-key','${apiKey}');
+  (document.body||document.head).appendChild(s);
+})();
+</script>`;
 
     case 'nextjs':
       return `// Add to app/layout.jsx (App Router) or pages/_app.jsx (Pages Router)
@@ -533,49 +525,30 @@ export default function Layout({ children }) {
 }`;
 
     case 'vue':
-      return `<!-- AugnovoChat.vue — add <AugnovoChat /> to your App.vue -->
-<script setup>
-import { onMounted, onBeforeUnmount } from 'vue';
-onMounted(() => {
-  if (document.getElementById('augnovo-loader')) return;
-  const s = document.createElement('script');
-  s.id = 'augnovo-loader';
-  s.src = '${loaderUrl}';
-  s.setAttribute('data-key', '${apiKey}');
-  document.body.appendChild(s);
-});
-onBeforeUnmount(() => {
-  document.getElementById('augnovo-loader')?.remove();
-  document.getElementById('__augnovo_launcher')?.remove();
-  document.getElementById('__augnovo_bubble')?.remove();
-});
-</script>
-<template><!-- renders nothing --></template>`;
+      return `<!-- Paste into index.html just before </body> -->
+<script>
+(function(){
+  if(document.getElementById('augnovo-loader'))return;
+  var s=document.createElement('script');
+  s.id='augnovo-loader';
+  s.src='${loaderUrl}';
+  s.setAttribute('data-key','${apiKey}');
+  (document.body||document.head).appendChild(s);
+})();
+</script>`;
 
     case 'angular':
-      return `// augnovo-chat.service.ts
-import { Injectable, OnDestroy } from '@angular/core';
-
-@Injectable({ providedIn: 'root' })
-export class AugnovoChatService implements OnDestroy {
-  load() {
-    if (document.getElementById('augnovo-loader')) return;
-    const s = document.createElement('script');
-    s.id = 'augnovo-loader';
-    s.src = '${loaderUrl}';
-    s.setAttribute('data-key', '${apiKey}');
-    document.body.appendChild(s);
-  }
-  ngOnDestroy() {
-    document.getElementById('augnovo-loader')?.remove();
-    document.getElementById('__augnovo_launcher')?.remove();
-    document.getElementById('__augnovo_bubble')?.remove();
-  }
-}
-
-// In your AppComponent:
-// constructor(private chat: AugnovoChatService) {}
-// ngOnInit() { this.chat.load(); }`;
+      return `<!-- Paste into src/index.html just before </body> -->
+<script>
+(function(){
+  if(document.getElementById('augnovo-loader'))return;
+  var s=document.createElement('script');
+  s.id='augnovo-loader';
+  s.src='${loaderUrl}';
+  s.setAttribute('data-key','${apiKey}');
+  (document.body||document.head).appendChild(s);
+})();
+</script>`;
 
     case 'php':
       return `<?php

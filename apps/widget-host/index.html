@@ -10,27 +10,8 @@
     <meta name="apple-mobile-web-app-title" content="Chat" />
     <link rel="icon" type="image/png" href="/logo.png" />
     <link rel="apple-touch-icon" href="/logo.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
     <title>Augnovo Chat</title>
-    <script>
-      // Dynamically inject <link rel="manifest"> so Chrome always fetches the
-      // correct URL. A static link in the HTML risks Chrome initiating the fetch
-      // before the script can swap the href — leading to the wrong (generic)
-      // manifest being read for PWA installability.
-      (function () {
-        var host = location.hostname;
-        var slug = host.split('.')[0];
-        var link = document.createElement('link');
-        link.rel = 'manifest';
-        link.crossOrigin = 'anonymous';
-        if (slug && slug !== 'localhost' && slug !== 'chat') {
-          var api = (typeof VITE_API_URL !== 'undefined' ? VITE_API_URL : 'https://api.augnovo.com/api');
-          link.href = api + '/widget/slug/' + slug + '/manifest.webmanifest';
-        } else {
-          link.href = '/manifest.webmanifest';
-        }
-        document.head.appendChild(link);
-      })();
-    </script>
   </head>
   <body>
     <div id="root"></div>

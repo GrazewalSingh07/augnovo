@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const auth = require('../middleware/auth');
 const { User, Subscription } = require('@augnovo/db');
-const { sendEmail } = require('../../../../backend/src/utils/email');
+const { sendEmail } = require('../utils/email');
 
 // POST /api/broadcast
 // Body: { subject, body, audience: 'all' | 'paid' | 'free' }

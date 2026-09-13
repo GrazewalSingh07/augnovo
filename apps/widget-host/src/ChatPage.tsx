@@ -437,31 +437,25 @@ export default function ChatPage() {
   }, []);
 
   const handleInstall = async () => {
-    // Chrome 124+ fires beforeinstallprompt after the first user interaction.
-    // The Install App click IS that interaction — wait briefly for Chrome to fire it.
-    let prompt = installPrompt;
-    if (!prompt) {
-      prompt = await waitForInstallPrompt(2500);
-    }
-    if (prompt) {
-      const p = prompt as any;
-      const result = await p.prompt();
-      const outcome = result?.userChoice ?? (await p.userChoice)?.outcome;
-      if (outcome === 'accepted') {
-        localStorage.setItem('pwa_installed', '1');
-        setInstalled(true);
-      }
+    if (installPrompt) {
+      // Native prompt available — one click install
+      const p = installPrompt as any;
+      try {
+        const result = await p.prompt();
+        const outcome = result?.userChoice ?? (await p.userChoice)?.outcome;
+        if (outcome === 'accepted') {
+          localStorage.setItem('pwa_installed', '1');
+          setInstalled(true);
+        }
+      } catch { /* prompt already used */ }
       setInstallPrompt(null);
       clearInstallPrompt();
+    } else if (isIOS) {
+      setShowIosPrompt(true);
     } else {
-      // Already installed or Chrome declined — open the three-dot menu path
-      // iOS Safari still needs the share sheet instructions
-      if (isIOS) {
-        setShowIosPrompt(true);
-      } else {
-        setInstallHint(true);
-        setTimeout(() => setInstallHint(false), 5000);
-      }
+      // Chrome cooldown on this profile — guide to Chrome menu immediately (no wait)
+      setInstallHint(true);
+      setTimeout(() => setInstallHint(false), 8000);
     }
   };
 
@@ -776,8 +770,11 @@ export default function ChatPage() {
   return (
     <div className="flex flex-col" style={{ height: 'var(--app-height, 100dvh)', backgroundColor: theme.backgroundColor, color: theme.textColor }}>
       {installHint && (
-        <div className="text-white text-xs text-center px-4 py-2 shrink-0" style={{ backgroundColor: 'rgba(255,255,255,0.15)' }}>
-          Already installed? Open from your taskbar or Dock. Or use Chrome menu ⋮ → <strong>Install app</strong>
+        <div className="text-white text-xs text-center px-4 py-2 shrink-0 flex items-center justify-center gap-2" style={{ backgroundColor: 'rgba(255,255,255,0.15)' }}>
+          <span>To install: Chrome menu</span>
+          <span className="font-bold">⋮</span>
+          <span>→ <strong>Install app</strong></span>
+          <button onClick={() => setInstallHint(false)} className="ml-2 opacity-60 hover:opacity-100">✕</button>
         </div>
       )}
       <div className="flex items-center gap-3 px-5 py-4 shrink-0" style={{ backgroundColor: theme.primaryColor }}>

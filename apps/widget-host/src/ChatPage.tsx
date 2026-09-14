@@ -92,37 +92,6 @@ function applyPWABranding(config: BotConfig, appName: string) {
     injectFavicon(DEFAULT_ICON);
   }
 
-  const defaultIcons = [
-    { src: DEFAULT_ICON, sizes: '192x192', type: 'image/png' },
-    { src: DEFAULT_ICON, sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
-  ];
-
-  const manifest = {
-    name: appName,
-    short_name: appName.length > 12 ? appName.slice(0, 12) : appName,
-    description: `${appName} AI Chat`,
-    theme_color: primaryColor,
-    background_color: config.theme.backgroundColor || '#1A1A2E',
-    display: 'standalone',
-    orientation: 'portrait',
-    scope: '/',
-    start_url: '/',
-    icons: iconUrl
-      ? [
-          { src: iconUrl, sizes: '192x192', type: 'image/png' },
-          { src: iconUrl, sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
-        ]
-      : defaultIcons,
-  };
-
-  // Persist to CacheStorage via SW — the primary manifest is now served
-  // server-side from the API (set in index.html inline script), so this
-  // is a belt-and-suspenders cache for offline / repeat visits.
-  if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.ready.then(reg => {
-      reg.active?.postMessage({ type: 'SET_MANIFEST', manifest });
-    });
-  }
 }
 
 function BotMessage({ content }: { content: string }) {

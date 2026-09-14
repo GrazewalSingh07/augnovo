@@ -67,8 +67,8 @@ const getManifestBySlug = wrapController('widget', async (req, res) => {
     start_url: `${chatOrigin}/`,
     icons: iconUrl
       ? [
-          { src: iconUrl, sizes: '1254x1254', type: 'image/png', purpose: 'any' },
-          { src: iconUrl, sizes: '1254x1254', type: 'image/png', purpose: 'maskable' },
+          { src: iconUrl, sizes: '512x512', type: 'image/png', purpose: 'any' },
+          { src: iconUrl, sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ]
       : staticIcons,
     screenshots: [

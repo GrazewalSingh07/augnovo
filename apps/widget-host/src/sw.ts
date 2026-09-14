@@ -9,7 +9,7 @@ self.addEventListener('install', () => self.skipWaiting());
 clientsClaim();
 cleanupOutdatedCaches();
 
-const MANIFEST_CACHE = 'pwa-manifest-v2';
+const MANIFEST_CACHE = 'pwa-manifest-v3';
 const API = 'https://api.augnovo.com/api';
 
 // Extract bot slug from a URL hostname (e.g. intarcs.chat.augnovo.com → intarcs)
@@ -28,8 +28,15 @@ self.addEventListener('fetch', (event: FetchEvent) => {
   if (new URL(event.request.url).pathname !== '/manifest.webmanifest') return;
 
   event.respondWith((async () => {
-    // Get slug from the referring page or the client URL
-    let slug = slugFromUrl(event.request.referrer);
+    // Primary: extract slug from the REQUEST URL's own hostname.
+    // The manifest is always fetched from slug.chat.augnovo.com/manifest.webmanifest
+    // so the hostname always contains the slug — even when Chrome's internal
+    // manifest fetch doesn't set a Referer header (which caused the fallback
+    // to the static generic manifest before this fix).
+    let slug = slugFromUrl(event.request.url);
+
+    // Fallbacks for dev/localhost where the URL doesn't have a subdomain slug
+    if (!slug) slug = slugFromUrl(event.request.referrer);
     if (!slug && event.clientId) {
       const client = await (self as any).clients.get(event.clientId);
       if (client) slug = slugFromUrl(client.url);
@@ -47,7 +54,7 @@ self.addEventListener('fetch', (event: FetchEvent) => {
         if (res.ok) {
           const text = await res.text();
           const response = new Response(text, {
-            headers: { 'Content-Type': 'application/manifest+json', 'Cache-Control': 'public, max-age=300' },
+            headers: { 'Content-Type': 'application/manifest+json', 'Cache-Control': 'public, max-age=300', 'Access-Control-Allow-Origin': '*' },
           });
           await cache.put(`/manifest/${slug}`, response.clone());
           return response;

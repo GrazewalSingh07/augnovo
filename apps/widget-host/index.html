@@ -10,7 +10,17 @@
     <meta name="apple-mobile-web-app-title" content="Chat" />
     <link rel="icon" type="image/png" href="/logo.png" />
     <link rel="apple-touch-icon" href="/logo.png" />
-    <link rel="manifest" href="/manifest.webmanifest" />
+    <link id="pwa-manifest" rel="manifest" href="/manifest.webmanifest" />
+    <script>
+      (function() {
+        var sub = location.hostname.split('.')[0];
+        if (sub && sub !== 'chat' && sub !== 'localhost' && sub !== '127') {
+          var el = document.getElementById('pwa-manifest');
+          el.setAttribute('crossorigin', 'anonymous');
+          el.href = 'https://api.augnovo.com/api/widget/slug/' + sub + '/manifest.webmanifest';
+        }
+      })();
+    </script>
     <title>Augnovo Chat</title>
   </head>
   <body>

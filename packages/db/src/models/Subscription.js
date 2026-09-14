@@ -19,6 +19,10 @@ const subscriptionSchema = new mongoose.Schema({
     customerId:     { type: String, default: null },
   },
 
+  // ── Attribution ───────────────────────────────────────────────────────────
+  couponUsed: { type: mongoose.Schema.Types.ObjectId, ref: 'Coupon', default: null },
+  offerUsed:  { type: mongoose.Schema.Types.ObjectId, ref: 'Offer',  default: null },
+
   interval:            { type: String, enum: ['monthly', 'yearly'], default: 'monthly' },
   currentPeriodStart:  { type: Date, default: Date.now },
   currentPeriodEnd:    { type: Date, default: null },

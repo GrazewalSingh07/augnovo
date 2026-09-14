@@ -1,5 +1,5 @@
 const Stripe = require('stripe');
-const { Plan, Subscription, Payment, User, Bot, Message } = require('@augnovo/db');
+const { Plan, Subscription, Payment, User, Bot, Message, Coupon, Offer } = require('@augnovo/db');
 const { STRIPE_SECRET_KEY, DASHBOARD_URL } = require('../config');
 const { sendEmail } = require('../utils/email');
 
@@ -58,7 +58,7 @@ const getSubscription = async (userId) => {
   };
 };
 
-const createCheckoutSession = async (userId, planId, interval = 'monthly') => {
+const createCheckoutSession = async (userId, planId, interval = 'monthly', couponDbId = null) => {
   if (!stripe) throw Object.assign(new Error('Stripe not configured'), { status: 500 });
 
   const user = await User.findById(userId);
@@ -121,8 +121,21 @@ const createCheckoutSession = async (userId, planId, interval = 'monthly') => {
     await activeSub.save();
   }
 
+  // Resolve Stripe coupon ID from our DB coupon if one was provided
+  let stripeCouponId = null;
+  let couponDoc = null;
+  if (couponDbId) {
+    couponDoc = await Coupon.findById(couponDbId);
+    if (couponDoc?.stripeCouponId) stripeCouponId = couponDoc.stripeCouponId;
+  }
+
+  // Find the currently active offer (for attribution tracking)
+  const now = new Date();
+  const activeOffer = await Offer.findOne({ isActive: true, startsAt: { $lte: now }, expiresAt: { $gt: now } })
+    .sort({ createdAt: -1 }).select('_id').lean();
+
   // Create new subscription — don't clear default payment method so saved cards show
-  const subscription = await stripe.subscriptions.create({
+  const stripeSubParams = {
     customer: customerId,
     items: [{ price: priceId }],
     payment_behavior: 'default_incomplete',
@@ -130,8 +143,16 @@ const createCheckoutSession = async (userId, planId, interval = 'monthly') => {
       save_default_payment_method: 'on_subscription',
     },
     expand: ['latest_invoice.payment_intent'],
-    metadata: { userId: userId.toString(), planId: planId.toString() },
-  });
+    metadata: {
+      userId: userId.toString(),
+      planId: planId.toString(),
+      couponDbId: couponDbId ? couponDbId.toString() : '',
+      offerDbId: activeOffer ? activeOffer._id.toString() : '',
+    },
+  };
+  if (stripeCouponId) stripeSubParams.coupon = stripeCouponId;
+
+  const subscription = await stripe.subscriptions.create(stripeSubParams);
 
   return {
     subscriptionId: subscription.id,
@@ -291,7 +312,7 @@ const handleWebhook = async (event) => {
 };
 
 const handleSubscriptionUpdated = async (subscription) => {
-  const { userId, planId } = subscription.metadata || {};
+  const { userId, planId, couponDbId, offerDbId } = subscription.metadata || {};
 
   // Find existing or create new DB subscription
   let sub = await Subscription.findOne({ 'stripe.subscriptionId': subscription.id });
@@ -310,12 +331,24 @@ const handleSubscriptionUpdated = async (subscription) => {
         subscriptionId: subscription.id,
         customerId: subscription.customer,
       },
+      couponUsed: couponDbId || null,
+      offerUsed:  offerDbId  || null,
     });
 
+    // Mark coupon as used (increment count + record user)
+    if (couponDbId) {
+      Coupon.findByIdAndUpdate(couponDbId, {
+        $inc: { usedCount: 1 },
+        $addToSet: { usedBy: userId },
+      }).catch(() => {});
+    }
+
     // Notify admin of new plan purchase/upgrade
-    const [user, plan] = await Promise.all([
+    const [user, plan, coupon, offer] = await Promise.all([
       User.findById(userId).select('name email').lean(),
       Plan.findById(planId).select('name').lean(),
+      couponDbId ? Coupon.findById(couponDbId).select('code').lean() : null,
+      offerDbId  ? Offer.findById(offerDbId).select('title').lean()  : null,
     ]);
     sendEmail({
       to: ADMIN_EMAIL,
@@ -323,6 +356,8 @@ const handleSubscriptionUpdated = async (subscription) => {
       html: `<p><strong>${user?.name || 'Unknown'}</strong> just subscribed to <strong>${plan?.name || planId}</strong>.</p>
              <p>Email: ${user?.email || userId}</p>
              <p>Stripe subscription: ${subscription.id}</p>
+             ${coupon ? `<p>Coupon used: <strong>${coupon.code}</strong></p>` : ''}
+             ${offer  ? `<p>Offer active: <strong>${offer.title}</strong></p>` : ''}
              <p>Time: ${new Date().toUTCString()}</p>`,
     }).catch(() => {});
   }

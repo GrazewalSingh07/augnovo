@@ -23,6 +23,9 @@ const couponSchema = new mongoose.Schema({
 
   // Track per-user usage to prevent double-dipping
   usedBy:      [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+
+  // Stripe sync — set when the coupon is pushed to Stripe
+  stripeCouponId: { type: String, default: null },
 }, { timestamps: true });
 
 couponSchema.index({ code: 1 });

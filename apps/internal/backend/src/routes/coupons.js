@@ -1,9 +1,40 @@
 const express = require('express');
+const Stripe = require('stripe');
 const { Coupon } = require('@augnovo/db');
 const { protect } = require('../middleware/auth');
 
 const router = express.Router();
 router.use(protect);
+
+// Stripe is optional — if not configured, coupons work as DB-only
+const stripe = process.env.STRIPE_SECRET_KEY ? new Stripe(process.env.STRIPE_SECRET_KEY) : null;
+
+async function syncToStripe(coupon) {
+  if (!stripe) return null;
+  try {
+    const params = {
+      id:       coupon.code,
+      name:     coupon.description || coupon.code,
+      duration: coupon.duration || 'once',
+    };
+    if (coupon.duration === 'repeating') params.duration_in_months = coupon.durationInMonths;
+    if (coupon.type === 'percentage') {
+      params.percent_off = coupon.value;
+    } else {
+      // Stripe uses smallest currency unit (pence)
+      params.amount_off = Math.round(coupon.value * 100);
+      params.currency = 'gbp';
+    }
+    if (coupon.expiresAt) params.redeem_by = Math.floor(new Date(coupon.expiresAt).getTime() / 1000);
+    if (coupon.maxUses) params.max_redemptions = coupon.maxUses;
+
+    const sc = await stripe.coupons.create(params);
+    return sc.id;
+  } catch (e) {
+    console.error('[stripe-coupon] sync failed:', e.message);
+    return null;
+  }
+}
 
 router.get('/', async (_req, res) => {
   const coupons = await Coupon.find().sort({ createdAt: -1 }).lean();
@@ -11,7 +42,7 @@ router.get('/', async (_req, res) => {
 });
 
 router.post('/', async (req, res) => {
-  const { code, description, type, value, maxUses, appliesTo, isActive, expiresAt } = req.body;
+  const { code, description, type, value, maxUses, appliesTo, isActive, expiresAt, duration, durationInMonths } = req.body;
   if (!code || !type || value === undefined) return res.status(400).json({ message: 'code, type, and value are required' });
   if (type === 'percentage' && (value <= 0 || value > 100)) return res.status(400).json({ message: 'Percentage must be 1–100' });
   if (type === 'fixed' && value <= 0) return res.status(400).json({ message: 'Fixed value must be > 0' });
@@ -23,7 +54,17 @@ router.post('/', async (req, res) => {
     appliesTo: appliesTo || [],
     isActive: isActive !== false,
     expiresAt: expiresAt || null,
+    duration: duration || 'once',
+    durationInMonths: durationInMonths || null,
   });
+
+  // Sync to Stripe in background — don't fail the request if Stripe is down
+  const stripeCouponId = await syncToStripe(coupon);
+  if (stripeCouponId) {
+    coupon.stripeCouponId = stripeCouponId;
+    await coupon.save();
+  }
+
   res.status(201).json(coupon);
 });
 
@@ -39,6 +80,10 @@ router.delete('/:id', async (req, res) => {
   if (coupon.isActive) {
     coupon.isActive = false;
     await coupon.save();
+    // Deactivate in Stripe too
+    if (stripe && coupon.stripeCouponId) {
+      stripe.coupons.del(coupon.stripeCouponId).catch(() => {});
+    }
     return res.json({ message: 'Coupon deactivated. Delete again to remove permanently.' });
   }
   await coupon.deleteOne();

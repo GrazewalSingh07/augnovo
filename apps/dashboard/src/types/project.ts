@@ -31,14 +31,24 @@ export interface DashboardStats {
 export interface CreateProjectPayload {
   name: string;
   clientName?: string;
+  contactName?: string;
+  contactEmail?: string;
   description?: string;
   industry?: string;
+  website?: string;
+  logoUrl?: string;
+  brief?: string;
 }
 
 export interface UpdateProjectPayload {
   name?: string;
   clientName?: string;
+  contactName?: string;
+  contactEmail?: string;
   description?: string;
   industry?: string;
+  website?: string;
+  logoUrl?: string;
+  brief?: string;
   status?: 'active' | 'inactive';
 }

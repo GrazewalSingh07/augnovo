@@ -1,0 +1,34 @@
+const bcrypt = require('bcryptjs');
+const { mongoose } = require('../connection');
+
+const clientAccountSchema = new mongoose.Schema({
+  email:    { type: String, required: true, unique: true, lowercase: true, trim: true },
+  name:     { type: String, trim: true, default: '' },
+  password: { type: String, default: null },  // null until they set it via invite
+
+  // Which projects this client can access
+  projects: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Project' }],
+
+  // Which Augnovo user invited them first
+  invitedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+
+  isActive:      { type: Boolean, default: true },
+  firstLoginAt:  { type: Date, default: null },
+  lastLoginAt:   { type: Date, default: null },
+}, { timestamps: true });
+
+clientAccountSchema.index({ email: 1 });
+clientAccountSchema.index({ projects: 1 });
+
+clientAccountSchema.methods.matchPassword = async function (entered) {
+  if (!this.password) return false;
+  return bcrypt.compare(entered, this.password);
+};
+
+clientAccountSchema.pre('save', async function (next) {
+  if (!this.isModified('password') || !this.password) return next();
+  this.password = await bcrypt.hash(this.password, 10);
+  next();
+});
+
+module.exports = mongoose.models.ClientAccount || mongoose.model('ClientAccount', clientAccountSchema);

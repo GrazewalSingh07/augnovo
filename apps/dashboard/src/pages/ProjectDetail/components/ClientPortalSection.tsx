@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Link2, Plus, Copy, Trash2, Check, ExternalLink, Lock } from 'lucide-react';
+import { Link2, Plus, Copy, Trash2, Check, ExternalLink, Lock, UserPlus, AlertCircle } from 'lucide-react';
 import api from '@/services/client';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
@@ -9,6 +9,12 @@ import Badge from '@/components/ui/Badge';
 import { useToast } from '@/components/ui/Toast';
 import { formatDate } from '@/utils/formatters';
 import { useEntitlements } from '@/hooks/useEntitlements';
+
+const STATUS_COLORS: Record<string, string> = {
+  open:        'bg-red-500/20 text-red-400',
+  in_progress: 'bg-yellow-500/20 text-yellow-400',
+  resolved:    'bg-green-500/20 text-green-400',
+};
 
 interface PortalLink {
   _id: string;
@@ -50,8 +56,41 @@ export default function ClientPortalSection({ projectId }: Props) {
       </div>
     );
   }
+  const [showInvite, setShowInvite] = useState(false);
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteName, setInviteName] = useState('');
+  const [inviteLoading, setInviteLoading] = useState(false);
+  const [activeTab, setActiveTab] = useState<'links' | 'issues'>('links');
+
   const queryClient = useQueryClient();
   const { toast, confirm } = useToast();
+
+  const handleInvite = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!inviteEmail.trim()) return;
+    setInviteLoading(true);
+    try {
+      await api.post('/client-auth/invite', { projectId, email: inviteEmail.trim(), name: inviteName.trim() });
+      toast('Invite sent — client will receive an email with access link', 'success');
+      setShowInvite(false); setInviteEmail(''); setInviteName('');
+    } catch (e: any) {
+      toast(e.response?.data?.message || 'Failed to send invite', 'error');
+    } finally {
+      setInviteLoading(false);
+    }
+  };
+
+  const { data: issues = [] } = useQuery({
+    queryKey: ['project-issues', projectId],
+    queryFn: () => api.get(`/portal/project/${projectId}/issues`).then(r => r.data),
+    enabled: activeTab === 'issues',
+  });
+
+  const updateIssue = useMutation({
+    mutationFn: ({ issueId, status, token }: { issueId: string; status: string; token: string }) =>
+      api.patch(`/portal/${token}/issues/${issueId}`, { status }).then(r => r.data),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['project-issues', projectId] }),
+  });
 
   const { data: links = [], isLoading } = useQuery<PortalLink[]>({
     queryKey: ['portal-links', projectId],
@@ -124,12 +163,59 @@ export default function ClientPortalSection({ projectId }: Props) {
 
   return (
     <div>
-      <div className="flex items-center gap-3 mb-5">
-        <h2 className="text-white text-lg font-bold">Client Portal</h2>
-        <div className="w-8 h-0.5 bg-accent rounded-full" />
+      <div className="flex items-center justify-between mb-5">
+        <div className="flex items-center gap-3">
+          <h2 className="text-white text-lg font-bold">Client Portal</h2>
+          <div className="w-8 h-0.5 bg-accent rounded-full" />
+        </div>
+        <Button size="sm" variant="outline" onClick={() => setShowInvite(true)}>
+          <UserPlus size={14} /> Invite Client
+        </Button>
       </div>
 
-      <div className="rounded-xl border border-border bg-card p-6">
+      {/* Tab switcher */}
+      <div className="flex gap-4 border-b border-border mb-5">
+        {(['links', 'issues'] as const).map(t => (
+          <button key={t} onClick={() => setActiveTab(t)}
+            className={`pb-2.5 text-sm font-medium border-b-2 transition-colors capitalize ${activeTab === t ? 'border-accent text-white' : 'border-transparent text-muted hover:text-white'}`}>
+            {t === 'links' ? 'Portal Links' : 'Client Issues'}
+          </button>
+        ))}
+      </div>
+
+      {activeTab === 'issues' && (
+        <div className="space-y-3">
+          {issues.length === 0 ? (
+            <div className="text-center py-10 border border-dashed border-border rounded-xl">
+              <AlertCircle size={22} className="mx-auto text-dim mb-2" />
+              <p className="text-muted text-sm">No issues raised by clients yet</p>
+            </div>
+          ) : issues.map((issue: any) => (
+            <div key={issue._id} className="flex items-start justify-between gap-4 bg-card border border-border rounded-xl p-4">
+              <div>
+                <p className="text-white text-sm font-medium">{issue.title}</p>
+                {issue.description && <p className="text-muted text-xs mt-1">{issue.description}</p>}
+                <div className="flex items-center gap-2 mt-2">
+                  <span className={`text-[10px] px-2 py-0.5 rounded-full capitalize ${STATUS_COLORS[issue.status]}`}>{issue.status.replace('_', ' ')}</span>
+                  <span className="text-dim text-xs">by {issue.raisedByName}</span>
+                  <span className="text-dim text-xs">{formatDate(issue.createdAt)}</span>
+                </div>
+              </div>
+              <select
+                value={issue.status}
+                onChange={e => updateIssue.mutate({ issueId: issue._id, status: e.target.value, token: links[0]?.token || '' })}
+                className="bg-surface border border-border rounded-lg text-white text-xs px-2 py-1.5 outline-none shrink-0"
+              >
+                <option value="open">Open</option>
+                <option value="in_progress">In Progress</option>
+                <option value="resolved">Resolved</option>
+              </select>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {activeTab === 'links' && <div className="rounded-xl border border-border bg-card p-6">
         <div className="flex items-start justify-between mb-5">
           <div>
             <div className="flex items-center gap-2 mb-1">
@@ -231,7 +317,23 @@ export default function ClientPortalSection({ projectId }: Props) {
             ))}
           </div>
         )}
-      </div>
+      </div>}
+
+      {/* Invite Client Modal */}
+      <Modal open={showInvite} onClose={() => { setShowInvite(false); setInviteEmail(''); setInviteName(''); }}
+        title="Invite Client" subtitle="Send your client a magic link to set up their portal access.">
+        <form onSubmit={handleInvite} className="flex flex-col gap-4 mt-2">
+          <Input label="Client Email *" type="email" placeholder="client@company.com" value={inviteEmail} onChange={e => setInviteEmail(e.target.value)} required />
+          <Input label="Client Name (optional)" placeholder="Jane Smith" value={inviteName} onChange={e => setInviteName(e.target.value)} />
+          <p className="text-muted text-xs -mt-1">
+            They'll receive an email to set their password and access the portal. You can invite multiple people.
+          </p>
+          <div className="flex justify-end gap-3 mt-2">
+            <Button variant="outline" type="button" onClick={() => setShowInvite(false)}>Cancel</Button>
+            <Button type="submit" loading={inviteLoading} disabled={!inviteEmail.trim()}>Send Invite</Button>
+          </div>
+        </form>
+      </Modal>
 
       {/* Create Portal Link Modal */}
       <Modal

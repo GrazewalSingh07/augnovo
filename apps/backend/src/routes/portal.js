@@ -1,7 +1,8 @@
 const express = require('express');
 const rateLimit = require('express-rate-limit');
-const { PortalLink, Project, Bot, BotAnalyticsSnapshot, Session, Lead } = require('@augnovo/db');
+const { PortalLink, Project, Bot, BotAnalyticsSnapshot, Session, Lead, PortalIssue, ClientAccount } = require('@augnovo/db');
 const { protect } = require('../middleware/auth');
+const { clientProtect } = require('../middleware/clientAuth');
 const { requireFeature } = require('../middleware/entitlements');
 
 const router = express.Router();
@@ -257,6 +258,70 @@ router.get('/:token/leads', async (req, res) => {
     fields: l.fields,
     createdAt: l.createdAt,
   })));
+});
+
+// ── Issues (client raises, owner manages) ────────────────────────────────────
+
+// GET /api/portal/:token/issues — list issues (owner or client)
+router.get('/:token/issues', async (req, res) => {
+  const result = await resolvePortalToken(req.params.token, res);
+  if (!result) return;
+  const issues = await PortalIssue.find({ project: result.project._id })
+    .sort({ createdAt: -1 }).lean();
+  res.json(issues);
+});
+
+// POST /api/portal/:token/issues — client raises an issue
+router.post('/:token/issues', clientProtect, async (req, res) => {
+  const { title, description, priority } = req.body;
+  if (!title?.trim()) return res.status(400).json({ message: 'Title is required' });
+
+  const link = await PortalLink.findOne({ token: req.params.token, isActive: true });
+  if (!link) return res.status(404).json({ message: 'Portal not found' });
+
+  // Verify client has access to this project
+  if (!req.client.projects.map(String).includes(String(link.project))) {
+    return res.status(403).json({ message: 'Access denied' });
+  }
+
+  const issue = await PortalIssue.create({
+    project: link.project,
+    clientAccount: req.client._id,
+    raisedByName: req.client.name || req.client.email,
+    title: title.trim(),
+    description: description || '',
+    priority: priority || 'medium',
+  });
+  res.status(201).json(issue);
+});
+
+// PATCH /api/portal/:token/issues/:issueId — owner updates status
+router.patch('/:token/issues/:issueId', protect, async (req, res) => {
+  const link = await PortalLink.findOne({ token: req.params.token });
+  if (!link) return res.status(404).json({ message: 'Portal not found' });
+
+  const project = await Project.findOne({ _id: link.project, owner: req.user._id });
+  if (!project) return res.status(403).json({ message: 'Access denied' });
+
+  const issue = await PortalIssue.findById(req.params.issueId);
+  if (!issue) return res.status(404).json({ message: 'Issue not found' });
+
+  if (req.body.status) {
+    issue.status = req.body.status;
+    if (req.body.status === 'resolved') issue.resolvedAt = new Date();
+  }
+  if (req.body.priority) issue.priority = req.body.priority;
+  await issue.save();
+  res.json(issue);
+});
+
+// GET /api/portal/project/:projectId/issues — owner lists all issues for a project
+router.get('/project/:projectId/issues', protect, async (req, res) => {
+  const project = await Project.findOne({ _id: req.params.projectId, owner: req.user._id });
+  if (!project) return res.status(403).json({ message: 'Access denied' });
+  const issues = await PortalIssue.find({ project: req.params.projectId })
+    .sort({ createdAt: -1 }).lean();
+  res.json(issues);
 });
 
 module.exports = router;

@@ -57,7 +57,8 @@ app.use('/api/analytics', require('./routes/analytics'));
 app.use('/api/exports',   require('./routes/exports'));
 app.use('/api/bots',      require('./routes/crawl'));
 app.use('/api/bots/:botId/gdpr', require('./routes/gdpr'));
-app.use('/api/portal',    require('./routes/portal'));
+app.use('/api/portal',      require('./routes/portal'));
+app.use('/api/client-auth', require('./routes/clientAuth'));
 app.use('/api/offers',    require('./routes/offers'));
 app.use('/api',           require('./routes/team'));
 

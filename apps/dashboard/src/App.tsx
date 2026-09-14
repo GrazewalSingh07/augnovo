@@ -1,5 +1,8 @@
 import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import PortalDashboard from '@/pages/Portal';
+import PortalLogin from '@/pages/Portal/Login';
+import PortalJoin from '@/pages/Portal/Join';
 import { useAuthStore } from '@/store/authStore';
 import Login from '@/pages/Login';
 import Register from '@/pages/Register';
@@ -54,6 +57,10 @@ export default function App() {
           <Route path="bots/:id"              element={<Wrap><BotDetail /></Wrap>} />
           <Route path="leads"                 element={<Wrap><Leads /></Wrap>} />
         </Route>
+        {/* Client portal — completely separate from main auth */}
+        <Route path="/portal/:token/login" element={<PortalLogin />} />
+        <Route path="/portal/:token/join"  element={<PortalJoin />} />
+        <Route path="/portal/:token"       element={<PortalDashboard />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>

@@ -11,14 +11,14 @@ type ActiveOffer = {
   title: string;
   description: string;
   couponCode: string;
-  discountType: 'percentage' | 'fixed' | '';
-  discountValue: number;
+  monthlyDiscount: number;
+  yearlyDiscount: number;
   appliesTo: string[];
 };
 
 function getOfferForPlan(offers: ActiveOffer[], planSlug: string) {
   return offers.find(o =>
-    o.discountType && o.discountValue > 0 &&
+    (o.monthlyDiscount > 0 || o.yearlyDiscount > 0) &&
     (o.appliesTo.length === 0 || o.appliesTo.includes(planSlug))
   ) ?? null;
 }
@@ -76,12 +76,12 @@ export default function AvailablePlans() {
           const selectedInterval = billing === 'annually' ? 'yearly' : 'monthly';
           const isCurrent = plan._id === currentPlanId && (plan.isFree || currentInterval === selectedInterval);
           const offer = plan.isFree || plan.isEnterprise ? null : getOfferForPlan(activeOffers, plan.slug);
-          let discountedPrice: number | null = null;
-          if (offer && !plan.isFree && !plan.isEnterprise) {
-            discountedPrice = offer.discountType === 'percentage'
-              ? Math.round(basePrice * (1 - offer.discountValue / 100))
-              : Math.max(0, basePrice - offer.discountValue);
-          }
+          const discountPct = offer
+            ? (billing === 'annually' ? offer.yearlyDiscount : offer.monthlyDiscount)
+            : 0;
+          const discountedPrice = discountPct > 0 && !plan.isFree && !plan.isEnterprise
+            ? Math.round(basePrice * (1 - discountPct / 100))
+            : null;
           return (
             <PlanCard
               key={plan._id}
@@ -105,7 +105,7 @@ export default function AvailablePlans() {
                 ...(plan.features?.slaGuarantee ? ['SLA guarantee'] : []),
               ]}
               interval={billing === 'annually' ? 'yearly' : 'monthly'}
-              offerLabel={offer?.couponCode ? `${offer.couponCode}` : undefined}
+              offerLabel={offer?.couponCode && discountPct > 0 ? `${offer.couponCode} — ${discountPct}% off` : undefined}
               discountedPrice={discountedPrice !== null ? `£${discountedPrice}` : undefined}
             />
           );

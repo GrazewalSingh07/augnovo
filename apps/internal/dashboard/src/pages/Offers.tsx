@@ -14,7 +14,7 @@ const STYLE_COLORS: Record<string, string> = {
 
 const EMPTY: any = {
   title: '', description: '', ctaText: 'Upgrade Now', ctaUrl: '/billing?scrollToPlans=1',
-  style: 'promo', couponCode: '', discountType: '', discountValue: '',
+  style: 'promo', couponCode: '', monthlyDiscount: '', yearlyDiscount: '',
   appliesTo: [], startsAt: '', expiresAt: '', isActive: true,
 };
 
@@ -46,7 +46,8 @@ export default function Offers() {
   const openNew  = () => setEditing({ ...EMPTY, appliesTo: [] });
   const openEdit = (o: any) => setEditing({
     ...o,
-    discountValue: o.discountValue ?? '',
+    monthlyDiscount: o.monthlyDiscount ?? '',
+    yearlyDiscount: o.yearlyDiscount ?? '',
     appliesTo: o.appliesTo || [],
     startsAt: toDatetimeLocal(o.startsAt),
     expiresAt: toDatetimeLocal(o.expiresAt),
@@ -60,8 +61,8 @@ export default function Offers() {
   const handleSave = () => {
     save.mutate({
       ...editing,
-      discountValue: editing.discountValue !== '' ? Number(editing.discountValue) : 0,
-      discountType: editing.discountType || '',
+      monthlyDiscount: editing.monthlyDiscount !== '' ? Number(editing.monthlyDiscount) : 0,
+      yearlyDiscount: editing.yearlyDiscount !== '' ? Number(editing.yearlyDiscount) : 0,
     });
   };
 
@@ -113,8 +114,8 @@ export default function Offers() {
                   <span className={`text-xs px-2 py-0.5 rounded-full border capitalize ${STYLE_COLORS[o.style] || STYLE_COLORS.promo}`}>{o.style}</span>
                 </td>
                 <td className="px-5 py-3 text-indigo-400 text-sm">
-                  {o.discountType && o.discountValue
-                    ? o.discountType === 'percentage' ? `${o.discountValue}% off` : `£${o.discountValue} off`
+                  {o.monthlyDiscount > 0 || o.yearlyDiscount > 0
+                    ? <span>{o.monthlyDiscount > 0 ? `${o.monthlyDiscount}% mo` : '—'} / {o.yearlyDiscount > 0 ? `${o.yearlyDiscount}% yr` : '—'}</span>
                     : <span className="text-gray-600">—</span>}
                 </td>
                 <td className="px-5 py-3 text-gray-400 font-mono text-xs">{o.couponCode || <span className="text-gray-600">—</span>}</td>
@@ -190,19 +191,13 @@ export default function Offers() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-gray-500 text-xs block mb-1">Discount Type</label>
-                  <select value={editing.discountType} onChange={e => setEditing({ ...editing, discountType: e.target.value, discountValue: '' })} className={inp}>
-                    <option value="">None (display only)</option>
-                    <option value="percentage">Percentage (%)</option>
-                    <option value="fixed">Fixed (£)</option>
-                  </select>
+                  <label className="text-gray-500 text-xs block mb-1">Monthly Discount (%)</label>
+                  <input type="number" min={0} max={100} value={editing.monthlyDiscount} onChange={e => setEditing({ ...editing, monthlyDiscount: e.target.value })} placeholder="e.g. 5" className={inp} />
                 </div>
-                {editing.discountType && (
-                  <div>
-                    <label className="text-gray-500 text-xs block mb-1">{editing.discountType === 'percentage' ? 'Value (%)' : 'Value (£)'}</label>
-                    <input type="number" value={editing.discountValue} onChange={e => setEditing({ ...editing, discountValue: e.target.value })} placeholder={editing.discountType === 'percentage' ? '30' : '10'} className={inp} />
-                  </div>
-                )}
+                <div>
+                  <label className="text-gray-500 text-xs block mb-1">Yearly Discount (%)</label>
+                  <input type="number" min={0} max={100} value={editing.yearlyDiscount} onChange={e => setEditing({ ...editing, yearlyDiscount: e.target.value })} placeholder="e.g. 10" className={inp} />
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">

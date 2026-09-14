@@ -12,9 +12,10 @@ const offerSchema = new mongoose.Schema({
   // Optional coupon code shown on the billing page when this offer is live
   couponCode: { type: String, default: '' },
 
-  // Discount applied visually to plan cards (does not auto-apply — user still enters code)
-  discountType:  { type: String, enum: ['percentage', 'fixed', ''], default: '' },
-  discountValue: { type: Number, default: 0 },
+  // Per-interval percentage discounts shown visually on billing plan cards.
+  // User still needs to enter the coupon code at checkout — these are display-only.
+  monthlyDiscount: { type: Number, default: 0 },  // % off monthly price
+  yearlyDiscount:  { type: Number, default: 0 },  // % off yearly price
 
   // Which plan slugs this offer targets — empty array means all paid plans
   appliesTo: [{ type: String }],

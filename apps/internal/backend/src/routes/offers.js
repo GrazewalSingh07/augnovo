@@ -11,15 +11,15 @@ router.get('/', async (_req, res) => {
 });
 
 router.post('/', async (req, res) => {
-  const { title, description, ctaText, ctaUrl, style, couponCode, discountType, discountValue, appliesTo, startsAt, expiresAt, isActive } = req.body;
+  const { title, description, ctaText, ctaUrl, style, couponCode, monthlyDiscount, yearlyDiscount, appliesTo, startsAt, expiresAt, isActive } = req.body;
   if (!title || !startsAt || !expiresAt) return res.status(400).json({ message: 'title, startsAt, and expiresAt are required' });
   if (new Date(expiresAt) <= new Date(startsAt)) return res.status(400).json({ message: 'expiresAt must be after startsAt' });
 
   const offer = await Offer.create({
     title, description, ctaText, ctaUrl, style,
     couponCode: couponCode || '',
-    discountType: discountType || '',
-    discountValue: discountValue ? Number(discountValue) : 0,
+    monthlyDiscount: monthlyDiscount ? Number(monthlyDiscount) : 0,
+    yearlyDiscount: yearlyDiscount ? Number(yearlyDiscount) : 0,
     appliesTo: appliesTo || [],
     startsAt: new Date(startsAt),
     expiresAt: new Date(expiresAt),

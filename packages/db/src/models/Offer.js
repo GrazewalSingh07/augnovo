@@ -17,6 +17,10 @@ const offerSchema = new mongoose.Schema({
   monthlyDiscount: { type: Number, default: 0 },  // % off monthly price
   yearlyDiscount:  { type: Number, default: 0 },  // % off yearly price
 
+  // When true: treat the plan's CURRENT price as the discounted price and back-calculate
+  // a higher "was" price to cross out. Pure marketing anchor — no actual price change.
+  showCurrentAsDiscounted: { type: Boolean, default: false },
+
   // Which plan slugs this offer targets — empty array means all paid plans
   appliesTo: [{ type: String }],
 

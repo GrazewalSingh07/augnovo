@@ -15,6 +15,7 @@ const STYLE_COLORS: Record<string, string> = {
 const EMPTY: any = {
   title: '', description: '', ctaText: 'Upgrade Now', ctaUrl: '/billing?scrollToPlans=1',
   style: 'promo', couponCode: '', monthlyDiscount: '', yearlyDiscount: '',
+  showCurrentAsDiscounted: false,
   appliesTo: [], startsAt: '', expiresAt: '', isActive: true,
 };
 
@@ -199,6 +200,14 @@ export default function Offers() {
                   <input type="number" min={0} max={100} value={editing.yearlyDiscount} onChange={e => setEditing({ ...editing, yearlyDiscount: e.target.value })} placeholder="e.g. 10" className={inp} />
                 </div>
               </div>
+
+              <label className="flex items-start gap-2 text-xs text-gray-400 cursor-pointer bg-white/5 border border-white/10 rounded-lg px-3 py-2.5">
+                <input type="checkbox" className="mt-0.5" checked={editing.showCurrentAsDiscounted} onChange={e => setEditing({ ...editing, showCurrentAsDiscounted: e.target.checked })} />
+                <span>
+                  <span className="text-white font-medium block">Show current price as the deal price</span>
+                  <span className="text-gray-500">Displays an inflated "was" price crossed out, with the current price shown as the offer. Pure marketing anchor — no actual price change.</span>
+                </span>
+              </label>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>

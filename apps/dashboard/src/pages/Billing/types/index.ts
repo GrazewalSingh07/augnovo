@@ -11,4 +11,5 @@ export interface PlanCardProps {
   interval: string;
   offerLabel?: string;
   discountedPrice?: string;
+  savingLabel?: string;
 }

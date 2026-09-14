@@ -13,6 +13,7 @@ type ActiveOffer = {
   couponCode: string;
   monthlyDiscount: number;
   yearlyDiscount: number;
+  showCurrentAsDiscounted: boolean;
   appliesTo: string[];
 };
 
@@ -79,16 +80,50 @@ export default function AvailablePlans() {
           const discountPct = offer
             ? (billing === 'annually' ? offer.yearlyDiscount : offer.monthlyDiscount)
             : 0;
-          const discountedPrice = discountPct > 0 && !plan.isFree && !plan.isEnterprise
-            ? Math.round(basePrice * (1 - discountPct / 100))
-            : null;
+
+          // Two display modes:
+          // Normal: real discount — show lower price as the deal, cross out full price
+          // showCurrentAsDiscounted: anchor pricing — back-calculate a higher "was" price,
+          //   show current price as the deal (no actual price change)
+          let displayPrice = plan.isFree ? 'Free' : plan.isEnterprise ? 'Custom' : `£${basePrice}`;
+          let discountedPrice: string | undefined;
+          let wasPrice: string | undefined;
+
+          if (!plan.isFree && !plan.isEnterprise && offer && discountPct > 0) {
+            if (offer.showCurrentAsDiscounted) {
+              // Inflate the "was" price so that currentPrice looks like (1 - pct%) of it
+              wasPrice = `£${Math.round(basePrice / (1 - discountPct / 100))}`;
+              discountedPrice = `£${basePrice}`;   // current price IS the deal
+            } else {
+              discountedPrice = `£${Math.round(basePrice * (1 - discountPct / 100))}`;
+            }
+          }
+
+          const effectivePrice  = discountedPrice ?? `£${basePrice}`;
+          const effectiveWas    = offer?.showCurrentAsDiscounted ? wasPrice : (discountedPrice ? `£${basePrice}` : undefined);
+
+          let savingLabel: string | undefined;
+          if (!plan.isFree && !plan.isEnterprise && offer && discountPct > 0) {
+            const wasNum   = offer.showCurrentAsDiscounted ? Math.round(basePrice / (1 - discountPct / 100)) : basePrice;
+            const dealNum  = offer.showCurrentAsDiscounted ? basePrice : Math.round(basePrice * (1 - discountPct / 100));
+            const savedPmo = wasNum - dealNum;
+            if (billing === 'annually') {
+              const savedYear = Math.round((plan.price / (1 - discountPct / 100) - plan.price) * 12);
+              if (savedYear > 0) savingLabel = offer.showCurrentAsDiscounted
+                ? `Save £${savedYear} in your first year vs. normal price`
+                : `Save £${Math.round((plan.price - dealNum) * 12)} in your first year`;
+            } else {
+              if (savedPmo > 0) savingLabel = `Save £${savedPmo} / month`;
+            }
+          }
+
           return (
             <PlanCard
               key={plan._id}
               planId={plan._id}
               name={plan.name}
               description={plan.isFree ? 'For personal projects' : plan.isEnterprise ? 'Custom pricing' : `Up to ${plan.limits?.bots > 99999 ? 'unlimited' : plan.limits?.bots} bots`}
-              price={plan.isFree ? 'Free' : plan.isEnterprise ? 'Custom' : `£${basePrice}`}
+              price={effectiveWas ?? displayPrice}
               period={plan.isFree || plan.isEnterprise ? '' : '/ per month'}
               isCurrent={isCurrent}
               isFree={plan.isFree}
@@ -106,7 +141,8 @@ export default function AvailablePlans() {
               ]}
               interval={billing === 'annually' ? 'yearly' : 'monthly'}
               offerLabel={offer?.couponCode && discountPct > 0 ? `${offer.couponCode} — ${discountPct}% off` : undefined}
-              discountedPrice={discountedPrice !== null ? `£${discountedPrice}` : undefined}
+              discountedPrice={discountedPrice}
+              savingLabel={savingLabel}
             />
           );
         })}

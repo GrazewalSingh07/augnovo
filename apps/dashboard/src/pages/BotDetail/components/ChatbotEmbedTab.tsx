@@ -358,9 +358,18 @@ function AppBrandingSection({ bot }: { bot: Bot }) {
   );
 }
 
+const SESSION_DAY_OPTIONS = [
+  { value: 1,  label: '1 day' },
+  { value: 7,  label: '7 days' },
+  { value: 14, label: '14 days' },
+  { value: 30, label: '30 days' },
+  { value: 90, label: '90 days' },
+];
+
 function AccessControlSection({ bot }: { bot: Bot }) {
   const [enabled, setEnabled] = useState(bot.chatAuth?.enabled ?? false);
   const [domainsText, setDomainsText] = useState((bot.chatAuth?.allowedDomains ?? []).join(', '));
+  const [sessionDays, setSessionDays] = useState<number>((bot.chatAuth as any)?.sessionDays ?? 7);
   const [saving, setSaving] = useState(false);
   const updateBot = useUpdateBot();
   const { toast } = useToast();
@@ -378,7 +387,7 @@ function AccessControlSection({ bot }: { bot: Bot }) {
     try {
       await updateBot.mutateAsync({
         id: bot._id,
-        data: { chatAuth: { enabled, allowedDomains } },
+        data: { chatAuth: { enabled, allowedDomains, sessionDays } },
       });
       toast('Access control saved', 'success');
     } catch (e: any) {
@@ -410,17 +419,32 @@ function AccessControlSection({ bot }: { bot: Bot }) {
           </label>
 
           {enabled && (
-            <div>
-              <label className="text-muted text-xs font-medium block mb-1.5">Allowed email domains</label>
-              <input
-                type="text"
-                value={domainsText}
-                onChange={e => setDomainsText(e.target.value)}
-                placeholder="company.com, partner.org"
-                className="w-full bg-input-bg border border-input-border rounded-xl px-4 py-2.5 text-sm text-white outline-none focus:border-accent/60"
-              />
-              <p className="text-dim text-xs mt-1.5">Comma-separated. Only visitors with a matching email domain can access the chat.</p>
-            </div>
+            <>
+              <div>
+                <label className="text-muted text-xs font-medium block mb-1.5">Allowed email domains</label>
+                <input
+                  type="text"
+                  value={domainsText}
+                  onChange={e => setDomainsText(e.target.value)}
+                  placeholder="company.com, partner.org"
+                  className="w-full bg-input-bg border border-input-border rounded-xl px-4 py-2.5 text-sm text-white outline-none focus:border-accent/60"
+                />
+                <p className="text-dim text-xs mt-1.5">Comma-separated. Only visitors with a matching email domain can access the chat.</p>
+              </div>
+              <div>
+                <label className="text-muted text-xs font-medium block mb-1.5">Session duration</label>
+                <select
+                  value={sessionDays}
+                  onChange={e => setSessionDays(Number(e.target.value))}
+                  className="bg-input-bg border border-input-border rounded-xl px-4 py-2.5 text-sm text-white outline-none focus:border-accent/60"
+                >
+                  {SESSION_DAY_OPTIONS.map(o => (
+                    <option key={o.value} value={o.value}>{o.label}</option>
+                  ))}
+                </select>
+                <p className="text-dim text-xs mt-1.5">How long before users need to re-authenticate via magic link.</p>
+              </div>
+            </>
           )}
 
           <div className="flex justify-end">

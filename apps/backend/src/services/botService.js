@@ -89,9 +89,10 @@ const update = async (botId, userId, updates) => {
   if (updates.notifyOnNewConversation !== undefined) bot.notifyOnNewConversation = updates.notifyOnNewConversation;
   if (updates.allowLocalhost !== undefined) bot.allowLocalhost = updates.allowLocalhost;
   if (updates.chatAuth !== undefined) {
-    const { enabled, allowedDomains } = updates.chatAuth;
+    const { enabled, allowedDomains, sessionDays } = updates.chatAuth;
     if (enabled !== undefined) bot.chatAuth.enabled = enabled;
     if (allowedDomains !== undefined) bot.chatAuth.allowedDomains = allowedDomains;
+    if (sessionDays !== undefined) bot.chatAuth.sessionDays = Math.min(90, Math.max(1, Number(sessionDays)));
   }
   await bot.save();
   return bot;

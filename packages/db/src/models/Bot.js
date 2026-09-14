@@ -68,6 +68,7 @@ const botSchema = new mongoose.Schema({
   chatAuth: {
     enabled:        { type: Boolean, default: false },
     allowedDomains: [{ type: String, lowercase: true, trim: true }],
+    sessionDays:    { type: Number, default: 7, min: 1, max: 90 },
   },
   notifyOnNewConversation: { type: Boolean, default: false },
   deletedAt: { type: Date, default: null },

@@ -11,7 +11,6 @@ const { estimateCost } = require('../utils/tokenCost');
 const { tokensToCredits } = require('../utils/credits');
 const { JWT_SECRET } = require('../config');
 
-const CHAT_TOKEN_EXPIRY = '24h';
 const MAGIC_LINK_TTL_MINUTES = 15;
 
 const lookupBotForChatAuth = async (slug) => {
@@ -131,14 +130,18 @@ const verifyMagicLink = async ({ token, forceLogin = false }, userAgent = '') =>
   link.used = true;
   await link.save();
 
+  const sessionDays = link.botId && link.sessionDays ? link.sessionDays
+    : (await Bot.findById(link.botId).select('chatAuth').lean())?.chatAuth?.sessionDays ?? 7;
+  const sessionMs = sessionDays * 24 * 60 * 60 * 1000;
+
   const rawChatToken = jwt.sign(
     { type: 'chat_access', botId: link.botId.toString(), email: link.email },
     JWT_SECRET,
-    { expiresIn: CHAT_TOKEN_EXPIRY },
+    { expiresIn: `${sessionDays}d` },
   );
 
   const sessionHash = ChatSession.hashToken(rawChatToken);
-  const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+  const expiresAt = new Date(Date.now() + sessionMs);
   const deviceLabel = parseDeviceLabel(userAgent);
 
   // Replace any existing session for this email+bot

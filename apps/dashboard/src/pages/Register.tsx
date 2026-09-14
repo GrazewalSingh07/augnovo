@@ -26,6 +26,7 @@ export default function Register() {
   const [agreed, setAgreed] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [emailTaken, setEmailTaken] = useState(false);
   const nav = useNavigate();
   const [params] = useSearchParams();
   const setAuth = useAuthStore((s) => s.setAuth);
@@ -40,7 +41,8 @@ export default function Register() {
     /^\S+@\S+\.\S+$/.test(form.email.trim()) &&
     passwordIsAcceptable(form.password) &&
     passwordsMatch &&
-    agreed;
+    agreed &&
+    !emailTaken;
 
   const sendCode = async () => {
     setError('');
@@ -104,12 +106,18 @@ export default function Register() {
 
             <form onSubmit={(e) => { e.preventDefault(); if (detailsValid) sendCode(); }} className="flex flex-col gap-4">
               <LightInput icon={User} label="Full Name" placeholder="Enter your full name" value={form.name} onChange={set('name')} required />
-              <LightInput icon={Mail} label="Email" type="email" placeholder="name@company.com" value={form.email} onChange={set('email')} onBlur={async () => {
-                if (/^\S+@\S+\.\S+$/.test(form.email.trim())) {
-                  try { await checkEmailAvailability(form.email.trim()); setError(''); }
-                  catch (e: any) { setError(e.response?.data?.message || ''); }
-                }
-              }} required />
+              <LightInput icon={Mail} label="Email" type="email" placeholder="name@company.com"
+                value={form.email}
+                onChange={(e) => { set('email')(e); setEmailTaken(false); setError(''); }}
+                onBlur={async () => {
+                  if (/^\S+@\S+\.\S+$/.test(form.email.trim())) {
+                    try { await checkEmailAvailability(form.email.trim()); setEmailTaken(false); setError(''); }
+                    catch (e: any) { setEmailTaken(true); setError(e.response?.data?.message || 'This email is already registered.'); }
+                  } else {
+                    setEmailTaken(false);
+                  }
+                }}
+                required />
               <LightInput
                 icon={Phone}
                 label="Phone Number (optional)"

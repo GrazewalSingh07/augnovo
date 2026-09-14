@@ -91,6 +91,14 @@ router.delete('/account', protect, wrapController('auth', async (req, res) => {
 router.post('/send-otp', otpLimiter, wrapController('auth', async (req, res) => {
   const { target, type, purpose } = req.body;
   if (!target || !type || !purpose) return res.status(400).json({ message: 'target, type, and purpose are required' });
+
+  // For registration, block OTP if email is already taken — no point sending a code
+  // that will fail at the register step anyway.
+  if (purpose === 'register' && type === 'email') {
+    const existing = await User.findOne({ email: target.toLowerCase() }).lean();
+    if (existing) return res.status(409).json({ message: 'An account with this email already exists. Log in instead.' });
+  }
+
   const result = await otpService.sendOtp(target, type, purpose);
   res.json(result);
 }));

@@ -523,13 +523,42 @@ export default function ChatPage() {
         // No magic token — check for an existing session
         try {
           const stored = localStorage.getItem(`augnovo_chat_token_${slug}`);
-          if (stored) setChatToken(stored);
+          if (stored) {
+            // Decode JWT exp claim without a library — reject if already expired
+            try {
+              const payload = JSON.parse(atob(stored.split('.')[1]));
+              if (payload.exp && payload.exp * 1000 > Date.now()) {
+                setChatToken(stored);
+              } else {
+                localStorage.removeItem(`augnovo_chat_token_${slug}`);
+              }
+            } catch {
+              setChatToken(stored); // malformed JWT — let the server reject it
+            }
+          }
         } catch {
           // localStorage blocked (private mode, storage quota) — just show auth form
         }
       })
       .catch(() => setConfigError('Bot not found.'));
   }, [slug, isIframe]);
+
+  // Periodically check if the chat token has expired and auto-logout if so.
+  // Runs every 60 seconds so the user isn't mid-session when the token silently dies.
+  useEffect(() => {
+    if (!chatToken || !slug) return;
+    const check = () => {
+      try {
+        const payload = JSON.parse(atob(chatToken.split('.')[1]));
+        if (payload.exp && payload.exp * 1000 <= Date.now()) {
+          localStorage.removeItem(`augnovo_chat_token_${slug}`);
+          setChatToken(null);
+        }
+      } catch { /* malformed token, let server handle */ }
+    };
+    const interval = setInterval(check, 60_000);
+    return () => clearInterval(interval);
+  }, [chatToken, slug]);
 
   // Scroll to bottom when messages update — wrapped in rAF so DOM is settled
   // after React render before we issue the scroll command.

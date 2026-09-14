@@ -381,15 +381,49 @@ const handleSubscriptionDeleted = async (subscription) => {
     { status: 'cancelled', cancelledAt: new Date() },
   ).populate('user', 'name email').populate('plan', 'name');
 
-  // Notify admin of cancellation
-  if (sub) {
+  if (!sub) return;
+
+  const userName = sub.user?.name || 'there';
+  const userEmail = sub.user?.email;
+  const planName = sub.plan?.name || 'your plan';
+  const dashboardUrl = DASHBOARD_URL || 'https://app.augnovo.com';
+
+  // Notify admin
+  sendEmail({
+    to: ADMIN_EMAIL,
+    subject: `❌ Subscription cancelled — ${planName}`,
+    html: `<p><strong>${userName}</strong> cancelled their <strong>${planName}</strong> subscription.</p>
+           <p>Email: ${userEmail || sub.user}</p>
+           <p>Stripe subscription: ${subscription.id}</p>
+           <p>Time: ${new Date().toUTCString()}</p>`,
+  }).catch(() => {});
+
+  // Notify the customer — their bots are now offline
+  if (userEmail) {
     sendEmail({
-      to: ADMIN_EMAIL,
-      subject: `❌ Subscription cancelled — ${sub.plan?.name || 'Unknown plan'}`,
-      html: `<p><strong>${sub.user?.name || 'Unknown'}</strong> cancelled their <strong>${sub.plan?.name || 'plan'}</strong> subscription.</p>
-             <p>Email: ${sub.user?.email || sub.user}</p>
-             <p>Stripe subscription: ${subscription.id}</p>
-             <p>Time: ${new Date().toUTCString()}</p>`,
+      to: userEmail,
+      subject: `Your Augnovo subscription has ended — your bots are now offline`,
+      html: `
+        <div style="font-family:system-ui,-apple-system,sans-serif;max-width:520px;margin:0 auto;padding:40px 24px;color:#1a1a2e;">
+          <h2 style="margin:0 0 8px 0;font-size:20px;">Your subscription has ended</h2>
+          <p style="color:#555;font-size:14px;margin:0 0 16px 0;">Hi ${userName},</p>
+          <p style="color:#555;font-size:14px;margin:0 0 16px 0;">
+            Your <strong>${planName}</strong> subscription has been cancelled. As a result,
+            <strong>your chat bots are now offline</strong> — users visiting your website or
+            using your embedded widget will no longer be able to chat.
+          </p>
+          <p style="color:#555;font-size:14px;margin:0 0 24px 0;">
+            To restore access, reactivate your subscription from your billing page.
+          </p>
+          <a href="${dashboardUrl}/billing?scrollToPlans=1"
+             style="display:inline-block;background:#7C3AED;color:#fff;text-decoration:none;padding:14px 28px;border-radius:10px;font-size:15px;font-weight:600;">
+            Reactivate subscription
+          </a>
+          <p style="color:#999;font-size:12px;margin-top:28px;">
+            If you cancelled intentionally, no further action is needed. We're sorry to see you go.
+          </p>
+        </div>
+      `,
     }).catch(() => {});
   }
 };
@@ -413,11 +447,12 @@ const handlePaymentSucceeded = async (invoice) => {
 };
 
 const handlePaymentFailed = async (invoice) => {
-  const sub = await Subscription.findOne({ 'stripe.subscriptionId': invoice.subscription });
+  const sub = await Subscription.findOne({ 'stripe.subscriptionId': invoice.subscription })
+    .populate('user', 'name email').populate('plan', 'name');
   if (!sub) return;
 
   await Payment.create({
-    user: sub.user,
+    user: sub.user?._id || sub.user,
     subscription: sub._id,
     amount: invoice.amount_due,
     currency: invoice.currency,
@@ -428,6 +463,51 @@ const handlePaymentFailed = async (invoice) => {
     },
     description: 'Payment failed',
   });
+
+  const userName = sub.user?.name || 'there';
+  const userEmail = sub.user?.email;
+  const planName = sub.plan?.name || 'your plan';
+  const amountDue = invoice.amount_due ? `£${(invoice.amount_due / 100).toFixed(2)}` : '';
+  const dashboardUrl = DASHBOARD_URL || 'https://app.augnovo.com';
+
+  // Warn customer — Stripe will retry but they need to act fast
+  if (userEmail) {
+    sendEmail({
+      to: userEmail,
+      subject: `⚠️ Payment failed for your Augnovo ${planName} subscription`,
+      html: `
+        <div style="font-family:system-ui,-apple-system,sans-serif;max-width:520px;margin:0 auto;padding:40px 24px;color:#1a1a2e;">
+          <h2 style="margin:0 0 8px 0;font-size:20px;">Payment failed</h2>
+          <p style="color:#555;font-size:14px;margin:0 0 16px 0;">Hi ${userName},</p>
+          <p style="color:#555;font-size:14px;margin:0 0 16px 0;">
+            We couldn't process your payment${amountDue ? ` of <strong>${amountDue}</strong>` : ''} for your
+            <strong>${planName}</strong> subscription. We'll retry automatically over the next few days.
+          </p>
+          <p style="color:#555;font-size:14px;margin:0 0 24px 0;">
+            <strong>If the payment isn't resolved, your bots will go offline</strong> and users
+            visiting your website or embedded widget will no longer be able to chat.
+            Please update your payment method to avoid interruption.
+          </p>
+          <a href="${dashboardUrl}/billing"
+             style="display:inline-block;background:#7C3AED;color:#fff;text-decoration:none;padding:14px 28px;border-radius:10px;font-size:15px;font-weight:600;">
+            Update payment method
+          </a>
+          <p style="color:#999;font-size:12px;margin-top:28px;">
+            If you need help, reply to this email and we'll sort it out.
+          </p>
+        </div>
+      `,
+    }).catch(() => {});
+  }
+
+  // Also notify admin
+  sendEmail({
+    to: ADMIN_EMAIL,
+    subject: `⚠️ Payment failed — ${planName} (${userEmail || sub.user})`,
+    html: `<p>Payment failed for <strong>${userName}</strong> (${userEmail}).</p>
+           <p>Plan: ${planName}${amountDue ? ` · Amount: ${amountDue}` : ''}</p>
+           <p>Invoice: ${invoice.id}</p>`,
+  }).catch(() => {});
 };
 
 module.exports = { getPlans, getSubscription, createCheckoutSession, confirmSubscription, cancelSubscription, resumeSubscription, getPaymentMethods, getPayments, handleWebhook };

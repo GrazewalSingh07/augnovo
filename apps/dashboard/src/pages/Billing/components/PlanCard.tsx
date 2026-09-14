@@ -1,8 +1,8 @@
-import { Check } from 'lucide-react';
+import { Check, Tag } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import type { PlanCardProps } from '../types';
 
-export default function PlanCard({ planId, name, description, price, period, isCurrent, isFree, isEnterprise, features, interval }: PlanCardProps) {
+export default function PlanCard({ planId, name, description, price, period, isCurrent, isFree, isEnterprise, features, interval, offerLabel, discountedPrice }: PlanCardProps) {
   const nav = useNavigate();
 
   const handleClick = () => {
@@ -12,15 +12,33 @@ export default function PlanCard({ planId, name, description, price, period, isC
   };
 
   return (
-    <div className={`bg-card border rounded-xl p-6 flex flex-col ${isCurrent ? 'border-accent' : 'border-border'}`}>
+    <div className={`bg-card border rounded-xl p-6 flex flex-col relative ${isCurrent ? 'border-accent' : discountedPrice ? 'border-purple-500/40' : 'border-border'}`}>
+      {offerLabel && (
+        <div className="absolute -top-2.5 left-4">
+          <span className="flex items-center gap-1 bg-purple-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">
+            <Tag size={8} /> {offerLabel}
+          </span>
+        </div>
+      )}
+
       <div className="mb-4">
         <h3 className="text-white text-lg font-bold">{name}</h3>
         <p className="text-muted text-xs mt-1">{description}</p>
       </div>
 
       <div className="mb-5">
-        <span className="text-white text-3xl font-bold">{price}</span>
-        {period && <span className="text-muted text-sm">{period}</span>}
+        {discountedPrice ? (
+          <div className="flex items-end gap-2">
+            <span className="text-white text-3xl font-bold">{discountedPrice}</span>
+            <span className="text-muted text-sm line-through mb-1">{price}</span>
+            {period && <span className="text-muted text-sm mb-1">{period}</span>}
+          </div>
+        ) : (
+          <>
+            <span className="text-white text-3xl font-bold">{price}</span>
+            {period && <span className="text-muted text-sm">{period}</span>}
+          </>
+        )}
       </div>
 
       <button

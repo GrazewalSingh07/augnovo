@@ -1,0 +1,29 @@
+const { mongoose } = require('../connection');
+
+const offerSchema = new mongoose.Schema({
+  title:       { type: String, required: true, trim: true },
+  description: { type: String, default: '' },
+  ctaText:     { type: String, default: 'Upgrade Now' },
+  ctaUrl:      { type: String, default: '/billing?scrollToPlans=1' },
+
+  // Controls the banner color theme on the dashboard
+  style: { type: String, enum: ['promo', 'info', 'success', 'warning'], default: 'promo' },
+
+  // Optional coupon code shown on the billing page when this offer is live
+  couponCode: { type: String, default: '' },
+
+  // Discount applied visually to plan cards (does not auto-apply — user still enters code)
+  discountType:  { type: String, enum: ['percentage', 'fixed', ''], default: '' },
+  discountValue: { type: Number, default: 0 },
+
+  // Which plan slugs this offer targets — empty array means all paid plans
+  appliesTo: [{ type: String }],
+
+  startsAt:  { type: Date, required: true },
+  expiresAt: { type: Date, required: true },
+  isActive:  { type: Boolean, default: true },
+}, { timestamps: true });
+
+offerSchema.index({ startsAt: 1, expiresAt: 1, isActive: 1 });
+
+module.exports = mongoose.models.Offer || mongoose.model('Offer', offerSchema);

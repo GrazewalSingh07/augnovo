@@ -376,6 +376,7 @@ export default function ChatPage() {
   const [forceLoginLoading, setForceLoginLoading] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<any>(null);
   const [installed, setInstalled] = useState(() => !!localStorage.getItem('pwa_installed'));
+  const [installing, setInstalling] = useState(false);
   const [showIosPrompt, setShowIosPrompt] = useState(false);
   const [installHint, setInstallHint] = useState(false);
 
@@ -400,6 +401,7 @@ export default function ChatPage() {
     window.addEventListener('appinstalled', () => {
       localStorage.setItem('pwa_installed', '1');
       setInstalled(true);
+      setInstalling(false);
       setInstallPrompt(null);
     });
     return () => window.removeEventListener('beforeinstallprompt', handler);
@@ -417,8 +419,7 @@ export default function ChatPage() {
         const result = await p.prompt();
         const outcome = result?.userChoice ?? (await p.userChoice)?.outcome;
         if (outcome === 'accepted') {
-          localStorage.setItem('pwa_installed', '1');
-          setInstalled(true);
+          setInstalling(true);
         }
       } catch { /* prompt already used */ }
       setInstallPrompt(null);
@@ -702,11 +703,23 @@ export default function ChatPage() {
     }
   };
 
-  // Exchanging magic token
   const displayName = resolveDisplayName(slug, config);
   const brandIconUrl = config.pwa?.iconUrl || null;
   const avatarUrl = config.theme.avatarUrl || brandIconUrl || null;
   const appUrl = `${window.location.protocol}//${window.location.host}`;
+
+  if (installing) return (
+    <div className="fixed inset-0 flex flex-col items-center justify-center gap-4" style={{ backgroundColor: config.theme.backgroundColor || '#1A1A2E' }}>
+      <img src={avatarUrl || '/logo.png'} alt="" className="w-16 h-16 rounded-2xl object-cover shadow-lg" />
+      <p className="text-white font-semibold text-base">{displayName}</p>
+      <div className="w-48 h-1.5 rounded-full overflow-hidden bg-white/20">
+        <div className="h-full rounded-full bg-white" style={{ width: '40%', animation: 'pwa-progress 1.8s ease-in-out infinite' }} />
+      </div>
+      <p className="text-xs text-white opacity-50">Installing app…</p>
+      <style>{`@keyframes pwa-progress{0%{transform:translateX(-200%) scaleX(1)}50%{transform:translateX(100%) scaleX(1.5)}100%{transform:translateX(300%) scaleX(1)}}`}</style>
+    </div>
+  );
+
   if (verifying) return <VerifyingScreen theme={config.theme} displayName={displayName} iconUrl={avatarUrl} />;
   if (conflictDevice) return (
     <DeviceConflictScreen
@@ -789,6 +802,21 @@ export default function ChatPage() {
           <p className="text-xs opacity-70">Online</p>
         </div>
         <div className="flex items-center gap-2 shrink-0">
+          {/* Already installed — show Open App */}
+          {!isStandalonePwa && installed && (
+            <a
+              href={window.location.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-1.5 bg-white/15 hover:bg-white/25 transition-colors rounded-full px-3 py-1.5 text-white text-xs font-medium"
+              title="Open app"
+            >
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                <path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6M15 3h6v6M10 14L21 3"/>
+              </svg>
+              Open App
+            </a>
+          )}
           {/* Android + Desktop — trigger native prompt if available, else show address-bar instructions */}
           {!isIOS && !isStandalonePwa && !installed && (
             <button

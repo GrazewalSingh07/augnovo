@@ -23,6 +23,7 @@ const TeamInvite           = require('./models/TeamInvite');
 const ChatMagicLink        = require('./models/ChatMagicLink');
 const ChatSession          = require('./models/ChatSession');
 const Coupon               = require('./models/Coupon');
+const Offer                = require('./models/Offer');
 const botKey               = require('./botKey');
 
-module.exports = { connectDB, mongoose, User, Project, Bot, Document, Message, Lead, Session, Plan, Subscription, Payment, SalesLead, TokenUsage, DailyAnalytics, BotAnalyticsSnapshot, CrawlJob, CrawledPage, Otp, PortalLink, BotTemplate, TeamMember, TeamInvite, ChatMagicLink, ChatSession, Coupon, botKey };
+module.exports = { connectDB, mongoose, User, Project, Bot, Document, Message, Lead, Session, Plan, Subscription, Payment, SalesLead, TokenUsage, DailyAnalytics, BotAnalyticsSnapshot, CrawlJob, CrawledPage, Otp, PortalLink, BotTemplate, TeamMember, TeamInvite, ChatMagicLink, ChatSession, Coupon, Offer, botKey };

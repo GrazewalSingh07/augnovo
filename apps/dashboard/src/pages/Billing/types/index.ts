@@ -9,4 +9,6 @@ export interface PlanCardProps {
   isEnterprise?: boolean;
   features: string[];
   interval: string;
+  offerLabel?: string;
+  discountedPrice?: string;
 }

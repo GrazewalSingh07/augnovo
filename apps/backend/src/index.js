@@ -58,6 +58,7 @@ app.use('/api/exports',   require('./routes/exports'));
 app.use('/api/bots',      require('./routes/crawl'));
 app.use('/api/bots/:botId/gdpr', require('./routes/gdpr'));
 app.use('/api/portal',    require('./routes/portal'));
+app.use('/api/offers',    require('./routes/offers'));
 app.use('/api',           require('./routes/team'));
 
 // Sentry error handler — before the app's errorHandler so it captures first.

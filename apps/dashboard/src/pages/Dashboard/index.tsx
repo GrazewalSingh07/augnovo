@@ -4,6 +4,7 @@ import { useDashboardStats } from '@/hooks/queries';
 import WelcomeSection from './components/WelcomeSection';
 import StatsGrid from './components/StatsGrid';
 import CreateProjectModal from './components/CreateProjectModal';
+import OfferBanner from '@/components/OfferBanner';
 
 export default function Dashboard() {
   const user = useAuthStore((s) => s.user);
@@ -12,6 +13,7 @@ export default function Dashboard() {
 
   return (
     <div className="px-4 md:px-7 py-4 md:py-5">
+      <OfferBanner />
       <WelcomeSection
         userName={user?.name || 'User'}
         onNewProject={() => setShowCreateProject(true)}

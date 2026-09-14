@@ -6,6 +6,15 @@ const { sendEmail } = require('../utils/email');
 
 const ADMIN_EMAIL = 'augnovo.com@gmail.com';
 
+// Free/personal email providers — domain collision check is skipped for these.
+const PUBLIC_EMAIL_DOMAINS = new Set([
+  'gmail.com', 'googlemail.com', 'yahoo.com', 'yahoo.in', 'yahoo.co.uk',
+  'hotmail.com', 'hotmail.in', 'hotmail.co.uk', 'outlook.com', 'outlook.in',
+  'live.com', 'msn.com', 'aol.com', 'icloud.com', 'me.com', 'mac.com',
+  'protonmail.com', 'proton.me', 'yandex.com', 'yandex.ru', 'mail.com',
+  'zoho.com', 'gmx.com', 'gmx.net', 'rediffmail.com', 'tutanota.com',
+]);
+
 const DEFAULT_EXPIRY = '30d';
 const REMEMBERED_EXPIRY = '90d';
 
@@ -33,6 +42,20 @@ const register = async ({ name, email, phone, password, otp }) => {
     const err = new Error('Email already registered');
     err.status = 400;
     throw err;
+  }
+
+  // Block registration when another account already uses the same company domain.
+  // This prevents teams from accidentally splitting across multiple accounts.
+  const domain = normalizedEmail.split('@')[1];
+  if (domain && !PUBLIC_EMAIL_DOMAINS.has(domain)) {
+    const domainTaken = await User.exists({ email: { $regex: `@${domain.replace(/\./g, '\\.')}$`, $options: 'i' } });
+    if (domainTaken) {
+      const err = new Error(
+        `An account already exists for ${domain}. Ask your team admin to invite you to the existing account instead of creating a new one.`
+      );
+      err.status = 409;
+      throw err;
+    }
   }
 
   // Throws if OTP is invalid / expired — surfaces a 400 to the client.

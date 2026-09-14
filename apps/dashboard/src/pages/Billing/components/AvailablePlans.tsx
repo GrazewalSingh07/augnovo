@@ -76,7 +76,17 @@ export default function AvailablePlans() {
           const basePrice = billing === 'annually' ? Math.round(plan.price * 0.8) : plan.price;
           const selectedInterval = billing === 'annually' ? 'yearly' : 'monthly';
           const isCurrent = plan._id === currentPlanId && (plan.isFree || currentInterval === selectedInterval);
-          const offer = plan.isFree || plan.isEnterprise ? null : getOfferForPlan(activeOffers, plan.slug);
+          // Only show offer on plans that are worth acting on:
+          // no sub → all paid plans | same plan diff interval → nudge | higher price → upgrade
+          // suppress on cheaper plans so a Business subscriber isn't shown Starter offers
+          const currentPlanPrice = sub?.plan?.price ?? 0;
+          const isRelevantUpgrade = !plan.isFree && !plan.isEnterprise && (
+            !currentPlanId ||
+            plan._id.toString() === currentPlanId.toString() ||
+            plan.price > currentPlanPrice
+          );
+          const offer = isCurrent || !isRelevantUpgrade
+            ? null : getOfferForPlan(activeOffers, plan.slug);
           const discountPct = offer
             ? (billing === 'annually' ? offer.yearlyDiscount : offer.monthlyDiscount)
             : 0;

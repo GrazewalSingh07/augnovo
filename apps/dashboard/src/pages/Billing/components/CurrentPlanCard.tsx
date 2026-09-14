@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CreditCard, AlertTriangle, X, ArrowDownCircle, Zap, Tag, CheckCircle } from 'lucide-react';
+import { CreditCard, AlertTriangle, X, ArrowDownCircle, Zap, Tag, CheckCircle, Calendar, RefreshCw } from 'lucide-react';
 import Badge from '@/components/ui/Badge';
 import ProgressBar from '@/components/ui/ProgressBar';
 import { useSubscription, usePaymentMethods, useCancelSubscription, useResumeSubscription, useTokenUsage, usePortal, useCancelPlanChange, useBuyCredits, useValidateCreditCoupon } from '@/hooks/queries';
@@ -81,21 +81,64 @@ export default function CurrentPlanCard() {
       <div className="space-y-4">
         {/* Plan card */}
         <div className="bg-card border border-border rounded-xl p-6">
-          <div className="flex items-start justify-between mb-2">
-            <div className="flex items-center gap-3">
-              <h2 className="text-white text-xl font-bold">{plan.name}</h2>
-              <Badge variant={sub.cancelAtPeriodEnd ? 'yellow' : 'green'}>
-                {sub.cancelAtPeriodEnd ? 'Cancelling' : sub.status}
-              </Badge>
+          {/* Header row */}
+          <div className="flex items-start justify-between mb-5">
+            <div>
+              <div className="flex items-center gap-2.5 mb-1">
+                <h2 className="text-white text-xl font-bold">{plan.name}</h2>
+                <Badge variant={sub.cancelAtPeriodEnd ? 'yellow' : 'green'}>
+                  {sub.cancelAtPeriodEnd ? 'Cancelling' : sub.status}
+                </Badge>
+                {!plan.isFree && sub.interval && (
+                  <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-accent/10 text-accent border border-accent/20 capitalize">
+                    {sub.interval === 'yearly' ? 'Annual' : 'Monthly'}
+                  </span>
+                )}
+              </div>
+              <p className="text-muted text-xs">
+                {plan.isFree ? 'Free plan' : sub.interval === 'yearly'
+                  ? `£${Math.round(plan.price * 0.8)}/mo · billed £${Math.round(plan.price * 0.8 * 12)}/year`
+                  : `£${plan.price} charged every month`}
+              </p>
             </div>
             <div className="text-right">
-              <span className="text-white text-3xl font-bold">{plan.isFree ? 'Free' : `£${plan.price}`}</span>
-              {!plan.isFree && <span className="text-muted text-sm">/mo</span>}
+              <div className="flex items-baseline gap-1">
+                <span className="text-white text-3xl font-bold">
+                  {plan.isFree ? 'Free' : sub.interval === 'yearly' ? `£${Math.round(plan.price * 0.8)}` : `£${plan.price}`}
+                </span>
+                {!plan.isFree && <span className="text-muted text-sm">/mo</span>}
+              </div>
+              {!plan.isFree && sub.interval === 'yearly' && (
+                <p className="text-green-400 text-xs mt-0.5">Saving 20% vs monthly</p>
+              )}
             </div>
           </div>
 
+          {/* Subscription details row */}
+          {!plan.isFree && (
+            <div className="grid grid-cols-2 gap-3 mb-5">
+              <div className="bg-surface border border-border rounded-xl px-4 py-3 flex items-center gap-3">
+                <Calendar size={14} className="text-muted shrink-0" />
+                <div>
+                  <p className="text-muted text-[10px] uppercase tracking-wider mb-0.5">Next renewal</p>
+                  <p className="text-white text-sm font-medium">{renewDate ?? '—'}</p>
+                </div>
+              </div>
+              <div className="bg-surface border border-border rounded-xl px-4 py-3 flex items-center gap-3">
+                <CreditCard size={14} className="text-muted shrink-0" />
+                <div>
+                  <p className="text-muted text-[10px] uppercase tracking-wider mb-0.5">Payment method</p>
+                  {defaultCard
+                    ? <p className="text-white text-sm font-medium capitalize">{defaultCard.brand} •••• {defaultCard.last4}</p>
+                    : <p className="text-muted text-sm">No card on file</p>}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Status notices */}
           {pending && pendingDate ? (
-            <div className="flex items-center gap-2 mb-6 bg-blue-500/10 border border-blue-500/20 rounded-lg px-4 py-3">
+            <div className="flex items-center gap-2 mb-5 bg-blue-500/10 border border-blue-500/20 rounded-lg px-4 py-3">
               <ArrowDownCircle size={14} className="text-blue-400 shrink-0" />
               <p className="text-blue-400/90 text-sm flex-1">
                 Downgrade to <span className="font-semibold text-blue-300">{String(pendingPlanName)}</span> takes effect on {pendingDate}. Your current plan remains active until then.
@@ -109,7 +152,7 @@ export default function CurrentPlanCard() {
               </button>
             </div>
           ) : sub.status === 'past_due' ? (
-            <div className="flex items-center gap-2 mb-6 bg-red-500/10 border border-red-500/20 rounded-lg px-4 py-3">
+            <div className="flex items-center gap-2 mb-5 bg-red-500/10 border border-red-500/20 rounded-lg px-4 py-3">
               <AlertTriangle size={14} className="text-red-400 shrink-0" />
               <p className="text-red-400/90 text-sm">
                 Payment failed — your subscription is past due.{' '}
@@ -119,32 +162,31 @@ export default function CurrentPlanCard() {
               </p>
             </div>
           ) : sub.cancelAtPeriodEnd ? (
-            <div className="flex items-center gap-2 mb-6">
-              <AlertTriangle size={14} className="text-yellow-400" />
-              <p className="text-yellow-400/80 text-sm">
-                Your plan will cancel on {renewDate}.{' '}
+            <div className="flex items-center gap-2 mb-5 bg-yellow-500/10 border border-yellow-500/20 rounded-lg px-4 py-3">
+              <AlertTriangle size={14} className="text-yellow-400 shrink-0" />
+              <p className="text-yellow-400/80 text-sm flex-1">
+                Your plan cancels on <span className="font-medium text-yellow-300">{renewDate}</span>.{' '}
                 <button onClick={() => resume.mutate()} disabled={resume.isPending} className="text-accent hover:underline">
                   Resume subscription
                 </button>
               </p>
             </div>
-          ) : renewDate ? (
-            <div className="flex items-center justify-between mb-6">
-              <p className="text-muted text-sm">Renews on {renewDate}.</p>
+          ) : !plan.isFree ? (
+            <div className="flex items-center justify-between mb-5">
+              <div className="flex items-center gap-1.5 text-muted text-xs">
+                <RefreshCw size={11} />
+                Auto-renews on {renewDate}
+              </div>
               <div className="flex items-center gap-4">
-                <button
-                  onClick={() => setShowCancelModal(true)}
-                  className="text-red-400/70 text-xs hover:text-red-400 transition-colors"
-                >
+                <button onClick={() => setShowCancelModal(true)} className="text-red-400/60 text-xs hover:text-red-400 transition-colors">
                   Cancel subscription
                 </button>
-                <button onClick={() => portal.mutate()} disabled={portal.isPending}
-                  className="text-muted text-xs hover:text-white transition-colors">
+                <button onClick={() => portal.mutate()} disabled={portal.isPending} className="text-muted text-xs hover:text-white transition-colors">
                   {portal.isPending ? 'Opening...' : 'Manage billing →'}
                 </button>
               </div>
             </div>
-          ) : <div className="mb-6" />}
+          ) : <div className="mb-5" />}
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 md:gap-4">
             {usage.map((item) => (
@@ -212,20 +254,6 @@ export default function CurrentPlanCard() {
           </div>
         )}
 
-        {/* Payment method — only for paid plans */}
-        {!plan.isFree && defaultCard && (
-          <div className="bg-card border border-border rounded-xl p-6">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-surface border border-border rounded-lg flex items-center justify-center">
-                <CreditCard size={16} className="text-muted" />
-              </div>
-              <div>
-                <p className="text-white text-sm font-medium capitalize">{defaultCard.brand} •••• {defaultCard.last4}</p>
-                <p className="text-muted text-xs">Expires {defaultCard.expMonth}/{defaultCard.expYear}</p>
-              </div>
-            </div>
-          </div>
-        )}
       </div>
 
       {/* Buy credits modal */}

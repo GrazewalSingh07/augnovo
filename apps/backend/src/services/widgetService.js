@@ -215,6 +215,22 @@ const streamWidgetChat = async (botId, { question, sessionId = uuidv4(), history
     throw err;
   }
 
+  // Block chats when the bot owner's subscription has lapsed.
+  // past_due = still in Stripe's retry grace period → allow (don't punish the end-user yet)
+  // cancelled / expired / no sub on a paid bot → block
+  const ownerSub = await Subscription.findOne({ user: bot.owner }).sort({ createdAt: -1 }).select('status').lean();
+  if (ownerSub && ['cancelled', 'expired'].includes(ownerSub.status)) {
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+    res.flushHeaders();
+    const msg = "I'm sorry, this chat service is currently unavailable. Please contact the website owner for assistance.";
+    res.write(`data: ${JSON.stringify({ content: msg })}\n\n`);
+    res.write('data: [DONE]\n\n');
+    res.end();
+    return;
+  }
+
   // If chatAuth is enabled, require a valid chat access token
   if (bot.chatAuth?.enabled) {
     if (!chatToken) {

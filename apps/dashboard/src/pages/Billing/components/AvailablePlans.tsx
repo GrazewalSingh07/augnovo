@@ -143,6 +143,7 @@ export default function AvailablePlans() {
               offerLabel={offer?.couponCode && discountPct > 0 ? `${offer.couponCode} — ${discountPct}% off` : undefined}
               discountedPrice={discountedPrice}
               savingLabel={savingLabel}
+              discountPct={discountPct > 0 ? discountPct : undefined}
             />
           );
         })}

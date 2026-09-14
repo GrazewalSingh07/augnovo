@@ -14,6 +14,8 @@ router.post('/', async (req, res) => {
   const { title, description, ctaText, ctaUrl, style, couponCode, monthlyDiscount, yearlyDiscount, showCurrentAsDiscounted, appliesTo, startsAt, expiresAt, isActive } = req.body;
   if (!title || !startsAt || !expiresAt) return res.status(400).json({ message: 'title, startsAt, and expiresAt are required' });
   if (new Date(expiresAt) <= new Date(startsAt)) return res.status(400).json({ message: 'expiresAt must be after startsAt' });
+  const hasRealDiscount = !showCurrentAsDiscounted && (Number(monthlyDiscount) > 0 || Number(yearlyDiscount) > 0);
+  if (hasRealDiscount && !couponCode?.trim()) return res.status(400).json({ message: 'A coupon code is required when offering a real discount.' });
 
   const offer = await Offer.create({
     title, description, ctaText, ctaUrl, style,

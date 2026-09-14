@@ -2,7 +2,7 @@ import { Check, Tag, TrendingDown } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import type { PlanCardProps } from '../types';
 
-export default function PlanCard({ planId, name, description, price, period, isCurrent, isFree, isEnterprise, features, interval, offerLabel, discountedPrice, savingLabel }: PlanCardProps) {
+export default function PlanCard({ planId, name, description, price, period, isCurrent, isFree, isEnterprise, features, interval, offerLabel, discountedPrice, savingLabel, discountPct }: PlanCardProps) {
   const nav = useNavigate();
 
   const handleClick = () => {
@@ -13,6 +13,13 @@ export default function PlanCard({ planId, name, description, price, period, isC
 
   return (
     <div className={`bg-card border rounded-xl p-6 flex flex-col relative ${isCurrent ? 'border-accent' : discountedPrice ? 'border-purple-500/40' : 'border-border'}`}>
+      {discountPct && (
+        <div className="absolute -top-3 right-4">
+          <span className="bg-gradient-to-r from-purple-600 to-pink-600 text-white text-xs font-extrabold px-3 py-1 rounded-full shadow-lg shadow-purple-900/40 tracking-wide">
+            {discountPct}% OFF
+          </span>
+        </div>
+      )}
       {offerLabel && (
         <div className="absolute -top-2.5 left-4">
           <span className="flex items-center gap-1 bg-purple-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">

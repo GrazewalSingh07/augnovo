@@ -59,7 +59,14 @@ export default function Offers() {
     setEditing({ ...editing, appliesTo: has ? editing.appliesTo.filter((p: string) => p !== slug) : [...editing.appliesTo, slug] });
   };
 
+  const hasRealDiscount = !editing.showCurrentAsDiscounted &&
+    (Number(editing.monthlyDiscount) > 0 || Number(editing.yearlyDiscount) > 0);
+
   const handleSave = () => {
+    if (hasRealDiscount && !editing.couponCode.trim()) {
+      alert('A coupon code is required when showing a real discount — users need it to redeem the offer at checkout.');
+      return;
+    }
     save.mutate({
       ...editing,
       monthlyDiscount: editing.monthlyDiscount !== '' ? Number(editing.monthlyDiscount) : 0,
@@ -185,8 +192,16 @@ export default function Offers() {
                   </select>
                 </div>
                 <div>
-                  <label className="text-gray-500 text-xs block mb-1">Coupon Code (optional)</label>
-                  <input value={editing.couponCode} onChange={e => setEditing({ ...editing, couponCode: e.target.value.toUpperCase() })} placeholder="LAUNCH30" className={inp + ' font-mono uppercase'} />
+                  <label className="text-gray-500 text-xs block mb-1">
+                    Coupon Code
+                    {hasRealDiscount
+                      ? <span className="text-red-400 ml-1">* required</span>
+                      : <span className="text-gray-600 ml-1">(optional)</span>}
+                  </label>
+                  <input value={editing.couponCode} onChange={e => setEditing({ ...editing, couponCode: e.target.value.toUpperCase() })} placeholder="LAUNCH30" className={inp + ' font-mono uppercase' + (hasRealDiscount && !editing.couponCode.trim() ? ' border-red-500/50' : '')} />
+                  {hasRealDiscount && !editing.couponCode.trim() && (
+                    <p className="text-red-400 text-[11px] mt-1">Users need this code to get the discount at checkout.</p>
+                  )}
                 </div>
               </div>
 

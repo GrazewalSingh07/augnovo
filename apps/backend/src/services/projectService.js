@@ -1,4 +1,6 @@
-const { Project, Bot, Document, Message, Session, TokenUsage, Lead, CrawledPage, CrawlJob } = require('@augnovo/db');
+const { Project, Bot, Document, Message, Session, TokenUsage, Lead, CrawledPage, CrawlJob, PortalLink, ClientAccount, ClientInvite } = require('@augnovo/db');
+const { sendEmail } = require('../utils/email');
+const { DASHBOARD_URL } = require('../config');
 
 const getStats = async (userId) => {
   const botIds = await Bot.distinct('_id', { owner: userId, deletedAt: null });
@@ -46,8 +48,62 @@ const list = async (userId) => {
   }));
 };
 
-const create = async (userId, { name, clientName, description, industry }) => {
-  return Project.create({ owner: userId, name, clientName, description, industry });
+const create = async (userId, { name, clientName, contactName, contactEmail, description, industry, website, logoUrl, brief }) => {
+  const project = await Project.create({
+    owner: userId, name, clientName, contactName, contactEmail, description, industry, website, logoUrl, brief,
+  });
+
+  // Auto-send invite if contact email was provided during onboarding
+  if (contactEmail) {
+    try {
+      let portalLink = await PortalLink.findOne({ project: project._id, isActive: true });
+      if (!portalLink) portalLink = await PortalLink.create({ project: project._id, name: `${name} Portal` });
+
+      let client = await ClientAccount.findOne({ email: contactEmail.toLowerCase() });
+      if (!client) {
+        client = await ClientAccount.create({ email: contactEmail.toLowerCase(), name: contactName || '', invitedBy: userId });
+      }
+      if (!client.projects.map(String).includes(String(project._id))) {
+        client.projects.push(project._id);
+        await client.save();
+      }
+
+      const invite = await ClientInvite.create({
+        clientAccount: client._id,
+        project: project._id,
+        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+      });
+
+      const base = DASHBOARD_URL || 'https://app.augnovo.com';
+      const joinUrl = `${base}/portal/${portalLink.token}/join?invite=${invite.token}`;
+
+      sendEmail({
+        to: contactEmail.toLowerCase(),
+        subject: `You've been invited to view the ${name} portal`,
+        html: `
+          <div style="font-family:system-ui,-apple-system,sans-serif;max-width:520px;margin:0 auto;padding:40px 24px;color:#1a1a2e;">
+            <h2 style="margin:0 0 8px 0;font-size:20px;">You're invited</h2>
+            <p style="color:#555;font-size:14px;margin:0 0 16px 0;">
+              You've been given access to the <strong>${name}</strong> client portal.
+              Click below to set up your access and view your project dashboard.
+            </p>
+            <a href="${joinUrl}"
+               style="display:inline-block;background:#7C3AED;color:#fff;text-decoration:none;padding:14px 28px;border-radius:10px;font-size:15px;font-weight:600;">
+              Set up access
+            </a>
+            <p style="color:#999;font-size:12px;margin-top:28px;">
+              This link expires in 7 days. After setting your password, log in anytime at:<br/>
+              <a href="${base}/portal/${portalLink.token}/login" style="color:#7C3AED;">${base}/portal/${portalLink.token}/login</a>
+            </p>
+          </div>
+        `,
+      }).catch(e => console.error('[client-invite] email failed:', e.message));
+    } catch (e) {
+      console.error('[client-invite] auto-invite failed:', e.message);
+    }
+  }
+
+  return project;
 };
 
 const getById = async (projectId, userId) => {

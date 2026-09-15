@@ -6,6 +6,13 @@ export interface User {
   email: string;
   phone?: string;
   onboardingCompleted?: boolean;
+  profileSetupCompleted?: boolean;
+  accountType?: 'individual' | 'organisation';
+  orgName?: string;
+  orgLogo?: string;
+  orgWebsite?: string;
+  orgAccentColor?: string;
+  orgDescription?: string;
 }
 
 export interface AuthState {

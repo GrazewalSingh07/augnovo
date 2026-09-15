@@ -10,7 +10,16 @@ const userSchema = new mongoose.Schema({
   phoneVerified: { type: Boolean, default: false },
   // Marked true once the user finishes (or dismisses) the setup coach so it
   // doesn't reappear on other devices / after clearing localStorage.
-  onboardingCompleted: { type: Boolean, default: false },
+  onboardingCompleted:    { type: Boolean, default: false },
+  profileSetupCompleted:  { type: Boolean, default: false },
+
+  // Account type & branding — collected during onboarding, editable in settings
+  accountType:    { type: String, enum: ['individual', 'organisation'], default: 'individual' },
+  orgName:        { type: String, trim: true, default: '' },
+  orgLogo:        { type: String, trim: true, default: '' },  // URL (upload in settings)
+  orgWebsite:     { type: String, trim: true, default: '' },
+  orgAccentColor: { type: String, trim: true, default: '' },  // hex e.g. #7C3AED
+  orgDescription: { type: String, trim: true, default: '' },
   // Stripe customer ID — set the first time we start a checkout flow for this
   // user. Living on User (not Subscription) so we never lose track: abandoned
   // checkouts, cancelled subs, plan downgrades, etc. all leave this alone.

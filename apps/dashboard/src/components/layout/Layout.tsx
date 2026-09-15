@@ -1,17 +1,24 @@
+import { useState } from 'react';
 import { Outlet } from 'react-router-dom';
 import { WifiOff } from 'lucide-react';
 import Sidebar from './Sidebar';
 import TopBar from './TopBar';
 import { useApiStatus } from '@/store/apiStatus';
 import { useMe } from '@/hooks/queries/useMe';
+import { useAuthStore } from '@/store/authStore';
 import UpgradeModal from '@/components/modals/UpgradeModal';
 import OnboardingCoach from '@/components/onboarding/OnboardingCoach';
+import AccountSetupModal from '@/components/onboarding/AccountSetupModal';
 
 export default function Layout() {
   const isDown = useApiStatus((s) => s.isDown);
+  const user = useAuthStore(s => s.user);
+  const [setupDismissed, setSetupDismissed] = useState(false);
   // Hydrates user + entitlements into the auth store, and stays cache-warm
   // so mutations can invalidate this to refresh gates instantly.
   useMe();
+
+  const showAccountSetup = !!user && !user.profileSetupCompleted && !setupDismissed;
 
   return (
     <div className="flex h-screen overflow-hidden bg-surface">
@@ -32,6 +39,7 @@ export default function Layout() {
       </div>
       <UpgradeModal />
       <OnboardingCoach />
+      {showAccountSetup && <AccountSetupModal onDone={() => setSetupDismissed(true)} />}
     </div>
   );
 }

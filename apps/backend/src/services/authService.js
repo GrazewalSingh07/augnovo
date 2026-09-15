@@ -83,7 +83,7 @@ const register = async ({ name, email, phone, password, otp }) => {
            <p>Email: ${user.email}</p>
            ${user.phone ? `<p>Phone: ${user.phone}</p>` : ''}
            <p>Time: ${new Date().toUTCString()}</p>`,
-  }).catch(() => {});
+  }).catch(e => console.error('[signup-email] admin notify failed:', e.message));
 
   return {
     token: signToken(user._id),
@@ -117,7 +117,14 @@ const getMe = async (userId) => {
     name: user.name,
     email: user.email,
     phone: user.phone,
-    onboardingCompleted: !!user.onboardingCompleted,
+    onboardingCompleted:   !!user.onboardingCompleted,
+    profileSetupCompleted: !!user.profileSetupCompleted,
+    accountType:    user.accountType || 'individual',
+    orgName:        user.orgName || '',
+    orgLogo:        user.orgLogo || '',
+    orgWebsite:     user.orgWebsite || '',
+    orgAccentColor: user.orgAccentColor || '',
+    orgDescription: user.orgDescription || '',
   };
 };
 
@@ -126,7 +133,7 @@ const completeOnboarding = async (userId) => {
   return { onboardingCompleted: true };
 };
 
-const updateProfile = async (userId, { name, phone }) => {
+const updateProfile = async (userId, { name, phone, accountType, orgName, orgLogo, orgWebsite, orgAccentColor, orgDescription }) => {
   const user = await User.findById(userId);
   if (!user) {
     const err = new Error('User not found');
@@ -135,8 +142,18 @@ const updateProfile = async (userId, { name, phone }) => {
   }
   if (name !== undefined) user.name = name;
   if (phone !== undefined) user.phone = phone;
+  if (accountType !== undefined) user.accountType = accountType;
+  if (orgName !== undefined) user.orgName = orgName;
+  if (orgLogo !== undefined) user.orgLogo = orgLogo;
+  if (orgWebsite !== undefined) user.orgWebsite = orgWebsite;
+  if (orgAccentColor !== undefined) user.orgAccentColor = orgAccentColor;
+  if (orgDescription !== undefined) user.orgDescription = orgDescription;
   await user.save();
-  return { id: user._id, name: user.name, email: user.email, phone: user.phone };
+  return {
+    id: user._id, name: user.name, email: user.email, phone: user.phone,
+    accountType: user.accountType, orgName: user.orgName, orgLogo: user.orgLogo,
+    orgWebsite: user.orgWebsite, orgAccentColor: user.orgAccentColor, orgDescription: user.orgDescription,
+  };
 };
 
 const changePassword = async (userId, { currentPassword, newPassword }) => {

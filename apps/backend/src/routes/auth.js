@@ -61,6 +61,20 @@ router.get('/me', protect, authController.getMe);
 router.put('/profile', protect, authController.updateProfile);
 router.post('/change-password', protect, authController.changePassword);
 router.post('/onboarding-complete', protect, authController.completeOnboarding);
+router.post('/profile-setup', protect, wrapController('auth', async (req, res) => {
+  const { accountType, orgName, orgLogo, orgWebsite, orgAccentColor, orgDescription } = req.body;
+  const user = await User.findById(req.user._id);
+  if (!user) return res.status(404).json({ message: 'User not found' });
+  if (accountType) user.accountType = accountType;
+  if (orgName !== undefined) user.orgName = orgName;
+  if (orgLogo !== undefined) user.orgLogo = orgLogo;
+  if (orgWebsite !== undefined) user.orgWebsite = orgWebsite;
+  if (orgAccentColor !== undefined) user.orgAccentColor = orgAccentColor;
+  if (orgDescription !== undefined) user.orgDescription = orgDescription;
+  user.profileSetupCompleted = true;
+  await user.save();
+  res.json({ profileSetupCompleted: true, accountType: user.accountType, orgName: user.orgName });
+}));
 
 // DELETE /auth/account — permanently wipes the user and all their data
 router.delete('/account', protect, wrapController('auth', async (req, res) => {

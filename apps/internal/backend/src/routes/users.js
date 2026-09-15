@@ -1,5 +1,5 @@
 const express = require('express');
-const { User, Bot, Subscription, TokenUsage, Payment, Plan, Document, Session, Lead, Project } = require('@augnovo/db');
+const { User, Bot, Subscription, TokenUsage, Payment, Plan, Document, Session, Lead, Project, Message } = require('@augnovo/db');
 const { protect } = require('../middleware/auth');
 
 const router = express.Router();
@@ -93,6 +93,15 @@ router.patch('/:userId/subscriptions/:subId/cancel-reason', async (req, res) => 
   res.json({ ok: true });
 });
 
+// Session messages — full conversation for a session
+router.get('/:userId/bots/:botId/sessions/:sessionId/messages', async (req, res) => {
+  const bot = await Bot.findOne({ _id: req.params.botId, owner: req.params.userId }).lean();
+  if (!bot) return res.status(404).json({ message: 'Bot not found' });
+  const messages = await Message.find({ bot: bot._id, sessionId: req.params.sessionId })
+    .sort({ createdAt: 1 }).select('role content createdAt latencyMs').lean();
+  res.json(messages);
+});
+
 // Bot detail — full info for a specific bot
 router.get('/:userId/bots/:botId', async (req, res) => {
   const bot = await Bot.findOne({ _id: req.params.botId, owner: req.params.userId })
@@ -103,7 +112,7 @@ router.get('/:userId/bots/:botId', async (req, res) => {
   const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
 
   const [docs, recentSessions, recentLeads, tokenMonth, tokenAll] = await Promise.all([
-    Document.find({ bot: bot._id }).select('name type status createdAt size').sort({ createdAt: -1 }).lean(),
+    Document.find({ bot: bot._id }).select('filename originalName mimeType size status fileUrl docTitle pageCount errorMessage createdAt').sort({ createdAt: -1 }).lean(),
     Session.find({ bot: bot._id }).sort({ createdAt: -1 }).limit(20)
       .select('sessionId summary messageCount durationSeconds outcome source deviceType country createdAt').lean(),
     Lead.find({ bot: bot._id }).sort({ createdAt: -1 }).limit(20)

@@ -13,12 +13,11 @@ import AccountSetupModal from '@/components/onboarding/AccountSetupModal';
 export default function Layout() {
   const isDown = useApiStatus((s) => s.isDown);
   const user = useAuthStore(s => s.user);
-  const [setupDismissed, setSetupDismissed] = useState(false);
   // Hydrates user + entitlements into the auth store, and stays cache-warm
   // so mutations can invalidate this to refresh gates instantly.
   useMe();
 
-  const showAccountSetup = !!user && !user.profileSetupCompleted && !setupDismissed;
+  const showAccountSetup = !!user && !user.profileSetupCompleted;
 
   return (
     <div className="flex h-screen overflow-hidden bg-surface">
@@ -39,7 +38,7 @@ export default function Layout() {
       </div>
       <UpgradeModal />
       <OnboardingCoach />
-      {showAccountSetup && <AccountSetupModal onDone={() => setSetupDismissed(true)} />}
+      {showAccountSetup && <AccountSetupModal onDone={() => {}} />}
     </div>
   );
 }

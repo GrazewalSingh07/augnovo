@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { Building2, User, ArrowRight, X, Palette } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { queryKeys } from '@/hooks/queries/keys';
 import { useAuthStore } from '@/store/authStore';
 import api from '@/services/client';
 
@@ -13,6 +15,7 @@ interface Props {
 
 export default function AccountSetupModal({ onDone }: Props) {
   const { user, setUser } = useAuthStore();
+  const qc = useQueryClient();
   const [step, setStep] = useState<'type' | 'org'>('type');
   const [type, setType] = useState<'individual' | 'organisation'>('individual');
   const [orgName, setOrgName] = useState('');
@@ -21,44 +24,38 @@ export default function AccountSetupModal({ onDone }: Props) {
   const [orgAccentColor, setOrgAccentColor] = useState('#7C3AED');
   const [saving, setSaving] = useState(false);
 
-  const handleSkip = async () => {
+  const finishSetup = async (payload: Record<string, string>) => {
     setSaving(true);
     try {
-      await api.post('/auth/profile-setup', { accountType: 'individual' });
-      if (user) setUser({ ...user, profileSetupCompleted: true } as any);
-    } catch {}
-    setSaving(false);
-    onDone();
+      await api.post('/auth/profile-setup', payload);
+      // Invalidate the me query — useMe re-fetches profileSetupCompleted:true from
+      // the server, updating the store and hiding the modal on all devices/sessions.
+      await qc.invalidateQueries({ queryKey: queryKeys.me() });
+    } catch (e) {
+      console.error('[profile-setup]', e);
+    } finally {
+      setSaving(false);
+      onDone();
+    }
   };
+
+  const handleSkip = () => finishSetup({ accountType: 'individual' });
 
   const handleTypeNext = () => {
     if (type === 'individual') {
-      // Individual — save immediately and close
-      setSaving(true);
-      api.post('/auth/profile-setup', { accountType: 'individual' })
-        .then(() => { if (user) setUser({ ...user, profileSetupCompleted: true } as any); })
-        .catch(() => {})
-        .finally(() => { setSaving(false); onDone(); });
+      finishSetup({ accountType: 'individual' });
     } else {
       setStep('org');
     }
   };
 
-  const handleOrgSave = async () => {
-    setSaving(true);
-    try {
-      await api.post('/auth/profile-setup', {
-        accountType: 'organisation',
-        orgName: orgName.trim(),
-        orgWebsite: orgWebsite.trim(),
-        orgDescription: orgDescription.trim(),
-        orgAccentColor,
-      });
-      if (user) setUser({ ...user, profileSetupCompleted: true, accountType: 'organisation', orgName: orgName.trim() } as any);
-    } catch {}
-    setSaving(false);
-    onDone();
-  };
+  const handleOrgSave = () => finishSetup({
+    accountType: 'organisation',
+    orgName: orgName.trim(),
+    orgWebsite: orgWebsite.trim(),
+    orgDescription: orgDescription.trim(),
+    orgAccentColor,
+  });
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">

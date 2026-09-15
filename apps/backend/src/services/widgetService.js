@@ -317,6 +317,14 @@ const streamWidgetChat = async (botId, { question, sessionId = uuidv4(), history
     aiRes.data.on('data', processChunk);
     aiRes.data.on('end', async () => {
       const latencyMs = Date.now() - startTime;
+
+      // If AI returned nothing, send a fallback so the widget never shows an empty bubble
+      if (!fullAnswer) {
+        const fallback = "I'm sorry, I wasn't able to generate a response. Please try again.";
+        res.write(`data: ${JSON.stringify({ content: fallback })}\n\n`);
+        fullAnswer = fallback;
+      }
+
       res.write('data: [DONE]\n\n');
       res.end();
       await Message.create([

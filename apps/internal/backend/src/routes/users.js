@@ -1,5 +1,5 @@
 const express = require('express');
-const { User, Bot, Subscription, TokenUsage, Payment, Plan } = require('@augnovo/db');
+const { User, Bot, Subscription, TokenUsage, Payment, Plan, Document, Session, Lead, Project } = require('@augnovo/db');
 const { protect } = require('../middleware/auth');
 
 const router = express.Router();
@@ -91,6 +91,43 @@ router.patch('/:userId/subscriptions/:subId/cancel-reason', async (req, res) => 
   );
   if (!sub) return res.status(404).json({ message: 'Subscription not found' });
   res.json({ ok: true });
+});
+
+// Bot detail — full info for a specific bot
+router.get('/:userId/bots/:botId', async (req, res) => {
+  const bot = await Bot.findOne({ _id: req.params.botId, owner: req.params.userId })
+    .populate('project', 'name clientName')
+    .lean();
+  if (!bot) return res.status(404).json({ message: 'Bot not found' });
+
+  const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+
+  const [docs, recentSessions, recentLeads, tokenMonth, tokenAll] = await Promise.all([
+    Document.find({ bot: bot._id }).select('name type status createdAt size').sort({ createdAt: -1 }).lean(),
+    Session.find({ bot: bot._id }).sort({ createdAt: -1 }).limit(20)
+      .select('sessionId summary messageCount durationSeconds outcome source deviceType country createdAt').lean(),
+    Lead.find({ bot: bot._id }).sort({ createdAt: -1 }).limit(20)
+      .select('sessionId fields createdAt').lean(),
+    TokenUsage.aggregate([
+      { $match: { bot: bot._id, createdAt: { $gte: monthStart } } },
+      { $group: { _id: null, input: { $sum: '$inputTokens' }, output: { $sum: '$outputTokens' }, total: { $sum: '$totalTokens' }, requests: { $sum: 1 }, cost: { $sum: '$estimatedCostUsd' } } },
+    ]),
+    TokenUsage.aggregate([
+      { $match: { bot: bot._id } },
+      { $group: { _id: null, input: { $sum: '$inputTokens' }, output: { $sum: '$outputTokens' }, total: { $sum: '$totalTokens' }, requests: { $sum: 1 }, cost: { $sum: '$estimatedCostUsd' } } },
+    ]),
+  ]);
+
+  res.json({
+    bot,
+    docs,
+    recentSessions,
+    recentLeads,
+    tokenUsage: {
+      month: tokenMonth[0] || { input: 0, output: 0, total: 0, requests: 0, cost: 0 },
+      allTime: tokenAll[0] || { input: 0, output: 0, total: 0, requests: 0, cost: 0 },
+    },
+  });
 });
 
 router.post('/:id/deactivate', async (req, res) => {

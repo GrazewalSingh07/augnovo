@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle, XCircle, Clock, AlertTriangle, CreditCard } from 'lucide-react';
 import api from '@/services/api';
@@ -36,6 +36,7 @@ function StatusBadge({ status }: { status: string }) {
 
 export default function UserDetail() {
   const { id } = useParams();
+  const navigate = useNavigate();
   const qc = useQueryClient();
   const [cancelReasonEdit, setCancelReasonEdit] = useState<{ subId: string; value: string } | null>(null);
 
@@ -136,9 +137,13 @@ export default function UserDetail() {
           <h2 className="text-white font-semibold mb-3">Bots ({user.bots?.length || 0})</h2>
           <div className="space-y-2">
             {user.bots?.map((bot: any) => (
-              <div key={bot._id} className="flex items-center justify-between text-sm">
+              <button
+                key={bot._id}
+                onClick={() => navigate(`/users/${id}/bots/${bot._id}`)}
+                className="w-full flex items-center justify-between text-sm px-3 py-2.5 rounded-lg hover:bg-white/5 transition-colors text-left group"
+              >
                 <div>
-                  <p className="text-white text-sm">{bot.name || '—'}</p>
+                  <p className="text-white text-sm group-hover:text-indigo-300 transition-colors">{bot.name || '—'}</p>
                   <p className="text-gray-600 text-xs font-mono">{String(bot._id).slice(-8)}</p>
                 </div>
                 <div className="flex items-center gap-2">
@@ -146,8 +151,9 @@ export default function UserDetail() {
                   <span className={`text-xs px-2 py-0.5 rounded-full ${bot.isActive ? 'bg-green-500/20 text-green-400' : 'bg-red-500/20 text-red-400'}`}>
                     {bot.isActive ? 'Active' : 'Inactive'}
                   </span>
+                  <span className="text-gray-600 group-hover:text-white text-xs">→</span>
                 </div>
-              </div>
+              </button>
             ))}
             {!user.bots?.length && <p className="text-gray-500 text-sm">No bots</p>}
           </div>

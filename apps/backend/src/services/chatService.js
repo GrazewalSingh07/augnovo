@@ -73,6 +73,13 @@ const streamChat = async (bot, { question, sessionId = 'preview', history = [] }
     aiRes.data.on('data', processChunk);
     aiRes.data.on('end', async () => {
       const latencyMs = Date.now() - startTime;
+
+      if (!fullAnswer) {
+        const fallback = "I'm sorry, I wasn't able to generate a response. Please try again.";
+        res.write(`data: ${JSON.stringify({ content: fallback })}\n\n`);
+        fullAnswer = fallback;
+      }
+
       res.write('data: [DONE]\n\n');
       res.end();
       if (question && fullAnswer) {

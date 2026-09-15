@@ -14,6 +14,7 @@ import Payments from '@/pages/Payments';
 import SalesLeads from '@/pages/SalesLeads';
 import Coupons from '@/pages/Coupons';
 import Offers from '@/pages/Offers';
+import BotDetail from '@/pages/BotDetail';
 import Broadcast from '@/pages/Broadcast';
 import './index.css';
 
@@ -34,6 +35,7 @@ function App() {
             <Route index element={<Overview />} />
             <Route path="users" element={<Users />} />
             <Route path="users/:id" element={<UserDetail />} />
+            <Route path="users/:userId/bots/:botId" element={<BotDetail />} />
             <Route path="plans" element={<Plans />} />
             <Route path="subscriptions" element={<Subscriptions />} />
             <Route path="payments" element={<Payments />} />

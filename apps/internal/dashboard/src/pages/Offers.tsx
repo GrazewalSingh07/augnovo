@@ -59,7 +59,7 @@ export default function Offers() {
     setEditing({ ...editing, appliesTo: has ? editing.appliesTo.filter((p: string) => p !== slug) : [...editing.appliesTo, slug] });
   };
 
-  const hasRealDiscount = !editing.showCurrentAsDiscounted &&
+  const hasRealDiscount = editing && !editing.showCurrentAsDiscounted &&
     (Number(editing.monthlyDiscount) > 0 || Number(editing.yearlyDiscount) > 0);
 
   const handleSave = () => {

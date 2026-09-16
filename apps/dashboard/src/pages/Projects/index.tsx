@@ -9,6 +9,7 @@ import ProjectFilters from './components/ProjectFilters';
 import ProjectGrid from './components/ProjectGrid';
 import CreateProjectModal from '@/pages/Dashboard/components/CreateProjectModal';
 import DeleteProjectModal from '@/components/modals/DeleteProjectModal';
+import ShareProjectModal from '@/components/modals/ShareProjectModal';
 import { useEntitlements } from '@/hooks/useEntitlements';
 import type { Project } from '@/types/project';
 
@@ -17,6 +18,7 @@ export default function Projects() {
   const { data: stats, isLoading: statsLoading } = useDashboardStats();
   const [showCreateProject, setShowCreateProject] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<Project | null>(null);
+  const [pendingShare, setPendingShare] = useState<Project | null>(null);
   const navigate = useNavigate();
   const deleteProject = useDeleteProject();
   const { toast } = useToast();
@@ -35,6 +37,10 @@ export default function Projects() {
 
   const handleDelete = (project: Project) => {
     setPendingDelete(project);
+  };
+
+  const handleShare = (project: Project) => {
+    setPendingShare(project);
   };
 
   const confirmDelete = async () => {
@@ -64,6 +70,7 @@ export default function Projects() {
         isLoading={isLoading}
         onEdit={handleEdit}
         onDelete={handleDelete}
+        onShare={handleShare}
       />
 
       <CreateProjectModal
@@ -78,6 +85,14 @@ export default function Projects() {
         onClose={() => setPendingDelete(null)}
         onConfirm={confirmDelete}
       />
+
+      {pendingShare && (
+        <ShareProjectModal
+          projectId={pendingShare._id}
+          projectName={pendingShare.name}
+          onClose={() => setPendingShare(null)}
+        />
+      )}
     </div>
   );
 }

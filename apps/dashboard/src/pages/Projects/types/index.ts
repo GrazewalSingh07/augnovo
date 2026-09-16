@@ -21,10 +21,12 @@ export interface ProjectGridProps {
   isLoading: boolean;
   onEdit: (project: Project) => void;
   onDelete: (project: Project) => void;
+  onShare: (project: Project) => void;
 }
 
 export interface ProjectCardProps {
   project: Project;
   onEdit: (project: Project) => void;
   onDelete: (project: Project) => void;
+  onShare: (project: Project) => void;
 }

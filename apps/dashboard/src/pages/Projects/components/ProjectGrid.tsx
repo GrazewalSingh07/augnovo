@@ -1,7 +1,7 @@
 import ProjectCard from './ProjectCard';
 import type { ProjectGridProps } from '../types';
 
-export default function ProjectGrid({ projects, view, isLoading, onEdit, onDelete }: ProjectGridProps) {
+export default function ProjectGrid({ projects, view, isLoading, onEdit, onDelete, onShare }: ProjectGridProps) {
   if (isLoading) {
     return (
       <div className={view === 'grid' ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5' : 'flex flex-col gap-4'}>
@@ -23,7 +23,7 @@ export default function ProjectGrid({ projects, view, isLoading, onEdit, onDelet
   return (
     <div className={view === 'grid' ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5' : 'flex flex-col gap-4'}>
       {projects.map((project) => (
-        <ProjectCard key={project._id} project={project} onEdit={onEdit} onDelete={onDelete} />
+        <ProjectCard key={project._id} project={project} onEdit={onEdit} onDelete={onDelete} onShare={onShare} />
       ))}
     </div>
   );

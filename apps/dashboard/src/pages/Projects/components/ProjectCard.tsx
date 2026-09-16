@@ -8,7 +8,7 @@ import { useClickOutside } from '@/hooks/useClickOutside';
 import type { ProjectCardProps } from '../types';
 import { MENU_ITEMS } from '../constants';
 
-export default function ProjectCard({ project, onEdit, onDelete }: ProjectCardProps) {
+export default function ProjectCard({ project, onEdit, onDelete, onShare }: ProjectCardProps) {
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -18,6 +18,7 @@ export default function ProjectCard({ project, onEdit, onDelete }: ProjectCardPr
   const handleMenuAction = (action: string) => {
     setMenuOpen(false);
     if (action === 'edit') onEdit(project);
+    if (action === 'share') onShare(project);
     if (action === 'delete') onDelete(project);
   };
 

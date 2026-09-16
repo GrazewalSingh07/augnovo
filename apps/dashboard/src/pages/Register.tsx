@@ -21,7 +21,6 @@ type Step = 'details' | 'verify';
 export default function Register() {
   const [step, setStep] = useState<Step>('details');
   const [form, setForm] = useState({ name: '', email: '', phone: '', password: '' });
-  const [accountType, setAccountType] = useState<'individual' | 'organisation'>('individual');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [otp, setOtp] = useState('');
   const [agreed, setAgreed] = useState(false);
@@ -72,7 +71,6 @@ export default function Register() {
         phone: form.phone.trim() || undefined,
         password: form.password,
         otp,
-        accountType,
       });
       setAuth(data.token, data.user);
       nav(params.get('redirect') || '/billing?scrollToPlans=1', { replace: true });
@@ -130,26 +128,6 @@ export default function Register() {
                 pattern="[\d\s+\-()]{6,20}"
                 title="Enter a valid phone number"
               />
-
-              {/* Account type */}
-              <div>
-                <p className="text-gray-500 text-xs font-medium mb-2">I'm signing up as</p>
-                <div className="grid grid-cols-2 gap-2">
-                  {(['individual', 'organisation'] as const).map((t) => (
-                    <button
-                      key={t} type="button"
-                      onClick={() => setAccountType(t)}
-                      className={`py-2.5 px-4 rounded-xl border text-sm font-medium transition-all capitalize ${
-                        accountType === t
-                          ? 'border-accent bg-accent/10 text-accent'
-                          : 'border-gray-200 text-gray-500 hover:border-gray-300'
-                      }`}
-                    >
-                      {t === 'individual' ? '👤 Individual' : '🏢 Organisation'}
-                    </button>
-                  ))}
-                </div>
-              </div>
 
               <PasswordField value={form.password} onChange={set('password')} />
               <ConfirmPasswordField value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} original={form.password} />

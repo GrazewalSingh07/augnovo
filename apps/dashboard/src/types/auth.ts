@@ -7,12 +7,6 @@ export interface User {
   phone?: string;
   onboardingCompleted?: boolean;
   profileSetupCompleted?: boolean;
-  accountType?: 'individual' | 'organisation';
-  orgName?: string;
-  orgLogo?: string;
-  orgWebsite?: string;
-  orgAccentColor?: string;
-  orgDescription?: string;
 }
 
 export interface AuthState {
@@ -37,7 +31,6 @@ export interface RegisterPayload {
   phone?: string;
   password: string;
   otp: string;
-  accountType?: 'individual' | 'organisation';
 }
 
 export interface AuthResponse {

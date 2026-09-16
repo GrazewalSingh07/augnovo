@@ -26,7 +26,7 @@ const signToken = (id, expiresIn = DEFAULT_EXPIRY) =>
  * with purpose='register'. Step 2 lands here — we require the OTP code so
  * we only create an account for an email address the user actually controls.
  */
-const register = async ({ name, email, phone, password, otp, accountType }) => {
+const register = async ({ name, email, phone, password, otp }) => {
   const normalizedEmail = (email || '').trim().toLowerCase();
   if (!normalizedEmail) {
     const err = new Error('Email is required');
@@ -67,8 +67,6 @@ const register = async ({ name, email, phone, password, otp, accountType }) => {
     phone: phone || '',
     password,
     emailVerified: true,
-    accountType: accountType || 'individual',
-    profileSetupCompleted: true, // type was chosen at signup — no setup modal needed
   });
 
   // Auto-assign free plan

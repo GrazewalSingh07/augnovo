@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { Building2, User, ArrowRight, X, Palette } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@/hooks/queries/keys';
-import { useAuthStore } from '@/store/authStore';
 import api from '@/services/client';
 
 const ACCENT_PRESETS = ['#7C3AED', '#2563EB', '#059669', '#DC2626', '#D97706', '#DB2777', '#0891B2'];
@@ -14,7 +13,6 @@ interface Props {
 }
 
 export default function AccountSetupModal({ onDone }: Props) {
-  const { user, setUser } = useAuthStore();
   const qc = useQueryClient();
   const [step, setStep] = useState<'type' | 'org'>('type');
   const [type, setType] = useState<'individual' | 'organisation'>('individual');
@@ -28,15 +26,20 @@ export default function AccountSetupModal({ onDone }: Props) {
     setSaving(true);
     try {
       await api.post('/auth/profile-setup', payload);
-      // Invalidate the me query — useMe re-fetches profileSetupCompleted:true from
-      // the server, updating the store and hiding the modal on all devices/sessions.
-      await qc.invalidateQueries({ queryKey: queryKeys.me() });
+      qc.invalidateQueries({ queryKey: queryKeys.me() }); // background sync
     } catch (e) {
       console.error('[profile-setup]', e);
-    } finally {
-      setSaving(false);
-      onDone();
     }
+    setSaving(false);
+    onDone(); // parent sets setupDismissed=true → modal gone immediately
+  };
+
+  // X button — close immediately, fire API in background (don't block UX)
+  const handleClose = () => {
+    onDone();
+    api.post('/auth/profile-setup', { accountType: 'individual' })
+      .then(() => qc.invalidateQueries({ queryKey: queryKeys.me() }))
+      .catch(() => {});
   };
 
   const handleSkip = () => finishSetup({ accountType: 'individual' });
@@ -67,7 +70,7 @@ export default function AccountSetupModal({ onDone }: Props) {
             <h2 className="text-white text-xl font-bold">Set up your account</h2>
             <p className="text-muted text-sm mt-1">Takes 30 seconds. You can update this anytime in settings.</p>
           </div>
-          <button onClick={handleSkip} disabled={saving} className="text-white/30 hover:text-white mt-0.5 transition-colors">
+          <button onClick={handleClose} className="text-white/30 hover:text-white mt-0.5 transition-colors">
             <X size={18} />
           </button>
         </div>

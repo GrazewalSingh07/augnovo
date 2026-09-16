@@ -1,20 +1,29 @@
 import { useState } from 'react';
-import { AlertTriangle, X } from 'lucide-react';
+import { AlertTriangle, X, Building2, User, Palette } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '@/store/authStore';
 import { useSubscription, useResumeSubscription } from '@/hooks/queries';
+import { useQueryClient } from '@tanstack/react-query';
+import { queryKeys } from '@/hooks/queries/keys';
 import Button from '@/components/ui/Button';
 import { PROFILE_FIELDS, PASSWORD_FIELDS, CANCEL_REASONS } from '@/constants/settings';
 import { useProfileEdit } from './hooks/useProfileEdit';
 import { usePasswordChange } from './hooks/usePasswordChange';
 import { useSubscriptionCancel } from './hooks/useSubscriptionCancel';
+import { useToast } from '@/components/ui/Toast';
 import api from '@/services/client';
+
+const ACCENT_PRESETS = ['#7C3AED', '#2563EB', '#059669', '#DC2626', '#D97706', '#DB2777', '#0891B2'];
+const inp = 'w-full bg-input-bg border border-input-border rounded-xl px-4 py-3 text-sm text-white placeholder:text-dim outline-none focus:border-accent transition-colors';
 
 export default function Settings() {
   const user = useAuthStore((s) => s.user);
+  const setUser = useAuthStore((s) => s.setUser);
   const { logout } = useAuthStore();
   const { data: sub } = useSubscription();
   const navigate = useNavigate();
+  const qc = useQueryClient();
+  const { toast } = useToast();
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState('');
   const [deleting, setDeleting] = useState(false);
@@ -22,6 +31,34 @@ export default function Settings() {
 
   const { profile, profileSaving, updateProfile, handleSaveProfile } = useProfileEdit(user);
   const { passwords, passwordSaving, updatePassword, handleChangePassword } = usePasswordChange();
+
+  // Account configuration state
+  const [accountType, setAccountType] = useState<'individual' | 'organisation'>(user?.accountType || 'individual');
+  const [orgName, setOrgName] = useState(user?.orgName || '');
+  const [orgWebsite, setOrgWebsite] = useState(user?.orgWebsite || '');
+  const [orgDescription, setOrgDescription] = useState(user?.orgDescription || '');
+  const [orgAccentColor, setOrgAccentColor] = useState(user?.orgAccentColor || '#7C3AED');
+  const [accountSaving, setAccountSaving] = useState(false);
+
+  const handleSaveAccount = async () => {
+    setAccountSaving(true);
+    try {
+      const { data } = await api.put('/auth/profile', {
+        accountType,
+        orgName: orgName.trim(),
+        orgWebsite: orgWebsite.trim(),
+        orgDescription: orgDescription.trim(),
+        orgAccentColor,
+      });
+      setUser(data);
+      qc.invalidateQueries({ queryKey: queryKeys.me() });
+      toast('Account configuration saved', 'success');
+    } catch (err: any) {
+      toast(err.response?.data?.message || 'Failed to save', 'error');
+    } finally {
+      setAccountSaving(false);
+    }
+  };
   const {
     showCancelModal, setShowCancelModal,
     cancelReason, setCancelReason,
@@ -78,6 +115,91 @@ export default function Settings() {
           <Button onClick={handleSaveProfile} loading={profileSaving}>Save Changes</Button>
         </div>
       </div>
+
+      {/* Account Configuration — paid plans only */}
+      {hasPaidPlan && <div className="bg-card border border-border rounded-xl p-8">
+        <h2 className="text-white text-lg font-bold mb-1">Account Configuration</h2>
+        <p className="text-muted text-sm mb-6">Controls how your client portal and shared links appear.</p>
+
+        {/* Account type */}
+        <p className="text-muted text-xs font-medium mb-2">Account type</p>
+        <div className="grid grid-cols-2 gap-3 mb-6">
+          <button
+            type="button"
+            onClick={() => setAccountType('individual')}
+            className={`flex items-center gap-3 p-4 rounded-xl border-2 transition-all ${
+              accountType === 'individual' ? 'border-accent bg-accent/10' : 'border-border hover:border-muted'
+            }`}
+          >
+            <User size={18} className={accountType === 'individual' ? 'text-accent' : 'text-muted'} />
+            <div className="text-left">
+              <p className={`text-sm font-medium ${accountType === 'individual' ? 'text-white' : 'text-muted'}`}>Individual</p>
+              <p className="text-dim text-xs">Personal projects</p>
+            </div>
+          </button>
+          <button
+            type="button"
+            onClick={() => setAccountType('organisation')}
+            className={`flex items-center gap-3 p-4 rounded-xl border-2 transition-all ${
+              accountType === 'organisation' ? 'border-accent bg-accent/10' : 'border-border hover:border-muted'
+            }`}
+          >
+            <Building2 size={18} className={accountType === 'organisation' ? 'text-accent' : 'text-muted'} />
+            <div className="text-left">
+              <p className={`text-sm font-medium ${accountType === 'organisation' ? 'text-white' : 'text-muted'}`}>Organisation</p>
+              <p className="text-dim text-xs">Agency or business</p>
+            </div>
+          </button>
+        </div>
+
+        {/* Org fields — only shown for organisation */}
+        {accountType === 'organisation' && (
+          <div className="flex flex-col gap-5 mb-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              <div className="flex flex-col gap-2">
+                <label className="text-muted text-xs font-medium">Company / Agency Name *</label>
+                <input value={orgName} onChange={e => setOrgName(e.target.value)} placeholder="Acme Agency" className={inp} />
+              </div>
+              <div className="flex flex-col gap-2">
+                <label className="text-muted text-xs font-medium">Website</label>
+                <input value={orgWebsite} onChange={e => setOrgWebsite(e.target.value)} placeholder="https://acmeagency.com" className={inp} />
+              </div>
+            </div>
+            <div className="flex flex-col gap-2">
+              <label className="text-muted text-xs font-medium">Short Description</label>
+              <input value={orgDescription} onChange={e => setOrgDescription(e.target.value)} placeholder="Digital marketing agency specialising in AI-powered chatbots" className={inp} />
+            </div>
+            <div className="flex flex-col gap-2">
+              <label className="text-muted text-xs font-medium">Brand Colour</label>
+              <div className="flex items-center gap-2 flex-wrap">
+                {ACCENT_PRESETS.map(c => (
+                  <button
+                    key={c} type="button"
+                    onClick={() => setOrgAccentColor(c)}
+                    className={`w-7 h-7 rounded-full border-2 transition-transform hover:scale-110 ${orgAccentColor === c ? 'border-white scale-110' : 'border-transparent'}`}
+                    style={{ backgroundColor: c }}
+                  />
+                ))}
+                <div className="flex items-center gap-2 ml-1">
+                  <Palette size={14} className="text-muted" />
+                  <input type="color" value={orgAccentColor} onChange={e => setOrgAccentColor(e.target.value)} className="w-7 h-7 rounded-full cursor-pointer border-0 bg-transparent" />
+                  <span className="text-dim text-xs font-mono">{orgAccentColor}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        <div className="flex justify-end">
+          <Button
+            onClick={handleSaveAccount}
+            loading={accountSaving}
+            disabled={accountType === 'organisation' && !orgName.trim()}
+          >
+            Save Configuration
+          </Button>
+        </div>
+      </div>}
 
       {/* Change Password */}
       <div className="bg-card border border-border rounded-xl p-8">

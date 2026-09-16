@@ -37,6 +37,7 @@ export interface RegisterPayload {
   phone?: string;
   password: string;
   otp: string;
+  accountType?: 'individual' | 'organisation';
 }
 
 export interface AuthResponse {

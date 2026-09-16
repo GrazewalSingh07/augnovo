@@ -12,18 +12,16 @@ import type { CreateProjectModalProps } from '../types';
 export default function CreateProjectModal({ open, onClose }: CreateProjectModalProps) {
   const [name, setName] = useState('');
   const [industry, setIndustry] = useState<string>(INDUSTRY_OPTIONS[0]);
-  const [clientName, setClientName] = useState('');
   const navigate = useNavigate();
   const createProject = useCreateProject();
 
-  const reset = () => { setName(''); setIndustry(INDUSTRY_OPTIONS[0]); setClientName(''); };
+  const reset = () => { setName(''); setIndustry(INDUSTRY_OPTIONS[0]); };
   const handleClose = () => { reset(); onClose(); };
 
   const handleSubmit = async () => {
     if (!name.trim()) return;
     await createProject.mutateAsync({
       name: name.trim(),
-      clientName: clientName.trim() || name.trim(),
       industry,
     });
     handleClose();
@@ -47,12 +45,6 @@ export default function CreateProjectModal({ open, onClose }: CreateProjectModal
           options={industryOptions}
           value={industry}
           onChange={(e) => setIndustry(e.target.value)}
-        />
-        <Input
-          label="Client Company Name"
-          placeholder="e.g. Acme Corp (optional)"
-          value={clientName}
-          onChange={(e) => setClientName(e.target.value)}
         />
         <div className="flex justify-end gap-3 mt-2">
           <Button variant="outline" type="button" onClick={handleClose}>Cancel</Button>

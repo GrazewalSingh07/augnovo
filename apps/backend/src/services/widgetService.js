@@ -10,6 +10,7 @@ const { User } = require('@augnovo/db');
 const { estimateCost } = require('../utils/tokenCost');
 const { tokensToCredits } = require('../utils/credits');
 const { JWT_SECRET } = require('../config');
+const { guardChatMessage } = require('../utils/guardRails');
 
 const MAGIC_LINK_TTL_MINUTES = 15;
 
@@ -201,6 +202,7 @@ const syncDocsWithAI = async (botId, docs) => {
 };
 
 const streamWidgetChat = async (botId, { question, sessionId = uuidv4(), history = [], apiKey, chatToken, visitorId, pageUrl, referrerUrl, deviceType, browser }, res) => {
+  guardChatMessage(question);
   // Verify apiKey decrypts to this botId
   const decryptedId = botKey.decrypt(apiKey);
   if (!decryptedId || decryptedId !== botId) {

@@ -5,6 +5,7 @@ const http = require('http');
 const FormData = require('form-data');
 const { Document, Bot, TokenUsage } = require('@augnovo/db');
 const { aiPost, aiGet } = require('../services/aiServiceClient');
+const { guardDocumentContent } = require('../utils/guardRails');
 
 const uploadDir = path.join(__dirname, '../../uploads');
 
@@ -119,13 +120,19 @@ const processOne = async (doc) => {
     const still = await Document.findById(doc._id);
     if (!still) { console.log(`[queue] doc ${doc._id} deleted — skipping update`); return; }
 
+    // Scan extracted text for prompt injection patterns
+    const extractedText = data.extracted_text || data.doc_title || '';
+    const injectionWarning = guardDocumentContent(extractedText, doc.originalName);
+
     await Document.findByIdAndUpdate(doc._id, {
       status: 'ready',
       aiDocId: data.doc_id,
       pageCount: data.page_count,
       docTitle: data.doc_title,
       indexedData: data.indexed_data || null,
+      ...(injectionWarning ? { warningMessage: injectionWarning } : {}),
     });
+    if (injectionWarning) console.warn(`[guard] ${injectionWarning}`);
 
     // Record token usage
     const tokensUsed = data.tokens_used;

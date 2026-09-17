@@ -4,6 +4,7 @@ const { estimateCost } = require('../utils/tokenCost');
 const { tokensToCredits } = require('../utils/credits');
 const { chatModelForUser } = require('../utils/planModel');
 const { makeStreamProcessor } = require('../utils/chatStreamParser');
+const { guardChatMessage } = require('../utils/guardRails');
 
 const ensureBotOwnership = async (botId, userId) => {
   const bot = await Bot.findOne({ _id: botId, owner: userId, deletedAt: null });
@@ -32,6 +33,7 @@ const syncDocsWithAI = async (botId, docs) => {
 };
 
 const streamChat = async (bot, { question, sessionId = 'preview', history = [] }, res) => {
+  guardChatMessage(question);
   const docs = await Document.find({ bot: bot._id, status: 'ready' });
   const docIds = docs.map(d => d.aiDocId).filter(Boolean);
 

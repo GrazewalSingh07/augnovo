@@ -6,6 +6,7 @@ const botService = require('../services/botService');
 const { aiPost } = require('../services/aiServiceClient');
 const { estimateCost } = require('../utils/tokenCost');
 const { TokenUsage } = require('@augnovo/db');
+const { validateCrawlUrl } = require('../utils/validateUrl');
 
 const router = express.Router();
 router.use(protect);
@@ -16,6 +17,10 @@ router.post('/:botId/crawl', async (req, res) => {
   const { url, maxPages = 50, maxDepth = 3 } = req.body;
 
   if (!url) return res.status(400).json({ message: 'URL is required' });
+
+  try { validateCrawlUrl(url); } catch (e) {
+    return res.status(400).json({ message: e.message });
+  }
 
   // Silently clamp maxPages by the user's plan. Frontend already caps the
   // dropdown to the plan limit; this is defense-in-depth for API abuse.

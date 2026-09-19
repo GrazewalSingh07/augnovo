@@ -9,11 +9,17 @@ const upload = multer({
     filename: (req, file, cb) => cb(null, `${Date.now()}-${file.originalname}`),
   }),
   fileFilter: (req, file, cb) => {
-    const allowedMime = ['application/pdf', 'text/plain', 'text/markdown', 'application/octet-stream'];
-    const allowedExt = ['.pdf', '.txt', '.md', '.markdown'];
+    const allowedMime = new Set(['application/pdf', 'text/plain', 'text/markdown']);
+    const allowedExt = new Set(['.pdf', '.txt', '.md', '.markdown']);
     const ext = path.extname(file.originalname).toLowerCase();
-    if (allowedMime.includes(file.mimetype) || allowedExt.includes(ext)) return cb(null, true);
-    cb(new Error(`Only PDF, TXT, and Markdown files supported (got mime="${file.mimetype}", ext="${ext}")`));
+    // Extension is the authoritative check — MIME can be spoofed or sent as octet-stream
+    if (!allowedExt.has(ext)) {
+      return cb(new Error(`Only PDF, TXT, and Markdown files supported (got ext="${ext}")`));
+    }
+    if (!allowedMime.has(file.mimetype) && file.mimetype !== 'application/octet-stream') {
+      return cb(new Error(`Unexpected MIME type "${file.mimetype}" for extension "${ext}"`));
+    }
+    cb(null, true);
   },
   limits: { fileSize: 50 * 1024 * 1024 },
 });

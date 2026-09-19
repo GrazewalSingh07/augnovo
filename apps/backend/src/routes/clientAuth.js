@@ -4,11 +4,11 @@ const { ClientAccount, ClientInvite, PortalLink, Project } = require('@augnovo/d
 const { protect } = require('../middleware/auth');
 const { clientProtect } = require('../middleware/clientAuth');
 const { sendEmail } = require('../utils/email');
-const { JWT_SECRET, DASHBOARD_URL } = require('../config');
+const { CLIENT_JWT_SECRET, DASHBOARD_URL } = require('../config');
 
 const router = express.Router();
 
-const signClientToken = (id) => jwt.sign({ id, type: 'client' }, JWT_SECRET, { expiresIn: '30d' });
+const signClientToken = (id) => jwt.sign({ id, type: 'client' }, CLIENT_JWT_SECRET, { expiresIn: '30d' });
 
 // ── Owner invites a client to a project ──────────────────────────────────────
 router.post('/invite', protect, async (req, res) => {

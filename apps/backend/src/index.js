@@ -32,8 +32,23 @@ app.use(helmet({
   crossOriginResourcePolicy: false,
 }));
 
+// Widget endpoints must accept any origin — the widget is embedded on customer websites.
+// No credentials needed; auth is via API key in the request body.
+app.use('/api/widget', cors({ origin: true, credentials: false }));
+
+// All other routes: restrict to known augnovo.com origins.
+const TRUSTED_ORIGINS = new Set([
+  'https://app.augnovo.com',
+  'https://heimdall.augnovo.com',
+]);
 app.use(cors({
-  origin: (origin, cb) => cb(null, true),
+  origin: (origin, cb) => {
+    if (!origin) return cb(null, true); // server-to-server or same-origin
+    if (TRUSTED_ORIGINS.has(origin)) return cb(null, true);
+    if (/^https:\/\/[^/]+\.augnovo\.com$/.test(origin)) return cb(null, true);
+    if (process.env.NODE_ENV !== 'production' && /^http:\/\/localhost/.test(origin)) return cb(null, true);
+    cb(null, false);
+  },
   credentials: true,
 }));
 

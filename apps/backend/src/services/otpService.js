@@ -5,16 +5,6 @@ const { Otp } = require('@augnovo/db');
 const OTP_EXPIRY_MINUTES = 10;
 const MAX_ATTEMPTS = 5;
 
-// Twilio client (lazy init)
-let twilioClient = null;
-const getTwilio = () => {
-  if (!twilioClient && process.env.TWILIO_ACCOUNT_SID) {
-    const twilio = require('twilio');
-    twilioClient = twilio(process.env.TWILIO_ACCOUNT_SID, process.env.TWILIO_AUTH_TOKEN);
-  }
-  return twilioClient;
-};
-
 const generateCode = () => {
   return crypto.randomInt(100000, 999999).toString();
 };
@@ -38,8 +28,8 @@ const sendOtp = async (target, type, purpose) => {
 
   if (type === 'email') {
     await sendEmailOtp(target, code, purpose);
-  } else if (type === 'phone') {
-    await sendSmsOtp(target, code);
+  } else {
+    throw Object.assign(new Error('Only email OTP is supported'), { status: 400 });
   }
 
   return { message: `OTP sent to ${type === 'email' ? target : target.slice(-4).padStart(target.length, '*')}` };
@@ -99,24 +89,5 @@ const sendEmailOtp = async (email, code, purpose) => {
   }
 };
 
-const sendSmsOtp = async (phone, code) => {
-  const twilio = getTwilio();
-  if (!twilio) {
-    // In dev, log instead of failing
-    console.log(`[DEV] SMS OTP for ${phone}: ${code}`);
-    return;
-  }
-
-  try {
-    await twilio.messages.create({
-      body: `Your Augnovo verification code is: ${code}. Expires in ${OTP_EXPIRY_MINUTES} minutes.`,
-      from: process.env.TWILIO_PHONE_NUMBER,
-      to: phone,
-    });
-  } catch (err) {
-    console.error('Twilio send failed:', err.message);
-    throw Object.assign(new Error('Failed to send SMS'), { status: 500 });
-  }
-};
 
 module.exports = { sendOtp, verifyOtp };

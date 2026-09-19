@@ -180,17 +180,15 @@ function AuthorizedDomains({ bot }: { bot: Bot }) {
 }
 
 function NotificationsSection({ bot }: { bot: Bot }) {
-  const [enabled, setEnabled] = useState(bot.notifyOnNewConversation ?? false);
   const [email, setEmail] = useState(bot.supportEmail || '');
   const [saving, setSaving] = useState(false);
   const updateBot = useUpdateBot();
   const { toast } = useToast();
 
   // Sync when bot prop updates (e.g. after save or tab switch causing refetch)
-  useEffect(() => { setEnabled(bot.notifyOnNewConversation ?? false); }, [bot.notifyOnNewConversation]);
   useEffect(() => { setEmail(bot.supportEmail || ''); }, [bot.supportEmail]);
 
-  const isDirty = enabled !== (bot.notifyOnNewConversation ?? false) || email.trim() !== (bot.supportEmail || '');
+  const isDirty = email.trim() !== (bot.supportEmail || '');
 
   const save = async () => {
     const trimmed = email.trim();
@@ -202,7 +200,7 @@ function NotificationsSection({ bot }: { bot: Bot }) {
     try {
       await updateBot.mutateAsync({
         id: bot._id,
-        data: { notifyOnNewConversation: enabled, supportEmail: trimmed || undefined },
+        data: { supportEmail: trimmed || undefined },
       });
       toast('Notification settings saved', 'success');
     } catch (e: any) {
@@ -218,34 +216,22 @@ function NotificationsSection({ bot }: { bot: Bot }) {
         <div className="w-64 shrink-0 pt-2">
           <div className="flex items-center gap-2 mb-1">
             <div className="w-5 h-5 rounded-full bg-purple-500/20 flex items-center justify-center text-[10px] text-purple-400 font-bold">5</div>
-            <h3 className="text-white text-sm font-semibold">Notifications</h3>
+            <h3 className="text-white text-sm font-semibold">Lead notifications</h3>
           </div>
-          <p className="text-muted text-xs leading-relaxed">Get an email when someone starts a new conversation with your bot.</p>
+          <p className="text-muted text-xs leading-relaxed">You'll get an email whenever a visitor shares their contact details with your bot. Ordinary conversations don't trigger emails.</p>
         </div>
         <div className="flex-1 space-y-4">
-          <label className="flex items-center gap-3 cursor-pointer">
-            <div
-              onClick={() => setEnabled(v => !v)}
-              className={`w-10 h-5 rounded-full relative transition-colors ${enabled ? 'bg-accent' : 'bg-border'}`}
-            >
-              <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${enabled ? 'translate-x-5' : 'translate-x-0.5'}`} />
-            </div>
-            <span className="text-white text-sm">Email me when a visitor starts chatting</span>
-          </label>
-
-          {enabled && (
-            <div>
-              <label className="text-muted text-xs font-medium block mb-1.5">Notification email</label>
-              <input
-                type="email"
-                value={email}
-                onChange={e => setEmail(e.target.value)}
-                placeholder="you@company.com"
-                className="w-full bg-input-bg border border-input-border rounded-xl px-4 py-2.5 text-sm text-white outline-none focus:border-accent"
-              />
-              <p className="text-dim text-xs mt-1.5">Leave blank to use your account email.</p>
-            </div>
-          )}
+          <div>
+            <label className="text-muted text-xs font-medium block mb-1.5">Notification email</label>
+            <input
+              type="email"
+              value={email}
+              onChange={e => setEmail(e.target.value)}
+              placeholder="you@company.com"
+              className="w-full bg-input-bg border border-input-border rounded-xl px-4 py-2.5 text-sm text-white outline-none focus:border-accent"
+            />
+            <p className="text-dim text-xs mt-1.5">Leave blank to use your account email.</p>
+          </div>
 
           {isDirty && (
             <div className="flex justify-end">

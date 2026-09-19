@@ -7,6 +7,9 @@ import Lottie from 'lottie-react';
 import paymentAnimation from '@/assets/payment-animation.json';
 import api from '@/services/client';
 
+if (!import.meta.env.VITE_STRIPE_PUBLIC_KEY) {
+  console.error('[billing] VITE_STRIPE_PUBLIC_KEY is not set — Stripe checkout will not work');
+}
 const stripePromise = loadStripe(import.meta.env.VITE_STRIPE_PUBLIC_KEY || '');
 
 // ── Razorpay checkout (loaded dynamically when provider=razorpay) ─────────────
@@ -14,15 +17,18 @@ declare global { interface Window { Razorpay: any } }
 
 function useRazorpayScript(enabled: boolean) {
   const [ready, setReady] = useState(false);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     if (!enabled) return;
     if (window.Razorpay) { setReady(true); return; }
     const s = document.createElement('script');
     s.src = 'https://checkout.razorpay.com/v1/checkout.js';
     s.onload = () => setReady(true);
+    s.onerror = () => setFailed(true);
     document.body.appendChild(s);
+    return () => { s.remove(); };
   }, [enabled]);
-  return ready;
+  return { ready, failed };
 }
 
 const formatTokens = (n: number) =>
@@ -186,7 +192,7 @@ export default function CheckoutPage() {
   const planId = params.get('plan') || '';
   const interval = params.get('interval') || 'monthly';
   const provider = order?.provider || 'stripe';
-  const rzpReady = useRazorpayScript(provider === 'razorpay');
+  const { ready: rzpReady, failed: rzpFailed } = useRazorpayScript(provider === 'razorpay');
 
   useEffect(() => {
     const handlePopState = () => nav('/billing', { replace: true });
@@ -494,10 +500,13 @@ export default function CheckoutPage() {
                   <div className="h-px bg-white/[0.08]" />
                   <div className="flex justify-between font-semibold"><span className="text-white">Total today</span><span className="text-white">£{priceUsd}</span></div>
                 </div>
-                <button onClick={openRzp} disabled={!rzpReady || rzpPaying}
+                <button onClick={openRzp} disabled={!rzpReady || rzpPaying || rzpFailed}
                   className="w-full bg-accent hover:bg-accent/90 text-white py-3.5 rounded-xl text-sm font-semibold disabled:opacity-50 transition-colors flex items-center justify-center gap-2">
-                  {rzpPaying || !rzpReady ? <><Loader2 size={16} className="animate-spin" /> Loading...</> : `Pay £${priceUsd} with Razorpay`}
+                  {rzpFailed ? 'Payment unavailable' : rzpPaying || !rzpReady ? <><Loader2 size={16} className="animate-spin" /> Loading...</> : `Pay £${priceUsd} with Razorpay`}
                 </button>
+                {rzpFailed && (
+                  <p className="text-center text-red-400 text-xs">Couldn't load the payment window — check your connection and refresh the page.</p>
+                )}
                 <p className="text-center text-gray-600 text-xs">Secured by Razorpay · Cancel anytime</p>
                 <button onClick={() => nav('/billing')} className="w-full text-gray-500 hover:text-white text-sm py-2 transition-colors">← Back to plans</button>
               </div>

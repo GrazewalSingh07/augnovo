@@ -83,6 +83,32 @@ const PLANS = [
       customDomain: true, clientPortal: true, teamEnabled: true,
     },
   },
+  {
+    // Enterprise template — never listed publicly (isEnterprise plans are
+    // filtered from /billing/plans) and assigned only from the internal
+    // admin. The £899/mo platform fee INCLUDES the limits below, among them
+    // 2B tokens/mo (4× Business — never charge overage below 3-4× Business);
+    // only usage ABOVE tokensPerMonth is metered at tokenRate £/1M (tune per
+    // deal by cloning this plan).
+    name: 'Enterprise',
+    slug: 'enterprise',
+    price: 899,
+    isFree: false,
+    isEnterprise: true,
+    sortOrder: 4,
+    tokenRate: 10, // £/1M tokens billed on usage ABOVE the included allowance
+    limits: {
+      projects: 25, bots: 25,
+      tokensPerMonth: 2000000000, creditsPerMonth: 2000000, // 2B tokens included (4× Business)
+      knowledgeSources: 100, storageMB: 2560, // 2.5 GB
+      pagesPerCrawl: 1000, teamMembers: 15,
+    },
+    features: {
+      model: 'sonnet', analytics: 'advanced', support: 'email',
+      slaGuarantee: false, customBranding: true,
+      customDomain: true, clientPortal: true, teamEnabled: true,
+    },
+  },
 ];
 
 async function ensureStripeProduct(plan) {

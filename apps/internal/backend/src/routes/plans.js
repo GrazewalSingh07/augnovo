@@ -4,29 +4,45 @@ const { Plan } = require('@augnovo/db');
 const { protect } = require('../middleware/auth');
 const { STRIPE_SECRET_KEY } = require('../config');
 
-// Bump this counter every time a plan changes. The MAIN backend's
-// entitlementsService reads it on each request and dumps its per-user cache
-// when the counter moves — so admin plan edits show up for logged-in users
-// within one request instead of requiring logout/login or waiting 30s.
-const mongoose = require('mongoose');
-async function bumpPlanRevision() {
-  try {
-    await mongoose.connection.db.collection('_meta').updateOne(
-      { _id: 'planRevision' },
-      { $inc: { rev: 1 }, $set: { updatedAt: new Date() } },
-      { upsert: true }
-    );
-  } catch (e) {
-    console.warn('[plans] failed to bump plan revision:', e.message);
-  }
-}
-
 const router = express.Router();
 router.use(protect);
 
 const getStripe = () => {
   if (!STRIPE_SECRET_KEY) throw Object.assign(new Error('Stripe not configured'), { status: 500 });
   return new Stripe(STRIPE_SECRET_KEY);
+};
+
+// Only these fields may be written from the admin UI — everything else
+// (stripe ids, timestamps) is managed by the server.
+const pickPlanFields = (body) => {
+  const out = {};
+  for (const key of ['name', 'slug', 'price', 'interval', 'sortOrder', 'tokenRate', 'isActive', 'isFree', 'isEnterprise', 'limits', 'features']) {
+    if (body[key] !== undefined) out[key] = body[key];
+  }
+  // The form edits credits; tokensPerMonth (used by enterprise overage
+  // billing) is derived from it: 1 credit = 1000 tokens.
+  if (out.limits && out.limits.creditsPerMonth != null && out.limits.tokensPerMonth == null) {
+    out.limits.tokensPerMonth = Number(out.limits.creditsPerMonth) * 1000;
+  }
+  return out;
+};
+
+// All prices are created in GBP — the currency the product sells in
+// (seeds, top-ups and the dashboard all render £).
+const createStripePrices = async (stripe, productId, price) => {
+  const monthlyPrice = await stripe.prices.create({
+    product: productId,
+    unit_amount: Math.round(price * 100),
+    currency: 'gbp',
+    recurring: { interval: 'month' },
+  });
+  const yearlyPrice = await stripe.prices.create({
+    product: productId,
+    unit_amount: Math.round(price * 12 * 0.8 * 100),
+    currency: 'gbp',
+    recurring: { interval: 'year' },
+  });
+  return { monthlyPrice, yearlyPrice };
 };
 
 // List all plans
@@ -37,29 +53,20 @@ router.get('/', async (_req, res) => {
 
 // Create plan — also creates Stripe product + prices
 router.post('/', async (req, res) => {
-  const data = req.body;
+  const data = pickPlanFields(req.body);
   const stripe = getStripe();
 
-  // Create Stripe product + prices for paid plans
+  // Create Stripe product + prices for paid plans (enterprise included —
+  // its price is the monthly platform fee)
+  let productId = null;
   if (!data.isFree && data.price > 0) {
     const product = await stripe.products.create({
       name: data.name,
       metadata: { slug: data.slug },
     });
+    productId = product.id;
 
-    const monthlyPrice = await stripe.prices.create({
-      product: product.id,
-      unit_amount: Math.round(data.price * 100),
-      currency: 'usd',
-      recurring: { interval: 'month' },
-    });
-
-    const yearlyPrice = await stripe.prices.create({
-      product: product.id,
-      unit_amount: Math.round(data.price * 12 * 0.8 * 100),
-      currency: 'usd',
-      recurring: { interval: 'year' },
-    });
+    const { monthlyPrice, yearlyPrice } = await createStripePrices(stripe, product.id, data.price);
 
     data.stripe = {
       productId: product.id,
@@ -68,7 +75,16 @@ router.post('/', async (req, res) => {
     };
   }
 
-  const plan = await Plan.create(data);
+  let plan;
+  try {
+    plan = await Plan.create(data);
+  } catch (err) {
+    // Don't leave orphaned Stripe objects behind if Mongo rejects the plan
+    if (productId) {
+      await stripe.products.update(productId, { active: false }).catch(() => {});
+    }
+    throw err;
+  }
   res.status(201).json(plan);
 });
 
@@ -77,7 +93,7 @@ router.put('/:id', async (req, res) => {
   const existing = await Plan.findById(req.params.id);
   if (!existing) return res.status(404).json({ message: 'Plan not found' });
 
-  const data = req.body;
+  const data = pickPlanFields(req.body);
   const stripe = getStripe();
 
   // If name changed and has Stripe product, update it
@@ -86,22 +102,14 @@ router.put('/:id', async (req, res) => {
   }
 
   // If price changed and has Stripe product, create new prices.
+  // (`!= null` — a price change TO 0 must not silently skip the sync.)
   // Stripe forbids archiving a price that's still the product's default_price,
   // so the sequence is: create new → set product default to new → then archive old.
-  if (data.price && data.price !== existing.price && existing.stripe?.productId && !existing.isFree) {
-    const monthlyPrice = await stripe.prices.create({
-      product: existing.stripe.productId,
-      unit_amount: Math.round(data.price * 100),
-      currency: 'usd',
-      recurring: { interval: 'month' },
-    });
-
-    const yearlyPrice = await stripe.prices.create({
-      product: existing.stripe.productId,
-      unit_amount: Math.round(data.price * 12 * 0.8 * 100),
-      currency: 'usd',
-      recurring: { interval: 'year' },
-    });
+  if (data.price != null && data.price !== existing.price && existing.stripe?.productId && !existing.isFree) {
+    if (!(data.price > 0)) {
+      return res.status(400).json({ message: 'Paid plans need a price above 0 — use the Free flag instead' });
+    }
+    const { monthlyPrice, yearlyPrice } = await createStripePrices(stripe, existing.stripe.productId, data.price);
 
     // Switch product's default price to the new monthly price so we can
     // archive the old ones without the "default_price" conflict.
@@ -122,7 +130,7 @@ router.put('/:id', async (req, res) => {
     }
 
     data.stripe = {
-      ...existing.stripe,
+      ...existing.stripe.toObject ? existing.stripe.toObject() : existing.stripe,
       monthlyPriceId: monthlyPrice.id,
       yearlyPriceId: yearlyPrice.id,
     };

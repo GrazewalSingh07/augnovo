@@ -4,6 +4,8 @@ const { Plan, Subscription, Payment, User, Bot, Message } = require('@augnovo/db
 const { STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, DASHBOARD_URL } = require('../../../config');
 const { sendEmail, escapeHtml } = require('../../../utils/email');
 const { invalidateEntitlements } = require('../../entitlementsService');
+const { validateCoupon, computeDiscount, consumeCoupon } = require('../../../utils/coupons');
+const { monthlyWindowStart } = require('../../../utils/billingPeriod');
 
 const stripe = STRIPE_SECRET_KEY ? new Stripe(STRIPE_SECRET_KEY) : null;
 
@@ -46,6 +48,7 @@ class StripeProvider extends PaymentProvider {
     const [user, plan] = await Promise.all([User.findById(userId), Plan.findById(planId)]);
     if (!plan) throw Object.assign(new Error('Plan not found'), { status: 404 });
     if (plan.isFree) throw Object.assign(new Error('Cannot checkout free plan'), { status: 400 });
+    if (plan.isEnterprise) throw Object.assign(new Error('Enterprise plans are provisioned by our team — please contact sales.'), { status: 400 });
 
     const priceId = interval === 'yearly' ? plan.stripe?.yearlyPriceId : plan.stripe?.monthlyPriceId;
     if (!priceId) throw Object.assign(new Error('Stripe price not configured for this plan'), { status: 400 });
@@ -69,18 +72,39 @@ class StripeProvider extends PaymentProvider {
       const currentPlanDoc = await Plan.findById(activeSub.plan);
       const isDowngrade = plan.price < (currentPlanDoc?.price || 0);
 
-      // ── Downgrade: schedule for next renewal, don't touch Stripe yet ───────
-      // User keeps current features until the period ends. At renewal webhook,
-      // we apply the new price in Stripe before the invoice is generated.
+      // ── Downgrade: swap the Stripe price now with no proration ─────────────
+      // The subscription item switches to the lower price immediately in
+      // Stripe (no charge, no credit), so the NEXT renewal invoice is billed
+      // at the new price automatically. Locally the user keeps their current
+      // plan's features until the period ends — pendingPlanChange holds the
+      // switch, applied by the renewal webhook. Stripe metadata is left on
+      // the old plan on purpose so customer.subscription.updated doesn't
+      // downgrade local entitlements early.
       if (isDowngrade) {
         const renewalDate = activeSub.currentPeriodEnd
           ? new Date(activeSub.currentPeriodEnd)
           : new Date(existingStripeSub.current_period_end * 1000);
 
+        // Same-interval only: an interval change (yearly→monthly) would make
+        // Stripe reset the billing-cycle anchor and re-bill paid-for time.
+        // Cross-interval downgrades keep the old behavior (applied by the
+        // renewal webhook) instead of touching Stripe now.
+        const sameInterval = interval === (activeSub.interval || 'monthly');
+        if (sameInterval) {
+          await stripe.subscriptions.update(activeSub.stripe.subscriptionId, {
+            items: [{ id: currentItemId, price: priceId }],
+            proration_behavior: 'none',
+          });
+        }
+
         await Subscription.findByIdAndUpdate(activeSub._id, {
           pendingPlanChange: {
             planId,
             priceId,
+            // The exact price the customer is paying now — used to swap back
+            // if the downgrade is cancelled, so an admin price edit can never
+            // silently reprice a grandfathered subscriber.
+            previousPriceId: currentPriceId || null,
             interval,
             type: 'downgrade',
             effectiveDate: renewalDate,
@@ -97,7 +121,25 @@ class StripeProvider extends PaymentProvider {
       }
 
       // ── Upgrade: immediate effect with proration ──────────────────────────
-      // Clear any pending downgrade since user is upgrading now.
+      // If a downgrade is pending, the Stripe item is already on the lower
+      // price (swapped with no proration). Swap back to the current plan's
+      // price first so the upgrade proration credits the price the customer
+      // actually paid — then clear the pending downgrade.
+      if (activeSub.pendingPlanChange?.priceId) {
+        // Prefer the exact price captured when the downgrade was scheduled;
+        // the Plan doc's current price IDs may have been rotated by an admin
+        // price edit since then (grandfathered subscribers keep their price).
+        const paidPriceId = activeSub.pendingPlanChange.previousPriceId
+          || (activeSub.interval === 'yearly'
+            ? currentPlanDoc?.stripe?.yearlyPriceId
+            : currentPlanDoc?.stripe?.monthlyPriceId);
+        if (paidPriceId && paidPriceId !== currentPriceId) {
+          await stripe.subscriptions.update(activeSub.stripe.subscriptionId, {
+            items: [{ id: currentItemId, price: paidPriceId }],
+            proration_behavior: 'none',
+          });
+        }
+      }
       await Subscription.findByIdAndUpdate(activeSub._id, {
         $unset: { pendingPlanChange: 1 },
       });
@@ -160,27 +202,33 @@ class StripeProvider extends PaymentProvider {
     }
 
     // ── New subscription ─────────────────────────────────────────────────────
-    // Apply coupon discount via a Stripe coupon if provided
+    // Apply coupon discount via a Stripe coupon if provided. The coupon is
+    // validated by the route and is NOT marked used here — consumption happens
+    // on first successful payment (confirm / invoice.payment_succeeded), so an
+    // abandoned checkout doesn't burn a one-time coupon.
     let stripeCouponId = null;
     if (couponId) {
       const { Coupon } = require('@augnovo/db');
       const coupon = await Coupon.findById(couponId);
       if (coupon?.isActive) {
-        const dur = coupon.duration || 'once';
-        const stripeCoupon = await stripe.coupons.create({
-          ...(coupon.type === 'percentage'
-            ? { percent_off: coupon.value }
-            : { amount_off: Math.round(coupon.value * 100), currency: 'gbp' }),
-          duration: dur,
-          ...(dur === 'repeating' && coupon.durationInMonths ? { duration_in_months: coupon.durationInMonths } : {}),
-          name: coupon.code,
-        });
-        stripeCouponId = stripeCoupon.id;
-        // Mark coupon as used
-        await Coupon.findByIdAndUpdate(couponId, {
-          $inc: { usedCount: 1 },
-          $addToSet: { usedBy: userId },
-        });
+        stripeCouponId = coupon.stripeCouponId;
+        if (stripeCouponId) {
+          // Reuse the synced Stripe coupon if it still exists
+          try { await stripe.coupons.retrieve(stripeCouponId); } catch { stripeCouponId = null; }
+        }
+        if (!stripeCouponId) {
+          const dur = coupon.duration || 'once';
+          const stripeCoupon = await stripe.coupons.create({
+            ...(coupon.type === 'percentage'
+              ? { percent_off: coupon.value }
+              : { amount_off: Math.round(coupon.value * 100), currency: 'gbp' }),
+            duration: dur,
+            ...(dur === 'repeating' && coupon.durationInMonths ? { duration_in_months: coupon.durationInMonths } : {}),
+            name: coupon.code,
+          });
+          stripeCouponId = stripeCoupon.id;
+          await Coupon.findByIdAndUpdate(couponId, { stripeCouponId });
+        }
       }
     }
 
@@ -190,7 +238,12 @@ class StripeProvider extends PaymentProvider {
       payment_behavior: 'default_incomplete',
       payment_settings: { save_default_payment_method: 'on_subscription' },
       expand: ['latest_invoice.payment_intent'],
-      metadata: { userId: userId.toString(), planId: planId.toString(), interval },
+      metadata: {
+        userId: userId.toString(),
+        planId: planId.toString(),
+        interval,
+        ...(couponId ? { couponId: couponId.toString() } : {}),
+      },
     };
     if (stripeCouponId) subParams.discounts = [{ coupon: stripeCouponId }];
 
@@ -198,15 +251,19 @@ class StripeProvider extends PaymentProvider {
     const pi = stripeSub.latest_invoice?.payment_intent;
 
     // Coupon made invoice £0 — Stripe auto-paid it, no payment_intent created.
-    // Activate in DB immediately so confirm() is not needed.
+    // Activate in DB immediately so confirm() is not needed. This is the one
+    // path where the coupon is consumed right away: the (free) invoice is
+    // already settled.
     if (!pi) {
       await Subscription.updateMany({ user: userId, status: 'active' }, { status: 'cancelled', cancelledAt: new Date() });
       await Subscription.create({
         user: userId, plan: planId, status: 'active', interval,
+        couponUsed: couponId || null,
         stripe: { subscriptionId: stripeSub.id, customerId: stripeSub.customer },
         currentPeriodStart: new Date(stripeSub.current_period_start * 1000),
         currentPeriodEnd: new Date(stripeSub.current_period_end * 1000),
       });
+      if (couponId) await consumeCoupon(couponId, userId);
       invalidateEntitlements(userId);
       return {
         provider: this.name,
@@ -236,11 +293,31 @@ class StripeProvider extends PaymentProvider {
     const pi = await stripe.paymentIntents.retrieve(paymentIntentId);
     if (!pi?.invoice) return null;
 
+    // Only a settled payment may activate anything. An unpaid or failed
+    // intent returns null — the webhook remains the source of truth.
+    if (pi.status !== 'succeeded') {
+      throw Object.assign(new Error('Payment has not completed'), { status: 402 });
+    }
+
     const invoice = await stripe.invoices.retrieve(pi.invoice);
     if (!invoice?.subscription) return null;
 
     const stripeSub = await stripe.subscriptions.retrieve(invoice.subscription);
-    const { planId, interval } = stripeSub.metadata || {};
+    const { planId, interval, couponId } = stripeSub.metadata || {};
+
+    // The subscription must belong to the caller — either via the metadata we
+    // stamped at creation, or via the caller's Stripe customer id.
+    const metaUserId = stripeSub.metadata?.userId;
+    if (metaUserId && metaUserId !== userId.toString()) {
+      throw Object.assign(new Error('Subscription does not belong to this account'), { status: 403 });
+    }
+    if (!metaUserId) {
+      const callerCustomerId = await this._getCustomerId(userId);
+      const subCustomerId = typeof stripeSub.customer === 'string' ? stripeSub.customer : stripeSub.customer?.id;
+      if (!callerCustomerId || callerCustomerId !== subCustomerId) {
+        throw Object.assign(new Error('Subscription does not belong to this account'), { status: 403 });
+      }
+    }
 
     // Check if we already have this subscription in DB
     const existing = await Subscription.findOne({ 'stripe.subscriptionId': stripeSub.id });
@@ -248,9 +325,11 @@ class StripeProvider extends PaymentProvider {
       existing.status = 'active';
       existing.plan = planId || existing.plan;
       existing.interval = interval || existing.interval;
+      if (couponId && !existing.couponUsed) existing.couponUsed = couponId;
       existing.currentPeriodStart = new Date(stripeSub.current_period_start * 1000);
       existing.currentPeriodEnd = new Date(stripeSub.current_period_end * 1000);
       await existing.save();
+      if (couponId) await consumeCoupon(couponId, existing.user);
       invalidateEntitlements(existing.user);
       await this._recordPaymentIfNew(existing, invoice, stripeSub, pi);
       return existing;
@@ -262,11 +341,13 @@ class StripeProvider extends PaymentProvider {
     const sub = await Subscription.create({
       user: userId, plan: planId || null, status: 'active',
       interval: interval || 'monthly',
+      couponUsed: couponId || null,
       stripe: { subscriptionId: stripeSub.id, customerId: stripeSub.customer },
       currentPeriodStart: new Date(stripeSub.current_period_start * 1000),
       currentPeriodEnd: new Date(stripeSub.current_period_end * 1000),
     });
 
+    if (couponId) await consumeCoupon(couponId, userId);
     invalidateEntitlements(userId);
     await this._recordPaymentIfNew(sub, invoice, stripeSub, pi);
     return sub;
@@ -302,7 +383,12 @@ class StripeProvider extends PaymentProvider {
     const isDowngrade = currentPlan && plan.price < currentPlan.price;
 
     let proratedAmount = null;
-    if (activeSub?.stripe?.subscriptionId && priceId && !isDowngrade) {
+    // With a pending downgrade, the Stripe item is already on the lower
+    // price, so retrieveUpcoming would credit the wrong amount and overstate
+    // the quote — return no number rather than a wrong one (checkout itself
+    // swaps back first and charges correctly).
+    const hasPendingChange = !!activeSub?.pendingPlanChange?.priceId;
+    if (activeSub?.stripe?.subscriptionId && priceId && !isDowngrade && !hasPendingChange) {
       try {
         const existingSub = await stripe.subscriptions.retrieve(activeSub.stripe.subscriptionId);
         const currentItemId = existingSub.items.data[0]?.id;
@@ -313,7 +399,9 @@ class StripeProvider extends PaymentProvider {
           subscription_proration_behavior: 'always_invoice',
         });
         proratedAmount = invoice.amount_due / 100;
-      } catch {}
+      } catch (err) {
+        console.error('[billing] previewUpgrade proration failed:', err.message);
+      }
     }
 
     return {
@@ -349,6 +437,31 @@ class StripeProvider extends PaymentProvider {
     if (!sub?.pendingPlanChange?.planId) {
       throw Object.assign(new Error('No pending plan change to cancel'), { status: 404 });
     }
+
+    // The Stripe item was already swapped to the lower price when the
+    // downgrade was scheduled — swap it back so renewal bills the kept plan.
+    // Use the exact price the customer was on (previousPriceId), never the
+    // Plan doc's current IDs, which may have been rotated by a price edit.
+    if (stripe && sub.stripe?.subscriptionId) {
+      let keptPriceId = sub.pendingPlanChange.previousPriceId;
+      if (!keptPriceId) {
+        const currentPlanDoc = await Plan.findById(sub.plan);
+        keptPriceId = sub.interval === 'yearly'
+          ? currentPlanDoc?.stripe?.yearlyPriceId
+          : currentPlanDoc?.stripe?.monthlyPriceId;
+      }
+      if (keptPriceId) {
+        const stripeSub = await stripe.subscriptions.retrieve(sub.stripe.subscriptionId);
+        const itemId = stripeSub.items.data[0]?.id;
+        if (itemId && stripeSub.items.data[0]?.price?.id !== keptPriceId) {
+          await stripe.subscriptions.update(sub.stripe.subscriptionId, {
+            items: [{ id: itemId, price: keptPriceId }],
+            proration_behavior: 'none',
+          });
+        }
+      }
+    }
+
     await Subscription.findByIdAndUpdate(sub._id, { $unset: { pendingPlanChange: 1 } });
     return { message: 'Plan change cancelled — your current plan will continue' };
   }
@@ -361,9 +474,27 @@ class StripeProvider extends PaymentProvider {
     if (!sub) throw Object.assign(new Error('No active subscription'), { status: 404 });
     try {
       await stripe.subscriptions.update(sub.stripe.subscriptionId, { cancel_at_period_end: true });
-    } catch {
-      await Subscription.findByIdAndUpdate(sub._id, { status: 'cancelled', cancelledAt: new Date() });
-      return { message: 'Subscription cancelled' };
+    } catch (err) {
+      // Treat the sub as gone if Stripe says it doesn't exist, or if it was
+      // already canceled on Stripe's side (e.g. from the dashboard while
+      // webhooks were down). Any other error (network, auth) must NOT mark
+      // the DB cancelled while Stripe keeps billing — surface it for retry.
+      let alreadyGone = err?.code === 'resource_missing' || err?.statusCode === 404;
+      if (!alreadyGone) {
+        try {
+          const remote = await stripe.subscriptions.retrieve(sub.stripe.subscriptionId);
+          alreadyGone = remote?.status === 'canceled';
+        } catch (e2) {
+          alreadyGone = e2?.code === 'resource_missing' || e2?.statusCode === 404;
+        }
+      }
+      if (alreadyGone) {
+        await Subscription.findByIdAndUpdate(sub._id, { status: 'cancelled', cancelledAt: new Date() });
+        invalidateEntitlements(userId);
+        return { message: 'Subscription cancelled' };
+      }
+      console.error('[billing] cancelSubscription failed:', err.message);
+      throw Object.assign(new Error('Could not cancel subscription right now — please try again'), { status: 502 });
     }
     sub.cancelAtPeriodEnd = true;
     await sub.save();
@@ -380,6 +511,54 @@ class StripeProvider extends PaymentProvider {
     sub.cancelAtPeriodEnd = false;
     await sub.save();
     return { message: 'Subscription resumed' };
+  }
+
+  // ── Retry a failed renewal payment ───────────────────────────────────────────
+  // Tries to pay the open invoice with the saved card. If that fails (or no
+  // card), returns Stripe's hosted invoice page URL so the customer can pay
+  // with a different card.
+
+  async retryPayment(userId) {
+    if (!stripe) throw Object.assign(new Error('Stripe not configured'), { status: 500 });
+    const sub = await Subscription.findOne({
+      user: userId,
+      status: { $in: ['past_due', 'active'] },
+      'stripe.subscriptionId': { $ne: null },
+    });
+    if (!sub) throw Object.assign(new Error('No subscription found'), { status: 404 });
+
+    const stripeSub = await stripe.subscriptions.retrieve(sub.stripe.subscriptionId, { expand: ['latest_invoice'] });
+    const invoice = stripeSub.latest_invoice;
+    if (!invoice || invoice.status === 'paid') {
+      return { paid: true, message: 'Your subscription is already paid up.' };
+    }
+    if (invoice.status !== 'open') {
+      throw Object.assign(new Error('No payable invoice found — please contact support'), { status: 400 });
+    }
+
+    try {
+      const paidInvoice = await stripe.invoices.pay(invoice.id);
+      if (paidInvoice.status === 'paid') {
+        // Webhook will confirm, but reflect success immediately
+        sub.status = 'active';
+        sub.pastDueSince = null;
+        await sub.save();
+        invalidateEntitlements(userId);
+        return { paid: true, message: 'Payment successful — your subscription is active again.' };
+      }
+    } catch (err) {
+      console.error('[billing] retryPayment charge failed:', err.message);
+    }
+
+    // Saved card declined or unavailable — hand over Stripe's hosted invoice
+    // page, which accepts any card.
+    const hosted = invoice.hosted_invoice_url
+      || (await stripe.invoices.retrieve(invoice.id)).hosted_invoice_url;
+    return {
+      paid: false,
+      hostedInvoiceUrl: hosted || null,
+      message: 'We could not charge your saved card. Pay with another card via the secure invoice page.',
+    };
   }
 
   // ── Payment methods ───────────────────────────────────────────────────────────
@@ -402,14 +581,17 @@ class StripeProvider extends PaymentProvider {
   async getPayments(userId) {
     const payments = await Payment.find({ user: userId }).sort({ createdAt: -1 }).limit(20).lean();
     if (stripe) {
-      for (const p of payments) {
-        if (p.stripe?.invoiceId) {
+      // invoiceUrl is cached on the Payment doc; only fetch the ones missing
+      // it (older records from before the field existed), in parallel.
+      await Promise.all(payments.map(async (p) => {
+        if (!p.invoiceUrl && p.stripe?.invoiceId) {
           try {
             const inv = await stripe.invoices.retrieve(p.stripe.invoiceId);
-            p.invoiceUrl = inv.invoice_pdf || null;
+            p.invoiceUrl = inv.invoice_pdf || inv.hosted_invoice_url || null;
+            if (p.invoiceUrl) await Payment.updateOne({ _id: p._id }, { invoiceUrl: p.invoiceUrl });
           } catch {}
         }
-      }
+      }));
     }
     return payments;
   }
@@ -437,6 +619,8 @@ class StripeProvider extends PaymentProvider {
         await this._onPaymentFailed(event.data.object); break;
       case 'checkout.session.completed':
         await this._onCheckoutCompleted(event.data.object); break;
+      case 'charge.refunded':
+        await this._onChargeRefunded(event.data.object); break;
     }
   }
 
@@ -467,6 +651,8 @@ class StripeProvider extends PaymentProvider {
       : s.status === 'trialing' ? 'trialing'
       : s.status === 'incomplete' ? 'incomplete'
       : sub.status;
+    if (sub.status === 'active') sub.pastDueSince = null;
+    else if (sub.status === 'past_due' && !sub.pastDueSince) sub.pastDueSince = new Date();
     sub.cancelAtPeriodEnd = s.cancel_at_period_end;
     sub.currentPeriodStart = new Date(s.current_period_start * 1000);
     sub.currentPeriodEnd = new Date(s.current_period_end * 1000);
@@ -485,8 +671,160 @@ class StripeProvider extends PaymentProvider {
       { new: true },
     );
     if (sub) {
+      // Enterprise: invoice any unbilled usage immediately as a final invoice
+      const plan = await Plan.findById(sub.plan).lean();
+      if (plan?.isEnterprise && plan.tokenRate > 0) {
+        await this.billEnterpriseUsage(sub, plan, { finalize: true }).catch((err) => {
+          console.error(`[billing] final enterprise usage invoice failed for sub ${sub._id}:`, err.message);
+        });
+      }
       invalidateEntitlements(sub.user);
       this._sendRenewalEmail(sub.user, 'cancelled', null, sub.currentPeriodEnd).catch(() => {});
+    }
+  }
+
+  // Sync refunds made from the Stripe dashboard (or chargebacks) so local
+  // Payment records stay truthful. Passive bookkeeping only — the product has
+  // a no-refund policy and exposes no refund UI.
+  async _onChargeRefunded(charge) {
+    const piId = charge.payment_intent;
+    if (!piId) return;
+    const payment = await Payment.findOne({
+      'stripe.paymentIntentId': piId,
+      amount: { $gt: 0 },
+      status: { $in: ['succeeded', 'refunded'] },
+    });
+    if (!payment) return;
+
+    const totalRefunded = charge.amount_refunded || 0;
+    const alreadyRecorded = payment.refundedAmount || 0;
+    if (totalRefunded <= alreadyRecorded) return; // already synced
+
+    const delta = totalRefunded - alreadyRecorded;
+    payment.refundedAmount = totalRefunded;
+    if (totalRefunded >= payment.amount) payment.status = 'refunded';
+    await payment.save();
+
+    await Payment.create({
+      user: payment.user,
+      subscription: payment.subscription,
+      amount: -delta,
+      amountUsd: -(delta / 100),
+      currency: charge.currency || payment.currency,
+      status: 'refunded',
+      stripe: { paymentIntentId: piId, refundId: charge.refunds?.data?.[0]?.id || null },
+      description: 'Refund (synced from Stripe)',
+    });
+  }
+
+  // ── Enterprise metered usage ─────────────────────────────────────────────
+  // Enterprise plans bill a monthly platform fee (plan.price, a normal Stripe
+  // subscription price) which INCLUDES limits.tokensPerMonth tokens. Only
+  // usage ABOVE that allowance is billed, at plan.tokenRate £/1M. Overage is
+  // pushed daily as PENDING invoice items, which Stripe sweeps into the next
+  // subscription invoice — one invoice per month: fee + overage.
+
+  async billAllEnterpriseUsage() {
+    if (!stripe) return;
+    const subs = await Subscription.find({
+      status: { $in: ['active', 'past_due'] },
+      'stripe.subscriptionId': { $ne: null },
+    }).populate('plan');
+
+    for (const sub of subs) {
+      const plan = sub.plan;
+      if (!plan?.isEnterprise || !(plan.tokenRate > 0)) continue;
+      try {
+        await this.billEnterpriseUsage(sub, plan);
+      } catch (err) {
+        console.error(`[billing] enterprise usage billing failed for sub ${sub._id}:`, err.message);
+      }
+    }
+  }
+
+  async billEnterpriseUsage(sub, plan, { finalize = false } = {}) {
+    const { TokenUsage } = require('@augnovo/db');
+    if (!stripe) return;
+    const customerId = sub.stripe?.customerId || await this._getCustomerId(sub.user);
+    if (!customerId) return;
+
+    // Included allowance per monthly window; overage only above it.
+    const includedTokens = plan.limits?.tokensPerMonth
+      ?? (plan.limits?.creditsPerMonth ? plan.limits.creditsPerMonth * 1000 : 0);
+
+    const windowStart = monthlyWindowStart(sub);
+    const now = new Date();
+
+    // Overage already invoiced this window — resets when the window rolls
+    const sameWindow = sub.usageBilledWindowStart
+      && new Date(sub.usageBilledWindowStart).getTime() === windowStart.getTime();
+    const alreadyBilled = sameWindow ? (sub.usageBilledTokens || 0) : 0;
+
+    const usage = await TokenUsage.aggregate([
+      { $match: { user: sub.user, createdAt: { $gt: windowStart, $lte: now } } },
+      { $group: { _id: null, tokens: { $sum: '$totalTokens' } } },
+    ]);
+    const used = usage[0]?.tokens || 0;
+    const overage = Math.max(0, used - includedTokens);
+    const deltaTokens = overage - alreadyBilled;
+    const pence = Math.round((deltaTokens / 1_000_000) * plan.tokenRate * 100);
+
+    if (deltaTokens > 0 && pence >= 1) {
+      // Claim the delta atomically BEFORE creating the invoice item, guarded
+      // on the values we read — cron, renewal webhook, and cancellation can
+      // run concurrently, and only one claimant may bill this slice. If the
+      // invoice-item call then fails, the slice goes unbilled (undercharge)
+      // rather than ever double-charging.
+      const claimed = await Subscription.findOneAndUpdate(
+        {
+          _id: sub._id,
+          usageBilledTokens: sub.usageBilledTokens || 0,
+          usageBilledWindowStart: sub.usageBilledWindowStart || null,
+        },
+        {
+          usageBilledTokens: alreadyBilled + deltaTokens,
+          usageBilledWindowStart: windowStart,
+        },
+      );
+      if (claimed) {
+        try {
+          await stripe.invoiceItems.create({
+            customer: customerId,
+            currency: 'gbp',
+            amount: pence,
+            description: `Usage overage: ${deltaTokens.toLocaleString()} tokens above the ${includedTokens.toLocaleString()} included @ £${plan.tokenRate}/1M`,
+          });
+        } catch (err) {
+          console.error(`[billing] invoice item failed for sub ${sub._id} — ${deltaTokens} tokens NOT billed:`, err.message);
+        }
+      }
+    } else if (!sameWindow) {
+      // Roll the window marker even when there's nothing to bill
+      await Subscription.updateOne({ _id: sub._id }, {
+        usageBilledTokens: 0,
+        usageBilledWindowStart: windowStart,
+      });
+    }
+    // deltaTokens > 0 but under a penny: leave the counter alone so the
+    // remainder accrues to the next run instead of being rounded away.
+
+    // On cancellation, sweep whatever pending items exist (this run's AND any
+    // accrued by earlier cron runs) into a final invoice now — a cancelled
+    // subscription produces no future invoice to absorb them, and stale
+    // pending items would otherwise attach to an unrelated future invoice.
+    if (finalize) {
+      const pendingItems = await stripe.invoiceItems.list({ customer: customerId, pending: true, limit: 1 });
+      if (pendingItems.data.length > 0) {
+        const invoice = await stripe.invoices.create({
+          customer: customerId,
+          collection_method: 'send_invoice',
+          days_until_due: 7,
+          pending_invoice_items_behavior: 'include',
+          description: 'Final usage invoice',
+        });
+        await stripe.invoices.finalizeInvoice(invoice.id);
+        await stripe.invoices.sendInvoice(invoice.id);
+      }
     }
   }
 
@@ -526,14 +864,40 @@ class StripeProvider extends PaymentProvider {
       }
     }
 
+    // On renewal, bill the tail of the closing window's overage BEFORE the
+    // period dates roll forward (the daily cron last ran up to ~24h ago).
+    // These items land on the following invoice — usage bills in arrears.
+    if (invoice.billing_reason === 'subscription_cycle') {
+      const planDoc = await Plan.findById(sub.plan).lean();
+      if (planDoc?.isEnterprise && planDoc.tokenRate > 0) {
+        await this.billEnterpriseUsage(sub, planDoc).catch((err) => {
+          console.error(`[billing] enterprise tail-usage billing failed for sub ${sub._id}:`, err.message);
+        });
+      }
+    }
+
     // Update period dates — belt-and-suspenders alongside customer.subscription.updated
     sub.status = 'active';
+    sub.pastDueSince = null; // payment received — grace window over
     sub.currentPeriodStart = new Date(stripeSub.current_period_start * 1000);
     sub.currentPeriodEnd = new Date(stripeSub.current_period_end * 1000);
-    sub.creditAlert50Sent = false;   // reset alerts for new billing period
-    sub.creditAlert90Sent = false;
-    sub.creditAlert100Sent = false;
-    sub.bonusCredits = 0;           // bonus credits reset each period
+
+    // Reset per-cycle state ONLY on a real renewal. Upgrade proration
+    // invoices also fire invoice.payment_succeeded (billing_reason
+    // 'subscription_update') and must not wipe credits mid-cycle.
+    if (invoice.billing_reason === 'subscription_cycle') {
+      sub.creditAlert50Sent = false;
+      sub.creditAlert90Sent = false;
+      sub.creditAlert100Sent = false;
+      sub.bonusCredits = 0;         // credits are valid until the next cycle
+    }
+
+    // First successful payment consumes the coupon (idempotent per user)
+    if (invoice.billing_reason === 'subscription_create' && stripeSub.metadata?.couponId) {
+      if (!sub.couponUsed) sub.couponUsed = stripeSub.metadata.couponId;
+      await consumeCoupon(stripeSub.metadata.couponId, sub.user);
+    }
+
     await sub.save();
     invalidateEntitlements(sub.user);
 
@@ -558,11 +922,14 @@ class StripeProvider extends PaymentProvider {
   }
 
   async _onPaymentFailed(invoice) {
+    if (!invoice.subscription) return;
     const sub = await Subscription.findOne({ 'stripe.subscriptionId': invoice.subscription });
     if (!sub) return;
 
     sub.status = 'past_due';
+    if (!sub.pastDueSince) sub.pastDueSince = new Date(); // grace window starts now
     await sub.save();
+    invalidateEntitlements(sub.user);
 
     const dupe = await Payment.findOne({ 'stripe.invoiceId': invoice.id });
     if (!dupe) {
@@ -640,10 +1007,35 @@ class StripeProvider extends PaymentProvider {
     if (!stripe) throw Object.assign(new Error('Stripe not configured'), { status: 500 });
     const user = await User.findById(userId);
     if (!user) throw Object.assign(new Error('User not found'), { status: 404 });
+
+    // Bonus credits live on the subscription — without an active one the
+    // credits would be paid for but never granted.
+    const activeSub = await Subscription.findOne({ user: userId, status: { $in: ['active', 'trialing', 'past_due'] } });
+    if (!activeSub) {
+      throw Object.assign(new Error('Credit top-ups need an active plan — please subscribe first'), { status: 400 });
+    }
+
     const customerId = await this._ensureCustomer(user, userId);
 
     const CREDITS_PER_DOLLAR = 20;
-    const credits = Math.floor(amountDollars * CREDITS_PER_DOLLAR);
+    const basePrice = amountDollars;
+
+    // Apply the coupon server-side and charge the discounted amount directly.
+    // Credits are granted on the price actually paid — same math as
+    // /validate-credit-coupon quotes. Coupon is marked used only on payment
+    // success (checkout.session.completed).
+    let finalPrice = basePrice;
+    let appliedCouponCode = '';
+    if (couponCode) {
+      const { coupon } = await validateCoupon({ code: couponCode, userId });
+      finalPrice = computeDiscount(coupon, basePrice).finalPrice;
+      appliedCouponCode = coupon.code;
+    }
+    if (finalPrice <= 0) {
+      throw Object.assign(new Error('Discounted amount must be greater than zero'), { status: 400 });
+    }
+
+    const credits = Math.floor(finalPrice * CREDITS_PER_DOLLAR);
 
     const sessionParams = {
       customer: customerId,
@@ -654,31 +1046,18 @@ class StripeProvider extends PaymentProvider {
       line_items: [{
         price_data: {
           currency: 'gbp',
-          unit_amount: Math.round(amountDollars * 100),
-          product_data: { name: `${credits.toLocaleString()} Augnovo Credits` },
+          unit_amount: Math.round(finalPrice * 100),
+          product_data: {
+            name: `${credits.toLocaleString()} Augnovo Credits${appliedCouponCode ? ` (coupon ${appliedCouponCode})` : ''}`,
+          },
         },
         quantity: 1,
       }],
       success_url: `${DASHBOARD_URL || 'https://app.augnovo.com'}/billing?credits=success`,
       cancel_url:  `${DASHBOARD_URL || 'https://app.augnovo.com'}/billing`,
       invoice_creation: { enabled: true },
-      metadata: { userId: userId.toString(), type: 'credit_topup', credits: String(credits), couponCode: couponCode || '' },
+      metadata: { userId: userId.toString(), type: 'credit_topup', credits: String(credits), couponCode: appliedCouponCode },
     };
-
-    // Apply coupon discount if provided — do NOT mark as used yet, only on payment success
-    if (couponCode) {
-      const { Coupon } = require('@augnovo/db');
-      const coupon = await Coupon.findOne({ code: couponCode.toUpperCase().trim(), isActive: true });
-      if (coupon && !(coupon.usedBy.map(String).includes(String(userId)))) {
-        const stripeCoupon = await stripe.coupons.create({
-          ...(coupon.type === 'percentage'
-            ? { percent_off: coupon.value }
-            : { amount_off: Math.round(coupon.value * 100), currency: 'gbp' }),
-          duration: 'once', name: coupon.code,
-        });
-        sessionParams.discounts = [{ coupon: stripeCoupon.id }];
-      }
-    }
 
     const session = await stripe.checkout.sessions.create(sessionParams);
     return { url: session.url };
@@ -690,21 +1069,18 @@ class StripeProvider extends PaymentProvider {
     if (!userId || !credits) return;
 
     const creditsToAdd = parseInt(credits, 10);
-    await Subscription.findOneAndUpdate(
-      { user: userId, status: 'active' },
-      { $inc: { bonusCredits: creditsToAdd } },
-    );
 
-    // Mark coupon as used only now that payment succeeded
-    if (couponCode) {
-      const { Coupon } = require('@augnovo/db');
-      await Coupon.findOneAndUpdate(
-        { code: couponCode.toUpperCase().trim() },
-        { $inc: { usedCount: 1 }, $addToSet: { usedBy: userId } },
-      );
+    // Idempotency: Stripe redelivers this event on any non-2xx/timeout. The
+    // Payment record doubles as the processed-marker, so it is written FIRST
+    // — a redelivery then exits here instead of double-granting credits.
+    const dedupeKey = session.payment_intent
+      ? { 'stripe.paymentIntentId': session.payment_intent }
+      : { 'stripe.invoiceId': session.invoice };
+    if (dedupeKey['stripe.paymentIntentId'] || dedupeKey['stripe.invoiceId']) {
+      const dupe = await Payment.findOne(dedupeKey);
+      if (dupe) return;
     }
 
-    // Fetch invoice URL if Stripe created one
     let invoiceUrl = null;
     if (session.invoice) {
       try {
@@ -723,6 +1099,30 @@ class StripeProvider extends PaymentProvider {
       invoiceUrl,
       description: `Credit top-up — ${creditsToAdd.toLocaleString()} credits`,
     });
+
+    let granted = await Subscription.findOneAndUpdate(
+      { user: userId, status: { $in: ['active', 'past_due', 'trialing'] } },
+      { $inc: { bonusCredits: creditsToAdd } },
+    );
+    if (!granted) {
+      // Payment settled but no live subscription (cancelled between checkout
+      // and webhook). Attach to the most recent sub so the credits are never
+      // silently lost, and flag loudly for reconciliation.
+      granted = await Subscription.findOneAndUpdate(
+        { user: userId },
+        { $inc: { bonusCredits: creditsToAdd } },
+        { sort: { createdAt: -1 } },
+      );
+      console.error(`[billing] credit top-up for user ${userId} had no active subscription — ${granted ? 'attached to most recent sub ' + granted._id : 'NO SUBSCRIPTION FOUND, credits unallocated'}`);
+    }
+    invalidateEntitlements(userId);
+
+    // Mark coupon as used only now that payment succeeded (idempotent per user)
+    if (couponCode) {
+      const { Coupon } = require('@augnovo/db');
+      const coupon = await Coupon.findOne({ code: couponCode.toUpperCase().trim() }).select('_id').lean();
+      if (coupon) await consumeCoupon(coupon._id, userId);
+    }
 
     this._sendCreditTopupEmail(userId, creditsToAdd).catch(() => {});
   }
@@ -749,19 +1149,33 @@ class StripeProvider extends PaymentProvider {
 
   async sendCreditAlerts() {
     const { TokenUsage } = require('@augnovo/db');
-    const subs = await Subscription.find({
-      status: 'active',
-      $or: [{ creditAlert50Sent: false }, { creditAlert90Sent: false }, { creditAlert100Sent: false }],
-    }).populate('plan');
-    const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+    // No $or pre-filter: flags may need a reset when the monthly window rolls
+    const subs = await Subscription.find({ status: 'active' }).populate('plan');
 
     for (const sub of subs) {
+      // Enterprise is metered pay-per-use — no credit ceiling, no alerts
+      if (sub.plan?.isEnterprise) continue;
       const planLimit = sub.plan?.limits?.creditsPerMonth;
       if (!planLimit || planLimit >= 999999999) continue;
       const totalLimit = planLimit + (sub.bonusCredits || 0);
 
+      // Same monthly window the limiter enforces (billing-period anchored,
+      // stepped monthly inside yearly periods)
+      const windowStart = monthlyWindowStart(sub);
+      if (!sub.creditAlertWindowStart || new Date(sub.creditAlertWindowStart).getTime() !== windowStart.getTime()) {
+        sub.creditAlert50Sent = false;
+        sub.creditAlert90Sent = false;
+        sub.creditAlert100Sent = false;
+        sub.creditAlertWindowStart = windowStart;
+        await sub.updateOne({
+          creditAlert50Sent: false, creditAlert90Sent: false, creditAlert100Sent: false,
+          creditAlertWindowStart: windowStart,
+        });
+      }
+      if (sub.creditAlert50Sent && sub.creditAlert90Sent && sub.creditAlert100Sent) continue;
+
       const usage = await TokenUsage.aggregate([
-        { $match: { user: sub.user, createdAt: { $gte: monthStart } } },
+        { $match: { user: sub.user, createdAt: { $gte: windowStart } } },
         { $group: { _id: null, total: { $sum: '$credits' } } },
       ]);
       const used = usage[0]?.total || 0;

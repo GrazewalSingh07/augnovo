@@ -53,8 +53,19 @@ const create = async (userId, { name, clientName, contactName, contactEmail, des
     owner: userId, name, clientName, contactName, contactEmail, description, industry, website, logoUrl, brief,
   });
 
-  // Auto-send invite if contact email was provided during onboarding
+  // Auto-send invite if contact email was provided during onboarding —
+  // client portal sharing is a Business/Enterprise feature
+  let portalAllowed = false;
   if (contactEmail) {
+    try {
+      const { getForUser } = require('./entitlementsService');
+      const ent = await getForUser(userId);
+      portalAllowed = ent?.features?.clientPortal === true;
+    } catch (e) {
+      console.error('[client-invite] entitlement check failed:', e.message);
+    }
+  }
+  if (contactEmail && portalAllowed) {
     try {
       let portalLink = await PortalLink.findOne({ project: project._id, isActive: true });
       if (!portalLink) portalLink = await PortalLink.create({ project: project._id, name: `${name} Portal` });

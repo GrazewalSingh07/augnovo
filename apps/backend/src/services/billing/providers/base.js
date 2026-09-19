@@ -44,7 +44,30 @@ class PaymentProvider {
   async reactivateSubscription(_userId) { throw new Error('Not implemented: reactivateSubscription'); }
 
   /** Cancel a pending scheduled plan change (downgrade) */
-  async cancelPlanChange(_userId) { throw new Error('Not implemented: cancelPlanChange'); }
+  async cancelPlanChange(_userId) { throw this._unsupported('cancelPlanChange'); }
+
+  /** Preview proration for an upgrade without executing it */
+  async previewUpgrade(_userId, _planId, _interval) { throw this._unsupported('previewUpgrade'); }
+
+  /** One-time credit top-up checkout */
+  async buyCredits(_userId, _couponCode, _amount) { throw this._unsupported('buyCredits'); }
+
+  /** Retry a failed renewal payment (saved card, else hosted invoice URL) */
+  async retryPayment(_userId) { throw this._unsupported('retryPayment'); }
+
+  /** Daily credit usage alert sweep — providers without it are skipped */
+  async sendCreditAlerts() {}
+
+  /** Daily enterprise metered usage billing — providers without it are skipped */
+  async billAllEnterpriseUsage() {}
+
+  /** Consistent 501 for provider-unsupported operations (routes surface the message) */
+  _unsupported(method) {
+    return Object.assign(
+      new Error(`${method} is not supported by the ${this.name} payment provider`),
+      { status: 501 },
+    );
+  }
 
   /** Return a URL for the provider's hosted billing portal (update card, invoices, etc.) */
   async getPortalUrl(_userId) { return null; }

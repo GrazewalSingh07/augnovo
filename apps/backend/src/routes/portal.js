@@ -141,6 +141,7 @@ router.get('/:token', async (req, res) => {
       clientName: project.clientName,
       description: project.description,
       industry: project.industry,
+      logoUrl: project.logoUrl || null,
     },
     bots: bots.map(b => ({
       _id: b._id,
@@ -258,6 +259,91 @@ router.get('/:token/leads', async (req, res) => {
     fields: l.fields,
     createdAt: l.createdAt,
   })));
+});
+
+// ── Bot detail (portal drill-down: conversations, leads, knowledge) ──────────
+
+// Validates that :botId belongs to the portal's project; returns the bot or null
+const resolvePortalBot = (result, botId) =>
+  result.bots.find((b) => b._id.toString() === botId) || null;
+
+// GET /api/portal/:token/bots/:botId/sessions — sessions for one bot
+router.get('/:token/bots/:botId/sessions', async (req, res) => {
+  const result = await resolvePortalToken(req.params.token, res);
+  if (!result) return;
+  const bot = resolvePortalBot(result, req.params.botId);
+  if (!bot) return res.status(404).json({ message: 'Bot not found in this project' });
+
+  const sessions = await Session.find({ bot: bot._id })
+    .sort({ createdAt: -1 })
+    .limit(100)
+    .lean();
+
+  res.json(sessions.map(s => ({
+    _id: s._id,
+    sessionId: s.sessionId,
+    summary: s.summary,
+    messageCount: s.messageCount,
+    durationSeconds: s.durationSeconds,
+    outcome: s.outcome,
+    country: s.country,
+    deviceType: s.deviceType,
+    createdAt: s.createdAt,
+  })));
+});
+
+// GET /api/portal/:token/bots/:botId/sessions/:sessionId/messages — transcript
+router.get('/:token/bots/:botId/sessions/:sessionId/messages', async (req, res) => {
+  const result = await resolvePortalToken(req.params.token, res);
+  if (!result) return;
+  const bot = resolvePortalBot(result, req.params.botId);
+  if (!bot) return res.status(404).json({ message: 'Bot not found in this project' });
+
+  const { Message } = require('@augnovo/db');
+  const messages = await Message.find({ bot: bot._id, sessionId: req.params.sessionId })
+    .sort({ createdAt: 1 })
+    .limit(200)
+    .select('role content feedback createdAt')
+    .lean();
+
+  res.json(messages);
+});
+
+// GET /api/portal/:token/bots/:botId/leads — leads for one bot
+router.get('/:token/bots/:botId/leads', async (req, res) => {
+  const result = await resolvePortalToken(req.params.token, res);
+  if (!result) return;
+  const bot = resolvePortalBot(result, req.params.botId);
+  if (!bot) return res.status(404).json({ message: 'Bot not found in this project' });
+
+  const leads = await Lead.find({ bot: bot._id })
+    .sort({ createdAt: -1 })
+    .limit(100)
+    .lean();
+
+  res.json(leads.map(l => ({
+    _id: l._id,
+    sessionId: l.sessionId,
+    fields: l.fields,
+    createdAt: l.createdAt,
+  })));
+});
+
+// GET /api/portal/:token/bots/:botId/documents — knowledge base list
+// (names and status only — never file URLs, storage keys, or indexed content)
+router.get('/:token/bots/:botId/documents', async (req, res) => {
+  const result = await resolvePortalToken(req.params.token, res);
+  if (!result) return;
+  const bot = resolvePortalBot(result, req.params.botId);
+  if (!bot) return res.status(404).json({ message: 'Bot not found in this project' });
+
+  const { Document } = require('@augnovo/db');
+  const docs = await Document.find({ bot: bot._id })
+    .sort({ createdAt: -1 })
+    .select('originalName docTitle mimeType size status pageCount createdAt')
+    .lean();
+
+  res.json(docs);
 });
 
 // ── Issues (client raises, owner manages) ────────────────────────────────────

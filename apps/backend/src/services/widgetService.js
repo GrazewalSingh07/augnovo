@@ -9,6 +9,7 @@ const { sendEmail, escapeHtml } = require('../utils/email');
 const { User } = require('@augnovo/db');
 const { estimateCost } = require('../utils/tokenCost');
 const { tokensToCredits } = require('../utils/credits');
+const { monthlyWindowStart } = require('../utils/billingPeriod');
 const { JWT_SECRET } = require('../config');
 const { guardChatMessage } = require('../utils/guardRails');
 
@@ -164,18 +165,23 @@ const logoutChatSession = async (chatToken) => {
 
 // Check if user has exceeded their credit limit (includes bonus top-up credits)
 const checkTokenLimit = async (userId) => {
-  const sub = await Subscription.findOne({ user: userId, status: 'active' }).populate('plan');
+  // past_due is included: it keeps full entitlements during Stripe's retry
+  // grace period, so it must be capped by the same limit — not uncapped.
+  const sub = await Subscription.findOne({ user: userId, status: { $in: ['active', 'trialing', 'past_due'] } }).populate('plan');
   if (!sub?.plan) return { allowed: true };
+
+  // Enterprise is metered pay-per-use — every token is billed, never blocked
+  if (sub.plan.isEnterprise) return { allowed: true };
 
   const planLimit = sub.plan.limits?.creditsPerMonth;
   if (!planLimit || planLimit >= 999999999) return { allowed: true };
 
   const totalLimit = planLimit + (sub.bonusCredits || 0);
 
-  // Count usage from billing period start, not calendar month start.
-  // This means credits used before the plan was purchased don't count against the new limit.
-  const periodStart = sub.currentPeriodStart
-    || new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+  // Monthly usage window anchored to the billing period. For yearly plans
+  // this steps month-by-month inside the year — otherwise a yearly customer
+  // would get one month's credits for the entire year.
+  const periodStart = monthlyWindowStart(sub);
   const usage = await TokenUsage.aggregate([
     { $match: { user: userId, createdAt: { $gte: periodStart } } },
     { $group: { _id: null, total: { $sum: '$credits' } } },
@@ -218,10 +224,15 @@ const streamWidgetChat = async (botId, { question, sessionId = uuidv4(), history
   }
 
   // Block chats when the bot owner's subscription has lapsed.
-  // past_due = still in Stripe's retry grace period → allow (don't punish the end-user yet)
-  // cancelled / expired / no sub on a paid bot → block
-  const ownerSub = await Subscription.findOne({ user: bot.owner }).sort({ createdAt: -1 }).select('status').lean();
-  if (ownerSub && ['cancelled', 'expired'].includes(ownerSub.status)) {
+  // past_due gets a 5-day grace window from the first failed payment (don't
+  // punish the end-user immediately); after that, or when cancelled/expired,
+  // the bot answers with the unavailable message until the bill is paid.
+  const GRACE_DAYS = 5;
+  const ownerSub = await Subscription.findOne({ user: bot.owner }).sort({ createdAt: -1 }).select('status pastDueSince').lean();
+  const graceExpired = ownerSub?.status === 'past_due'
+    && ownerSub.pastDueSince
+    && (Date.now() - new Date(ownerSub.pastDueSince).getTime()) > GRACE_DAYS * 24 * 60 * 60 * 1000;
+  if (ownerSub && (['cancelled', 'expired'].includes(ownerSub.status) || graceExpired)) {
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache');
     res.setHeader('Connection', 'keep-alive');
@@ -369,18 +380,15 @@ const streamWidgetChat = async (botId, { question, sessionId = uuidv4(), history
       if (browser) sessionUpdate.$setOnInsert.browser = browser;
       if (country) sessionUpdate.$setOnInsert.country = country;
 
-      const sessionResult = await Session.findOneAndUpdate(
+      await Session.findOneAndUpdate(
         { bot: bot._id, sessionId },
         sessionUpdate,
         { upsert: true, new: false, includeResultMetadata: true },
       );
-      const isNewSession = !sessionResult.value;
 
-      if (isNewSession && bot.notifyOnNewConversation) {
-        notifyNewConversation(bot, { question, pageUrl, sessionId }).catch(
-          (e) => console.error('[chat-notify] failed:', e.message),
-        );
-      }
+      // No per-session emails by design — owners are only emailed when a
+      // session produces a lead (visitor shares contact details), via
+      // notifyLead below and in saveLead.
 
       // Auto-capture lead if user typed an email in this message
       const EMAIL_RE = /[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}/;
@@ -438,39 +446,6 @@ const saveLead = async (botId, { sessionId, fields, apiKey }) => {
   }
 
   return lead;
-};
-
-const notifyNewConversation = async (bot, { question, pageUrl, sessionId }) => {
-  let recipient = bot.supportEmail;
-  if (!recipient) {
-    const owner = await User.findById(bot.owner).select('email').lean();
-    recipient = owner?.email;
-  }
-  if (!recipient) return;
-
-  const domain = bot.allowedDomains?.[0]?.domain || 'your website';
-  const pageNote = pageUrl
-    ? `<p style="margin:0 0 4px 0; color:#666; font-size:13px;">Page: <a href="${escapeHtml(pageUrl)}" style="color:#7C3AED;">${escapeHtml(pageUrl)}</a></p>`
-    : '';
-
-  const html = `
-    <div style="font-family:system-ui,-apple-system,sans-serif;max-width:560px;margin:0 auto;padding:32px 20px;color:#1a1a2e;">
-      <h2 style="margin:0 0 4px 0;font-size:20px;">New conversation on ${escapeHtml(bot.name)}</h2>
-      <p style="color:#666;font-size:13px;margin:0 0 20px 0;">Someone just started chatting with your bot on <strong>${escapeHtml(domain)}</strong>.</p>
-      <div style="background:#f5f5f7;border-radius:12px;padding:16px 20px;margin-bottom:20px;">
-        <p style="margin:0 0 8px 0;color:#666;font-size:12px;text-transform:uppercase;letter-spacing:.05em;">First message</p>
-        <p style="margin:0;color:#1a1a2e;font-size:15px;">${escapeHtml(question)}</p>
-      </div>
-      ${pageNote}
-      <p style="color:#999;font-size:12px;margin-top:16px;">Session: <code>${escapeHtml(sessionId)}</code><br/>View the full conversation in your Augnovo dashboard.</p>
-    </div>
-  `;
-
-  await sendEmail({
-    to: recipient,
-    subject: `New chat on "${bot.name}"`,
-    html,
-  });
 };
 
 const notifyLead = async (bot, lead) => {

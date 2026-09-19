@@ -5,7 +5,7 @@ import api from '@/services/client';
 
 export default function usePaymentConfirmation() {
   const [params, setParams] = useSearchParams();
-  const [status, setStatus] = useState<'idle' | 'confirming' | 'success'>('idle');
+  const [status, setStatus] = useState<'idle' | 'confirming' | 'success' | 'pending'>('idle');
   const qc = useQueryClient();
 
   useEffect(() => {
@@ -29,10 +29,11 @@ export default function usePaymentConfirmation() {
           setTimeout(() => setStatus('idle'), 5000);
         })
         .catch(() => {
-          // Webhook will handle activation — still show success
-          setStatus('success');
+          // Confirm didn't go through — the payment may still settle via
+          // webhook, but don't claim success we haven't seen.
+          setStatus('pending');
           qc.invalidateQueries({ queryKey: ['subscription'] });
-          setTimeout(() => setStatus('idle'), 5000);
+          setTimeout(() => setStatus('idle'), 8000);
         });
     }
   }, []);

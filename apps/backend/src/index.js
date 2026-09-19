@@ -163,6 +163,21 @@ app.listen(PORT, () => {
     }
   });
 
+  // Enterprise metered billing — pushes unbilled token usage to Stripe as
+  // pending invoice items daily at 03:15 UTC; Stripe sweeps them into the
+  // next monthly platform-fee invoice.
+  cron.schedule('15 3 * * *', async () => {
+    try {
+      const billing = require('./services/billing');
+      if (typeof billing.billAllEnterpriseUsage === 'function') {
+        await billing.billAllEnterpriseUsage();
+        console.log('[cron] Enterprise usage billed');
+      }
+    } catch (e) {
+      console.error('[cron] Enterprise usage billing failed:', e.message);
+    }
+  });
+
   // Seed bot templates (idempotent — skips if already populated)
   const { seedBotTemplates } = require('./seeds/botTemplates');
   seedBotTemplates().catch(e => console.error('[seed] Bot templates failed:', e.message));

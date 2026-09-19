@@ -2,13 +2,16 @@ const express = require('express');
 const { SalesLead, TokenUsage, Bot, Subscription } = require('@augnovo/db');
 const { protect } = require('../middleware/auth');
 const billing = require('../services/billing');
+const { validateCoupon } = require('../utils/coupons');
+const { monthlyWindowStart } = require('../utils/billingPeriod');
 
 const router = express.Router();
 
-// Public: list plans
+// Public: list plans. Enterprise plans are provisioned by the team and never
+// self-served — keep them out of the public catalogue.
 router.get('/plans', async (_req, res) => {
   const plans = await billing.getPlans();
-  res.json(plans);
+  res.json(plans.filter((p) => !p.isEnterprise));
 });
 
 router.use(protect);
@@ -51,17 +54,21 @@ router.get('/upgrade-preview', async (req, res) => {
 // Response always includes `provider` so the frontend renders the right UI.
 router.post('/checkout', async (req, res) => {
   const { planId, interval, couponId, couponCode } = req.body;
-  let resolvedCouponId = couponId || null;
-  if (!resolvedCouponId && couponCode) {
-    const { Coupon } = require('@augnovo/db');
-    const coupon = await Coupon.findOne({ code: couponCode.toUpperCase().trim(), isActive: true });
-    if (!coupon || (coupon.expiresAt && coupon.expiresAt < new Date()))
-      return res.status(400).json({ message: 'Invalid or expired coupon code' });
-    if (coupon.maxUses !== null && coupon.usedCount >= coupon.maxUses)
-      return res.status(400).json({ message: 'This coupon has reached its usage limit' });
-    if (coupon.usedBy.some(id => id.toString() === req.user._id.toString()))
-      return res.status(400).json({ message: 'You have already used this coupon' });
-    resolvedCouponId = coupon._id;
+  // Every coupon is fully re-validated here, whether the client sent a code
+  // or an id — a couponId from the client is never trusted on its own.
+  let resolvedCouponId = null;
+  if (couponId || couponCode) {
+    try {
+      const { coupon } = await validateCoupon({
+        couponId: couponId || null,
+        code: couponCode || null,
+        userId: req.user._id,
+        planId,
+      });
+      resolvedCouponId = coupon._id;
+    } catch (err) {
+      return res.status(err.status || 400).json({ message: err.message });
+    }
   }
   const result = await billing.createCheckoutSession(req.user.id, planId, interval, resolvedCouponId);
   res.json(result);
@@ -82,6 +89,13 @@ router.post('/cancel', async (req, res) => {
 
 router.post('/resume', async (req, res) => {
   const result = await billing.resumeSubscription(req.user.id);
+  res.json(result);
+});
+
+// Retry a failed renewal — pays the open invoice with the saved card, or
+// returns a hosted invoice URL so the customer can pay with another card
+router.post('/retry-payment', async (req, res) => {
+  const result = await billing.retryPayment(req.user.id);
   res.json(result);
 });
 
@@ -195,10 +209,10 @@ router.post('/validate-coupon', async (req, res) => {
 router.get('/token-usage', async (req, res) => {
   const userId = req.user._id;
 
-  // Use subscription billing period start so usage before plan purchase is excluded.
-  const sub = await Subscription.findOne({ user: userId, status: 'active' }).lean();
-  const periodStart = sub?.currentPeriodStart
-    || new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+  // Current monthly usage window — billing-period anchored, stepped monthly
+  // inside yearly periods (same window the credit limiter enforces).
+  const sub = await Subscription.findOne({ user: userId, status: { $in: ['active', 'trialing', 'past_due'] } }).lean();
+  const periodStart = monthlyWindowStart(sub);
 
   const [monthlyTotal, perBot] = await Promise.all([
     TokenUsage.aggregate([

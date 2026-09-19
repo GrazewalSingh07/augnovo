@@ -45,7 +45,7 @@ export default function ClientPortalSection({ projectId }: Props) {
         </div>
         <div>
           <p className="text-white font-medium text-sm">Client Portal</p>
-          <p className="text-muted text-xs mt-1">Available on Pro and Business plans</p>
+          <p className="text-muted text-xs mt-1">Available on Business and Enterprise plans</p>
         </div>
         <button
           onClick={() => promptUpgrade({ feature: 'clientPortal' })}

@@ -69,6 +69,18 @@ export const useReactivateSubscription = () => {
   });
 };
 
+export const useRetryPayment = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.post('/billing/retry-payment').then((r) => r.data),
+    onSuccess: (data) => {
+      qc.invalidateQueries({ queryKey: ['subscription'] });
+      // Saved card declined — open Stripe's hosted invoice page (any card works)
+      if (!data.paid && data.hostedInvoiceUrl) window.open(data.hostedInvoiceUrl, '_blank');
+    },
+  });
+};
+
 export const useCancelPlanChange = () => {
   const qc = useQueryClient();
   return useMutation({

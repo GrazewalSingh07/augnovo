@@ -126,7 +126,7 @@ export default function Sidebar() {
       <div className="mx-1 rounded-xl border border-border bg-card p-4">
         <div className="flex items-center justify-between mb-3">
           <span className="text-white text-xs font-semibold">{plan?.name || 'Free'} Plan</span>
-          {plan?.slug !== 'business' && plan?.slug !== 'enterprise' && (
+          {plan?.slug !== 'business' && !(plan as any)?.isEnterprise && (
             <button onClick={() => navigate('/billing')} className="text-accent text-xs font-medium hover:underline">Upgrade</button>
           )}
         </div>

@@ -11,7 +11,11 @@ router.get('/', async (_req, res) => {
 });
 
 router.put('/:id', async (req, res) => {
-  const lead = await SalesLead.findByIdAndUpdate(req.params.id, req.body, { new: true });
+  // Only workflow fields are editable — identity fields come from the inquiry
+  const updates = {};
+  if (req.body.status !== undefined) updates.status = req.body.status;
+  if (req.body.notes !== undefined) updates.notes = req.body.notes;
+  const lead = await SalesLead.findByIdAndUpdate(req.params.id, updates, { new: true, runValidators: true });
   if (!lead) return res.status(404).json({ message: 'Lead not found' });
   res.json(lead);
 });

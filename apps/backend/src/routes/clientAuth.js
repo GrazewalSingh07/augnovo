@@ -2,6 +2,7 @@ const express = require('express');
 const jwt = require('jsonwebtoken');
 const { ClientAccount, ClientInvite, PortalLink, Project } = require('@augnovo/db');
 const { protect } = require('../middleware/auth');
+const { requireFeature } = require('../middleware/entitlements');
 const { clientProtect } = require('../middleware/clientAuth');
 const { sendEmail } = require('../utils/email');
 const { CLIENT_JWT_SECRET, DASHBOARD_URL } = require('../config');
@@ -11,7 +12,8 @@ const router = express.Router();
 const signClientToken = (id) => jwt.sign({ id, type: 'client' }, CLIENT_JWT_SECRET, { expiresIn: '30d' });
 
 // ── Owner invites a client to a project ──────────────────────────────────────
-router.post('/invite', protect, async (req, res) => {
+// Client portal sharing is a Business/Enterprise feature
+router.post('/invite', protect, requireFeature('clientPortal'), async (req, res) => {
   const { projectId, email, name } = req.body;
   if (!projectId || !email) return res.status(400).json({ message: 'projectId and email are required' });
 

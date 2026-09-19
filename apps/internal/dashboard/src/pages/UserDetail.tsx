@@ -45,6 +45,24 @@ export default function UserDetail() {
     queryFn: () => api.get(`/users/${id}`).then((r) => r.data),
   });
 
+  const { data: plans } = useQuery({
+    queryKey: ['plans'],
+    queryFn: () => api.get('/plans').then((r) => r.data),
+  });
+
+  const [assignPlanId, setAssignPlanId] = useState('');
+  const [assignInterval, setAssignInterval] = useState<'monthly' | 'yearly'>('monthly');
+
+  const assignPlan = useMutation({
+    mutationFn: () => api.post('/subscriptions', { userId: id, planId: assignPlanId, interval: assignInterval }).then((r) => r.data),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['user', id] });
+      setAssignPlanId('');
+    },
+  });
+
+  const selectedPlan = plans?.find((p: any) => p._id === assignPlanId);
+
   const deactivate = useMutation({
     mutationFn: () => api.post(`/users/${id}/deactivate`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['user', id] }),
@@ -130,6 +148,60 @@ export default function UserDetail() {
           ) : (
             <p className="text-gray-500 text-sm">No active subscription</p>
           )}
+
+          {/* Assign a plan — enterprise plans create a Stripe invoice-billed
+              subscription (platform fee + metered usage); others are comp/manual */}
+          <div className="border-t border-white/10 mt-4 pt-4">
+            <p className="text-gray-500 text-xs mb-2">Assign plan</p>
+            <div className="flex items-center gap-2">
+              <select
+                value={assignPlanId}
+                onChange={(e) => setAssignPlanId(e.target.value)}
+                className="flex-1 bg-[#0a0a14] border border-white/10 rounded-lg px-3 py-2 text-white text-xs outline-none"
+              >
+                <option value="">Select a plan…</option>
+                {plans?.filter((p: any) => p.isActive).map((p: any) => (
+                  <option key={p._id} value={p._id}>
+                    {p.name}{p.isEnterprise ? ` — £${p.price}/mo + £${p.tokenRate ?? 0}/1M tokens` : p.isFree ? ' — Free' : ` — £${p.price}/mo`}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={selectedPlan?.isEnterprise ? 'monthly' : assignInterval}
+                onChange={(e) => setAssignInterval(e.target.value as 'monthly' | 'yearly')}
+                disabled={selectedPlan?.isEnterprise}
+                className="bg-[#0a0a14] border border-white/10 rounded-lg px-2 py-2 text-white text-xs outline-none disabled:opacity-50"
+              >
+                <option value="monthly">Monthly</option>
+                {!selectedPlan?.isEnterprise && <option value="yearly">Yearly</option>}
+              </select>
+              <button
+                onClick={() => assignPlan.mutate()}
+                disabled={!assignPlanId || assignPlan.isPending}
+                className="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium px-3 py-2 rounded-lg disabled:opacity-40 transition-colors"
+              >
+                {assignPlan.isPending ? 'Assigning…' : 'Assign'}
+              </button>
+            </div>
+            {selectedPlan?.isEnterprise && (
+              <p className="text-indigo-300/80 text-xs mt-2">
+                Enterprise: Stripe emails a £{selectedPlan.price} platform-fee invoice each cycle (due in 7 days). The fee includes {((selectedPlan.limits?.creditsPerMonth || 0) / 1000).toLocaleString()}M tokens/mo; only usage above that is added at £{selectedPlan.tokenRate ?? 0}/1M. Replaces any current subscription.
+              </p>
+            )}
+            {selectedPlan && !selectedPlan.isEnterprise && (
+              <p className="text-gray-500 text-xs mt-2">
+                Manual assignment — no Stripe billing, valid {assignInterval === 'yearly' ? '365' : '30'} days, does not auto-renew. Replaces any current subscription.
+              </p>
+            )}
+            {assignPlan.isError && (
+              <p className="text-red-400 text-xs mt-2">
+                {(assignPlan.error as any)?.response?.data?.message || 'Failed to assign plan'}
+              </p>
+            )}
+            {assignPlan.isSuccess && !assignPlanId && (
+              <p className="text-green-400 text-xs mt-2">Plan assigned.</p>
+            )}
+          </div>
         </div>
 
         {/* Bots */}

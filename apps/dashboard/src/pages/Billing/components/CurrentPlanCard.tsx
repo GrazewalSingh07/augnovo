@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { CreditCard, AlertTriangle, X, ArrowDownCircle, Zap, Tag, CheckCircle, Calendar, RefreshCw } from 'lucide-react';
 import Badge from '@/components/ui/Badge';
 import ProgressBar from '@/components/ui/ProgressBar';
-import { useSubscription, usePaymentMethods, useCancelSubscription, useResumeSubscription, useTokenUsage, usePortal, useCancelPlanChange, useBuyCredits, useValidateCreditCoupon } from '@/hooks/queries';
+import { useSubscription, usePaymentMethods, useCancelSubscription, useResumeSubscription, useTokenUsage, usePortal, useCancelPlanChange, useBuyCredits, useValidateCreditCoupon, useRetryPayment } from '@/hooks/queries';
 import { fmtCreditCount } from '@/utils/formatters';
 import { CANCEL_REASONS } from '@/constants/settings';
 
@@ -14,6 +14,7 @@ export default function CurrentPlanCard() {
   const resume = useResumeSubscription();
   const portal = usePortal();
   const cancelPlanChange = useCancelPlanChange();
+  const retryPayment = useRetryPayment();
   const buyCredits = useBuyCredits();
   const validateCoupon = useValidateCreditCoupon();
   const [showCancelModal, setShowCancelModal] = useState(false);
@@ -48,6 +49,32 @@ export default function CurrentPlanCard() {
   }
 
   const plan = sub.plan;
+  const isEnterprise = !!plan.isEnterprise;
+  const tokenRate = plan.tokenRate || 0;
+  const tokensThisPeriod = tokenUsage?.month?.total || 0;
+  // Platform fee includes an allowance — only usage above it is billed
+  const includedTokens = plan.limits?.tokensPerMonth
+    || (plan.limits?.creditsPerMonth ? plan.limits.creditsPerMonth * 1000 : 0);
+  const overageSoFar = Math.max(0, tokensThisPeriod - includedTokens);
+  const estUsageCost = tokenRate > 0 ? (overageSoFar / 1_000_000) * tokenRate : 0;
+
+  // Next-invoice projection: current burn rate (tokens/day so far this
+  // period) extended to the end of the period; overage above the included
+  // allowance, on top of the platform fee.
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  const pStart = sub.currentPeriodStart ? new Date(sub.currentPeriodStart).getTime() : null;
+  const pEnd = sub.currentPeriodEnd ? new Date(sub.currentPeriodEnd).getTime() : null;
+  const daysElapsed = pStart ? Math.max((Date.now() - pStart) / DAY_MS, 1) : 1;
+  const daysRemaining = pEnd ? Math.max((pEnd - Date.now()) / DAY_MS, 0) : 0;
+  const projectedTokens = tokensThisPeriod + (tokensThisPeriod / daysElapsed) * daysRemaining;
+  const projectedOverage = Math.max(0, projectedTokens - includedTokens);
+  const projectedUsageCost = tokenRate > 0 ? (projectedOverage / 1_000_000) * tokenRate : 0;
+  const estNextBill = (plan.price || 0) + projectedUsageCost;
+  const fmtTok = (n: number) =>
+    n >= 1_000_000_000 ? `${(n / 1_000_000_000).toFixed(1).replace(/\.0$/, '')}B`
+    : n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`
+    : n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, '')}K` : String(Math.round(n));
+
   const tokensUsed = tokenUsage?.month?.credits || 0;
   const planCredits = plan.limits?.creditsPerMonth || 0;
   const bonusCredits = sub.bonusCredits || 0;
@@ -66,7 +93,10 @@ export default function CurrentPlanCard() {
   const renewDate = sub.currentPeriodEnd ? new Date(sub.currentPeriodEnd).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) : null;
   const periodStart = sub.currentPeriodStart ? new Date(sub.currentPeriodStart).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : null;
 
-  const usage = [
+  const usage = isEnterprise ? [
+    { key: 'tokens', label: 'Tokens this period', sublabel: periodStart ? `since ${periodStart}` : null, used: fmtTok(tokensThisPeriod), total: `${fmtTok(includedTokens)} included`, percent: includedTokens > 0 ? Math.min((tokensThisPeriod / includedTokens) * 100, 100) : 0 },
+    { key: 'bots', label: 'Bots', sublabel: null, used: String(botsUsed), total: botsLimit > 99999 ? 'Unlimited' : String(botsLimit), percent: botsPercent },
+  ] : [
     { key: 'credits', label: 'AI Credits', sublabel: periodStart ? `since ${periodStart}` : null, used: tokensUsed > 0 ? fmtCreditCount(tokensUsed) : '0', total: creditLabel, percent: tokensPercent },
     { key: 'bots', label: 'Bots', sublabel: null, used: String(botsUsed), total: botsLimit > 99999 ? 'Unlimited' : String(botsLimit), percent: botsPercent },
   ];
@@ -96,7 +126,9 @@ export default function CurrentPlanCard() {
                 )}
               </div>
               <p className="text-muted text-xs">
-                {plan.isFree ? 'Free plan' : sub.interval === 'yearly'
+                {isEnterprise
+                  ? `£${plan.price}/mo platform fee incl. ${fmtTok(includedTokens)} tokens · overage £${tokenRate}/1M, invoiced monthly`
+                  : plan.isFree ? 'Free plan' : sub.interval === 'yearly'
                   ? `£${Math.round(plan.price * 0.8)}/mo · billed £${Math.round(plan.price * 0.8 * 12)}/year`
                   : `£${plan.price} charged every month`}
               </p>
@@ -104,11 +136,11 @@ export default function CurrentPlanCard() {
             <div className="text-right">
               <div className="flex items-baseline gap-1">
                 <span className="text-white text-3xl font-bold">
-                  {plan.isFree ? 'Free' : sub.interval === 'yearly' ? `£${Math.round(plan.price * 0.8)}` : `£${plan.price}`}
+                  {plan.isFree ? 'Free' : sub.interval === 'yearly' && !isEnterprise ? `£${Math.round(plan.price * 0.8)}` : `£${plan.price}`}
                 </span>
-                {!plan.isFree && <span className="text-muted text-sm">/mo</span>}
+                {!plan.isFree && <span className="text-muted text-sm">{isEnterprise ? '/mo + usage' : '/mo'}</span>}
               </div>
-              {!plan.isFree && sub.interval === 'yearly' && (
+              {!plan.isFree && !isEnterprise && sub.interval === 'yearly' && (
                 <p className="text-green-400 text-xs mt-0.5">Saving 20% vs monthly</p>
               )}
             </div>
@@ -152,14 +184,35 @@ export default function CurrentPlanCard() {
               </button>
             </div>
           ) : sub.status === 'past_due' ? (
-            <div className="flex items-center gap-2 mb-5 bg-red-500/10 border border-red-500/20 rounded-lg px-4 py-3">
-              <AlertTriangle size={14} className="text-red-400 shrink-0" />
-              <p className="text-red-400/90 text-sm">
-                Payment failed — your subscription is past due.{' '}
-                <button onClick={() => portal.mutate()} disabled={portal.isPending} className="text-red-300 font-medium hover:underline">
-                  {portal.isPending ? 'Opening...' : 'Update payment method →'}
+            <div className="mb-5 bg-red-500/10 border border-red-500/20 rounded-lg px-4 py-3">
+              <div className="flex items-center gap-2">
+                <AlertTriangle size={14} className="text-red-400 shrink-0" />
+                <p className="text-red-400/90 text-sm flex-1">
+                  Payment failed — your subscription is past due. Your bots stay live for 5 days from the failed charge; pay now to keep everything running.
+                </p>
+              </div>
+              <div className="flex items-center gap-3 mt-2.5 ml-6">
+                <button
+                  onClick={() => retryPayment.mutate()}
+                  disabled={retryPayment.isPending}
+                  className="bg-red-400 hover:bg-red-300 text-black text-xs font-bold px-4 py-1.5 rounded-lg transition-colors disabled:opacity-50"
+                >
+                  {retryPayment.isPending ? 'Charging…' : 'Pay now with saved card'}
                 </button>
-              </p>
+                <button onClick={() => portal.mutate()} disabled={portal.isPending} className="text-red-300 text-xs font-medium hover:underline">
+                  {portal.isPending ? 'Opening...' : 'Use a different card →'}
+                </button>
+              </div>
+              {retryPayment.data && (
+                <p className={`text-xs mt-2 ml-6 ${retryPayment.data.paid ? 'text-green-400' : 'text-yellow-300'}`}>
+                  {retryPayment.data.message}
+                </p>
+              )}
+              {retryPayment.isError && (
+                <p className="text-red-300 text-xs mt-2 ml-6">
+                  {(retryPayment.error as any)?.response?.data?.message || 'Could not process the payment — please try again.'}
+                </p>
+              )}
             </div>
           ) : sub.cancelAtPeriodEnd ? (
             <div className="flex items-center gap-2 mb-5 bg-yellow-500/10 border border-yellow-500/20 rounded-lg px-4 py-3">
@@ -188,7 +241,7 @@ export default function CurrentPlanCard() {
             </div>
           ) : <div className="mb-5" />}
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 md:gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 md:gap-4">
             {usage.map((item) => (
               <div key={item.key} className={`bg-surface border rounded-xl p-4 ${item.key === 'credits' && tokensPercent >= 90 ? 'border-yellow-500/40' : 'border-border'}`}>
                 <div className="flex items-center justify-between mb-1">
@@ -196,13 +249,42 @@ export default function CurrentPlanCard() {
                   <span className="text-muted text-xs">{item.used} / {item.total}</span>
                 </div>
                 {item.sublabel && <p className="text-dim text-[10px] mb-2">{item.sublabel}</p>}
-                <ProgressBar value={item.percent} max={100} />
+                {item.key === 'tokens' ? (
+                  <>
+                    <ProgressBar value={item.percent} max={100} />
+                    <p className={`text-sm font-semibold mt-1.5 ${overageSoFar > 0 ? 'text-accent' : 'text-muted'}`}>
+                      {overageSoFar > 0
+                        ? `≈ £${estUsageCost.toFixed(2)} overage so far (${fmtTok(overageSoFar)} tokens over)`
+                        : 'Within included allowance — no usage charges yet'}
+                    </p>
+                  </>
+                ) : <ProgressBar value={item.percent} max={100} />}
               </div>
             ))}
           </div>
 
+          {/* Enterprise metered-billing note + next-invoice estimate */}
+          {isEnterprise && (
+            <div className="mt-3 bg-surface border border-border rounded-xl px-4 py-3 space-y-2">
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <p className="text-muted text-[10px] uppercase tracking-wider mb-0.5">Estimated next invoice{renewDate ? ` · ${renewDate}` : ''}</p>
+                  <p className="text-white text-lg font-bold">≈ £{estNextBill.toFixed(2)}</p>
+                </div>
+                <div className="text-right text-xs text-muted">
+                  <p>£{plan.price} platform fee</p>
+                  <p>+ ≈ £{projectedUsageCost.toFixed(2)} projected usage</p>
+                </div>
+              </div>
+              <p className="text-dim text-[11px]">
+                Projection based on your current rate of consumption ({fmtTok(tokensThisPeriod / daysElapsed)} tokens/day).
+                Your £{plan.price}/mo platform fee includes {fmtTok(includedTokens)} tokens; only usage above that is billed, at £{tokenRate}/1M tokens. No usage caps apply.
+              </p>
+            </div>
+          )}
+
           {/* 90%+ credit warning */}
-          {tokensPercent >= 90 && tokensLimit < 999999 && (
+          {!isEnterprise && tokensPercent >= 90 && tokensLimit < 999999 && (
             <div className="mt-3 flex items-center justify-between gap-3 bg-yellow-500/10 border border-yellow-500/30 rounded-xl px-4 py-3">
               <div className="flex items-center gap-2">
                 <AlertTriangle size={14} className="text-yellow-400 shrink-0" />
@@ -233,8 +315,8 @@ export default function CurrentPlanCard() {
           )}
         </div>
 
-        {/* Buy credits card — visible for all plans */}
-        {(
+        {/* Buy credits card — not for enterprise (metered, uncapped) */}
+        {!isEnterprise && (
           <div className="bg-card border border-border rounded-xl p-5 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3">
               <div className="w-9 h-9 rounded-xl bg-accent/10 flex items-center justify-center shrink-0">

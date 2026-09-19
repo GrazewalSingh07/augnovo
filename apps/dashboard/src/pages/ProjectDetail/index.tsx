@@ -7,6 +7,7 @@ import ProjectHeader from './components/ProjectHeader';
 import ProjectStatsCards from './components/ProjectStatsCards';
 import ProjectAnalytics from './components/ProjectAnalytics';
 import BotGrid from './components/BotGrid';
+import ClientPortalSection from './components/ClientPortalSection';
 // import TeamSection from './components/TeamSection';
 import TemplatesModal from '@/components/modals/TemplatesModal';
 import Gate from '@/components/Gate';
@@ -95,6 +96,11 @@ export default function ProjectDetail() {
       <Gate feature="analytics" featureLabel="Analytics">
         <ProjectAnalytics projectId={id!} />
       </Gate>
+
+      {/* Client portal sharing — Business & Enterprise only (the section
+          renders its own upgrade lock for other plans) */}
+      <ClientPortalSection projectId={id!} />
+
 
       {/* Team Members — commented out until feature is ready
       {entitlements?.features?.teamEnabled && (

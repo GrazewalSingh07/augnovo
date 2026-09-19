@@ -3,5 +3,5 @@ export { useDashboardStats } from './useDashboard';
 export { useProjects, useProject, useCreateProject, useUpdateProject, useDeleteProject, useProjectBots, useSetProjectDomain, useRemoveProjectDomain } from './useProjects';
 export { useBots, useBot, useCreateBot, useUpdateBot, useDeleteBot, useRegenerateApiKey, useCloneBot, useTemplates, useCreateFromTemplate, useDeployBot, useChatSessions } from './useBots';
 export { useDocuments, useUploadDocument, useReprocessDocument, useDeleteDocument } from './useDocuments';
-export { usePlans, useSubscription, usePayments, usePaymentMethods, useCheckout, usePortal, useCancelSubscription, useResumeSubscription, useTokenUsage, useReactivateSubscription, useCancelPlanChange, useBuyCredits, useValidateCreditCoupon, useMarkOnboarded } from './useBilling';
+export { usePlans, useSubscription, usePayments, usePaymentMethods, useCheckout, usePortal, useCancelSubscription, useResumeSubscription, useTokenUsage, useReactivateSubscription, useCancelPlanChange, useBuyCredits, useValidateCreditCoupon, useMarkOnboarded, useRetryPayment } from './useBilling';
 export { useBotAnalyticsOverview, useBotUsageOverTime, useBotSessionsBreakdown, useBotFeedbackStats, useBotTopQuestions, useProjectAnalyticsOverview, useProjectUsageOverTime } from './useAnalytics';

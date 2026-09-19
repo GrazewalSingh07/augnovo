@@ -53,6 +53,19 @@ export default function Billing() {
         </div>
       )}
 
+      {/* Payment pending banner — confirm failed, webhook may still settle it */}
+      {status === 'pending' && (
+        <div className="bg-yellow-500/10 border border-yellow-500/20 rounded-xl px-6 py-4 flex items-center gap-3">
+          <Loader2 size={20} className="text-yellow-400 animate-spin shrink-0" />
+          <div>
+            <p className="text-yellow-400 font-semibold text-sm">Payment is being processed</p>
+            <p className="text-yellow-400/70 text-xs">
+              We couldn't confirm it instantly. If you were charged, your plan will activate within a few minutes — refresh this page. Otherwise, please try again.
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Downgrade scheduled banner */}
       {isDowngradeNotice && (
         <div className="bg-blue-500/10 border border-blue-500/20 rounded-xl px-6 py-4 flex items-center gap-3">

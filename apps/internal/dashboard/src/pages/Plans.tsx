@@ -21,6 +21,23 @@ const EMPTY_PLAN = {
 const num = (v: any) => v === '' || v === null || v === undefined ? '' : Number(v);
 const setNum = (val: string) => val === '' ? '' : Number(val);
 
+// Baseline the £899 platform fee buys (25 bots, 2.5 GB, 2M credits = 2B
+// tokens included, 4× Business) — prefilled when Enterprise is ticked so a
+// new enterprise plan never ships with Free-tier limits by accident.
+const ENTERPRISE_DEFAULTS = {
+  price: 899,
+  tokenRate: 10,
+  limits: {
+    projects: 25, bots: 25, creditsPerMonth: 2000000,
+    knowledgeSources: 100, storageMB: 2560, pagesPerCrawl: 1000, teamMembers: 15,
+  },
+  features: {
+    model: 'sonnet', analytics: 'advanced', support: 'email',
+    slaGuarantee: false, customBranding: true,
+    customDomain: true, clientPortal: true, teamEnabled: true,
+  },
+};
+
 function formatCredits(n: number) {
   if (n >= 999999) return 'Unlimited';
   if (n >= 1000) return (n / 1000) + 'K';
@@ -156,7 +173,7 @@ export default function Plans() {
                 </div>
               </div>
               <p className="text-indigo-400 text-xl font-bold mb-3">
-                {plan.isFree ? 'Free' : plan.isEnterprise ? 'Pay per use' : `£${plan.price}/${plan.interval === 'yearly' ? 'yr' : 'mo'}`}
+                {plan.isFree ? 'Free' : plan.isEnterprise ? `£${plan.price}/mo + usage` : `£${plan.price}/${plan.interval === 'yearly' ? 'yr' : 'mo'}`}
               </p>
               <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs text-gray-400">
                 <p>Projects: {plan.limits?.projects > 99999 ? 'Unlimited' : plan.limits?.projects}</p>
@@ -168,7 +185,7 @@ export default function Plans() {
                 <p>Team: {plan.limits?.teamMembers > 99999 ? 'Unlimited' : plan.limits?.teamMembers}</p>
                 <p>Model: {plan.features?.model}</p>
               </div>
-              {plan.tokenRate && <p className="text-xs text-purple-400 mt-2">${plan.tokenRate}/1M tokens</p>}
+              {plan.tokenRate && <p className="text-xs text-purple-400 mt-2">£{plan.tokenRate}/1M tokens</p>}
             </div>
           ))
         }
@@ -216,7 +233,23 @@ export default function Plans() {
               <div className="flex gap-5 pt-1">
                 <Check label="Active" value={editing.isActive ?? true} onChange={(v) => setEditing({ ...editing, isActive: v })} />
                 <Check label="Free" value={editing.isFree} onChange={(v) => setEditing({ ...editing, isFree: v })} />
-                <Check label="Enterprise" value={editing.isEnterprise} onChange={(v) => setEditing({ ...editing, isEnterprise: v })} />
+                <Check label="Enterprise" value={editing.isEnterprise} onChange={(v) => {
+                  // Ticking Enterprise on a fresh plan prefills the platform-fee
+                  // baseline so it never ships with Free-tier limits by accident
+                  if (v && !editing._id) {
+                    setEditing({
+                      ...editing,
+                      isEnterprise: true,
+                      price: editing.price === '' ? ENTERPRISE_DEFAULTS.price : editing.price,
+                      tokenRate: editing.tokenRate === '' ? ENTERPRISE_DEFAULTS.tokenRate : editing.tokenRate,
+                      limits: Object.fromEntries(Object.entries(ENTERPRISE_DEFAULTS.limits).map(([k, dv]) =>
+                        [k, (editing.limits as any)[k] === '' ? dv : (editing.limits as any)[k]])),
+                      features: { ...ENTERPRISE_DEFAULTS.features },
+                    });
+                  } else {
+                    setEditing({ ...editing, isEnterprise: v });
+                  }
+                }} />
               </div>
 
               {/* Limits */}

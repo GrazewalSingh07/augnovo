@@ -273,19 +273,27 @@ router.get('/:token/issues', async (req, res) => {
 
 // POST /api/portal/:token/issues — client raises an issue
 router.post('/:token/issues', clientProtect, async (req, res) => {
-  const { title, description, priority } = req.body;
+  const { title, description, priority, botId } = req.body;
   if (!title?.trim()) return res.status(400).json({ message: 'Title is required' });
 
   const link = await PortalLink.findOne({ token: req.params.token, isActive: true });
   if (!link) return res.status(404).json({ message: 'Portal not found' });
 
-  // Verify client has access to this project
   if (!req.client.projects.map(String).includes(String(link.project))) {
     return res.status(403).json({ message: 'Access denied' });
   }
 
+  // Validate botId belongs to this project if provided
+  let bot = null;
+  if (botId) {
+    bot = await Bot.findOne({ _id: botId, project: link.project }).lean();
+    if (!bot) return res.status(400).json({ message: 'Bot not found in this project' });
+  }
+
   const issue = await PortalIssue.create({
     project: link.project,
+    bot: bot ? bot._id : null,
+    botName: bot ? (bot.theme?.botName || bot.name) : '',
     clientAccount: req.client._id,
     raisedByName: req.client.name || req.client.email,
     title: title.trim(),
@@ -322,6 +330,25 @@ router.get('/project/:projectId/issues', protect, async (req, res) => {
   const issues = await PortalIssue.find({ project: req.params.projectId })
     .sort({ createdAt: -1 }).lean();
   res.json(issues);
+});
+
+// GET /api/portal/client/issues — all issues raised by the authenticated client across all their projects
+router.get('/client/issues', clientProtect, async (req, res) => {
+  const projectIds = req.client.projects;
+  if (!projectIds?.length) return res.json([]);
+
+  const issues = await PortalIssue.find({ clientAccount: req.client._id })
+    .sort({ createdAt: -1 })
+    .lean();
+
+  // Populate project names
+  const projects = await Project.find({ _id: { $in: projectIds } }).select('name').lean();
+  const projectMap = Object.fromEntries(projects.map(p => [p._id.toString(), p.name]));
+
+  res.json(issues.map(i => ({
+    ...i,
+    projectName: projectMap[i.project?.toString()] || 'Unknown Project',
+  })));
 });
 
 module.exports = router;

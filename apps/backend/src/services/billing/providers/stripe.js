@@ -654,6 +654,23 @@ class StripeProvider extends PaymentProvider {
     if (sub.status === 'active') sub.pastDueSince = null;
     else if (sub.status === 'past_due' && !sub.pastDueSince) sub.pastDueSince = new Date();
     sub.cancelAtPeriodEnd = s.cancel_at_period_end;
+
+    // Enterprise tail billing at the moment the period ADVANCES. For
+    // invoice-billed subs, invoice.payment_succeeded arrives only when the
+    // customer pays (possibly days later) — by then the window has rolled and
+    // the last hours of the old window's overage would escape billing. Bill
+    // the closing window's tail here, while sub still holds the OLD period.
+    const periodAdvanced = s.current_period_start && sub.currentPeriodStart
+      && (s.current_period_start * 1000) > new Date(sub.currentPeriodStart).getTime();
+    if (periodAdvanced) {
+      const planDoc = await Plan.findById(sub.plan).lean();
+      if (planDoc?.isEnterprise && planDoc.tokenRate > 0) {
+        await this.billEnterpriseUsage(sub, planDoc).catch((err) => {
+          console.error(`[billing] enterprise tail billing on period advance failed for sub ${sub._id}:`, err.message);
+        });
+      }
+    }
+
     sub.currentPeriodStart = new Date(s.current_period_start * 1000);
     sub.currentPeriodEnd = new Date(s.current_period_end * 1000);
     if (s.canceled_at) sub.cancelledAt = new Date(s.canceled_at * 1000);
@@ -778,7 +795,10 @@ class StripeProvider extends PaymentProvider {
       const claimed = await Subscription.findOneAndUpdate(
         {
           _id: sub._id,
-          usageBilledTokens: sub.usageBilledTokens || 0,
+          // `?? null` (not `|| 0`): a null filter matches docs where the field
+          // is missing entirely (pre-schema subs) — {field: 0} would not, and
+          // those subs would silently never be billed.
+          usageBilledTokens: sub.usageBilledTokens ?? null,
           usageBilledWindowStart: sub.usageBilledWindowStart || null,
         },
         {

@@ -22,8 +22,12 @@ function monthlyWindowStart(sub) {
   if (!start || Number.isNaN(start.getTime())) {
     return new Date(new Date().getFullYear(), new Date().getMonth(), 1);
   }
-  if (sub.interval !== 'yearly') return start;
 
+  // Step monthly for EVERY interval, not just yearly. For a healthy monthly
+  // sub this is a no-op (elapsed < 1 month → the anchor itself). But if a
+  // renewal webhook is ever missed and currentPeriodStart goes stale, the
+  // window still rolls forward — otherwise months of usage would be compared
+  // against a single month's allowance (billing/blocking customers wrongly).
   const now = new Date();
   const monthsElapsed = (now.getFullYear() - start.getFullYear()) * 12 + (now.getMonth() - start.getMonth());
   let window = addMonthsClamped(start, Math.max(0, monthsElapsed));

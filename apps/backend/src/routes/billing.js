@@ -18,7 +18,51 @@ router.use(protect);
 
 router.post('/sales-inquiry', async (req, res) => {
   const { name, email, company, phone, message } = req.body;
-  const lead = await SalesLead.create({ user: req.user.id, name, email, company, phone, message, source: 'enterprise' });
+  if (!name?.trim() || !email?.trim()) {
+    return res.status(400).json({ message: 'Name and email are required' });
+  }
+
+  const lead = await SalesLead.create({
+    user: req.user.id,
+    name: String(name).slice(0, 120),
+    email: String(email).toLowerCase().slice(0, 200),
+    company: String(company || '').slice(0, 200),
+    phone: String(phone || '').slice(0, 40),
+    message: String(message || '').slice(0, 2000),
+    source: 'enterprise',
+  });
+
+  // Notify sales (fire-and-forget) — the UI promises a 24h response, so a
+  // lead must never sit unseen in Heimdall.
+  const { sendBrandedEmail, escapeHtml } = require('../utils/email');
+  const salesTo = process.env.SALES_NOTIFY_EMAIL || 'augnovo.com@gmail.com';
+  sendBrandedEmail({
+    to: salesTo,
+    replyTo: lead.email,
+    subject: `💼 New enterprise inquiry — ${lead.name}${lead.company ? ` (${lead.company})` : ''}`,
+    heading: 'New enterprise inquiry',
+    intro: 'A customer just asked to talk to sales from the Billing page.',
+    bodyHtml: `
+      <div style="background:#f6f5ff;border:1px solid #e3e1fb;border-radius:12px;padding:16px 20px;">
+        <p style="margin:0 0 6px;"><strong>Name:</strong> ${escapeHtml(lead.name)}</p>
+        <p style="margin:0 0 6px;"><strong>Email:</strong> ${escapeHtml(lead.email)}</p>
+        ${lead.company ? `<p style="margin:0 0 6px;"><strong>Company:</strong> ${escapeHtml(lead.company)}</p>` : ''}
+        ${lead.phone ? `<p style="margin:0 0 6px;"><strong>Phone:</strong> ${escapeHtml(lead.phone)}</p>` : ''}
+        ${lead.message ? `<p style="margin:0;"><strong>Message:</strong><br/>${escapeHtml(lead.message)}</p>` : ''}
+      </div>
+      <p style="margin:12px 0 0;color:#7c79a0;font-size:12px;">Reply to this email to answer them directly, and update the lead status in Heimdall → Sales Leads.</p>`,
+    footerNote: 'Internal notification — enterprise sales inquiry.',
+  }).catch((e) => console.error('[sales-inquiry] notify failed:', e.message));
+
+  // Acknowledge the customer so the 24h promise has something behind it
+  sendBrandedEmail({
+    to: lead.email,
+    subject: 'We received your enquiry — Augnovo',
+    heading: 'Thanks for reaching out',
+    intro: `Hi ${escapeHtml(lead.name)}, we've received your enterprise enquiry and our team will get back to you within 24 hours.`,
+    footerNote: 'You received this email because you contacted Augnovo sales.',
+  }).catch((e) => console.error('[sales-inquiry] ack failed:', e.message));
+
   res.status(201).json(lead);
 });
 

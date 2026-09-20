@@ -20,12 +20,12 @@ export default function PortalLeftPanel({ projectName, logoUrl }: { projectName?
       <div className="pointer-events-none absolute bottom-[26%] left-[22%] w-1.5 h-1.5 rounded-full bg-white/30 portal-orb-slow" />
 
       {/* Lottie robot */}
-      <div className="relative z-10 w-full max-w-[340px] -mb-2 aw-fade-in">
+      <div className="relative z-10 w-full max-w-[300px] aw-fade-in">
         <Lottie animationData={botAnimation} loop autoplay />
       </div>
 
-      {/* Project identity */}
-      <div className="relative z-10 text-center aw-fade-in">
+      {/* Project identity — kept clear of the animation's bounding box */}
+      <div className="relative z-10 text-center mt-6 aw-fade-in">
         {logoUrl ? (
           <img src={logoUrl} alt={projectName} className="h-10 mx-auto mb-3 object-contain" />
         ) : null}

@@ -70,10 +70,12 @@ export default function CurrentPlanCard() {
   const projectedOverage = Math.max(0, projectedTokens - includedTokens);
   const projectedUsageCost = tokenRate > 0 ? (projectedOverage / 1_000_000) * tokenRate : 0;
   const estNextBill = (plan.price || 0) + projectedUsageCost;
-  const fmtTok = (n: number) =>
-    n >= 1_000_000_000 ? `${(n / 1_000_000_000).toFixed(1).replace(/\.0$/, '')}B`
-    : n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`
-    : n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, '')}K` : String(Math.round(n));
+
+  // Customer-facing enterprise numbers are shown in CREDITS (the product's
+  // unit) — overage £/1M tokens converts to £ per 1,000 credits (x0.6 at
+  // 600 tokens/credit).
+  const includedCredits = plan.limits?.creditsPerMonth || Math.round(includedTokens / 600);
+  const ratePer1kCredits = tokenRate * 0.6;
 
   const tokensUsed = tokenUsage?.month?.credits || 0;
   const planCredits = plan.limits?.creditsPerMonth || 0;
@@ -94,7 +96,7 @@ export default function CurrentPlanCard() {
   const periodStart = sub.currentPeriodStart ? new Date(sub.currentPeriodStart).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : null;
 
   const usage = isEnterprise ? [
-    { key: 'tokens', label: 'Tokens this period', sublabel: periodStart ? `since ${periodStart}` : null, used: fmtTok(tokensThisPeriod), total: `${fmtTok(includedTokens)} included`, percent: includedTokens > 0 ? Math.min((tokensThisPeriod / includedTokens) * 100, 100) : 0 },
+    { key: 'tokens', label: 'Credits this period', sublabel: periodStart ? `since ${periodStart}` : null, used: fmtCreditCount(tokensUsed), total: `${fmtCreditCount(includedCredits)} included`, percent: includedCredits > 0 ? Math.min((tokensUsed / includedCredits) * 100, 100) : 0 },
     { key: 'bots', label: 'Bots', sublabel: null, used: String(botsUsed), total: botsLimit > 99999 ? 'Unlimited' : String(botsLimit), percent: botsPercent },
   ] : [
     { key: 'credits', label: 'AI Credits', sublabel: periodStart ? `since ${periodStart}` : null, used: tokensUsed > 0 ? fmtCreditCount(tokensUsed) : '0', total: creditLabel, percent: tokensPercent },
@@ -127,7 +129,7 @@ export default function CurrentPlanCard() {
               </div>
               <p className="text-muted text-xs">
                 {isEnterprise
-                  ? `£${plan.price}/mo platform fee incl. ${fmtTok(includedTokens)} tokens · overage £${tokenRate}/1M, invoiced monthly`
+                  ? `£${plan.price}/mo platform fee incl. ${fmtCreditCount(includedCredits)} credits · overage £${ratePer1kCredits.toFixed(2)} per 1,000 credits, invoiced monthly`
                   : plan.isFree ? 'Free plan' : sub.interval === 'yearly'
                   ? `£${Math.round(plan.price * 0.8)}/mo · billed £${Math.round(plan.price * 0.8 * 12)}/year`
                   : `£${plan.price} charged every month`}
@@ -254,7 +256,7 @@ export default function CurrentPlanCard() {
                     <ProgressBar value={item.percent} max={100} />
                     <p className={`text-sm font-semibold mt-1.5 ${overageSoFar > 0 ? 'text-accent' : 'text-muted'}`}>
                       {overageSoFar > 0
-                        ? `≈ £${estUsageCost.toFixed(2)} overage so far (${fmtTok(overageSoFar)} tokens over)`
+                        ? `≈ £${estUsageCost.toFixed(2)} overage so far (${fmtCreditCount(Math.max(0, tokensUsed - includedCredits))} credits over)`
                         : 'Within included allowance — no usage charges yet'}
                     </p>
                   </>
@@ -277,8 +279,8 @@ export default function CurrentPlanCard() {
                 </div>
               </div>
               <p className="text-dim text-[11px]">
-                Projection based on your current rate of consumption ({fmtTok(tokensThisPeriod / daysElapsed)} tokens/day).
-                Your £{plan.price}/mo platform fee includes {fmtTok(includedTokens)} tokens; only usage above that is billed, at £{tokenRate}/1M tokens. No usage caps apply.
+                Projection based on your current rate of consumption ({fmtCreditCount(Math.round(tokensUsed / daysElapsed))} credits/day).
+                Your £{plan.price}/mo platform fee includes {fmtCreditCount(includedCredits)} credits; only usage above that is billed, at £{ratePer1kCredits.toFixed(2)} per 1,000 credits.
               </p>
             </div>
           )}

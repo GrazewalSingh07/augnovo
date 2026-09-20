@@ -57,12 +57,13 @@ const PLANS = [
       projects: 8, bots: 8,
       tokensPerMonth: 200000000, creditsPerMonth: 200000,
       knowledgeSources: 25, storageMB: 300,
-      pagesPerCrawl: 200, teamMembers: 3,
+      pagesPerCrawl: 200, teamMembers: 1,
     },
     features: {
       model: 'flash', analytics: 'advanced', support: 'priority',
       slaGuarantee: false, customBranding: true,
-      customDomain: false, clientPortal: false, teamEnabled: true,
+      // Team collaboration is Business/Enterprise-only
+      customDomain: false, clientPortal: false, teamEnabled: false,
     },
   },
   {

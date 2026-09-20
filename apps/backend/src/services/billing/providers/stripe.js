@@ -950,8 +950,8 @@ class StripeProvider extends PaymentProvider {
         currency: invoice.currency, status: 'succeeded',
         stripe: { paymentIntentId: invoice.payment_intent, invoiceId: invoice.id },
         invoiceUrl: invoice.hosted_invoice_url || invoice.invoice_pdf || null,
-        periodStart: new Date(stripeSub.current_period_start * 1000),
-        periodEnd: new Date(stripeSub.current_period_end * 1000),
+        periodStart: subPeriods(stripeSub).start,
+        periodEnd: subPeriods(stripeSub).end,
         description: `Renewal — ${plan?.name || 'plan'}`,
       });
     }

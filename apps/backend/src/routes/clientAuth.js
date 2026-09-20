@@ -61,11 +61,8 @@ router.post('/invite', protect, requireFeature('clientPortal'), async (req, res)
   const { ensureSubdomain } = require('../utils/portalSubdomain');
   await ensureSubdomain(portalLink, project.name);
 
-  const base = DASHBOARD_URL || 'https://app.augnovo.com';
-  // Prefer the branded subdomain (acme.portal.augnovo.com); path URLs keep working
-  const portalBase = portalLink.subdomain
-    ? `https://${portalLink.subdomain}.portal.augnovo.com`
-    : `${base}/portal/${portalLink.token}`;
+  // Portals live only on their branded subdomains (no path-based URLs)
+  const portalBase = `https://${portalLink.subdomain}.portal.augnovo.com`;
   const joinUrl = `${portalBase}/join?invite=${invite.token}`;
   const loginUrl = `${portalBase}/login`;
 

@@ -60,10 +60,8 @@ export default function App() {
           <Route path="bots/:id"              element={<Wrap><BotDetail /></Wrap>} />
           <Route path="leads"                 element={<Wrap><Leads /></Wrap>} />
         </Route>
-        {/* Client portal — completely separate from main auth */}
-        <Route path="/portal/:token/login" element={<PortalTokenGate><PortalLogin /></PortalTokenGate>} />
-        <Route path="/portal/:token/join"  element={<PortalTokenGate><PortalJoin /></PortalTokenGate>} />
-        <Route path="/portal/:token"       element={<PortalTokenGate><PortalDashboard /></PortalTokenGate>} />
+        {/* Client portal lives ONLY on its subdomains (<sub>.portal.augnovo.com)
+            — see PortalHostApp. No path-based /portal routes. */}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>

@@ -145,12 +145,10 @@ export default function ClientPortalSection({ projectId }: Props) {
     deleteMutation.mutate(link._id);
   };
 
-  // Prefer the branded subdomain (acme.portal.augnovo.com); fall back to the
-  // path URL for links that haven't been assigned a subdomain yet.
-  const getPortalUrl = (link: PortalLink) => {
-    if (link.subdomain) return `https://${link.subdomain}.portal.augnovo.com`;
-    return `${window.location.origin}/portal/${link.token}`;
-  };
+  // Portals live only on their branded subdomains — path URLs no longer exist.
+  // ensureSubdomain backfills on list, so subdomain is always present here.
+  const getPortalUrl = (link: PortalLink) =>
+    `https://${link.subdomain}.portal.augnovo.com`;
 
   const copyToClipboard = (link: PortalLink) => {
     navigator.clipboard.writeText(getPortalUrl(link));

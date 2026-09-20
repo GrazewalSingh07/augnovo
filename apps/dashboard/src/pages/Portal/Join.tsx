@@ -1,11 +1,12 @@
 import { useState, useEffect } from 'react';
-import { useParams, useSearchParams, useNavigate } from 'react-router-dom';
+import { useSearchParams, useNavigate } from 'react-router-dom';
 import { CheckCircle, User as UserIcon, Lock, ArrowRight } from 'lucide-react';
 import axios from 'axios';
 import AuthLayout from '@/components/auth/AuthLayout';
 import LightInput from '@/components/auth/LightInput';
 import PortalLeftPanel from './components/PortalLeftPanel';
 import { useClientAuthStore } from './store';
+import { usePortalToken } from './host';
 
 const BASE = import.meta.env.VITE_API_URL || '/api';
 
@@ -20,7 +21,7 @@ const GradientButton = ({ loading, children, onClick, type = 'submit' }: {
 );
 
 export default function PortalJoin() {
-  const { token } = useParams<{ token: string }>();
+  const { to } = usePortalToken();
   const [params] = useSearchParams();
   const inviteToken = params.get('invite') || '';
   const navigate = useNavigate();
@@ -45,7 +46,7 @@ export default function PortalJoin() {
   const finish = (data: any) => {
     login(data.token, data.client);
     setDone(true);
-    setTimeout(() => navigate(`/portal/${token}`), 1200);
+    setTimeout(() => navigate(to()), 1200);
   };
 
   const handleSetPassword = async (e: React.FormEvent) => {

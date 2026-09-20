@@ -4,6 +4,18 @@ const { PortalLink, Project, Bot, BotAnalyticsSnapshot, Session, Lead, PortalIss
 const { protect } = require('../middleware/auth');
 const { clientProtect } = require('../middleware/clientAuth');
 const { requireFeature } = require('../middleware/entitlements');
+const { ensureSubdomain } = require('../utils/portalSubdomain');
+
+// Data routes require a logged-in portal client WITH access to the link's
+// project. The bare portal token stopped being sufficient once guessable
+// subdomains resolve to it (and it closes the token-in-URL exposure too).
+const assertClientAccess = (req, res, result) => {
+  if (!req.client?.projects?.map(String).includes(String(result.link.project))) {
+    res.status(403).json({ message: 'Access denied' });
+    return false;
+  }
+  return true;
+};
 
 const router = express.Router();
 
@@ -44,6 +56,7 @@ router.post('/links', portalGate, async (req, res) => {
     name,
     expiresAt: expiresAt || null,
   });
+  await ensureSubdomain(link, project.name);
 
   res.status(201).json(link);
 });
@@ -55,10 +68,14 @@ router.get('/links/:projectId', portalGate, async (req, res) => {
   if (!project) return res.status(404).json({ message: 'Project not found' });
 
   const links = await PortalLink.find({ project: req.params.projectId })
-    .sort({ createdAt: -1 })
-    .lean();
+    .sort({ createdAt: -1 });
 
-  res.json(links);
+  // Lazy backfill: links created before subdomains existed get one now
+  for (const link of links) {
+    if (!link.subdomain) await ensureSubdomain(link, project.name);
+  }
+
+  res.json(links.map((l) => l.toObject()));
 });
 
 // PATCH /api/portal/links/:linkId — toggle active status
@@ -130,6 +147,23 @@ async function resolvePortalToken(token, res) {
 // All /:token/* routes go through the rate limiter.
 router.use('/:token', portalTokenLimiter);
 
+// GET /api/portal/resolve-domain?host=acme.portal.augnovo.com — maps a portal
+// subdomain to its token so the SPA can serve the portal at the domain root.
+// Declared before GET /:token so "resolve-domain" isn't swallowed as a token.
+router.get('/resolve-domain', async (req, res) => {
+  const host = String(req.query.host || '').toLowerCase();
+  // Accept <sub>.portal.augnovo.com and <sub>.portal.localhost[:port] (dev)
+  const m = host.match(/^([a-z0-9-]{2,63})\.portal\.(augnovo\.com|localhost(:\d+)?)$/);
+  if (!m) return res.status(400).json({ message: 'Not a portal host' });
+
+  const link = await PortalLink.findOne({ subdomain: m[1], isActive: true }).select('token expiresAt').lean();
+  if (!link) return res.status(404).json({ message: 'Portal not found' });
+  if (link.expiresAt && new Date(link.expiresAt) < new Date()) {
+    return res.status(410).json({ message: 'Portal link has expired' });
+  }
+  res.json({ token: link.token });
+});
+
 // GET /api/portal/:token — validate token, return project info + bot list
 router.get('/:token', async (req, res) => {
   const result = await resolvePortalToken(req.params.token, res);
@@ -168,9 +202,10 @@ router.get('/:token', async (req, res) => {
 // only, and the percentage is against the credits the owner ALLOCATED to
 // this project (monthlyCreditLimit) — never the account-wide plan allowance,
 // which is none of the client's business.
-router.get('/:token/usage', async (req, res) => {
+router.get('/:token/usage', clientProtect, async (req, res) => {
   const result = await resolvePortalToken(req.params.token, res);
   if (!result) return;
+  if (!assertClientAccess(req, res, result)) return;
 
   const { Subscription, TokenUsage } = require('@augnovo/db');
   const { monthlyWindowStart } = require('../utils/billingPeriod');
@@ -202,9 +237,10 @@ router.get('/:token/usage', async (req, res) => {
 });
 
 // GET /api/portal/:token/analytics — analytics overview for all project bots
-router.get('/:token/analytics', async (req, res) => {
+router.get('/:token/analytics', clientProtect, async (req, res) => {
   const result = await resolvePortalToken(req.params.token, res);
   if (!result) return;
+  if (!assertClientAccess(req, res, result)) return;
 
   const { bots } = result;
   const botIds = bots.map(b => b._id);
@@ -256,9 +292,10 @@ router.get('/:token/analytics', async (req, res) => {
 });
 
 // GET /api/portal/:token/sessions — recent sessions across all project bots
-router.get('/:token/sessions', async (req, res) => {
+router.get('/:token/sessions', clientProtect, async (req, res) => {
   const result = await resolvePortalToken(req.params.token, res);
   if (!result) return;
+  if (!assertClientAccess(req, res, result)) return;
 
   const { bots } = result;
   const botIds = bots.map(b => b._id);
@@ -286,9 +323,10 @@ router.get('/:token/sessions', async (req, res) => {
 });
 
 // GET /api/portal/:token/leads — recent leads across all project bots
-router.get('/:token/leads', async (req, res) => {
+router.get('/:token/leads', clientProtect, async (req, res) => {
   const result = await resolvePortalToken(req.params.token, res);
   if (!result) return;
+  if (!assertClientAccess(req, res, result)) return;
 
   const { bots } = result;
   const botIds = bots.map(b => b._id);
@@ -316,9 +354,10 @@ const resolvePortalBot = (result, botId) =>
   result.bots.find((b) => b._id.toString() === botId) || null;
 
 // GET /api/portal/:token/bots/:botId/sessions — sessions for one bot
-router.get('/:token/bots/:botId/sessions', async (req, res) => {
+router.get('/:token/bots/:botId/sessions', clientProtect, async (req, res) => {
   const result = await resolvePortalToken(req.params.token, res);
   if (!result) return;
+  if (!assertClientAccess(req, res, result)) return;
   const bot = resolvePortalBot(result, req.params.botId);
   if (!bot) return res.status(404).json({ message: 'Bot not found in this project' });
 
@@ -341,9 +380,10 @@ router.get('/:token/bots/:botId/sessions', async (req, res) => {
 });
 
 // GET /api/portal/:token/bots/:botId/sessions/:sessionId/messages — transcript
-router.get('/:token/bots/:botId/sessions/:sessionId/messages', async (req, res) => {
+router.get('/:token/bots/:botId/sessions/:sessionId/messages', clientProtect, async (req, res) => {
   const result = await resolvePortalToken(req.params.token, res);
   if (!result) return;
+  if (!assertClientAccess(req, res, result)) return;
   const bot = resolvePortalBot(result, req.params.botId);
   if (!bot) return res.status(404).json({ message: 'Bot not found in this project' });
 
@@ -358,9 +398,10 @@ router.get('/:token/bots/:botId/sessions/:sessionId/messages', async (req, res) 
 });
 
 // GET /api/portal/:token/bots/:botId/leads — leads for one bot
-router.get('/:token/bots/:botId/leads', async (req, res) => {
+router.get('/:token/bots/:botId/leads', clientProtect, async (req, res) => {
   const result = await resolvePortalToken(req.params.token, res);
   if (!result) return;
+  if (!assertClientAccess(req, res, result)) return;
   const bot = resolvePortalBot(result, req.params.botId);
   if (!bot) return res.status(404).json({ message: 'Bot not found in this project' });
 
@@ -379,9 +420,10 @@ router.get('/:token/bots/:botId/leads', async (req, res) => {
 
 // GET /api/portal/:token/bots/:botId/documents — knowledge base list
 // (names and status only — never file URLs, storage keys, or indexed content)
-router.get('/:token/bots/:botId/documents', async (req, res) => {
+router.get('/:token/bots/:botId/documents', clientProtect, async (req, res) => {
   const result = await resolvePortalToken(req.params.token, res);
   if (!result) return;
+  if (!assertClientAccess(req, res, result)) return;
   const bot = resolvePortalBot(result, req.params.botId);
   if (!bot) return res.status(404).json({ message: 'Bot not found in this project' });
 
@@ -397,9 +439,10 @@ router.get('/:token/bots/:botId/documents', async (req, res) => {
 // ── Issues (client raises, owner manages) ────────────────────────────────────
 
 // GET /api/portal/:token/issues — list issues (owner or client)
-router.get('/:token/issues', async (req, res) => {
+router.get('/:token/issues', clientProtect, async (req, res) => {
   const result = await resolvePortalToken(req.params.token, res);
   if (!result) return;
+  if (!assertClientAccess(req, res, result)) return;
   const issues = await PortalIssue.find({ project: result.project._id })
     .sort({ createdAt: -1 }).lean();
   res.json(issues);

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   Bot as BotIcon, MessageSquare, Users, AlertCircle, LogOut, FolderKanban,
@@ -11,6 +11,7 @@ import {
   fetchPortalBotSessions, fetchPortalBotMessages, fetchPortalBotLeads, fetchPortalBotDocuments,
 } from './api';
 import PortalIssues from './components/PortalIssues';
+import { usePortalToken } from './host';
 
 function StatCard({ label, value }: { label: string; value: string | number }) {
   return (
@@ -324,14 +325,14 @@ function BotDetail({ token, bot, onBack, botUsage, usage }: {
 // ── Portal shell (dashboard-style: sidebar + content) ────────────────────────
 
 export default function PortalDashboard() {
-  const { token } = useParams<{ token: string }>();
+  const { token, to } = usePortalToken();
   const navigate = useNavigate();
   const { token: clientToken, client, logout } = useClientAuthStore();
   const [nav, setNav] = useState<'project' | 'issues'>('project');
   const [selectedBot, setSelectedBot] = useState<any>(null);
 
   useEffect(() => {
-    if (!clientToken) navigate(`/portal/${token}/login`);
+    if (!clientToken) navigate(to('/login'));
   }, [clientToken, token]);
 
   const { data: meta } = useQuery({
@@ -357,7 +358,7 @@ export default function PortalDashboard() {
   const bots = meta?.bots || [];
   const logoUrl = project?.logoUrl;
 
-  const handleLogout = () => { logout(); navigate(`/portal/${token}/login`); };
+  const handleLogout = () => { logout(); navigate(to('/login')); };
   const goProject = () => { setNav('project'); setSelectedBot(null); };
 
   const analyticsByBot = Object.fromEntries((analytics?.perBot || []).map((b: any) => [b.botId, b]));

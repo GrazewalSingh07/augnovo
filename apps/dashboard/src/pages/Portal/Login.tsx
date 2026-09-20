@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { Mail, Lock, KeyRound, ArrowRight, ArrowLeft } from 'lucide-react';
 import axios from 'axios';
 import AuthLayout from '@/components/auth/AuthLayout';
@@ -7,6 +7,7 @@ import LightInput from '@/components/auth/LightInput';
 import PortalLeftPanel from './components/PortalLeftPanel';
 import { useClientAuthStore } from './store';
 import { fetchPortalMeta } from './api';
+import { usePortalToken } from './host';
 
 const BASE = import.meta.env.VITE_API_URL || '/api';
 
@@ -21,7 +22,7 @@ const GradientButton = ({ loading, children }: { loading: boolean; children: Rea
 type Mode = 'login' | 'forgot' | 'reset';
 
 export default function PortalLogin() {
-  const { token } = useParams<{ token: string }>();
+  const { token, to } = usePortalToken();
   const navigate = useNavigate();
   const { login, token: existingToken } = useClientAuthStore();
 
@@ -38,7 +39,7 @@ export default function PortalLogin() {
 
   useEffect(() => {
     if (!token) return;
-    if (existingToken) { navigate(`/portal/${token}`); return; }
+    if (existingToken) { navigate(to()); return; }
     fetchPortalMeta(token).then(setMeta).catch(() => {});
   }, [token, existingToken]);
 
@@ -56,7 +57,7 @@ export default function PortalLogin() {
     run(async () => {
       const { data } = await axios.post(`${BASE}/client-auth/login`, { email, password, portalToken: token });
       login(data.token, data.client);
-      navigate(`/portal/${token}`);
+      navigate(to());
     });
   };
 

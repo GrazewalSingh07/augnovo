@@ -21,6 +21,7 @@ import Leads from '@/pages/Leads';
 import InviteAccept from '@/pages/InviteAccept';
 import Layout from '@/components/layout/Layout';
 import ErrorBoundary from '@/components/ErrorBoundary';
+import { isPortalHost, PortalTokenGate } from '@/pages/Portal/host';
 
 function Guard({ children }: { children: React.ReactNode }) {
   const token = useAuthStore((s) => s.token);
@@ -37,6 +38,8 @@ function Wrap({ children }: { children: React.ReactNode }) {
 }
 
 export default function App() {
+  // Portal subdomains serve ONLY the client portal — never the dashboard
+  if (isPortalHost()) return <PortalHostApp />;
   return (
     <BrowserRouter>
       <Routes>
@@ -58,10 +61,25 @@ export default function App() {
           <Route path="leads"                 element={<Wrap><Leads /></Wrap>} />
         </Route>
         {/* Client portal — completely separate from main auth */}
-        <Route path="/portal/:token/login" element={<PortalLogin />} />
-        <Route path="/portal/:token/join"  element={<PortalJoin />} />
-        <Route path="/portal/:token"       element={<PortalDashboard />} />
+        <Route path="/portal/:token/login" element={<PortalTokenGate><PortalLogin /></PortalTokenGate>} />
+        <Route path="/portal/:token/join"  element={<PortalTokenGate><PortalJoin /></PortalTokenGate>} />
+        <Route path="/portal/:token"       element={<PortalTokenGate><PortalDashboard /></PortalTokenGate>} />
         <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </BrowserRouter>
+  );
+}
+
+// On a portal subdomain (acme.portal.augnovo.com) the portal IS the site:
+// routes live at the root, the token is resolved from the hostname, and the
+// main dashboard is never mounted.
+function PortalHostApp() {
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route path="/login" element={<PortalTokenGate><PortalLogin /></PortalTokenGate>} />
+        <Route path="/join"  element={<PortalTokenGate><PortalJoin /></PortalTokenGate>} />
+        <Route path="*"      element={<PortalTokenGate><PortalDashboard /></PortalTokenGate>} />
       </Routes>
     </BrowserRouter>
   );

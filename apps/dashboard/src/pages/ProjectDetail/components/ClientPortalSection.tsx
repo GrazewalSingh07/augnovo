@@ -19,6 +19,7 @@ const STATUS_COLORS: Record<string, string> = {
 interface PortalLink {
   _id: string;
   token: string;
+  subdomain?: string;
   name: string;
   isActive: boolean;
   expiresAt: string | null;
@@ -144,13 +145,15 @@ export default function ClientPortalSection({ projectId }: Props) {
     deleteMutation.mutate(link._id);
   };
 
-  const getPortalUrl = (token: string) => {
-    const base = window.location.origin;
-    return `${base}/portal/${token}`;
+  // Prefer the branded subdomain (acme.portal.augnovo.com); fall back to the
+  // path URL for links that haven't been assigned a subdomain yet.
+  const getPortalUrl = (link: PortalLink) => {
+    if (link.subdomain) return `https://${link.subdomain}.portal.augnovo.com`;
+    return `${window.location.origin}/portal/${link.token}`;
   };
 
   const copyToClipboard = (link: PortalLink) => {
-    navigator.clipboard.writeText(getPortalUrl(link.token));
+    navigator.clipboard.writeText(getPortalUrl(link));
     setCopiedId(link._id);
     toast('Link copied to clipboard', 'success');
     setTimeout(() => setCopiedId(null), 2000);
@@ -286,7 +289,7 @@ export default function ClientPortalSection({ projectId }: Props) {
                     {copiedId === link._id ? <Check size={14} className="text-green-400" /> : <Copy size={14} />}
                   </button>
                   <a
-                    href={getPortalUrl(link.token)}
+                    href={getPortalUrl(link)}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="p-2 rounded-lg text-muted hover:text-white hover:bg-white/5 transition-colors"

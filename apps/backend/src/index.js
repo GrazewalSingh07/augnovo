@@ -56,6 +56,10 @@ const dashboardCors = cors({
   origin: (origin, cb) => {
     if (!origin) return cb(null, true); // server-to-server or same-origin
     if (TRUSTED_ORIGINS.has(origin)) return cb(null, true);
+    // Client-portal subdomains (acme.portal.augnovo.com) — Augnovo-served
+    // pages, needed for /api/portal and /api/client-auth calls
+    if (/^https:\/\/[a-z0-9-]+\.portal\.augnovo\.com$/.test(origin)) return cb(null, true);
+    if (process.env.NODE_ENV !== 'production' && /^http:\/\/[a-z0-9-]+\.portal\.localhost(:\d+)?$/.test(origin)) return cb(null, true);
     if (process.env.NODE_ENV !== 'production' && /^http:\/\/localhost/.test(origin)) return cb(null, true);
     cb(null, false);
   },

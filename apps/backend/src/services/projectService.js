@@ -85,8 +85,14 @@ const create = async (userId, { name, clientName, contactName, contactEmail, des
         expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
       });
 
+      const { ensureSubdomain } = require('../utils/portalSubdomain');
+      await ensureSubdomain(portalLink, name);
+
       const base = DASHBOARD_URL || 'https://app.augnovo.com';
-      const joinUrl = `${base}/portal/${portalLink.token}/join?invite=${invite.token}`;
+      const portalBase = portalLink.subdomain
+        ? `https://${portalLink.subdomain}.portal.augnovo.com`
+        : `${base}/portal/${portalLink.token}`;
+      const joinUrl = `${portalBase}/join?invite=${invite.token}`;
 
       sendBrandedEmail({
         to: contactEmail.toLowerCase(),
@@ -97,8 +103,8 @@ const create = async (userId, { name, clientName, contactName, contactEmail, des
         cta: { label: 'Set up access', url: joinUrl },
         bodyHtml: `
           <p style="margin:0;color:#7c79a0;font-size:12px;">
-            This link expires in 7 days. After setting your password, log in anytime at:<br/>
-            <a href="${base}/portal/${portalLink.token}/login" style="color:#5752D9;">${base}/portal/${portalLink.token}/login</a>
+            This link expires in 7 days. Afterwards, log in anytime at:<br/>
+            <a href="${portalBase}/login" style="color:#5752D9;">${portalBase}/login</a>
           </p>`,
         footerNote: 'You received this email because you were invited to an Augnovo client portal.',
       }).catch(e => console.error('[client-invite] email failed:', e.message));

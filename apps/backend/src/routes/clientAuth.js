@@ -58,8 +58,16 @@ router.post('/invite', protect, requireFeature('clientPortal'), async (req, res)
     expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
   });
 
+  const { ensureSubdomain } = require('../utils/portalSubdomain');
+  await ensureSubdomain(portalLink, project.name);
+
   const base = DASHBOARD_URL || 'https://app.augnovo.com';
-  const joinUrl = `${base}/portal/${portalLink.token}/join?invite=${invite.token}`;
+  // Prefer the branded subdomain (acme.portal.augnovo.com); path URLs keep working
+  const portalBase = portalLink.subdomain
+    ? `https://${portalLink.subdomain}.portal.augnovo.com`
+    : `${base}/portal/${portalLink.token}`;
+  const joinUrl = `${portalBase}/join?invite=${invite.token}`;
+  const loginUrl = `${portalBase}/login`;
 
   await sendBrandedEmail({
     to: email.toLowerCase(),
@@ -72,8 +80,8 @@ router.post('/invite', protect, requireFeature('clientPortal'), async (req, res)
     cta: { label: isLinked ? 'Open the portal' : 'Set up access', url: joinUrl },
     bodyHtml: `
       <p style="margin:0;color:#7c79a0;font-size:12px;">
-        This link expires in 7 days. After setting your password, you can log in anytime at:<br/>
-        <a href="${base}/portal/${portalLink.token}/login" style="color:#5752D9;">${base}/portal/${portalLink.token}/login</a>
+        This link expires in 7 days. Afterwards, you can log in anytime at:<br/>
+        <a href="${loginUrl}" style="color:#5752D9;">${loginUrl}</a>
       </p>`,
     footerNote: 'You received this email because you were invited to an Augnovo client portal.',
   });

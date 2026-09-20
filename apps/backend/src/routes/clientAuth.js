@@ -103,13 +103,14 @@ router.get('/invite-info', async (req, res) => {
     return res.status(404).json({ message: 'Invalid or expired invite link' });
   }
   const client = await ClientAccount.findById(invite.clientAccount).select('email name linkedUser').lean();
-  const project = await Project.findById(invite.project).select('name').lean();
+  const project = await Project.findById(invite.project).select('name logoUrl').lean();
 
   res.json({
     email: client?.email || '',
     name: client?.name || '',
     linked: !!client?.linkedUser,
     projectName: project?.name || '',
+    logoUrl: project?.logoUrl || null,
   });
 });
 

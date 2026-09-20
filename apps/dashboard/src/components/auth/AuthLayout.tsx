@@ -1,13 +1,14 @@
 import React from 'react';
 import LeftPanel from './LeftPanel';
 
-export default function AuthLayout({ children }: { children: React.ReactNode }) {
+export default function AuthLayout({ children, left }: { children: React.ReactNode; left?: React.ReactNode }) {
   return (
     <div className="h-screen flex overflow-hidden">
-      {/* Left — marketing panel (dark). Hidden on mobile so the form gets the
-          full viewport; from md up it takes ~46% and scrolls internally. */}
+      {/* Left — marketing panel (dark) by default, or a custom panel (e.g. the
+          client portal's animated project panel). Hidden on mobile so the form
+          gets the full viewport; from md up it takes ~46% and scrolls internally. */}
       <div className="hidden md:flex md:w-[46%] shrink-0 h-screen bg-auth-left flex-col overflow-y-auto">
-        <LeftPanel />
+        {left ?? <LeftPanel />}
       </div>
 
       {/* Right — form panel (white). The outer scroll owns overflow; the inner

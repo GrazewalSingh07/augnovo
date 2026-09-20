@@ -4,6 +4,7 @@ import { Mail, Lock, KeyRound, ArrowRight, ArrowLeft } from 'lucide-react';
 import axios from 'axios';
 import AuthLayout from '@/components/auth/AuthLayout';
 import LightInput from '@/components/auth/LightInput';
+import PortalLeftPanel from './components/PortalLeftPanel';
 import { useClientAuthStore } from './store';
 import { fetchPortalMeta } from './api';
 
@@ -80,7 +81,7 @@ export default function PortalLogin() {
   };
 
   return (
-    <AuthLayout>
+    <AuthLayout left={<PortalLeftPanel projectName={projectName} logoUrl={meta?.project?.logoUrl} />}>
       <div>
         {mode === 'login' && (
           <>

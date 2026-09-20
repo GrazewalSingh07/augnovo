@@ -46,3 +46,43 @@ input:-webkit-autofill:active {
   to   { opacity: 1; transform: translateY(0); }
 }
 .aw-fade-in { animation: aw-fade-in 0.25s ease-out; }
+
+/* ── Client portal auth panel animations ─────────────────────────────────── */
+@keyframes portal-orb-kf {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  33%      { transform: translate(34px, -42px) scale(1.12); }
+  66%      { transform: translate(-22px, 26px) scale(0.94); }
+}
+.portal-orb         { animation: portal-orb-kf 14s ease-in-out infinite; }
+.portal-orb-slow    { animation: portal-orb-kf 20s ease-in-out infinite; }
+.portal-orb-reverse { animation: portal-orb-kf 17s ease-in-out infinite reverse; }
+
+@keyframes portal-bubble-kf {
+  from { opacity: 0; transform: translateY(14px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.portal-bubble { opacity: 0; animation: portal-bubble-kf 0.6s ease-out forwards; }
+
+@keyframes portal-typing-kf {
+  0%, 60%, 100% { opacity: 0.25; transform: translateY(0); }
+  30%           { opacity: 1; transform: translateY(-3px); }
+}
+.portal-typing { animation: portal-typing-kf 1.2s ease-in-out infinite; }
+
+@keyframes portal-float-kf {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-14px); }
+}
+.portal-float { animation: portal-float-kf 4s ease-in-out infinite; }
+
+@keyframes portal-badge-kf {
+  0%, 100% { transform: translate(-50%, 0) rotate(-4deg); }
+  50%      { transform: translate(-50%, -10px) rotate(4deg); }
+}
+.portal-badge { animation: portal-badge-kf 4s ease-in-out infinite; animation-delay: 0.3s; }
+
+@keyframes portal-shadow-kf {
+  0%, 100% { transform: translateX(-50%) scaleX(1); opacity: 0.45; }
+  50%      { transform: translateX(-50%) scaleX(0.78); opacity: 0.28; }
+}
+.portal-shadow { animation: portal-shadow-kf 4s ease-in-out infinite; }

@@ -4,6 +4,7 @@ import { CheckCircle, User as UserIcon, Lock, ArrowRight } from 'lucide-react';
 import axios from 'axios';
 import AuthLayout from '@/components/auth/AuthLayout';
 import LightInput from '@/components/auth/LightInput';
+import PortalLeftPanel from './components/PortalLeftPanel';
 import { useClientAuthStore } from './store';
 
 const BASE = import.meta.env.VITE_API_URL || '/api';
@@ -25,7 +26,7 @@ export default function PortalJoin() {
   const navigate = useNavigate();
   const { login } = useClientAuthStore();
 
-  const [info, setInfo] = useState<{ email: string; name: string; linked: boolean; projectName: string } | null>(null);
+  const [info, setInfo] = useState<{ email: string; name: string; linked: boolean; projectName: string; logoUrl?: string | null } | null>(null);
   const [infoError, setInfoError] = useState('');
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
@@ -140,5 +141,9 @@ export default function PortalJoin() {
     );
   };
 
-  return <AuthLayout>{body()}</AuthLayout>;
+  return (
+    <AuthLayout left={<PortalLeftPanel projectName={info?.projectName} logoUrl={info?.logoUrl} />}>
+      {body()}
+    </AuthLayout>
+  );
 }

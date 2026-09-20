@@ -129,8 +129,10 @@ router.get('/payments', async (req, res) => {
 });
 
 // Validate a coupon specifically for credit top-up (server-side discount calculation)
-const CREDITS_PER_DOLLAR = 20;  // $1 = 20 credits, $50 = 1,000 credits
-const MIN_PURCHASE = 10;         // minimum $10
+// £1 = 3,000 credits (£10 = 30,000) — aligned with plan pricing, which works
+// out to roughly £0.30-0.39 per 1,000 credits across Starter/Pro/Business.
+const CREDITS_PER_DOLLAR = 3000;
+const MIN_PURCHASE = 10;         // minimum £10
 
 router.post('/validate-credit-coupon', async (req, res) => {
   const { code, amount } = req.body;

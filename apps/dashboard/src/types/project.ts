@@ -51,4 +51,6 @@ export interface UpdateProjectPayload {
   logoUrl?: string;
   brief?: string;
   status?: 'active' | 'inactive';
+  /** Credits allocated to this project per month (0 = no per-project cap) */
+  monthlyCreditLimit?: number;
 }

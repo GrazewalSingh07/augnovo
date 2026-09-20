@@ -8,6 +8,7 @@ import ProjectStatsCards from './components/ProjectStatsCards';
 import ProjectAnalytics from './components/ProjectAnalytics';
 import BotGrid from './components/BotGrid';
 import ClientPortalSection from './components/ClientPortalSection';
+import CreditAllocationSection from './components/CreditAllocationSection';
 // import TeamSection from './components/TeamSection';
 import TemplatesModal from '@/components/modals/TemplatesModal';
 import Gate from '@/components/Gate';
@@ -96,6 +97,10 @@ export default function ProjectDetail() {
       <Gate feature="analytics" featureLabel="Analytics">
         <ProjectAnalytics projectId={id!} />
       </Gate>
+
+      {/* Client credit allocation — the slice of your monthly credits this
+          project (and its portal) runs on */}
+      <CreditAllocationSection projectId={id!} monthlyCreditLimit={(project as any).monthlyCreditLimit || 0} />
 
       {/* Client portal sharing — Business & Enterprise only (the section
           renders its own upgrade lock for other plans) */}

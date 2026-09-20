@@ -164,8 +164,10 @@ router.get('/:token', async (req, res) => {
 });
 
 // GET /api/portal/:token/usage — AI credit consumption for the client's view.
-// Shows the account allowance as a PERCENTAGE plus per-bot credits for this
-// project's bots. No plan names/prices are exposed — just consumption.
+// STRICTLY PROJECT-SCOPED: consumption is summed over this project's bots
+// only, and the percentage is against the credits the owner ALLOCATED to
+// this project (monthlyCreditLimit) — never the account-wide plan allowance,
+// which is none of the client's business.
 router.get('/:token/usage', async (req, res) => {
   const result = await resolvePortalToken(req.params.token, res);
   if (!result) return;
@@ -173,35 +175,28 @@ router.get('/:token/usage', async (req, res) => {
   const { Subscription, TokenUsage } = require('@augnovo/db');
   const { monthlyWindowStart } = require('../utils/billingPeriod');
 
-  const ownerId = result.project.owner;
-  const sub = await Subscription.findOne({ user: ownerId, status: { $in: ['active', 'trialing', 'past_due'] } })
-    .populate('plan').lean();
-
+  // Window aligned to the owner's billing cycle so it matches enforcement
+  const sub = await Subscription.findOne({
+    user: result.project.owner,
+    status: { $in: ['active', 'trialing', 'past_due'] },
+  }).lean();
   const windowStart = monthlyWindowStart(sub);
   const botIds = result.bots.map(b => b._id);
 
-  const [totalAgg, perBotAgg] = await Promise.all([
-    TokenUsage.aggregate([
-      { $match: { user: ownerId, createdAt: { $gte: windowStart } } },
-      { $group: { _id: null, credits: { $sum: '$credits' } } },
-    ]),
-    TokenUsage.aggregate([
-      { $match: { bot: { $in: botIds }, createdAt: { $gte: windowStart } } },
-      { $group: { _id: '$bot', credits: { $sum: '$credits' }, requests: { $sum: 1 } } },
-    ]),
+  const perBotAgg = await TokenUsage.aggregate([
+    { $match: { bot: { $in: botIds }, createdAt: { $gte: windowStart } } },
+    { $group: { _id: '$bot', credits: { $sum: '$credits' }, requests: { $sum: 1 } } },
   ]);
 
-  const used = totalAgg[0]?.credits || 0;
-  const planLimit = sub?.plan?.limits?.creditsPerMonth || 0;
-  const isUnlimited = !planLimit || planLimit >= 999999999 || sub?.plan?.isEnterprise;
-  const limit = isUnlimited ? null : planLimit + (sub?.bonusCredits || 0);
+  const used = perBotAgg.reduce((sum, b) => sum + b.credits, 0);
+  const limit = result.project.monthlyCreditLimit > 0 ? result.project.monthlyCreditLimit : null;
   const percent = limit ? Math.min(Math.round((used / limit) * 1000) / 10, 100) : null;
 
   res.json({
     windowStart,
-    creditsUsed: used,
-    creditsLimit: limit,          // null = no cap (metered/unlimited plan)
-    percentUsed: percent,         // null when unlimited
+    creditsUsed: used,            // this project's bots only
+    creditsLimit: limit,          // credits allocated to this project (null = no allocation set)
+    percentUsed: percent,
     perBot: perBotAgg.map(b => ({ botId: b._id, credits: b.credits, requests: b.requests })),
   });
 });

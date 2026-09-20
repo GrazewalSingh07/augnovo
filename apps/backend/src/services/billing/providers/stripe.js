@@ -1012,7 +1012,8 @@ class StripeProvider extends PaymentProvider {
 
     const customerId = await this._ensureCustomer(user, userId);
 
-    const CREDITS_PER_DOLLAR = 20;
+    // £1 = 3,000 credits — keep in sync with routes/billing.js
+    const CREDITS_PER_DOLLAR = 3000;
     const basePrice = amountDollars;
 
     // Apply the coupon server-side and charge the discounted amount directly.

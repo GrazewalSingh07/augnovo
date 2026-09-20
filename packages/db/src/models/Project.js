@@ -18,6 +18,12 @@ const projectSchema = new mongoose.Schema({
     cname:     { type: String },
   },
   status:      { type: String, enum: ['active', 'inactive'], default: 'active' },
+
+  // Credits the owner allocates to this project per monthly window — the
+  // client portal shows consumption against THIS number (never the account
+  // total), and the project's bots pause when it's exhausted. 0 = no
+  // per-project cap (bots fall back to the account-level limit only).
+  monthlyCreditLimit: { type: Number, default: 0, min: 0 },
 }, { timestamps: true });
 
 module.exports = mongoose.models.Project || mongoose.model('Project', projectSchema);

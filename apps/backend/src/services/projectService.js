@@ -122,12 +122,21 @@ const getById = async (projectId, userId) => {
 
 const update = async (projectId, userId, updates) => {
   const project = await getById(projectId, userId);
-  const { name, clientName, description, industry, status } = updates;
+  const { name, clientName, description, industry, status, monthlyCreditLimit } = updates;
   if (name) project.name = name;
   if (clientName !== undefined) project.clientName = clientName;
   if (description !== undefined) project.description = description;
   if (industry !== undefined) project.industry = industry;
   if (status) project.status = status;
+  if (monthlyCreditLimit !== undefined) {
+    const n = Number(monthlyCreditLimit);
+    if (!Number.isFinite(n) || n < 0) {
+      const err = new Error('monthlyCreditLimit must be a non-negative number');
+      err.status = 400;
+      throw err;
+    }
+    project.monthlyCreditLimit = Math.floor(n);
+  }
   await project.save();
   return project;
 };

@@ -1,7 +1,7 @@
 const { v4: uuidv4 } = require('uuid');
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
-const { Bot, Document, Message, Lead, Session, TokenUsage, Subscription, botKey, ChatMagicLink, ChatSession } = require('@augnovo/db');
+const { Bot, Document, Message, Lead, Session, TokenUsage, Subscription, Project, botKey, ChatMagicLink, ChatSession } = require('@augnovo/db');
 const { aiPost } = require('./aiServiceClient');
 const { chatModelForUser } = require('../utils/planModel');
 const { makeStreamProcessor } = require('../utils/chatStreamParser');
@@ -235,6 +235,29 @@ const safeSessionId = (sessionId) =>
 
 const clip = (v, max) => (typeof v === 'string' ? v.slice(0, max) : null);
 
+// Per-project allocation: when the owner has carved credits out for this
+// project (Project.monthlyCreditLimit), its bots pause once the slice is
+// used up — this is what lets an agency bill THEIR client per project.
+const checkProjectCreditLimit = async (bot) => {
+  if (!bot.project) return { allowed: true };
+  const project = await Project.findById(bot.project).select('monthlyCreditLimit').lean();
+  const limit = project?.monthlyCreditLimit || 0;
+  if (!limit) return { allowed: true }; // no allocation set — account cap only
+
+  const sub = await Subscription.findOne({
+    user: bot.owner,
+    status: { $in: ['active', 'trialing', 'past_due'] },
+  }).lean();
+  const windowStart = monthlyWindowStart(sub);
+
+  const usage = await TokenUsage.aggregate([
+    { $match: { project: bot.project, createdAt: { $gte: windowStart } } },
+    { $group: { _id: null, total: { $sum: '$credits' } } },
+  ]);
+  const used = usage[0]?.total || 0;
+  return { allowed: used < limit, used, limit };
+};
+
 // Check if user has exceeded their credit limit (includes bonus top-up credits)
 const checkTokenLimit = async (userId) => {
   // past_due is included: it keeps full entitlements during Stripe's retry
@@ -361,7 +384,8 @@ const streamWidgetChat = async (botId, body, res, req) => {
   // Check token limit — stream a user-facing message instead of throwing
   // so the visitor sees a proper chat bubble rather than a silent failure.
   const tokenCheck = await checkTokenLimit(bot.owner);
-  if (!tokenCheck.allowed) {
+  const projectCheck = tokenCheck.allowed ? await checkProjectCreditLimit(bot) : { allowed: true };
+  if (!tokenCheck.allowed || !projectCheck.allowed) {
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache');
     res.setHeader('Connection', 'keep-alive');

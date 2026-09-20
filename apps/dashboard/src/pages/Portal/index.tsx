@@ -192,10 +192,10 @@ function BotDetail({ token, bot, onBack, botUsage, usage }: {
               <div className="mt-3 h-1.5 rounded-full bg-border overflow-hidden">
                 <div className="h-full rounded-full bg-accent" style={{ width: `${Math.max(usage.percentUsed, 2)}%` }} />
               </div>
-              <p className="text-dim text-[11px] mt-1.5">{usage.percentUsed}% of the account's monthly allowance consumed overall</p>
+              <p className="text-dim text-[11px] mt-1.5">{usage.percentUsed}% of this project's monthly allowance consumed</p>
             </>
           ) : (
-            <p className="text-dim text-[11px] mt-3">No usage cap on this account</p>
+            <p className="text-dim text-[11px] mt-3">No monthly allowance set for this project</p>
           )}
         </div>
       </div>
@@ -456,11 +456,11 @@ export default function PortalDashboard() {
                         />
                       </div>
                       <p className="text-dim text-[11px] mt-1.5">
-                        {fmtCredits(usage.creditsUsed || 0)} of {fmtCredits(usage.creditsLimit || 0)} credits used
+                        {fmtCredits(usage.creditsUsed || 0)} of {fmtCredits(usage.creditsLimit || 0)} credits allocated to this project
                       </p>
                     </>
                   ) : (
-                    <p className="text-dim text-[11px] mt-1">This account has no monthly usage cap.</p>
+                    <p className="text-dim text-[11px] mt-1">No monthly allowance has been set for this project yet.</p>
                   )}
                 </div>
 

@@ -3,7 +3,7 @@ import { Check, Building2 } from 'lucide-react';
 import SalesInquiryModal from './SalesInquiryModal';
 
 const FEATURES = [
-  '2M AI credits/month included',
+  '1.7M AI credits/month included',
   'Pay-as-you-go beyond the allowance',
   '25 bots & 25 projects',
   '2.5 GB knowledge storage',
@@ -47,7 +47,7 @@ export default function EnterprisePlanCard() {
 
           <div className="lg:text-right shrink-0 lg:pl-6 lg:border-l lg:border-border">
             <p className="text-muted text-xs mb-1">Starting from</p>
-            <p className="text-white text-3xl font-bold">£899<span className="text-muted text-sm font-normal">/mo + usage</span></p>
+            <p className="text-white text-3xl font-bold">£499<span className="text-muted text-sm font-normal">/mo + usage</span></p>
             <p className="text-dim text-xs mt-1 mb-4">Invoice billing · custom terms</p>
             <button
               onClick={() => setShowModal(true)}

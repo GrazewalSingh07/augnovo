@@ -87,20 +87,21 @@ const PLANS = [
   {
     // Enterprise template — never listed publicly (isEnterprise plans are
     // filtered from /billing/plans) and assigned only from the internal
-    // admin. The £899/mo platform fee INCLUDES the limits below, among them
-    // 1.2B tokens/mo (2M credits = 4× Business — never charge overage below 3-4× Business);
+    // admin. The £499/mo platform fee INCLUDES the limits below, among them
+    // 1.7M credits/mo (~3.4× Business) — sized for ~20% margin at FULL burn;
     // only usage ABOVE tokensPerMonth is metered at tokenRate £/1M (tune per
     // deal by cloning this plan).
     name: 'Enterprise',
     slug: 'enterprise',
-    price: 899,
+    price: 499,
     isFree: false,
     isEnterprise: true,
     sortOrder: 4,
     tokenRate: 10, // £/1M tokens billed on usage ABOVE the included allowance
+    overageCapGBP: 500, // pause bots once unbilled overage reaches £500 (tune per deal)
     limits: {
       projects: 25, bots: 25,
-      tokensPerMonth: 1200000000, creditsPerMonth: 2000000, // 1.2B tokens (2M credits, 4× Business)
+      tokensPerMonth: 1020000000, creditsPerMonth: 1700000, // 1.7M credits = 1.02B tokens (~3.4× Business)
       knowledgeSources: 100, storageMB: 2560, // 2.5 GB
       pagesPerCrawl: 1000, teamMembers: 15,
     },

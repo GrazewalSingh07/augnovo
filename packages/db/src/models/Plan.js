@@ -32,6 +32,10 @@ const planSchema = new mongoose.Schema({
     clientPortal:           { type: Boolean, default: false },
     teamEnabled:            { type: Boolean, default: false },
   },
+  // Enterprise safety: pause bots once UNBILLED overage cost reaches this
+  // many GBP in the current window (null = uncapped). Bounds credit risk on
+  // invoice-billed accounts without capping paying customers' usage.
+  overageCapGBP: { type: Number, default: null },
   tokenRate:   { type: Number, default: null }, // $/1M tokens for enterprise pay-per-use
   stripe: {
     productId:      { type: String, default: null },

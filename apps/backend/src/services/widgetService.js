@@ -265,8 +265,26 @@ const checkTokenLimit = async (userId) => {
   const sub = await Subscription.findOne({ user: userId, status: { $in: ['active', 'trialing', 'past_due'] } }).populate('plan');
   if (!sub?.plan) return { allowed: true };
 
-  // Enterprise is metered pay-per-use — every token is billed, never blocked
-  if (sub.plan.isEnterprise) return { allowed: true };
+  // Enterprise is metered pay-per-use — usage beyond the included allowance
+  // is billed, not blocked. EXCEPT: once the UNBILLED overage cost reaches
+  // the plan's overageCapGBP (credit-risk bound on invoice-billed accounts),
+  // bots pause until the invoice cycle clears it. Cap null/0 = uncapped.
+  if (sub.plan.isEnterprise) {
+    const cap = sub.plan.overageCapGBP;
+    const rate = sub.plan.tokenRate;
+    if (!cap || !(rate > 0)) return { allowed: true };
+
+    const windowStart = monthlyWindowStart(sub);
+    const agg = await TokenUsage.aggregate([
+      { $match: { user: userId, createdAt: { $gte: windowStart } } },
+      { $group: { _id: null, tokens: { $sum: '$totalTokens' } } },
+    ]);
+    const usedTokens = agg[0]?.tokens || 0;
+    const includedTokens = sub.plan.limits?.tokensPerMonth
+      ?? (sub.plan.limits?.creditsPerMonth ? sub.plan.limits.creditsPerMonth * 600 : 0);
+    const overageCost = Math.max(0, usedTokens - includedTokens) / 1_000_000 * rate;
+    return { allowed: overageCost < cap, used: usedTokens, limit: null, overageCost, overageCapGBP: cap };
+  }
 
   const planLimit = sub.plan.limits?.creditsPerMonth;
   if (!planLimit || planLimit >= 999999999) return { allowed: true };

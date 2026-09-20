@@ -16,19 +16,21 @@ const EMPTY_PLAN = {
     customDomain: false, clientPortal: false, teamEnabled: false,
   },
   tokenRate: '',
+  overageCapGBP: '',
 };
 
 const num = (v: any) => v === '' || v === null || v === undefined ? '' : Number(v);
 const setNum = (val: string) => val === '' ? '' : Number(val);
 
-// Baseline the £899 platform fee buys (25 bots, 2.5 GB, 2M credits = 1.2B
-// tokens at 600 tokens/credit, 4× Business) — prefilled when Enterprise is
-// ticked so a new enterprise plan never ships with Free-tier limits.
+// Baseline the £499 platform fee buys (25 bots, 2.5 GB, 1.7M credits —
+// sized for ~20% margin at full burn) — prefilled when Enterprise is ticked
+// so a new enterprise plan never ships with Free-tier limits.
 const ENTERPRISE_DEFAULTS = {
-  price: 899,
+  price: 499,
   tokenRate: 10,
+  overageCapGBP: 500,
   limits: {
-    projects: 25, bots: 25, creditsPerMonth: 2000000,
+    projects: 25, bots: 25, creditsPerMonth: 1700000,
     knowledgeSources: 100, storageMB: 2560, pagesPerCrawl: 1000, teamMembers: 15,
   },
   features: {
@@ -88,6 +90,7 @@ export default function Plans() {
       price: zeroIfBlank(plan.price),
       sortOrder: zeroIfBlank(plan.sortOrder),
       tokenRate: nullIfBlank(plan.tokenRate),
+      overageCapGBP: nullIfBlank(plan.overageCapGBP),
       limits: {
         ...plan.limits,
         projects: zeroIfBlank(plan.limits?.projects),
@@ -127,6 +130,7 @@ export default function Plans() {
       price: num(plan.price),
       sortOrder: num(plan.sortOrder),
       tokenRate: num(plan.tokenRate),
+      overageCapGBP: num(plan.overageCapGBP),
       limits: {
         ...EMPTY_PLAN.limits, ...plan.limits,
         projects: num(plan.limits?.projects),
@@ -231,6 +235,9 @@ export default function Plans() {
                 <Field label="Token Rate (£/1M)">
                   <input type="number" value={editing.tokenRate} onChange={(e) => setEditing({ ...editing, tokenRate: setNum(e.target.value) })} placeholder="—" className={inputCls} />
                 </Field>
+                <Field label="Overage cap (£)">
+                  <input type="number" value={editing.overageCapGBP} onChange={(e) => setEditing({ ...editing, overageCapGBP: setNum(e.target.value) })} placeholder="—" className={inputCls} />
+                </Field>
               </div>
 
               {/* Flags */}
@@ -245,6 +252,7 @@ export default function Plans() {
                       ...editing,
                       isEnterprise: true,
                       price: editing.price === '' ? ENTERPRISE_DEFAULTS.price : editing.price,
+                      overageCapGBP: editing.overageCapGBP === '' ? ENTERPRISE_DEFAULTS.overageCapGBP : editing.overageCapGBP,
                       tokenRate: editing.tokenRate === '' ? ENTERPRISE_DEFAULTS.tokenRate : editing.tokenRate,
                       limits: Object.fromEntries(Object.entries(ENTERPRISE_DEFAULTS.limits).map(([k, dv]) =>
                         [k, (editing.limits as any)[k] === '' ? dv : (editing.limits as any)[k]])),

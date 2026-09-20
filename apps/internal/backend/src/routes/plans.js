@@ -16,7 +16,7 @@ const getStripe = () => {
 // (stripe ids, timestamps) is managed by the server.
 const pickPlanFields = (body) => {
   const out = {};
-  for (const key of ['name', 'slug', 'price', 'interval', 'sortOrder', 'tokenRate', 'isActive', 'isFree', 'isEnterprise', 'limits', 'features']) {
+  for (const key of ['name', 'slug', 'price', 'interval', 'sortOrder', 'tokenRate', 'overageCapGBP', 'isActive', 'isFree', 'isEnterprise', 'limits', 'features']) {
     if (body[key] !== undefined) out[key] = body[key];
   }
   // The form edits credits; tokensPerMonth (used by enterprise overage

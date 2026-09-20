@@ -1,6 +1,6 @@
 // 1 credit = 600 tokens. Sized so every plan holds >=20% margin even at
 // 100% utilization on Gemini 2.5 Flash ($0.30/$2.50 per 1M, ~90/10 mix):
-// Starter 41%, Pro 22%, Business 22%, top-up 58%, enterprise 49%.
+// Starter 41%, Pro 22%, Business 22%, top-up 58%, enterprise ~21% (£499/1.7M).
 // Customer-visible credit counts are unchanged - only the token backing.
 const TOKENS_PER_CREDIT = 600;
 

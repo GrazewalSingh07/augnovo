@@ -134,8 +134,11 @@ router.post('/', async (req, res) => {
         status: 'active',
         interval,
         stripe: { subscriptionId: stripeSub.id, customerId },
-        currentPeriodStart: new Date(stripeSub.current_period_start * 1000),
-        currentPeriodEnd: new Date(stripeSub.current_period_end * 1000),
+        // Newer Stripe API versions expose periods on the item, not the sub
+        currentPeriodStart: new Date((stripeSub.current_period_start ?? stripeSub.items?.data?.[0]?.current_period_start) * 1000 || Date.now()),
+        currentPeriodEnd: (stripeSub.current_period_end ?? stripeSub.items?.data?.[0]?.current_period_end)
+          ? new Date((stripeSub.current_period_end ?? stripeSub.items?.data?.[0]?.current_period_end) * 1000)
+          : null,
       },
       { upsert: true, new: true, setDefaultsOnInsert: true },
     );

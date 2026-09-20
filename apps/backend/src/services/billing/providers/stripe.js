@@ -9,6 +9,22 @@ const { monthlyWindowStart } = require('../../../utils/billingPeriod');
 
 const stripe = STRIPE_SECRET_KEY ? new Stripe(STRIPE_SECRET_KEY) : null;
 
+// Webhook payloads render at the ACCOUNT's API version. On newer accounts
+// (2025-03-31+) current_period_start/end moved OFF the Subscription onto its
+// items — reading them from the top level yields undefined and
+// `new Date(undefined * 1000)` = Invalid Date, which crashes the save and
+// makes Stripe retry the event forever. Read from either location; return
+// null (never an invalid Date) when absent so callers can skip the update.
+const subPeriods = (s) => {
+  const item = s?.items?.data?.[0];
+  const start = s?.current_period_start ?? item?.current_period_start ?? null;
+  const end = s?.current_period_end ?? item?.current_period_end ?? null;
+  return {
+    start: start ? new Date(start * 1000) : null,
+    end: end ? new Date(end * 1000) : null,
+  };
+};
+
 class StripeProvider extends PaymentProvider {
   get name() { return 'stripe'; }
 
@@ -83,7 +99,7 @@ class StripeProvider extends PaymentProvider {
       if (isDowngrade) {
         const renewalDate = activeSub.currentPeriodEnd
           ? new Date(activeSub.currentPeriodEnd)
-          : new Date(existingStripeSub.current_period_end * 1000);
+          : subPeriods(existingStripeSub).end;
 
         // Same-interval only: an interval change (yearly→monthly) would make
         // Stripe reset the billing-cycle anchor and re-bill paid-for time.
@@ -154,8 +170,8 @@ class StripeProvider extends PaymentProvider {
       await Subscription.findByIdAndUpdate(activeSub._id, {
         plan: planId,
         interval,
-        currentPeriodStart: new Date(updatedSub.current_period_start * 1000),
-        currentPeriodEnd: new Date(updatedSub.current_period_end * 1000),
+        currentPeriodStart: subPeriods(updatedSub).start || new Date(),
+        currentPeriodEnd: subPeriods(updatedSub).end,
       });
 
       const pi = updatedSub.latest_invoice?.payment_intent;
@@ -170,8 +186,8 @@ class StripeProvider extends PaymentProvider {
             amount: pi.amount, amountUsd: plan?.price || 0,
             currency: pi.currency, status: 'succeeded',
             stripe: { paymentIntentId: pi.id, invoiceId: invoice?.id || null },
-            periodStart: new Date(updatedSub.current_period_start * 1000),
-            periodEnd: new Date(updatedSub.current_period_end * 1000),
+            periodStart: subPeriods(updatedSub).start,
+            periodEnd: subPeriods(updatedSub).end,
             description: `Upgrade to ${plan.name} — ${interval}`,
           });
         }
@@ -260,8 +276,8 @@ class StripeProvider extends PaymentProvider {
         user: userId, plan: planId, status: 'active', interval,
         couponUsed: couponId || null,
         stripe: { subscriptionId: stripeSub.id, customerId: stripeSub.customer },
-        currentPeriodStart: new Date(stripeSub.current_period_start * 1000),
-        currentPeriodEnd: new Date(stripeSub.current_period_end * 1000),
+        currentPeriodStart: subPeriods(stripeSub).start || new Date(),
+        currentPeriodEnd: subPeriods(stripeSub).end,
       });
       if (couponId) await consumeCoupon(couponId, userId);
       invalidateEntitlements(userId);
@@ -326,8 +342,7 @@ class StripeProvider extends PaymentProvider {
       existing.plan = planId || existing.plan;
       existing.interval = interval || existing.interval;
       if (couponId && !existing.couponUsed) existing.couponUsed = couponId;
-      existing.currentPeriodStart = new Date(stripeSub.current_period_start * 1000);
-      existing.currentPeriodEnd = new Date(stripeSub.current_period_end * 1000);
+      { const p = subPeriods(stripeSub); if (p.start) existing.currentPeriodStart = p.start; if (p.end) existing.currentPeriodEnd = p.end; }
       await existing.save();
       if (couponId) await consumeCoupon(couponId, existing.user);
       invalidateEntitlements(existing.user);
@@ -343,8 +358,8 @@ class StripeProvider extends PaymentProvider {
       interval: interval || 'monthly',
       couponUsed: couponId || null,
       stripe: { subscriptionId: stripeSub.id, customerId: stripeSub.customer },
-      currentPeriodStart: new Date(stripeSub.current_period_start * 1000),
-      currentPeriodEnd: new Date(stripeSub.current_period_end * 1000),
+      currentPeriodStart: subPeriods(stripeSub).start || new Date(),
+      currentPeriodEnd: subPeriods(stripeSub).end,
     });
 
     if (couponId) await consumeCoupon(couponId, userId);
@@ -660,8 +675,9 @@ class StripeProvider extends PaymentProvider {
     // customer pays (possibly days later) — by then the window has rolled and
     // the last hours of the old window's overage would escape billing. Bill
     // the closing window's tail here, while sub still holds the OLD period.
-    const periodAdvanced = s.current_period_start && sub.currentPeriodStart
-      && (s.current_period_start * 1000) > new Date(sub.currentPeriodStart).getTime();
+    const periods = subPeriods(s);
+    const periodAdvanced = periods.start && sub.currentPeriodStart
+      && periods.start.getTime() > new Date(sub.currentPeriodStart).getTime();
     if (periodAdvanced) {
       const planDoc = await Plan.findById(sub.plan).lean();
       if (planDoc?.isEnterprise && planDoc.tokenRate > 0) {
@@ -671,8 +687,8 @@ class StripeProvider extends PaymentProvider {
       }
     }
 
-    sub.currentPeriodStart = new Date(s.current_period_start * 1000);
-    sub.currentPeriodEnd = new Date(s.current_period_end * 1000);
+    if (periods.start) sub.currentPeriodStart = periods.start;
+    if (periods.end) sub.currentPeriodEnd = periods.end;
     if (s.canceled_at) sub.cancelledAt = new Date(s.canceled_at * 1000);
     // Update plan if metadata changed (upgrade/downgrade path)
     if (planId && planId !== sub.plan?.toString()) sub.plan = planId;
@@ -899,8 +915,11 @@ class StripeProvider extends PaymentProvider {
     // Update period dates — belt-and-suspenders alongside customer.subscription.updated
     sub.status = 'active';
     sub.pastDueSince = null; // payment received — grace window over
-    sub.currentPeriodStart = new Date(stripeSub.current_period_start * 1000);
-    sub.currentPeriodEnd = new Date(stripeSub.current_period_end * 1000);
+    {
+      const p = subPeriods(stripeSub);
+      if (p.start) sub.currentPeriodStart = p.start;
+      if (p.end) sub.currentPeriodEnd = p.end;
+    }
 
     // Reset per-cycle state ONLY on a real renewal. Upgrade proration
     // invoices also fire invoice.payment_succeeded (billing_reason
@@ -1282,8 +1301,8 @@ class StripeProvider extends PaymentProvider {
       status: 'succeeded',
       stripe: { paymentIntentId: pi?.id || invoice.payment_intent, invoiceId: invoice.id },
       invoiceUrl: invoice.hosted_invoice_url || invoice.invoice_pdf || null,
-      periodStart: new Date(stripeSub.current_period_start * 1000),
-      periodEnd: new Date(stripeSub.current_period_end * 1000),
+      periodStart: subPeriods(stripeSub).start,
+      periodEnd: subPeriods(stripeSub).end,
       description: `${plan?.name || 'Plan'} — ${sub.interval || 'monthly'} (first payment)`,
     });
   }

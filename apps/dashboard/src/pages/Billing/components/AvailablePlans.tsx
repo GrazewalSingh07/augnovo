@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import Badge from '@/components/ui/Badge';
 import PlanCard from './PlanCard';
+import EnterprisePlanCard from './EnterprisePlanCard';
 import { usePlans, useSubscription } from '@/hooks/queries';
 import { fmtCreditCount, fmtStorage } from '@/utils/formatters';
 import api from '@/services/client';
@@ -157,6 +158,11 @@ export default function AvailablePlans() {
             />
           );
         })}
+      </div>
+
+      {/* Enterprise — visible tier, sales-provisioned (no self-serve checkout) */}
+      <div className="mt-4">
+        <EnterprisePlanCard />
       </div>
     </div>
   );

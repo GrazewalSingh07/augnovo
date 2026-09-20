@@ -1,13 +1,23 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { Loader2 } from 'lucide-react';
+import { Mail, Lock, KeyRound, ArrowRight, ArrowLeft } from 'lucide-react';
 import axios from 'axios';
+import AuthLayout from '@/components/auth/AuthLayout';
+import LightInput from '@/components/auth/LightInput';
 import { useClientAuthStore } from './store';
 import { fetchPortalMeta } from './api';
 
 const BASE = import.meta.env.VITE_API_URL || '/api';
 
-const inp = 'w-full bg-input-bg border border-input-border rounded-xl px-4 py-3 text-white text-sm outline-none focus:border-accent transition-colors placeholder:text-dim';
+const GradientButton = ({ loading, children }: { loading: boolean; children: React.ReactNode }) => (
+  <button type="submit" disabled={loading}
+    className="w-full py-3.5 rounded-full text-white font-semibold text-sm bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574] hover:opacity-90 transition-opacity disabled:opacity-50 flex items-center justify-center gap-2">
+    {loading && <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24" fill="none"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" /><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" /></svg>}
+    {children}
+  </button>
+);
+
+type Mode = 'login' | 'forgot' | 'reset';
 
 export default function PortalLogin() {
   const { token } = useParams<{ token: string }>();
@@ -15,9 +25,14 @@ export default function PortalLogin() {
   const { login, token: existingToken } = useClientAuthStore();
 
   const [meta, setMeta] = useState<{ project: { name: string; logoUrl?: string } } | null>(null);
+  const [mode, setMode] = useState<Mode>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [code, setCode] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -26,87 +41,115 @@ export default function PortalLogin() {
     fetchPortalMeta(token).then(setMeta).catch(() => {});
   }, [token, existingToken]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const projectName = meta?.project?.name;
+
+  const run = async (fn: () => Promise<void>) => {
+    setError(''); setNotice(''); setLoading(true);
+    try { await fn(); } catch (e: any) {
+      setError(e.response?.data?.message || 'Something went wrong — please try again');
+    } finally { setLoading(false); }
+  };
+
+  const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();
-    setError('');
-    setLoading(true);
-    try {
+    run(async () => {
       const { data } = await axios.post(`${BASE}/client-auth/login`, { email, password, portalToken: token });
       login(data.token, data.client);
       navigate(`/portal/${token}`);
-    } catch (e: any) {
-      setError(e.response?.data?.message || 'Login failed');
-    } finally {
-      setLoading(false);
-    }
+    });
   };
 
-  const projectName = meta?.project?.name;
-  const logoUrl = meta?.project?.logoUrl;
+  const handleForgot = (e: React.FormEvent) => {
+    e.preventDefault();
+    run(async () => {
+      const { data } = await axios.post(`${BASE}/client-auth/forgot-password`, { email });
+      setNotice(data.message || 'If an account exists, a reset code has been sent.');
+      setMode('reset');
+    });
+  };
+
+  const handleReset = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (newPassword !== confirm) { setError('Passwords do not match'); return; }
+    run(async () => {
+      await axios.post(`${BASE}/client-auth/reset-password`, { email, code, newPassword });
+      setMode('login');
+      setPassword('');
+      setNotice('Password reset — log in with your new password.');
+    });
+  };
 
   return (
-    <div className="min-h-screen bg-surface flex items-center justify-center p-4">
-      <div className="w-full max-w-[400px]">
+    <AuthLayout>
+      <div>
+        {mode === 'login' && (
+          <>
+            <h1 className="text-[30px] text-gray-900 mb-1"><span className="font-light">Client</span> <span className="font-semibold">Portal</span></h1>
+            <p className="text-gray-500 text-sm mb-8">
+              {projectName ? <>Sign in to view the <span className="font-semibold text-gray-700">{projectName}</span> portal</> : 'Sign in to view your project portal'}
+            </p>
 
-        {/* Project branding */}
-        <div className="text-center mb-8">
-          {logoUrl ? (
-            <img src={logoUrl} alt={projectName} className="h-12 mx-auto mb-4 object-contain" />
-          ) : (
-            <div className="w-14 h-14 rounded-2xl bg-accent/10 border border-accent/20 flex items-center justify-center mx-auto mb-4">
-              <span className="text-accent text-xl font-bold">{projectName?.[0]?.toUpperCase() || 'P'}</span>
-            </div>
-          )}
-          <h1 className="text-white text-xl font-bold">
-            {projectName ? `${projectName} Portal` : 'Client Portal'}
-          </h1>
-          <p className="text-muted text-sm mt-1">Sign in to view your project</p>
-        </div>
+            {notice && <div className="bg-green-50 border border-green-200 text-green-700 text-sm px-4 py-3 rounded-xl mb-5">{notice}</div>}
+            {error && <div className="bg-red-50 border border-red-200 text-red-600 text-sm px-4 py-3 rounded-xl mb-5">{error}</div>}
 
-        {/* Card */}
-        <div className="bg-card border border-border rounded-2xl p-6">
-          <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-            <div className="flex flex-col gap-1.5">
-              <label className="text-muted text-xs font-medium">Email</label>
-              <input
-                type="email"
-                value={email}
-                onChange={e => setEmail(e.target.value)}
-                placeholder="you@company.com"
-                className={inp}
-                required
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <label className="text-muted text-xs font-medium">Password</label>
-              <input
-                type="password"
-                value={password}
-                onChange={e => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className={inp}
-                required
-              />
-            </div>
+            <form onSubmit={handleLogin} className="flex flex-col gap-6">
+              <LightInput icon={Mail} label="Email" type="email" placeholder="Enter your email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required />
+              <div className="flex flex-col gap-2">
+                <LightInput icon={Lock} label="Password" type="password" placeholder="Enter your password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />
+                <div className="flex justify-end">
+                  <button type="button" onClick={() => { setMode('forgot'); setError(''); setNotice(''); }} className="text-sm text-accent font-semibold hover:underline">
+                    Forgot password?
+                  </button>
+                </div>
+              </div>
+              <GradientButton loading={loading}>Login <ArrowRight size={16} /></GradientButton>
+            </form>
 
-            {error && (
-              <p className="text-red-400 text-sm bg-red-500/10 border border-red-500/20 rounded-xl px-4 py-2.5">{error}</p>
-            )}
+            <p className="text-center text-gray-400 text-xs mt-6">
+              Have an Augnovo account with this email? You can sign in with your Augnovo password.
+            </p>
+          </>
+        )}
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full bg-accent hover:bg-accent-dim disabled:opacity-50 text-white font-semibold py-3 rounded-xl transition-colors flex items-center justify-center gap-2 mt-1"
-            >
-              {loading ? <Loader2 size={16} className="animate-spin" /> : 'Sign in'}
+        {mode === 'forgot' && (
+          <>
+            <h1 className="text-[30px] text-gray-900 mb-1"><span className="font-light">Forgot</span> <span className="font-semibold">password</span></h1>
+            <p className="text-gray-500 text-sm mb-8">Enter your email and we'll send you a reset code.</p>
+
+            {error && <div className="bg-red-50 border border-red-200 text-red-600 text-sm px-4 py-3 rounded-xl mb-5">{error}</div>}
+
+            <form onSubmit={handleForgot} className="flex flex-col gap-6">
+              <LightInput icon={Mail} label="Email" type="email" placeholder="Enter your email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required />
+              <GradientButton loading={loading}>Send reset code <ArrowRight size={16} /></GradientButton>
+            </form>
+
+            <button onClick={() => { setMode('login'); setError(''); }} className="mt-6 text-sm text-gray-500 hover:text-gray-700 flex items-center gap-1.5 mx-auto">
+              <ArrowLeft size={14} /> Back to login
             </button>
-          </form>
-        </div>
+          </>
+        )}
 
-        <p className="text-dim text-xs text-center mt-6">
-          First time? Check your email for an invite link.
-        </p>
+        {mode === 'reset' && (
+          <>
+            <h1 className="text-[30px] text-gray-900 mb-1"><span className="font-light">Reset</span> <span className="font-semibold">password</span></h1>
+            <p className="text-gray-500 text-sm mb-8">Enter the 6-digit code we emailed to <span className="font-semibold text-gray-700">{email}</span> and choose a new password.</p>
+
+            {notice && <div className="bg-green-50 border border-green-200 text-green-700 text-sm px-4 py-3 rounded-xl mb-5">{notice}</div>}
+            {error && <div className="bg-red-50 border border-red-200 text-red-600 text-sm px-4 py-3 rounded-xl mb-5">{error}</div>}
+
+            <form onSubmit={handleReset} className="flex flex-col gap-6">
+              <LightInput icon={KeyRound} label="Reset code" inputMode="numeric" placeholder="6-digit code" value={code} onChange={(e) => setCode(e.target.value)} required />
+              <LightInput icon={Lock} label="New password" type="password" placeholder="Min. 8 characters" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} autoComplete="new-password" required />
+              <LightInput icon={Lock} label="Confirm new password" type="password" placeholder="Repeat password" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" required />
+              <GradientButton loading={loading}>Reset password <ArrowRight size={16} /></GradientButton>
+            </form>
+
+            <button onClick={() => { setMode('login'); setError(''); }} className="mt-6 text-sm text-gray-500 hover:text-gray-700 flex items-center gap-1.5 mx-auto">
+              <ArrowLeft size={14} /> Back to login
+            </button>
+          </>
+        )}
       </div>
-    </div>
+    </AuthLayout>
   );
 }

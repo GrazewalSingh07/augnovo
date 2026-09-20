@@ -1,12 +1,22 @@
 import { useState, useEffect } from 'react';
 import { useParams, useSearchParams, useNavigate } from 'react-router-dom';
-import { Loader2, CheckCircle } from 'lucide-react';
+import { CheckCircle, User as UserIcon, Lock, ArrowRight } from 'lucide-react';
 import axios from 'axios';
+import AuthLayout from '@/components/auth/AuthLayout';
+import LightInput from '@/components/auth/LightInput';
 import { useClientAuthStore } from './store';
-import { fetchPortalMeta } from './api';
 
 const BASE = import.meta.env.VITE_API_URL || '/api';
-const inp = 'w-full bg-input-bg border border-input-border rounded-xl px-4 py-3 text-white text-sm outline-none focus:border-accent transition-colors placeholder:text-dim';
+
+const GradientButton = ({ loading, children, onClick, type = 'submit' }: {
+  loading: boolean; children: React.ReactNode; onClick?: () => void; type?: 'submit' | 'button';
+}) => (
+  <button type={type} onClick={onClick} disabled={loading}
+    className="w-full py-3.5 rounded-full text-white font-semibold text-sm bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574] hover:opacity-90 transition-opacity disabled:opacity-50 flex items-center justify-center gap-2">
+    {loading && <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24" fill="none"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" /><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" /></svg>}
+    {children}
+  </button>
+);
 
 export default function PortalJoin() {
   const { token } = useParams<{ token: string }>();
@@ -15,7 +25,8 @@ export default function PortalJoin() {
   const navigate = useNavigate();
   const { login } = useClientAuthStore();
 
-  const [meta, setMeta] = useState<any>(null);
+  const [info, setInfo] = useState<{ email: string; name: string; linked: boolean; projectName: string } | null>(null);
+  const [infoError, setInfoError] = useState('');
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -24,21 +35,19 @@ export default function PortalJoin() {
   const [done, setDone] = useState(false);
 
   useEffect(() => {
-    if (token) fetchPortalMeta(token).then(setMeta).catch(() => {});
-  }, [token]);
+    if (!inviteToken) return;
+    axios.get(`${BASE}/client-auth/invite-info`, { params: { token: inviteToken } })
+      .then((r) => { setInfo(r.data); if (r.data.name) setName(r.data.name); })
+      .catch((e) => setInfoError(e.response?.data?.message || 'Invalid or expired invite link'));
+  }, [inviteToken]);
 
-  if (!inviteToken) {
-    return (
-      <div className="min-h-screen bg-surface flex items-center justify-center">
-        <div className="text-center">
-          <p className="text-white font-medium mb-1">Invalid invite link</p>
-          <p className="text-muted text-sm">Please check your email for the correct link.</p>
-        </div>
-      </div>
-    );
-  }
+  const finish = (data: any) => {
+    login(data.token, data.client);
+    setDone(true);
+    setTimeout(() => navigate(`/portal/${token}`), 1200);
+  };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     if (password !== confirm) { setError('Passwords do not match'); return; }
@@ -46,101 +55,90 @@ export default function PortalJoin() {
     setLoading(true);
     try {
       const { data } = await axios.post(`${BASE}/client-auth/set-password`, { inviteToken, name, password });
-      login(data.token, data.client);
-      setDone(true);
-      setTimeout(() => navigate(`/portal/${token}`), 1500);
+      finish(data);
     } catch (e: any) {
       setError(e.response?.data?.message || 'Failed to set up access');
-    } finally {
-      setLoading(false);
-    }
+    } finally { setLoading(false); }
   };
 
-  const projectName = meta?.project?.name;
-  const logoUrl = meta?.project?.logoUrl;
+  const handleAcceptLinked = async () => {
+    setError(''); setLoading(true);
+    try {
+      const { data } = await axios.post(`${BASE}/client-auth/accept-linked`, { inviteToken });
+      finish(data);
+    } catch (e: any) {
+      setError(e.response?.data?.message || 'Failed to accept the invite');
+    } finally { setLoading(false); }
+  };
 
-  if (done) {
-    return (
-      <div className="min-h-screen bg-surface flex items-center justify-center">
+  const body = () => {
+    if (!inviteToken || infoError) {
+      return (
+        <>
+          <h1 className="text-[30px] text-gray-900 mb-1"><span className="font-light">Invalid</span> <span className="font-semibold">invite</span></h1>
+          <p className="text-gray-500 text-sm">{infoError || 'Please check your email for the correct link.'}</p>
+        </>
+      );
+    }
+
+    if (done) {
+      return (
         <div className="text-center">
-          <div className="w-14 h-14 rounded-full bg-green-500/10 border border-green-500/20 flex items-center justify-center mx-auto mb-4">
-            <CheckCircle size={28} className="text-green-400" />
+          <div className="w-14 h-14 rounded-full bg-green-50 border border-green-200 flex items-center justify-center mx-auto mb-4">
+            <CheckCircle size={28} className="text-green-500" />
           </div>
-          <p className="text-white font-semibold text-lg">You're all set!</p>
-          <p className="text-muted text-sm mt-1">Redirecting to your portal...</p>
+          <p className="text-gray-900 font-semibold text-lg">You're all set!</p>
+          <p className="text-gray-500 text-sm mt-1">Redirecting to your portal…</p>
         </div>
-      </div>
-    );
-  }
+      );
+    }
 
-  return (
-    <div className="min-h-screen bg-surface flex items-center justify-center p-4">
-      <div className="w-full max-w-[400px]">
-
-        {/* Project branding */}
-        <div className="text-center mb-8">
-          {logoUrl ? (
-            <img src={logoUrl} alt={projectName} className="h-12 mx-auto mb-4 object-contain" />
-          ) : (
-            <div className="w-14 h-14 rounded-2xl bg-accent/10 border border-accent/20 flex items-center justify-center mx-auto mb-4">
-              <span className="text-accent text-xl font-bold">{projectName?.[0]?.toUpperCase() || 'P'}</span>
-            </div>
-          )}
-          <h1 className="text-white text-xl font-bold">Set up your access</h1>
-          <p className="text-muted text-sm mt-1">
-            {projectName ? `You've been invited to ${projectName}` : 'Welcome to your client portal'}
+    if (info?.linked) {
+      // Existing Augnovo member — no second password, account gets linked
+      return (
+        <>
+          <h1 className="text-[30px] text-gray-900 mb-1"><span className="font-light">Welcome</span> <span className="font-semibold">back</span></h1>
+          <p className="text-gray-500 text-sm mb-8">
+            You've been invited to the <span className="font-semibold text-gray-700">{info.projectName || 'client'}</span> portal.
+            This email already has an Augnovo account, so no new password is needed — your accounts will be linked.
           </p>
-        </div>
 
-        {/* Card */}
-        <div className="bg-card border border-border rounded-2xl p-6">
-          <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-            <div className="flex flex-col gap-1.5">
-              <label className="text-muted text-xs font-medium">Your Name</label>
-              <input
-                value={name}
-                onChange={e => setName(e.target.value)}
-                placeholder="Jane Smith"
-                className={inp}
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <label className="text-muted text-xs font-medium">Password</label>
-              <input
-                type="password"
-                value={password}
-                onChange={e => setPassword(e.target.value)}
-                placeholder="Min. 8 characters"
-                className={inp}
-                required
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <label className="text-muted text-xs font-medium">Confirm Password</label>
-              <input
-                type="password"
-                value={confirm}
-                onChange={e => setConfirm(e.target.value)}
-                placeholder="Repeat password"
-                className={inp}
-                required
-              />
-            </div>
+          <div className="bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 mb-6 text-sm text-gray-700">
+            Continuing as <span className="font-semibold">{info.email}</span>
+          </div>
 
-            {error && (
-              <p className="text-red-400 text-sm bg-red-500/10 border border-red-500/20 rounded-xl px-4 py-2.5">{error}</p>
-            )}
+          {error && <div className="bg-red-50 border border-red-200 text-red-600 text-sm px-4 py-3 rounded-xl mb-5">{error}</div>}
 
-            <button
-              type="submit"
-              disabled={loading || !password || !confirm}
-              className="w-full bg-accent hover:bg-accent-dim disabled:opacity-50 text-white font-semibold py-3 rounded-xl transition-colors flex items-center justify-center gap-2 mt-1"
-            >
-              {loading ? <Loader2 size={16} className="animate-spin" /> : 'Set up access'}
-            </button>
-          </form>
-        </div>
-      </div>
-    </div>
-  );
+          <GradientButton type="button" loading={loading} onClick={handleAcceptLinked}>
+            Open the portal <ArrowRight size={16} />
+          </GradientButton>
+
+          <p className="text-center text-gray-400 text-xs mt-6">
+            Next time, sign in to the portal with your Augnovo password.
+          </p>
+        </>
+      );
+    }
+
+    return (
+      <>
+        <h1 className="text-[30px] text-gray-900 mb-1"><span className="font-light">Set up</span> <span className="font-semibold">your access</span></h1>
+        <p className="text-gray-500 text-sm mb-8">
+          {info?.projectName ? <>You've been invited to the <span className="font-semibold text-gray-700">{info.projectName}</span> portal.</> : 'Welcome to your client portal.'}
+          {' '}Choose a password to finish setting up.
+        </p>
+
+        {error && <div className="bg-red-50 border border-red-200 text-red-600 text-sm px-4 py-3 rounded-xl mb-5">{error}</div>}
+
+        <form onSubmit={handleSetPassword} className="flex flex-col gap-6">
+          <LightInput icon={UserIcon} label="Your name" placeholder="Jane Smith" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" />
+          <LightInput icon={Lock} label="Password" type="password" placeholder="Min. 8 characters" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" required />
+          <LightInput icon={Lock} label="Confirm password" type="password" placeholder="Repeat password" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" required />
+          <GradientButton loading={loading}>Set up access <ArrowRight size={16} /></GradientButton>
+        </form>
+      </>
+    );
+  };
+
+  return <AuthLayout>{body()}</AuthLayout>;
 }

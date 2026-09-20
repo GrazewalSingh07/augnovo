@@ -12,6 +12,11 @@ const clientAccountSchema = new mongoose.Schema({
   // Which Augnovo user invited them first
   invitedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
 
+  // Set when the invited email already belongs to an Augnovo dashboard user —
+  // the client can then sign in to portals with their existing Augnovo
+  // password instead of creating a second one.
+  linkedUser: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+
   isActive:      { type: Boolean, default: true },
   firstLoginAt:  { type: Date, default: null },
   lastLoginAt:   { type: Date, default: null },

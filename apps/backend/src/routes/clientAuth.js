@@ -1,7 +1,8 @@
 const express = require('express');
 const rateLimit = require('express-rate-limit');
 const jwt = require('jsonwebtoken');
-const { ClientAccount, ClientInvite, PortalLink, Project } = require('@augnovo/db');
+const { ClientAccount, ClientInvite, PortalLink, Project, User } = require('@augnovo/db');
+const otpService = require('../services/otpService');
 const { protect } = require('../middleware/auth');
 const { requireFeature } = require('../middleware/entitlements');
 const { clientProtect } = require('../middleware/clientAuth');
@@ -37,11 +38,18 @@ router.post('/invite', protect, requireFeature('clientPortal'), async (req, res)
     });
   }
 
+  // If this email already belongs to an Augnovo dashboard user, link the two
+  // — they sign in to portals with their existing Augnovo password instead of
+  // creating a second one.
+  const existingUser = await User.findOne({ email: email.toLowerCase() }).select('_id').lean();
+  if (existingUser && !client.linkedUser) client.linkedUser = existingUser._id;
+
   // Add project to client's access list
   if (!client.projects.map(String).includes(String(projectId))) {
     client.projects.push(projectId);
-    await client.save();
   }
+  await client.save();
+  const isLinked = !!client.linkedUser;
 
   // Create one-time invite token (7 days)
   const invite = await ClientInvite.create({
@@ -58,8 +66,10 @@ router.post('/invite', protect, requireFeature('clientPortal'), async (req, res)
     subject: `You've been invited to view the ${project.name} portal`,
     preheader: `You've been given access to the ${project.name} client portal.`,
     heading: "You're invited",
-    intro: `You've been given access to the <strong>${escapeHtml(project.name)}</strong> client portal. Click below to set up your access and view your project dashboard.`,
-    cta: { label: 'Set up access', url: joinUrl },
+    intro: isLinked
+      ? `You've been given access to the <strong>${escapeHtml(project.name)}</strong> client portal. Since this email already has an Augnovo account, just click below and sign in with your existing Augnovo password.`
+      : `You've been given access to the <strong>${escapeHtml(project.name)}</strong> client portal. Click below to set up your access and view your project dashboard.`,
+    cta: { label: isLinked ? 'Open the portal' : 'Set up access', url: joinUrl },
     bodyHtml: `
       <p style="margin:0;color:#7c79a0;font-size:12px;">
         This link expires in 7 days. After setting your password, you can log in anytime at:<br/>
@@ -81,6 +91,85 @@ const clientLoginLimiter = rateLimit({
   legacyHeaders: false,
   keyGenerator: (req) => `${req.ip}:${(req.body?.email || '').toLowerCase()}`,
   message: { message: 'Too many attempts. Please wait a few minutes and try again.' },
+});
+
+// ── Invite info — lets the Join page adapt (linked accounts skip password) ───
+router.get('/invite-info', async (req, res) => {
+  const { token } = req.query;
+  if (!token || typeof token !== 'string') return res.status(400).json({ message: 'token required' });
+
+  const invite = await ClientInvite.findOne({ token, used: false });
+  if (!invite || invite.expiresAt < new Date()) {
+    return res.status(404).json({ message: 'Invalid or expired invite link' });
+  }
+  const client = await ClientAccount.findById(invite.clientAccount).select('email name linkedUser').lean();
+  const project = await Project.findById(invite.project).select('name').lean();
+
+  res.json({
+    email: client?.email || '',
+    name: client?.name || '',
+    linked: !!client?.linkedUser,
+    projectName: project?.name || '',
+  });
+});
+
+// ── Linked-account accept: existing Augnovo members don't set a new password ─
+// Possession of the emailed one-time invite token proves control of the email
+// (the same trust set-password relies on), so we sign them straight in.
+router.post('/accept-linked', async (req, res) => {
+  const { inviteToken } = req.body;
+  if (!inviteToken) return res.status(400).json({ message: 'inviteToken is required' });
+
+  const invite = await ClientInvite.findOne({ token: inviteToken, used: false });
+  if (!invite) return res.status(400).json({ message: 'Invalid or already used invite link' });
+  if (invite.expiresAt < new Date()) return res.status(400).json({ message: 'Invite link has expired' });
+
+  const client = await ClientAccount.findById(invite.clientAccount);
+  if (!client) return res.status(404).json({ message: 'Client account not found' });
+  if (!client.linkedUser) return res.status(400).json({ message: 'This invite requires setting a password' });
+
+  client.firstLoginAt = client.firstLoginAt || new Date();
+  client.lastLoginAt = new Date();
+  await client.save();
+
+  invite.used = true;
+  await invite.save();
+
+  res.json({
+    token: signClientToken(client._id),
+    client: { id: client._id, name: client.name, email: client.email, projects: client.projects },
+    linked: true,
+  });
+});
+
+// ── Forgot / reset password (portal client accounts) ─────────────────────────
+router.post('/forgot-password', clientLoginLimiter, async (req, res) => {
+  const { email } = req.body;
+  if (!email || typeof email !== 'string') return res.status(400).json({ message: 'Email is required' });
+
+  const client = await ClientAccount.findOne({ email: email.toLowerCase() });
+  // Neutral response either way — no account-existence oracle. Linked-only
+  // accounts (no own password) don't get a code; they use their Augnovo
+  // password, and the reset UI mentions that.
+  if (client?.isActive && !(client.linkedUser && !client.password)) {
+    await otpService.sendOtp(email.toLowerCase(), 'email', 'client-reset').catch((e) =>
+      console.error('[client-reset] send failed:', e.message));
+  }
+  res.json({ message: 'If a portal account exists for this email, a reset code has been sent.' });
+});
+
+router.post('/reset-password', clientLoginLimiter, async (req, res) => {
+  const { email, code, newPassword } = req.body;
+  if (!email || !code || !newPassword) return res.status(400).json({ message: 'Email, code and new password are required' });
+  if (String(newPassword).length < 8) return res.status(400).json({ message: 'Password must be at least 8 characters' });
+
+  await otpService.verifyOtp(String(email).toLowerCase(), String(code), 'client-reset');
+
+  const client = await ClientAccount.findOne({ email: String(email).toLowerCase() });
+  if (!client) return res.status(400).json({ message: 'Invalid reset request' });
+  client.password = String(newPassword); // pre-save hook hashes it
+  await client.save();
+  res.json({ message: 'Password reset successfully — you can now log in' });
 });
 
 router.post('/set-password', clientLoginLimiter, async (req, res) => {
@@ -114,9 +203,17 @@ router.post('/login', clientLoginLimiter, async (req, res) => {
 
   const client = await ClientAccount.findOne({ email: email.toLowerCase() });
   if (!client || !client.isActive) return res.status(401).json({ message: 'Invalid credentials' });
-  if (!client.password) return res.status(401).json({ message: 'Password not set — check your invite email to set up access first' });
 
-  const match = await client.matchPassword(password);
+  // Own portal password first; linked Augnovo accounts may sign in with
+  // their existing Augnovo password instead of maintaining a second one.
+  let match = await client.matchPassword(password);
+  if (!match && client.linkedUser) {
+    const linked = await User.findById(client.linkedUser).select('+password');
+    if (linked && await linked.matchPassword(password)) match = true;
+  }
+  if (!match && !client.password && !client.linkedUser) {
+    return res.status(401).json({ message: 'Password not set — check your invite email to set up access first' });
+  }
   if (!match) return res.status(401).json({ message: 'Invalid credentials' });
 
   // If portalToken provided, verify the client has access to that portal's project

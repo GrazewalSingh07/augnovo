@@ -24,7 +24,7 @@ export default function CurrentPlanCard() {
   const [couponData, setCouponData] = useState<any>(null);
   const [couponError, setCouponError] = useState('');
 
-  const CREDITS_PER_DOLLAR = 3000; // £1 = 3,000 credits — keep in sync with the backend
+  const CREDITS_PER_DOLLAR = 1800; // £1 = 1,800 credits — keep in sync with the backend
   const finalAmount = couponData ? couponData.finalPrice : buyAmount;
   const creditsToReceive = Math.floor(finalAmount * CREDITS_PER_DOLLAR);
 
@@ -324,7 +324,7 @@ export default function CurrentPlanCard() {
               </div>
               <div>
                 <p className="text-white text-sm font-semibold">Need more credits?</p>
-                <p className="text-muted text-xs mt-0.5">30,000 credits for £10 — applied instantly</p>
+                <p className="text-muted text-xs mt-0.5">18,000 credits for £10 — applied instantly</p>
               </div>
             </div>
             <button

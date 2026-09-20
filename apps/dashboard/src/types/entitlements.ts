@@ -20,7 +20,7 @@ export interface Entitlements {
     teamMembers: number;
   };
   features: {
-    model: 'haiku' | 'sonnet';
+    model: 'flash' | 'pro' | 'haiku' | 'sonnet';
     analytics: 'none' | 'basic' | 'advanced' | 'custom';
     support: 'community' | 'email' | 'priority' | 'dedicated';
     slaGuarantee: boolean;

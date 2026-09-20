@@ -15,7 +15,7 @@ const FREE_DEFAULTS = {
     teamMembers: 1,
   },
   features: {
-    model: 'haiku',
+    model: 'flash',
     analytics: 'none',
     support: 'community',
     slaGuarantee: false,

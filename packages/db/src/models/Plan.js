@@ -20,7 +20,10 @@ const planSchema = new mongoose.Schema({
     teamMembers:      { type: Number, default: 1 },
   },
   features: {
-    model:                  { type: String, enum: ['haiku', 'sonnet'], default: 'haiku' },
+    // 'flash' = Gemini 2.5 Flash, 'pro' = Gemini 2.5 Pro (~4-5x cost).
+    // 'haiku'/'sonnet' are legacy values (plans never actually routed to
+    // Claude) — planModel.js maps them to flash/pro.
+    model:                  { type: String, enum: ['flash', 'pro', 'haiku', 'sonnet'], default: 'flash' },
     analytics:              { type: String, enum: ['none', 'basic', 'advanced', 'custom'], default: 'none' },
     support:                { type: String, enum: ['community', 'email', 'priority', 'dedicated'], default: 'community' },
     slaGuarantee:           { type: Boolean, default: false },

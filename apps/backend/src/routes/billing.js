@@ -129,9 +129,10 @@ router.get('/payments', async (req, res) => {
 });
 
 // Validate a coupon specifically for credit top-up (server-side discount calculation)
-// £1 = 3,000 credits (£10 = 30,000) — aligned with plan pricing, which works
-// out to roughly £0.30-0.39 per 1,000 credits across Starter/Pro/Business.
-const CREDITS_PER_DOLLAR = 3000;
+// £1 = 1,800 credits (£10 = 18,000). Top-ups are priced for FULL burn —
+// unlike plans, top-up buyers have already run out and will use ~100% of
+// what they buy. 1,800/£ locks in ~30% margin at current Gemini Flash rates.
+const CREDITS_PER_DOLLAR = 1800;
 const MIN_PURCHASE = 10;         // minimum £10
 
 router.post('/validate-credit-coupon', async (req, res) => {

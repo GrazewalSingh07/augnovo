@@ -11,7 +11,7 @@ const EMPTY_PLAN = {
     knowledgeSources: '', storageMB: '', pagesPerCrawl: '', teamMembers: '',
   },
   features: {
-    model: 'haiku', analytics: 'none', support: 'community',
+    model: 'flash', analytics: 'none', support: 'community',
     slaGuarantee: false, customBranding: false,
     customDomain: false, clientPortal: false, teamEnabled: false,
   },
@@ -32,7 +32,7 @@ const ENTERPRISE_DEFAULTS = {
     knowledgeSources: 100, storageMB: 2560, pagesPerCrawl: 1000, teamMembers: 15,
   },
   features: {
-    model: 'sonnet', analytics: 'advanced', support: 'email',
+    model: 'flash', analytics: 'advanced', support: 'email',
     slaGuarantee: false, customBranding: true,
     customDomain: true, clientPortal: true, teamEnabled: true,
   },
@@ -137,7 +137,11 @@ export default function Plans() {
         pagesPerCrawl: num(plan.limits?.pagesPerCrawl),
         teamMembers: num(plan.limits?.teamMembers),
       },
-      features: { ...EMPTY_PLAN.features, ...plan.features },
+      features: {
+        ...EMPTY_PLAN.features, ...plan.features,
+        // legacy Claude labels -> real Gemini tiers
+        model: plan.features?.model === 'sonnet' ? 'pro' : plan.features?.model === 'haiku' ? 'flash' : (plan.features?.model || 'flash'),
+      },
     });
   };
 
@@ -272,8 +276,8 @@ export default function Plans() {
               <div className="grid grid-cols-3 gap-3">
                 <Field label="Model">
                   <select value={editing.features.model} onChange={(e) => setEditing({ ...editing, features: { ...editing.features, model: e.target.value } })} className={inputCls}>
-                    <option value="haiku">Haiku</option>
-                    <option value="sonnet">Sonnet</option>
+                    <option value="flash">Gemini 2.5 Flash</option>
+                    <option value="pro">Gemini 2.5 Pro (~4-5x cost)</option>
                   </select>
                 </Field>
                 <Field label="Analytics">

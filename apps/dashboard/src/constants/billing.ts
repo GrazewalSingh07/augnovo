@@ -60,7 +60,7 @@ export const COMPARE_FEATURES = [
   { feature: 'Knowledge Sources', free: '3', starter: '10', pro: '50', business: 'Unlimited' },
   { feature: 'Storage', free: '5MB', starter: '50MB', pro: '500MB', business: '2GB' },
   { feature: 'Team Members', free: '1', starter: '2', pro: '5', business: '20' },
-  { feature: 'AI Model', free: 'Haiku', starter: 'Haiku', pro: 'Sonnet', business: 'Sonnet' },
+  { feature: 'AI Model', free: 'Gemini 2.5 Flash', starter: 'Gemini 2.5 Flash', pro: 'Gemini 2.5 Flash', business: 'Gemini 2.5 Flash' },
   { feature: 'Analytics', free: '—', starter: 'Basic', pro: 'Advanced', business: 'Advanced' },
   { feature: 'Support', free: 'Community', starter: 'Email', pro: 'Priority', business: 'Dedicated' },
   { feature: 'Custom Branding', free: '—', starter: '—', pro: '✓', business: '✓' },

@@ -24,7 +24,7 @@ const PLANS = [
       pagesPerCrawl: 10, teamMembers: 1,
     },
     features: {
-      model: 'haiku', analytics: 'none', support: 'community',
+      model: 'flash', analytics: 'none', support: 'community',
       slaGuarantee: false, customBranding: false,
       customDomain: false, clientPortal: false, teamEnabled: false,
     },
@@ -42,7 +42,7 @@ const PLANS = [
       pagesPerCrawl: 50, teamMembers: 1,
     },
     features: {
-      model: 'haiku', analytics: 'basic', support: 'email',
+      model: 'flash', analytics: 'basic', support: 'email',
       slaGuarantee: false, customBranding: false,
       customDomain: false, clientPortal: false, teamEnabled: false,
     },
@@ -60,7 +60,7 @@ const PLANS = [
       pagesPerCrawl: 200, teamMembers: 3,
     },
     features: {
-      model: 'haiku', analytics: 'advanced', support: 'priority',
+      model: 'flash', analytics: 'advanced', support: 'priority',
       slaGuarantee: false, customBranding: true,
       customDomain: false, clientPortal: false, teamEnabled: true,
     },
@@ -78,7 +78,7 @@ const PLANS = [
       pagesPerCrawl: 500, teamMembers: 10,
     },
     features: {
-      model: 'haiku', analytics: 'advanced', support: 'dedicated',
+      model: 'flash', analytics: 'advanced', support: 'dedicated',
       slaGuarantee: true, customBranding: true,
       customDomain: true, clientPortal: true, teamEnabled: true,
     },
@@ -104,7 +104,7 @@ const PLANS = [
       pagesPerCrawl: 1000, teamMembers: 15,
     },
     features: {
-      model: 'sonnet', analytics: 'advanced', support: 'email',
+      model: 'flash', analytics: 'advanced', support: 'email',
       slaGuarantee: false, customBranding: true,
       customDomain: true, clientPortal: true, teamEnabled: true,
     },

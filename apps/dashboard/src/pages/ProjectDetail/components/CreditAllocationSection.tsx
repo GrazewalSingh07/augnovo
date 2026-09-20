@@ -95,7 +95,7 @@ export default function CreditAllocationSection({ projectId, monthlyCreditLimit 
       )}
 
       <p className="text-dim text-[11px] mt-4">
-        Tip: top-ups are £10 = 30,000 credits — allocate what your client paid for, and raise it when they buy more.
+        Tip: top-ups are £10 = 18,000 credits — allocate what your client paid for, and raise it when they buy more.
       </p>
     </div>
   );

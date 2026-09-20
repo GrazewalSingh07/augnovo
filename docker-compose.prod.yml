@@ -44,7 +44,10 @@ services:
     image: 203320211923.dkr.ecr.us-east-1.amazonaws.com/augnovo-internal-backend:latest
     container_name: augnovo-internal-backend
     ports:
-      - "4100:4100"
+      # heimdall.augnovo.com's CloudFront /api/* behavior targets host port
+      # 8080 (the SG allows 8080, not 4100) — LOAD-BEARING, do not remove.
+      # The container listens on 4100 internally; no other mapping needed.
+      - "8080:4100"
     env_file:
       - .env
     restart: unless-stopped

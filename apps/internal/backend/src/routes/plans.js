@@ -20,9 +20,9 @@ const pickPlanFields = (body) => {
     if (body[key] !== undefined) out[key] = body[key];
   }
   // The form edits credits; tokensPerMonth (used by enterprise overage
-  // billing) is derived from it: 1 credit = 1000 tokens.
+  // billing) is derived from it: 1 credit = 600 tokens (see utils/credits.js).
   if (out.limits && out.limits.creditsPerMonth != null && out.limits.tokensPerMonth == null) {
-    out.limits.tokensPerMonth = Number(out.limits.creditsPerMonth) * 1000;
+    out.limits.tokensPerMonth = Number(out.limits.creditsPerMonth) * 600;
   }
   return out;
 };

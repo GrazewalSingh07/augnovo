@@ -54,7 +54,7 @@ export default function CurrentPlanCard() {
   const tokensThisPeriod = tokenUsage?.month?.total || 0;
   // Platform fee includes an allowance — only usage above it is billed
   const includedTokens = plan.limits?.tokensPerMonth
-    || (plan.limits?.creditsPerMonth ? plan.limits.creditsPerMonth * 1000 : 0);
+    || (plan.limits?.creditsPerMonth ? plan.limits.creditsPerMonth * 600 : 0);
   const overageSoFar = Math.max(0, tokensThisPeriod - includedTokens);
   const estUsageCost = tokenRate > 0 ? (overageSoFar / 1_000_000) * tokenRate : 0;
 

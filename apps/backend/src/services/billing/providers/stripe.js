@@ -750,7 +750,7 @@ class StripeProvider extends PaymentProvider {
 
     // Included allowance per monthly window; overage only above it.
     const includedTokens = plan.limits?.tokensPerMonth
-      ?? (plan.limits?.creditsPerMonth ? plan.limits.creditsPerMonth * 1000 : 0);
+      ?? (plan.limits?.creditsPerMonth ? plan.limits.creditsPerMonth * 600 : 0);
 
     const windowStart = monthlyWindowStart(sub);
     const now = new Date();

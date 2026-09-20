@@ -19,7 +19,7 @@ const PLANS = [
     sortOrder: 0,
     limits: {
       projects: 1, bots: 1,
-      tokensPerMonth: 300000, creditsPerMonth: 300,
+      tokensPerMonth: 180000, creditsPerMonth: 300,
       knowledgeSources: 2, storageMB: 15,
       pagesPerCrawl: 10, teamMembers: 1,
     },
@@ -37,7 +37,7 @@ const PLANS = [
     sortOrder: 1,
     limits: {
       projects: 3, bots: 3,
-      tokensPerMonth: 100000000, creditsPerMonth: 100000,
+      tokensPerMonth: 60000000, creditsPerMonth: 100000,
       knowledgeSources: 8, storageMB: 100,
       pagesPerCrawl: 50, teamMembers: 1,
     },
@@ -55,7 +55,7 @@ const PLANS = [
     sortOrder: 2,
     limits: {
       projects: 8, bots: 8,
-      tokensPerMonth: 200000000, creditsPerMonth: 200000,
+      tokensPerMonth: 120000000, creditsPerMonth: 200000,
       knowledgeSources: 25, storageMB: 300,
       pagesPerCrawl: 200, teamMembers: 1,
     },
@@ -74,7 +74,7 @@ const PLANS = [
     sortOrder: 3,
     limits: {
       projects: 20, bots: 20,
-      tokensPerMonth: 500000000, creditsPerMonth: 500000,
+      tokensPerMonth: 300000000, creditsPerMonth: 500000,
       knowledgeSources: 75, storageMB: 1024,
       pagesPerCrawl: 500, teamMembers: 10,
     },
@@ -88,7 +88,7 @@ const PLANS = [
     // Enterprise template — never listed publicly (isEnterprise plans are
     // filtered from /billing/plans) and assigned only from the internal
     // admin. The £899/mo platform fee INCLUDES the limits below, among them
-    // 2B tokens/mo (4× Business — never charge overage below 3-4× Business);
+    // 1.2B tokens/mo (2M credits = 4× Business — never charge overage below 3-4× Business);
     // only usage ABOVE tokensPerMonth is metered at tokenRate £/1M (tune per
     // deal by cloning this plan).
     name: 'Enterprise',
@@ -100,7 +100,7 @@ const PLANS = [
     tokenRate: 10, // £/1M tokens billed on usage ABOVE the included allowance
     limits: {
       projects: 25, bots: 25,
-      tokensPerMonth: 2000000000, creditsPerMonth: 2000000, // 2B tokens included (4× Business)
+      tokensPerMonth: 1200000000, creditsPerMonth: 2000000, // 1.2B tokens (2M credits, 4× Business)
       knowledgeSources: 100, storageMB: 2560, // 2.5 GB
       pagesPerCrawl: 1000, teamMembers: 15,
     },

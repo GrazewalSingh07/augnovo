@@ -3,7 +3,7 @@ import { Check, Building2 } from 'lucide-react';
 import SalesInquiryModal from './SalesInquiryModal';
 
 const FEATURES = [
-  '2B AI tokens/month included',
+  '2M AI credits/month included',
   'Pay-as-you-go beyond the allowance',
   '25 bots & 25 projects',
   '2.5 GB knowledge storage',

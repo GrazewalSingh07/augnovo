@@ -21,9 +21,9 @@ const EMPTY_PLAN = {
 const num = (v: any) => v === '' || v === null || v === undefined ? '' : Number(v);
 const setNum = (val: string) => val === '' ? '' : Number(val);
 
-// Baseline the £899 platform fee buys (25 bots, 2.5 GB, 2M credits = 2B
-// tokens included, 4× Business) — prefilled when Enterprise is ticked so a
-// new enterprise plan never ships with Free-tier limits by accident.
+// Baseline the £899 platform fee buys (25 bots, 2.5 GB, 2M credits = 1.2B
+// tokens at 600 tokens/credit, 4× Business) — prefilled when Enterprise is
+// ticked so a new enterprise plan never ships with Free-tier limits.
 const ENTERPRISE_DEFAULTS = {
   price: 899,
   tokenRate: 10,

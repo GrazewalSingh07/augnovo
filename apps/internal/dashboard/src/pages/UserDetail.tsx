@@ -185,7 +185,7 @@ export default function UserDetail() {
             </div>
             {selectedPlan?.isEnterprise && (
               <p className="text-indigo-300/80 text-xs mt-2">
-                Enterprise: Stripe emails a £{selectedPlan.price} platform-fee invoice each cycle (due in 7 days). The fee includes {((selectedPlan.limits?.creditsPerMonth || 0) / 1000).toLocaleString()}M tokens/mo; only usage above that is added at £{selectedPlan.tokenRate ?? 0}/1M. Replaces any current subscription.
+                Enterprise: Stripe emails a £{selectedPlan.price} platform-fee invoice each cycle (due in 7 days). The fee includes {((selectedPlan.limits?.creditsPerMonth || 0) / 1000).toLocaleString()}K credits/mo; only usage above that is added at £{selectedPlan.tokenRate ?? 0}/1M. Replaces any current subscription.
               </p>
             )}
             {selectedPlan && !selectedPlan.isEnterprise && (

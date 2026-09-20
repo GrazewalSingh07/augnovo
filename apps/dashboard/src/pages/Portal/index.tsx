@@ -7,7 +7,7 @@ import {
 } from 'lucide-react';
 import { useClientAuthStore } from './store';
 import {
-  fetchPortalMeta, fetchPortalAnalytics,
+  fetchPortalMeta, fetchPortalAnalytics, fetchPortalUsage,
   fetchPortalBotSessions, fetchPortalBotMessages, fetchPortalBotLeads, fetchPortalBotDocuments,
 } from './api';
 import PortalIssues from './components/PortalIssues';
@@ -28,6 +28,10 @@ function EmptyRow({ cols, message }: { cols: number; message: string }) {
     </tr>
   );
 }
+
+const fmtCredits = (n: number) =>
+  n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`
+  : n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, '')}K` : String(Math.round(n));
 
 const fmtBytes = (n?: number) => {
   if (!n) return '—';
@@ -98,9 +102,14 @@ const BOT_TABS = [
   { key: 'knowledge',     label: 'Knowledge Base', icon: BookOpen },
 ];
 
-function BotDetail({ token, bot, onBack }: { token: string; bot: any; onBack: () => void }) {
+function BotDetail({ token, bot, onBack, botUsage, usage }: {
+  token: string; bot: any; onBack: () => void;
+  botUsage?: { credits: number; requests: number } | null;
+  usage?: any;
+}) {
   const [tab, setTab] = useState('conversations');
   const [openSession, setOpenSession] = useState<any>(null);
+  const settings = bot.settings || {};
 
   const { data: sessions = [] } = useQuery({
     queryKey: ['portal-bot-sessions', token, bot._id],
@@ -137,6 +146,58 @@ function BotDetail({ token, bot, onBack }: { token: string; bot: any; onBack: ()
         }`}>
           {bot.isActive ? 'Active' : 'Inactive'}
         </span>
+      </div>
+
+      {/* Chatbot settings + consumption at a glance */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6">
+        <div className="bg-card border border-border rounded-xl p-4">
+          <p className="text-muted text-[10px] uppercase tracking-wider mb-3">Chatbot settings</p>
+          <div className="space-y-2.5 text-sm">
+            <div className="flex items-center justify-between">
+              <span className="text-muted text-xs">Display name</span>
+              <span className="text-white font-medium">{settings.botName || bot.name}</span>
+            </div>
+            {settings.primaryColor && (
+              <div className="flex items-center justify-between">
+                <span className="text-muted text-xs">Primary color</span>
+                <span className="flex items-center gap-2 text-white text-xs font-mono">
+                  <span className="w-4 h-4 rounded-full border border-border inline-block" style={{ backgroundColor: settings.primaryColor }} />
+                  {settings.primaryColor}
+                </span>
+              </div>
+            )}
+            {settings.backgroundColor && (
+              <div className="flex items-center justify-between">
+                <span className="text-muted text-xs">Background</span>
+                <span className="flex items-center gap-2 text-white text-xs font-mono">
+                  <span className="w-4 h-4 rounded-full border border-border inline-block" style={{ backgroundColor: settings.backgroundColor }} />
+                  {settings.backgroundColor}
+                </span>
+              </div>
+            )}
+            {settings.welcomeMessage && (
+              <div>
+                <span className="text-muted text-xs block mb-1">Welcome message</span>
+                <span className="text-white text-xs italic">“{settings.welcomeMessage}”</span>
+              </div>
+            )}
+          </div>
+        </div>
+        <div className="bg-card border border-border rounded-xl p-4">
+          <p className="text-muted text-[10px] uppercase tracking-wider mb-3">AI credits · this month</p>
+          <p className="text-white text-2xl font-bold">{fmtCredits(botUsage?.credits || 0)}</p>
+          <p className="text-muted text-xs mt-0.5">used by this bot ({botUsage?.requests || 0} requests)</p>
+          {usage?.percentUsed != null ? (
+            <>
+              <div className="mt-3 h-1.5 rounded-full bg-border overflow-hidden">
+                <div className="h-full rounded-full bg-accent" style={{ width: `${Math.max(usage.percentUsed, 2)}%` }} />
+              </div>
+              <p className="text-dim text-[11px] mt-1.5">{usage.percentUsed}% of the account's monthly allowance consumed overall</p>
+            </>
+          ) : (
+            <p className="text-dim text-[11px] mt-3">No usage cap on this account</p>
+          )}
+        </div>
       </div>
 
       <div className="flex gap-1 border-b border-border mb-6">
@@ -285,6 +346,13 @@ export default function PortalDashboard() {
     enabled: !!token && nav === 'project' && !selectedBot,
   });
 
+  const { data: usage } = useQuery({
+    queryKey: ['portal-usage', token],
+    queryFn: () => fetchPortalUsage(token!),
+    enabled: !!token && nav === 'project',
+  });
+  const usageByBot = Object.fromEntries((usage?.perBot || []).map((b: any) => [String(b.botId), b]));
+
   const project = meta?.project;
   const bots = meta?.bots || [];
   const logoUrl = project?.logoUrl;
@@ -362,11 +430,38 @@ export default function PortalDashboard() {
             {/* Project view: overview + bots grid */}
             {nav === 'project' && !selectedBot && (
               <div>
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
                   <StatCard label="Total Sessions" value={analytics?.totals?.sessions ?? '—'} />
                   <StatCard label="Total Messages" value={analytics?.totals?.requests ?? '—'} />
                   <StatCard label="Leads Captured" value={analytics?.totals?.leads ?? '—'} />
                   <StatCard label="Active Bots"    value={bots.length} />
+                </div>
+
+                {/* AI credit consumption — percentage of the monthly allowance */}
+                <div className="bg-card border border-border rounded-xl p-5 mb-8">
+                  <div className="flex items-center justify-between mb-1">
+                    <p className="text-muted text-xs font-medium uppercase tracking-wider">AI credits consumed this month</p>
+                    <p className="text-white text-sm font-semibold">
+                      {usage?.percentUsed != null
+                        ? `${usage.percentUsed}%`
+                        : usage ? `${fmtCredits(usage.creditsUsed || 0)} credits` : '—'}
+                    </p>
+                  </div>
+                  {usage?.percentUsed != null ? (
+                    <>
+                      <div className="mt-2 h-2 rounded-full bg-border overflow-hidden">
+                        <div
+                          className={`h-full rounded-full ${usage.percentUsed >= 90 ? 'bg-red-400' : usage.percentUsed >= 70 ? 'bg-yellow-400' : 'bg-accent'}`}
+                          style={{ width: `${Math.max(usage.percentUsed, 2)}%` }}
+                        />
+                      </div>
+                      <p className="text-dim text-[11px] mt-1.5">
+                        {fmtCredits(usage.creditsUsed || 0)} of {fmtCredits(usage.creditsLimit || 0)} credits used
+                      </p>
+                    </>
+                  ) : (
+                    <p className="text-dim text-[11px] mt-1">This account has no monthly usage cap.</p>
+                  )}
                 </div>
 
                 <h2 className="text-white font-semibold mb-4">Bots</h2>
@@ -411,7 +506,13 @@ export default function PortalDashboard() {
 
             {/* Bot drill-down */}
             {nav === 'project' && selectedBot && token && (
-              <BotDetail token={token} bot={selectedBot} onBack={() => setSelectedBot(null)} />
+              <BotDetail
+                token={token}
+                bot={selectedBot}
+                onBack={() => setSelectedBot(null)}
+                botUsage={usageByBot[String(selectedBot._id)] || null}
+                usage={usage}
+              />
             )}
 
             {/* Issues */}

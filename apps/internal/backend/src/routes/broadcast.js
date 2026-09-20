@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { protect: auth } = require('../middleware/auth');
 const { User, Subscription } = require('@augnovo/db');
-const { sendEmail } = require('../utils/email');
+const { sendEmail, renderBrandedEmail } = require('../utils/email');
 
 // POST /api/broadcast
 // Body: { subject, body, audience: 'all' | 'paid' | 'free' }
@@ -49,20 +49,13 @@ router.post('/', auth, async (req, res) => {
     .replace(/\n/g, '<br>')
     .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
 
-  const html = `
-    <div style="font-family:system-ui,sans-serif;max-width:600px;margin:0 auto;color:#1a1a2e">
-      <div style="background:#6366f1;padding:24px 32px;border-radius:8px 8px 0 0">
-        <h1 style="color:white;margin:0;font-size:20px">Augnovo</h1>
-      </div>
-      <div style="background:#f8f9fa;padding:32px;border-radius:0 0 8px 8px;border:1px solid #e5e7eb;border-top:none">
-        <p style="margin-top:0">${htmlBody}</p>
-        <hr style="border:none;border-top:1px solid #e5e7eb;margin:24px 0">
-        <p style="font-size:12px;color:#999;margin-bottom:0">
-          You received this email because you have an Augnovo account.<br>
-          <a href="https://augnovo.com" style="color:#6366f1">augnovo.com</a>
-        </p>
-      </div>
-    </div>`;
+  const html = renderBrandedEmail({
+    title: subject,
+    preheader: body.slice(0, 120),
+    heading: subject,
+    bodyHtml: `<p style="margin:0;">${htmlBody}</p>`,
+    footerNote: 'You received this email because you have an Augnovo account.',
+  });
 
   for (let i = 0; i < users.length; i += BATCH) {
     const batch = users.slice(i, i + BATCH);

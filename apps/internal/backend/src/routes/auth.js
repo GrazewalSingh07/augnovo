@@ -3,7 +3,7 @@ const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const { JWT_SECRET, ADMINS, ADMIN_OTP_EMAIL } = require('../config');
 const { protect } = require('../middleware/auth');
-const { sendEmail } = require('../utils/email');
+const { sendBrandedEmail } = require('../utils/email');
 
 const router = express.Router();
 
@@ -59,17 +59,15 @@ router.post('/login', loginLimiter, async (req, res) => {
   const otp = generateOtp();
   otpStore.set(username, { otp, expiresAt: Date.now() + OTP_TTL_MS, attempts: 0 });
 
-  await sendEmail({
+  await sendBrandedEmail({
     to: ADMIN_OTP_EMAIL,
     subject: `Heimdall OTP: ${otp}`,
-    html: `
-      <div style="font-family:monospace;background:#0a0a14;color:#fff;padding:32px;border-radius:12px;max-width:400px">
-        <h2 style="margin:0 0 16px;color:#818cf8">Augnovo Internal Login</h2>
-        <p style="color:#94a3b8;margin:0 0 8px">Your one-time password is:</p>
-        <div style="font-size:36px;font-weight:bold;letter-spacing:8px;color:#fff;margin:16px 0">${otp}</div>
-        <p style="color:#64748b;font-size:12px;margin:0">Expires in 5 minutes. Do not share this code.</p>
-      </div>
-    `,
+    preheader: `${otp} is your Augnovo internal login code. It expires in 5 minutes.`,
+    heading: 'Augnovo internal login',
+    intro: 'Enter this code in Heimdall to finish signing in.',
+    code: otp,
+    codeNote: 'Expires in 5 minutes. Do not share this code.',
+    footerNote: 'Internal admin login verification.',
   });
 
   res.json({ otpSent: true });

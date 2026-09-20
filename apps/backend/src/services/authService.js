@@ -2,7 +2,7 @@ const jwt = require('jsonwebtoken');
 const { User, Plan, Subscription } = require('@augnovo/db');
 const { JWT_SECRET } = require('../config');
 const otpService = require('./otpService');
-const { sendEmail } = require('../utils/email');
+const { sendBrandedEmail, escapeHtml } = require('../utils/email');
 
 const ADMIN_EMAIL = 'augnovo.com@gmail.com';
 
@@ -77,13 +77,16 @@ const register = async ({ name, email, phone, password, otp }) => {
   }
 
   // Notify admin of new signup — fire and forget
-  sendEmail({
+  sendBrandedEmail({
     to: ADMIN_EMAIL,
     subject: `🎉 New user signed up — ${user.name}`,
-    html: `<p><strong>${user.name}</strong> just created an Augnovo account.</p>
-           <p>Email: ${user.email}</p>
-           ${user.phone ? `<p>Phone: ${user.phone}</p>` : ''}
-           <p>Time: ${new Date().toUTCString()}</p>`,
+    heading: 'New Augnovo signup',
+    intro: `<strong>${escapeHtml(user.name)}</strong> just created an Augnovo account.`,
+    bodyHtml: `
+      <p style="margin:0 0 6px;">Email: ${escapeHtml(user.email)}</p>
+      ${user.phone ? `<p style="margin:0 0 6px;">Phone: ${escapeHtml(user.phone)}</p>` : ''}
+      <p style="margin:0;">Time: ${new Date().toUTCString()}</p>`,
+    footerNote: 'Internal notification — new user registration.',
   }).catch(e => console.error('[signup-email] admin notify failed:', e.message));
 
   return {

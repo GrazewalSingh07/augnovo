@@ -5,7 +5,7 @@ const { ClientAccount, ClientInvite, PortalLink, Project } = require('@augnovo/d
 const { protect } = require('../middleware/auth');
 const { requireFeature } = require('../middleware/entitlements');
 const { clientProtect } = require('../middleware/clientAuth');
-const { sendEmail } = require('../utils/email');
+const { sendBrandedEmail, escapeHtml } = require('../utils/email');
 const { CLIENT_JWT_SECRET, DASHBOARD_URL } = require('../config');
 
 const router = express.Router();
@@ -53,26 +53,19 @@ router.post('/invite', protect, requireFeature('clientPortal'), async (req, res)
   const base = DASHBOARD_URL || 'https://app.augnovo.com';
   const joinUrl = `${base}/portal/${portalLink.token}/join?invite=${invite.token}`;
 
-  await sendEmail({
+  await sendBrandedEmail({
     to: email.toLowerCase(),
     subject: `You've been invited to view the ${project.name} portal`,
-    html: `
-      <div style="font-family:system-ui,-apple-system,sans-serif;max-width:520px;margin:0 auto;padding:40px 24px;color:#1a1a2e;">
-        <h2 style="margin:0 0 8px 0;font-size:20px;">You're invited</h2>
-        <p style="color:#555;font-size:14px;margin:0 0 16px 0;">
-          You've been given access to the <strong>${project.name}</strong> client portal.
-          Click below to set up your access and view your project dashboard.
-        </p>
-        <a href="${joinUrl}"
-           style="display:inline-block;background:#7C3AED;color:#fff;text-decoration:none;padding:14px 28px;border-radius:10px;font-size:15px;font-weight:600;">
-          Set up access
-        </a>
-        <p style="color:#999;font-size:12px;margin-top:28px;">
-          This link expires in 7 days. After setting your password, you can log in anytime at:<br/>
-          <a href="${base}/portal/${portalLink.token}/login" style="color:#7C3AED;">${base}/portal/${portalLink.token}/login</a>
-        </p>
-      </div>
-    `,
+    preheader: `You've been given access to the ${project.name} client portal.`,
+    heading: "You're invited",
+    intro: `You've been given access to the <strong>${escapeHtml(project.name)}</strong> client portal. Click below to set up your access and view your project dashboard.`,
+    cta: { label: 'Set up access', url: joinUrl },
+    bodyHtml: `
+      <p style="margin:0;color:#7c79a0;font-size:12px;">
+        This link expires in 7 days. After setting your password, you can log in anytime at:<br/>
+        <a href="${base}/portal/${portalLink.token}/login" style="color:#5752D9;">${base}/portal/${portalLink.token}/login</a>
+      </p>`,
+    footerNote: 'You received this email because you were invited to an Augnovo client portal.',
   });
 
   res.json({ message: 'Invite sent', portalToken: portalLink.token });

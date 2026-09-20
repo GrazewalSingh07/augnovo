@@ -5,7 +5,7 @@ const { Bot, Document, Message, Lead, Session, TokenUsage, Subscription, botKey,
 const { aiPost } = require('./aiServiceClient');
 const { chatModelForUser } = require('../utils/planModel');
 const { makeStreamProcessor } = require('../utils/chatStreamParser');
-const { sendEmail, escapeHtml } = require('../utils/email');
+const { sendBrandedEmail, escapeHtml } = require('../utils/email');
 const { User } = require('@augnovo/db');
 const { estimateCost } = require('../utils/tokenCost');
 const { tokensToCredits } = require('../utils/credits');
@@ -68,20 +68,16 @@ const requestMagicLink = async ({ email, slug }) => {
     : `${baseUrl}?magic=${rawToken}`;
 
   const botName = slug.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
-  const html = `
-    <div style="font-family:system-ui,-apple-system,sans-serif;max-width:480px;margin:0 auto;padding:40px 24px;color:#1a1a2e;">
-      <h2 style="margin:0 0 8px 0;font-size:20px;">Sign in to ${escapeHtml(botName)}</h2>
-      <p style="color:#555;font-size:14px;margin:0 0 28px 0;">Click the button below to access the chat. This link expires in ${MAGIC_LINK_TTL_MINUTES} minutes and can only be used once.</p>
-      <a href="${escapeHtml(magicUrl)}"
-         style="display:inline-block;background:#7C3AED;color:#fff;text-decoration:none;padding:14px 28px;border-radius:10px;font-size:15px;font-weight:600;">
-        Open chat
-      </a>
-      <p style="color:#999;font-size:12px;margin-top:28px;">If you didn't request this, you can safely ignore this email.</p>
-      <p style="color:#bbb;font-size:11px;margin-top:6px;word-break:break-all;">Or copy this link: ${escapeHtml(magicUrl)}</p>
-    </div>
-  `;
-
-  await sendEmail({ to: normalizedEmail, subject: `Your sign-in link for ${botName}`, html });
+  await sendBrandedEmail({
+    to: normalizedEmail,
+    subject: `Your sign-in link for ${botName}`,
+    preheader: `Your one-time sign-in link for ${botName}. Expires in ${MAGIC_LINK_TTL_MINUTES} minutes.`,
+    heading: `Sign in to ${escapeHtml(botName)}`,
+    intro: `Click the button below to access the chat. This link expires in ${MAGIC_LINK_TTL_MINUTES} minutes and can only be used once.`,
+    cta: { label: 'Open chat', url: escapeHtml(magicUrl) },
+    bodyHtml: `<p style="margin:0;color:#9895b3;font-size:11px;word-break:break-all;">Or copy this link: ${escapeHtml(magicUrl)}</p>`,
+    footerNote: 'You received this email because a sign-in link was requested for this address. If you didn\'t request it, you can safely ignore this email.',
+  });
 
   return { message: 'If this email is authorized, a login link has been sent.' };
 };
@@ -574,25 +570,23 @@ const notifyLead = async (bot, lead) => {
   const visitorEmail =
     lead.fields?.email || lead.fields?.Email || lead.fields?.email_address || null;
 
-  const html = `
-    <div style="font-family: system-ui, -apple-system, sans-serif; max-width: 560px; margin: 0 auto; padding: 32px 20px; color: #1a1a2e;">
-      <h2 style="margin: 0 0 4px 0; font-size: 20px;">New lead from ${escapeHtml(bot.name)}</h2>
-      <p style="color: #666; font-size: 13px; margin: 0 0 20px 0;">Someone chatting with your bot just left their details.</p>
-      <div style="background: #f5f5f7; border-radius: 12px; padding: 16px 20px; margin-bottom: 20px;">
-        <table style="width: 100%; border-collapse: collapse;">${rows}</table>
-      </div>
-      <p style="color: #999; font-size: 12px;">
-        Session: <code>${escapeHtml(lead.sessionId || '')}</code><br/>
-        View full conversation in your Augnovo dashboard.
-      </p>
-    </div>
-  `;
-
-  await sendEmail({
+  await sendBrandedEmail({
     to: recipient,
     subject: `New lead from "${bot.name}"`,
-    html,
     replyTo: visitorEmail || undefined,
+    preheader: 'A visitor just shared their contact details with your bot.',
+    heading: `New lead from ${escapeHtml(bot.name)}`,
+    intro: 'Someone chatting with your bot just left their details.',
+    bodyHtml: `
+      <div style="background:#f6f5ff;border:1px solid #e3e1fb;border-radius:12px;padding:16px 20px;margin-bottom:16px;">
+        <table style="width:100%;border-collapse:collapse;">${rows}</table>
+      </div>
+      <p style="margin:0;color:#7c79a0;font-size:12px;">
+        Session: <code>${escapeHtml(lead.sessionId || '')}</code><br/>
+        View the full conversation in your Augnovo dashboard.
+      </p>`,
+    cta: { label: 'Open dashboard', url: 'https://app.augnovo.com/leads' },
+    footerNote: 'You received this email because your Augnovo bot captured a new lead.',
   });
 };
 

@@ -1,5 +1,5 @@
 const crypto = require('crypto');
-const { sendEmail } = require('../utils/email');
+const { sendBrandedEmail } = require('../utils/email');
 const { Otp } = require('@augnovo/db');
 
 const OTP_EXPIRY_MINUTES = 10;
@@ -69,20 +69,22 @@ const verifyOtp = async (target, code, purpose) => {
 };
 
 const sendEmailOtp = async (email, code, purpose) => {
-  const subject = purpose === 'register' ? 'Verify your Augnovo account' : 'Reset your Augnovo password';
-  const body = `
-    <div style="font-family: system-ui, sans-serif; max-width: 400px; margin: 0 auto; padding: 40px 20px;">
-      <h2 style="color: #1a1a2e; margin-bottom: 8px;">${purpose === 'register' ? 'Verify your email' : 'Reset your password'}</h2>
-      <p style="color: #666; font-size: 14px; margin-bottom: 24px;">Use the code below to ${purpose === 'register' ? 'complete your registration' : 'reset your password'}. It expires in ${OTP_EXPIRY_MINUTES} minutes.</p>
-      <div style="background: #f5f5f5; border-radius: 12px; padding: 20px; text-align: center; margin-bottom: 24px;">
-        <span style="font-size: 32px; font-weight: bold; letter-spacing: 8px; color: #1a1a2e;">${code}</span>
-      </div>
-      <p style="color: #999; font-size: 12px;">If you didn't request this, you can safely ignore this email.</p>
-    </div>
-  `;
+  const isRegister = purpose === 'register';
+  const subject = isRegister ? 'Verify your Augnovo account' : 'Reset your Augnovo password';
 
   try {
-    await sendEmail({ to: email, subject, html: body });
+    await sendBrandedEmail({
+      to: email,
+      subject,
+      preheader: `${code} is your Augnovo verification code. It expires in ${OTP_EXPIRY_MINUTES} minutes.`,
+      heading: isRegister ? 'Confirm your email address' : 'Reset your password',
+      intro: isRegister
+        ? 'Enter this code in the Augnovo sign-up window to finish creating your account.'
+        : 'Enter this code in the Augnovo app to reset your password.',
+      code,
+      codeNote: `Valid for ${OTP_EXPIRY_MINUTES} minutes`,
+      footerNote: 'You received this email because a verification code was requested for this address on Augnovo. If you didn\'t request it, you can safely ignore this email.',
+    });
   } catch (err) {
     // In dev, log the OTP instead of failing
     if (process.env.NODE_ENV !== 'production') {

@@ -41,5 +41,8 @@ export const fetchPortalBotLeads = (token: string, botId: string) =>
 export const fetchPortalBotDocuments = (token: string, botId: string) =>
   axios.get(`${BASE}/portal/${token}/bots/${botId}/documents`).then(r => r.data);
 
+export const fetchPortalUsage = (token: string) =>
+  axios.get(`${BASE}/portal/${token}/usage`).then(r => r.data);
+
 export const fetchAllClientIssues = () =>
   portalApi.get(`${BASE}/portal/client/issues`).then(r => r.data);

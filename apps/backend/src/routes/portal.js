@@ -117,7 +117,9 @@ async function resolvePortalToken(token, res) {
     return null;
   }
 
-  const bots = await Bot.find({ project: link.project, deletedAt: null, isActive: true }).select('_id name description type isActive theme.botName').lean();
+  const bots = await Bot.find({ project: link.project, deletedAt: null, isActive: true })
+    .select('_id name description type isActive theme.botName publishedTheme.botName publishedTheme.primaryColor publishedTheme.backgroundColor publishedTheme.avatarUrl publishedTheme.welcomeMessage')
+    .lean();
 
   // Update last accessed timestamp (fire and forget)
   PortalLink.updateOne({ _id: link._id }, { lastAccessedAt: new Date() }).exec();
@@ -149,7 +151,58 @@ router.get('/:token', async (req, res) => {
       description: b.description,
       type: b.type,
       isActive: b.isActive,
+      // Published (client-facing) chat settings — safe display fields only
+      settings: {
+        botName: b.publishedTheme?.botName || b.theme?.botName || b.name,
+        primaryColor: b.publishedTheme?.primaryColor || null,
+        backgroundColor: b.publishedTheme?.backgroundColor || null,
+        avatarUrl: b.publishedTheme?.avatarUrl || null,
+        welcomeMessage: b.publishedTheme?.welcomeMessage || null,
+      },
     })),
+  });
+});
+
+// GET /api/portal/:token/usage — AI credit consumption for the client's view.
+// Shows the account allowance as a PERCENTAGE plus per-bot credits for this
+// project's bots. No plan names/prices are exposed — just consumption.
+router.get('/:token/usage', async (req, res) => {
+  const result = await resolvePortalToken(req.params.token, res);
+  if (!result) return;
+
+  const { Subscription, TokenUsage } = require('@augnovo/db');
+  const { monthlyWindowStart } = require('../utils/billingPeriod');
+
+  const ownerId = result.project.owner;
+  const sub = await Subscription.findOne({ user: ownerId, status: { $in: ['active', 'trialing', 'past_due'] } })
+    .populate('plan').lean();
+
+  const windowStart = monthlyWindowStart(sub);
+  const botIds = result.bots.map(b => b._id);
+
+  const [totalAgg, perBotAgg] = await Promise.all([
+    TokenUsage.aggregate([
+      { $match: { user: ownerId, createdAt: { $gte: windowStart } } },
+      { $group: { _id: null, credits: { $sum: '$credits' } } },
+    ]),
+    TokenUsage.aggregate([
+      { $match: { bot: { $in: botIds }, createdAt: { $gte: windowStart } } },
+      { $group: { _id: '$bot', credits: { $sum: '$credits' }, requests: { $sum: 1 } } },
+    ]),
+  ]);
+
+  const used = totalAgg[0]?.credits || 0;
+  const planLimit = sub?.plan?.limits?.creditsPerMonth || 0;
+  const isUnlimited = !planLimit || planLimit >= 999999999 || sub?.plan?.isEnterprise;
+  const limit = isUnlimited ? null : planLimit + (sub?.bonusCredits || 0);
+  const percent = limit ? Math.min(Math.round((used / limit) * 1000) / 10, 100) : null;
+
+  res.json({
+    windowStart,
+    creditsUsed: used,
+    creditsLimit: limit,          // null = no cap (metered/unlimited plan)
+    percentUsed: percent,         // null when unlimited
+    perBot: perBotAgg.map(b => ({ botId: b._id, credits: b.credits, requests: b.requests })),
   });
 });
 

@@ -2,7 +2,7 @@ const Stripe = require('stripe');
 const PaymentProvider = require('./base');
 const { Plan, Subscription, Payment, User, Bot, Message } = require('@augnovo/db');
 const { STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, DASHBOARD_URL } = require('../../../config');
-const { sendEmail, escapeHtml } = require('../../../utils/email');
+const { sendBrandedEmail, escapeHtml } = require('../../../utils/email');
 const { invalidateEntitlements } = require('../../entitlementsService');
 const { validateCoupon, computeDiscount, consumeCoupon } = require('../../../utils/coupons');
 const { monthlyWindowStart } = require('../../../utils/billingPeriod');
@@ -952,52 +952,47 @@ class StripeProvider extends PaymentProvider {
     if (!user?.email) return;
 
     const portalUrl = DASHBOARD_URL ? `${DASHBOARD_URL}/billing` : 'https://app.augnovo.com/billing';
+    const hi = `Hi ${escapeHtml(user.name || 'there')},`;
 
     const templates = {
       succeeded: {
         subject: 'Your Augnovo subscription has been renewed',
-        body: `
-          <p>Hi ${escapeHtml(user.name || 'there')},</p>
-          <p>Your Augnovo subscription has been renewed successfully.</p>
-          ${invoice ? `<p><strong>Amount charged:</strong> £${(invoice.amount_paid / 100).toFixed(2)}</p>` : ''}
-          ${nextRenewalDate ? `<p><strong>Next renewal:</strong> ${new Date(nextRenewalDate).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}</p>` : ''}
-          <p><a href="${portalUrl}" style="color:#7C3AED;">View billing details →</a></p>
-        `,
+        heading: 'Subscription renewed',
+        intro: `${hi} your Augnovo subscription has been renewed successfully.`,
+        bodyHtml: `
+          ${invoice ? `<p style="margin:0 0 6px;"><strong>Amount charged:</strong> £${(invoice.amount_paid / 100).toFixed(2)}</p>` : ''}
+          ${nextRenewalDate ? `<p style="margin:0;"><strong>Next renewal:</strong> ${new Date(nextRenewalDate).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}</p>` : ''}`,
+        cta: { label: 'View billing details', url: portalUrl },
       },
       failed: {
         subject: 'Action required: Your Augnovo payment failed',
-        body: `
-          <p>Hi ${escapeHtml(user.name || 'there')},</p>
-          <p>We were unable to process your Augnovo subscription renewal payment.</p>
-          ${invoice ? `<p><strong>Amount due:</strong> £${(invoice.amount_due / 100).toFixed(2)}</p>` : ''}
-          <p>Please update your payment method to keep your subscription active.</p>
-          <p><a href="${portalUrl}" style="color:#7C3AED;font-weight:600;">Update payment method →</a></p>
-          <p style="color:#999;font-size:13px;">If not updated, your subscription will be cancelled after a few retry attempts.</p>
-        `,
+        heading: 'Payment failed',
+        intro: `${hi} we were unable to process your Augnovo subscription renewal payment. Please update your payment method to keep your subscription active.`,
+        bodyHtml: `
+          ${invoice ? `<p style="margin:0 0 10px;"><strong>Amount due:</strong> £${(invoice.amount_due / 100).toFixed(2)}</p>` : ''}
+          <p style="margin:0;color:#7c79a0;font-size:13px;">If not updated, your subscription will be cancelled after a few retry attempts.</p>`,
+        cta: { label: 'Update payment method', url: portalUrl },
       },
       cancelled: {
         subject: 'Your Augnovo subscription has ended',
-        body: `
-          <p>Hi ${escapeHtml(user.name || 'there')},</p>
-          <p>Your Augnovo subscription has been cancelled and is no longer active.</p>
-          <p>You can resubscribe at any time from the billing page.</p>
-          <p><a href="${portalUrl}" style="color:#7C3AED;">View plans →</a></p>
-        `,
+        heading: 'Subscription ended',
+        intro: `${hi} your Augnovo subscription has been cancelled and is no longer active. You can resubscribe at any time from the billing page.`,
+        cta: { label: 'View plans', url: portalUrl },
       },
     };
 
     const t = templates[event];
     if (!t) return;
 
-    await sendEmail({
+    await sendBrandedEmail({
       to: user.email,
       subject: t.subject,
-      html: `
-        <div style="font-family:system-ui,-apple-system,sans-serif;max-width:520px;margin:0 auto;padding:32px 20px;color:#1a1a2e;">
-          <h2 style="margin:0 0 16px 0;font-size:18px;">${t.subject}</h2>
-          ${t.body}
-        </div>
-      `,
+      preheader: t.intro.replace(/<[^>]*>/g, '').slice(0, 120),
+      heading: t.heading,
+      intro: t.intro,
+      bodyHtml: t.bodyHtml || '',
+      cta: t.cta,
+      footerNote: 'You received this email about billing on your Augnovo account.',
     });
   }
 
@@ -1131,17 +1126,14 @@ class StripeProvider extends PaymentProvider {
     const user = await User.findById(userId).select('email name').lean();
     if (!user?.email) return;
     const portalUrl = DASHBOARD_URL ? `${DASHBOARD_URL}/billing` : 'https://app.augnovo.com/billing';
-    await sendEmail({
+    await sendBrandedEmail({
       to: user.email,
       subject: `${credits.toLocaleString()} credits added to your Augnovo account`,
-      html: `
-        <div style="font-family:system-ui,-apple-system,sans-serif;max-width:520px;margin:0 auto;padding:32px 20px;color:#1a1a2e;">
-          <h2 style="margin:0 0 16px 0;font-size:18px;">Credits added successfully</h2>
-          <p>Hi ${user.name || 'there'},</p>
-          <p><strong>${credits.toLocaleString()} credits</strong> have been added to your account and are available immediately.</p>
-          <p><a href="${portalUrl}" style="color:#7C3AED;">View your billing →</a></p>
-        </div>
-      `,
+      preheader: `${credits.toLocaleString()} credits have been added to your account.`,
+      heading: 'Credits added successfully',
+      intro: `Hi ${escapeHtml(user.name || 'there')}, <strong>${credits.toLocaleString()} credits</strong> have been added to your account and are available immediately.`,
+      cta: { label: 'View your billing', url: portalUrl },
+      footerNote: 'You received this email about billing on your Augnovo account.',
     });
   }
 
@@ -1209,22 +1201,17 @@ class StripeProvider extends PaymentProvider {
       ? `You've used all <strong>${limit.toLocaleString()} credits</strong> for this month. Your chatbots are now responding with a fallback message asking visitors to contact you directly. Top up to restore full responses.`
       : `You've used <strong>${used.toLocaleString()} of ${limit.toLocaleString()} credits</strong> (${pct}%) this month.${threshold === 90 ? ' Top up now to avoid your chatbots switching to fallback responses.' : ''}`;
 
-    await sendEmail({
+    await sendBrandedEmail({
       to: user.email,
       subject,
-      html: `
-        <div style="font-family:system-ui,-apple-system,sans-serif;max-width:520px;margin:0 auto;padding:32px 20px;color:#1a1a2e;">
-          <h2 style="margin:0 0 16px 0;font-size:18px;">${headline}</h2>
-          <p>Hi ${escapeHtml(user.name || 'there')},</p>
-          <p>${body}</p>
-          <p style="margin-top:20px;">
-            <a href="${portalUrl}?buy=credits" style="background:#7C3AED;color:#fff;padding:10px 20px;border-radius:8px;text-decoration:none;font-weight:600;">
-              ${isExhausted ? 'Buy credits to resume' : 'Buy more credits'}
-            </a>
-          </p>
-          <p style="margin-top:12px;font-size:13px;color:#666;">Or <a href="${portalUrl}" style="color:#7C3AED;">upgrade your plan</a> for a higher monthly allowance.</p>
-        </div>
-      `,
+      preheader: subject,
+      heading: headline,
+      intro: `Hi ${escapeHtml(user.name || 'there')},`,
+      bodyHtml: `
+        <p style="margin:0 0 16px;">${body}</p>
+        <p style="margin:0;color:#7c79a0;font-size:13px;">Or <a href="${portalUrl}" style="color:#5752D9;">upgrade your plan</a> for a higher monthly allowance.</p>`,
+      cta: { label: isExhausted ? 'Buy credits to resume' : 'Buy more credits', url: `${portalUrl}?buy=credits` },
+      footerNote: 'You received this email about credit usage on your Augnovo account.',
     });
   }
 

@@ -3,7 +3,7 @@ const { Project, TeamMember, TeamInvite, User } = require('@augnovo/db');
 const { protect } = require('../middleware/auth');
 const { requireProjectRole } = require('../middleware/teamAuth');
 const { requireFeature } = require('../middleware/entitlements');
-const { sendEmail, escapeHtml } = require('../utils/email');
+const { sendBrandedEmail, escapeHtml } = require('../utils/email');
 
 const router = express.Router();
 router.use(protect);
@@ -164,27 +164,15 @@ router.post(
     const projectName = escapeHtml(projectDoc?.name || 'a project');
     const roleName = role.charAt(0).toUpperCase() + role.slice(1);
 
-    sendEmail({
+    sendBrandedEmail({
       to: email.toLowerCase(),
       subject: `${inviterName} invited you to ${projectName} on Augnovo`,
-      html: `
-        <div style="font-family:system-ui,-apple-system,sans-serif;max-width:520px;margin:0 auto;padding:40px 24px;color:#1a1a2e;">
-          <h2 style="margin:0 0 8px 0;font-size:20px;">You've been invited</h2>
-          <p style="color:#555;font-size:14px;margin:0 0 24px 0;">
-            <strong>${inviterName}</strong> invited you to join <strong>${projectName}</strong> on Augnovo as <strong>${roleName}</strong>.
-          </p>
-          <a href="${escapeHtml(inviteUrl)}"
-             style="display:inline-block;background:#7C3AED;color:#fff;text-decoration:none;padding:14px 28px;border-radius:10px;font-size:15px;font-weight:600;">
-            Accept invitation
-          </a>
-          <p style="color:#999;font-size:12px;margin-top:28px;">
-            This invite expires in 7 days. If you didn't expect this, you can safely ignore it.
-          </p>
-          <p style="color:#bbb;font-size:11px;margin-top:6px;word-break:break-all;">
-            Or copy this link: ${escapeHtml(inviteUrl)}
-          </p>
-        </div>
-      `,
+      preheader: `${inviterName} invited you to join ${projectName} on Augnovo.`,
+      heading: "You've been invited",
+      intro: `<strong>${inviterName}</strong> invited you to join <strong>${projectName}</strong> on Augnovo as <strong>${roleName}</strong>.`,
+      cta: { label: 'Accept invitation', url: escapeHtml(inviteUrl) },
+      bodyHtml: `<p style="margin:0;color:#9895b3;font-size:11px;word-break:break-all;">Or copy this link: ${escapeHtml(inviteUrl)}</p>`,
+      footerNote: "This invite expires in 7 days. If you didn't expect it, you can safely ignore this email.",
     }).catch(e => console.error('[team-invite] email failed:', e.message));
 
     res.status(201).json(invite);

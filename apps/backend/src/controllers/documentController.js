@@ -6,7 +6,12 @@ const documentService = require('../services/documentService');
 const upload = multer({
   storage: multer.diskStorage({
     destination: documentService.uploadDir,
-    filename: (req, file, cb) => cb(null, `${Date.now()}-${file.originalname}`),
+    // basename + charset whitelist — the client-supplied name must never be
+    // able to steer the write path (e.g. "../../etc/x.md")
+    filename: (req, file, cb) => {
+      const safe = path.basename(file.originalname).replace(/[^\w.\- ]/g, '_').slice(0, 120) || 'upload';
+      cb(null, `${Date.now()}-${safe}`);
+    },
   }),
   fileFilter: (req, file, cb) => {
     const allowedMime = new Set(['application/pdf', 'text/plain', 'text/markdown']);

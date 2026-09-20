@@ -1,4 +1,5 @@
 import asyncio
+import re
 import shutil
 import time
 import uuid
@@ -37,6 +38,7 @@ async def _run_index_job(job_id: str, bot_id: str, file_path: Path, filename: st
             "doc_title": result.get("doc_title", filename),
             "indexed_data": result.get("indexed_data"),
             "tokens_used": result.get("tokens_used"),
+            "extracted_text": result.get("extracted_text", ""),
         }
         job["status"] = "done"
     except Exception as e:
@@ -54,10 +56,20 @@ async def index_file(
     if not file.filename:
         raise HTTPException(400, "No file provided")
 
+    # Both values steer filesystem paths — never trust them raw.
+    # bot_id must be a plain id (Mongo ObjectId in practice)…
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", bot_id or ""):
+        raise HTTPException(400, "Invalid bot_id")
+    # …and the multipart filename is stripped to a basename with a safe charset
+    # so "../../<victim>/conversations/default.json" can never be written.
+    safe_name = re.sub(r"[^\w.\- ]", "_", Path(file.filename).name)[:120]
+    if not safe_name or safe_name.startswith("."):
+        safe_name = f"upload-{uuid.uuid4().hex[:8]}.md"
+
     # Save upload
     upload_dir = WORKSPACE_ROOT / bot_id / "uploads"
     upload_dir.mkdir(parents=True, exist_ok=True)
-    file_path = upload_dir / file.filename
+    file_path = upload_dir / safe_name
 
     with open(file_path, "wb") as f:
         shutil.copyfileobj(file.file, f)

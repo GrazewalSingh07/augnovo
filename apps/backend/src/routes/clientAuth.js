@@ -1,4 +1,5 @@
 const express = require('express');
+const rateLimit = require('express-rate-limit');
 const jwt = require('jsonwebtoken');
 const { ClientAccount, ClientInvite, PortalLink, Project } = require('@augnovo/db');
 const { protect } = require('../middleware/auth');
@@ -78,7 +79,18 @@ router.post('/invite', protect, requireFeature('clientPortal'), async (req, res)
 });
 
 // ── Client sets password from invite link ─────────────────────────────────────
-router.post('/set-password', async (req, res) => {
+// Credential endpoints for portal clients — same brute-force protection as
+// the main dashboard login (this was previously unlimited).
+const clientLoginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => `${req.ip}:${(req.body?.email || '').toLowerCase()}`,
+  message: { message: 'Too many attempts. Please wait a few minutes and try again.' },
+});
+
+router.post('/set-password', clientLoginLimiter, async (req, res) => {
   const { inviteToken, name, password } = req.body;
   if (!inviteToken || !password) return res.status(400).json({ message: 'inviteToken and password are required' });
   if (password.length < 8) return res.status(400).json({ message: 'Password must be at least 8 characters' });
@@ -103,7 +115,7 @@ router.post('/set-password', async (req, res) => {
 });
 
 // ── Client login ──────────────────────────────────────────────────────────────
-router.post('/login', async (req, res) => {
+router.post('/login', clientLoginLimiter, async (req, res) => {
   const { email, password, portalToken } = req.body;
   if (!email || !password) return res.status(400).json({ message: 'Email and password are required' });
 

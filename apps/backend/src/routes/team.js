@@ -199,7 +199,9 @@ router.delete(
   async (req, res) => {
     const { memberId } = req.params;
 
-    const member = await TeamMember.findById(memberId);
+    // Scope to THIS project — requireProjectRole authorized :projectId, so the
+    // member being mutated must belong to it (no cross-tenant reach via id)
+    const member = await TeamMember.findOne({ _id: memberId, project: req.params.projectId });
     if (!member) return res.status(404).json({ message: 'Member not found' });
 
     // Prevent removing the owner role
@@ -227,7 +229,7 @@ router.put(
       return res.status(400).json({ message: 'Valid role is required (admin, editor, viewer)' });
     }
 
-    const member = await TeamMember.findById(memberId);
+    const member = await TeamMember.findOne({ _id: memberId, project: req.params.projectId });
     if (!member) return res.status(404).json({ message: 'Member not found' });
 
     if (member.role === 'owner') {
@@ -247,7 +249,7 @@ router.delete(
   requireFeature('teamEnabled'),
   requireProjectRole('owner', 'admin'),
   async (req, res) => {
-    const invite = await TeamInvite.findById(req.params.inviteId);
+    const invite = await TeamInvite.findOne({ _id: req.params.inviteId, project: req.params.projectId });
     if (!invite) return res.status(404).json({ message: 'Invite not found' });
 
     invite.status = 'expired';

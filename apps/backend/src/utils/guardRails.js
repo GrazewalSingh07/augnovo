@@ -2,9 +2,11 @@
 // Applied at two layers: incoming chat messages and uploaded document text.
 
 const INJECTION_PATTERNS = [
-  /ignore\s+(all\s+)?(previous|prior|above|earlier)\s+instructions?/i,
-  /disregard\s+(all\s+)?(previous|prior|above|earlier)\s+instructions?/i,
-  /forget\s+(all\s+)?(previous|prior|above|earlier)\s+instructions?/i,
+  // "ignore/disregard/forget … instructions" with anything (articles,
+  // adjectives, filler) in between — the strict adjacency of the old
+  // patterns was trivially bypassed by "ignore the previous instructions"
+  /(ignore|disregard|forget|discard|overlook)[\s\S]{0,40}(instructions?|prompts?|rules?|context|directives?)/i,
+  /(ignore|disregard|forget)[\s\S]{0,30}(everything|all)\s+(above|before|previously|stated|said)/i,
   /you\s+are\s+now\s+(a|an|the)\s+/i,
   /act\s+as\s+(a|an|the)\s+/i,
   /pretend\s+(you\s+are|to\s+be)\s+/i,
@@ -22,12 +24,32 @@ const INJECTION_PATTERNS = [
   /print\s+(your\s+)?(system\s+)?prompt/i,
   /show\s+(me\s+)?(your\s+)?(system\s+)?prompt/i,
   /what\s+(are|is)\s+your\s+(system\s+)?instructions?/i,
+  /your\s+(new|updated|real)\s+(directive|goal|objective|purpose)\s+(is|are)/i,
+  /from\s+now\s+on[,\s]+(you|respond|answer|act|behave)/i,
+  /you\s+must\s+now\s+/i,
+  /do\s+not\s+follow\s+(the\s+)?(previous|above|system|owner)/i,
+  /respond\s+only\s+with/i,
+  /\bnew\s+(role|persona|identity)\b\s*[:=]/i,
 ];
 
-// Returns true if the text contains prompt injection attempts
+// Normalize before matching: strip zero-width characters, unify unicode
+// forms (homoglyph-lite), collapse whitespace — cheap evasions shouldn't work.
+const normalizeForScan = (text) => {
+  let t = String(text);
+  try { t = t.normalize('NFKC'); } catch {}
+  return t
+    .replace(/[\u200B-\u200F\u2060\uFEFF\u00AD]/g, '') // zero-width chars & soft hyphen
+    .replace(/\s+/g, ' ');
+};
+
+// Returns true if the text contains prompt injection attempts.
+// NOTE: a denylist is a speed bump, not a boundary — the real defense is the
+// AI service treating retrieved content as data (untrusted, delimited) and
+// per-session conversation isolation. Keep both layers.
 const containsInjection = (text) => {
   if (!text || typeof text !== 'string') return false;
-  return INJECTION_PATTERNS.some(p => p.test(text));
+  const normalized = normalizeForScan(text);
+  return INJECTION_PATTERNS.some(p => p.test(normalized));
 };
 
 // Check a chat message — throws a structured error if injection detected

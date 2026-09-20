@@ -120,9 +120,34 @@ const processOne = async (doc) => {
     const still = await Document.findById(doc._id);
     if (!still) { console.log(`[queue] doc ${doc._id} deleted — skipping update`); return; }
 
-    // Scan extracted text for prompt injection patterns
-    const extractedText = data.extracted_text || data.doc_title || '';
+    // Scan the FULL extracted document body for prompt-injection patterns.
+    // A hit QUARANTINES the document (status failed, never served to the
+    // bot) and removes it from the AI index — advisory-only flags are not
+    // enough for content that lands in the system prompt.
+    const extractedText = `${data.extracted_text || ''}\n${data.doc_title || ''}\n${doc.originalName || ''}`;
     const injectionWarning = guardDocumentContent(extractedText, doc.originalName);
+
+    if (injectionWarning) {
+      console.warn(`[guard] QUARANTINED doc ${doc._id}: ${injectionWarning}`);
+      await Document.findByIdAndUpdate(doc._id, {
+        status: 'failed',
+        errorMessage: 'Blocked: the document contains instruction-like content that could alter your chatbot\'s behaviour. Remove phrases that address the AI directly (e.g. "ignore previous instructions") and re-upload.',
+        warningMessage: injectionWarning,
+        aiDocId: data.doc_id,
+      });
+      // Best-effort removal from the AI index so the content can't be retrieved
+      try {
+        const axios = require('axios');
+        const { AI_SERVICE_URL, AI_SERVICE_TOKEN } = require('../config');
+        await axios.delete(`${AI_SERVICE_URL}/documents/${doc.bot}/${data.doc_id}`, {
+          headers: AI_SERVICE_TOKEN ? { Authorization: `Bearer ${AI_SERVICE_TOKEN}` } : {},
+          timeout: 15000,
+        });
+      } catch (e) {
+        console.error(`[guard] failed to remove quarantined doc from AI index: ${e.message}`);
+      }
+      return;
+    }
 
     await Document.findByIdAndUpdate(doc._id, {
       status: 'ready',
@@ -130,9 +155,7 @@ const processOne = async (doc) => {
       pageCount: data.page_count,
       docTitle: data.doc_title,
       indexedData: data.indexed_data || null,
-      ...(injectionWarning ? { warningMessage: injectionWarning } : {}),
     });
-    if (injectionWarning) console.warn(`[guard] ${injectionWarning}`);
 
     // Record token usage
     const tokensUsed = data.tokens_used;

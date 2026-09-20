@@ -45,8 +45,17 @@ const loginLimiter = rateLimit({
   },
 });
 
+// Enumeration/abuse brake for unauthenticated account endpoints
+const accountProbeLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { message: 'Too many requests. Please try again later.' },
+});
+
 // Lightweight email availability check — called on blur before sending OTP
-router.post('/check-email', wrapController('auth', async (req, res) => {
+router.post('/check-email', accountProbeLimiter, wrapController('auth', async (req, res) => {
   const { email } = req.body;
   if (!email) return res.status(400).json({ message: 'Email is required' });
   const { User } = require('@augnovo/db');
@@ -55,7 +64,7 @@ router.post('/check-email', wrapController('auth', async (req, res) => {
   res.json({ available: true });
 }));
 
-router.post('/register', authController.register);
+router.post('/register', accountProbeLimiter, authController.register);
 router.post('/login', loginLimiter, authController.login);
 router.get('/me', protect, authController.getMe);
 router.put('/profile', protect, authController.updateProfile);
@@ -128,11 +137,13 @@ router.post('/verify-otp', wrapController('auth', async (req, res) => {
 // Forgot password — send OTP (rate-limited too)
 router.post('/forgot-password', otpLimiter, wrapController('auth', async (req, res) => {
   const { email } = req.body;
-  if (!email) return res.status(400).json({ message: 'Email is required' });
+  if (!email || typeof email !== 'string') return res.status(400).json({ message: 'Email is required' });
+  // Neutral response either way — no account-existence oracle
   const user = await User.findOne({ email: email.toLowerCase() });
-  if (!user) return res.status(404).json({ message: 'No account found with this email' });
-  const result = await otpService.sendOtp(email.toLowerCase(), 'email', 'reset-password');
-  res.json(result);
+  if (user) {
+    await otpService.sendOtp(email.toLowerCase(), 'email', 'reset-password');
+  }
+  res.json({ message: 'If an account exists for this email, a reset code has been sent.' });
 }));
 
 // Reset password — verify OTP + set new password

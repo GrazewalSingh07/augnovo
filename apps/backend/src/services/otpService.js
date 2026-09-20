@@ -36,6 +36,10 @@ const sendOtp = async (target, type, purpose) => {
 };
 
 const verifyOtp = async (target, code, purpose) => {
+  // Coerce to strings — a smuggled query object ({"$gt":""}) must never be
+  // able to select someone else's OTP document.
+  target = String(target || '').toLowerCase().trim();
+  code = String(code || '').trim();
   const otp = await Otp.findOne({ target, purpose, expiresAt: { $gt: new Date() } });
 
   if (!otp) {

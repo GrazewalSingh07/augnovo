@@ -145,7 +145,7 @@ router.post('/validate-credit-coupon', async (req, res) => {
     return res.status(400).json({ message: 'This coupon has expired' });
   if (coupon.maxUses !== null && coupon.usedCount >= coupon.maxUses)
     return res.status(400).json({ message: 'Coupon has reached its usage limit' });
-  if (coupon.usedBy.includes(req.user._id))
+  if (coupon.usedBy.some(id => id.toString() === req.user._id.toString()))
     return res.status(400).json({ message: 'You have already used this coupon' });
 
   const discountAmount = coupon.type === 'percentage'
@@ -160,7 +160,8 @@ router.post('/validate-credit-coupon', async (req, res) => {
 // One-time credit top-up — dynamic amount, returns a Stripe checkout URL
 router.post('/buy-credits', async (req, res) => {
   const { couponCode, amount } = req.body;
-  const dollars = Math.max(MIN_PURCHASE, Number(amount) || 50);
+  const MAX_PURCHASE = 1000; // £ ceiling per top-up
+  const dollars = Math.min(Math.max(MIN_PURCHASE, Number(amount) || 50), MAX_PURCHASE);
   const result = await billing.buyCredits(req.user.id, couponCode || null, dollars);
   res.json(result);
 });
@@ -178,7 +179,7 @@ router.post('/validate-coupon', async (req, res) => {
     return res.status(400).json({ message: 'This coupon has expired' });
   if (coupon.maxUses !== null && coupon.usedCount >= coupon.maxUses)
     return res.status(400).json({ message: 'This coupon has reached its usage limit' });
-  if (coupon.usedBy.includes(req.user._id))
+  if (coupon.usedBy.some(id => id.toString() === req.user._id.toString()))
     return res.status(400).json({ message: 'You have already used this coupon' });
 
   const plan = await Plan.findById(planId).lean();

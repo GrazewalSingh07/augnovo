@@ -25,11 +25,15 @@ const userSchema = new mongoose.Schema({
   // checkouts, cancelled subs, plan downgrades, etc. all leave this alone.
   // Prevents the "one Stripe customer per abandoned checkout" leak.
   stripeCustomerId: { type: String, default: null, index: true },
+  // Tokens issued before this moment are rejected — set on every password
+  // change/reset so a stolen 30-90 day JWT dies with the old password.
+  passwordChangedAt: { type: Date, default: null },
 }, { timestamps: true });
 
 userSchema.pre('save', async function (next) {
   if (!this.isModified('password')) return next();
   this.password = await bcrypt.hash(this.password, 12);
+  if (!this.isNew) this.passwordChangedAt = new Date();
   next();
 });
 

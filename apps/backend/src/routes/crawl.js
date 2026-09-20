@@ -7,18 +7,30 @@ const { aiPost } = require('../services/aiServiceClient');
 const { estimateCost } = require('../utils/tokenCost');
 const { TokenUsage } = require('@augnovo/db');
 const { validateCrawlUrl } = require('../utils/validateUrl');
+const { containsInjection } = require('../utils/guardRails');
 
 const router = express.Router();
 router.use(protect);
 
+// Crawling and site-indexing hold long AI-service calls — cap per user
+const rateLimit = require('express-rate-limit');
+const crawlLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => String(req.user?._id || req.ip),
+  message: { message: 'Too many crawl requests — please wait a few minutes.' },
+});
+
 // POST /api/bots/:botId/crawl — Start a crawl job
-router.post('/:botId/crawl', async (req, res) => {
+router.post('/:botId/crawl', crawlLimiter, async (req, res) => {
   const bot = await botService.getById(req.params.botId, req.user._id);
   const { url, maxPages = 50, maxDepth = 3 } = req.body;
 
   if (!url) return res.status(400).json({ message: 'URL is required' });
 
-  try { validateCrawlUrl(url); } catch (e) {
+  try { await validateCrawlUrl(url); } catch (e) {
     return res.status(400).json({ message: e.message });
   }
 
@@ -162,7 +174,7 @@ router.get('/:botId/crawl/jobs', async (req, res) => {
 });
 
 // POST /api/bots/:botId/crawl/index — Index selected crawled pages as ONE structured site document
-router.post('/:botId/crawl/index', async (req, res) => {
+router.post('/:botId/crawl/index', crawlLimiter, async (req, res) => {
   const bot = await botService.getById(req.params.botId, req.user._id);
   const { pageIds } = req.body;
 
@@ -174,10 +186,22 @@ router.post('/:botId/crawl/index', async (req, res) => {
     status: 'crawled',
   });
 
-  const usable = pages.filter(p => (p.markdown || '').trim().length > 0);
-  if (!usable.length) {
+  const withContent = pages.filter(p => (p.markdown || '').trim().length > 0);
+  if (!withContent.length) {
     return res.status(400).json({
       message: 'No selected pages have crawled content. Re-crawl the site and try again.',
+    });
+  }
+
+  // Crawled pages can carry third-party text (comments, forums, reviews).
+  // Pages with instruction-like content are excluded from indexing — this
+  // content lands in the bot's system prompt, so advisory flags don't cut it.
+  const blocked = withContent.filter(p => containsInjection(`${p.title || ''}\n${p.markdown || ''}`));
+  const usable = withContent.filter(p => !blocked.includes(p));
+  if (!usable.length) {
+    return res.status(400).json({
+      message: 'All selected pages contain instruction-like content that could alter your chatbot\'s behaviour, so they were not indexed.',
+      blockedUrls: blocked.map(p => p.url),
     });
   }
 

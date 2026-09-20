@@ -10,12 +10,25 @@ const list = async (userId) => {
   return Bot.find({ owner: userId, deletedAt: null }).select('-apiKey').sort({ createdAt: -1 });
 };
 
+// The target project must belong to the caller — a bot planted in another
+// tenant's project would surface in their dashboard and client portal.
+const assertProjectOwnership = async (projectId, userId) => {
+  const { Project } = require('@augnovo/db');
+  const owns = await Project.findOne({ _id: projectId, owner: userId }).select('_id').lean();
+  if (!owns) {
+    const err = new Error('Project not found');
+    err.status = 404;
+    throw err;
+  }
+};
+
 const create = async (userId, { name, slug, description, projectId, type, customInstructions, deploymentMode, chatAuth }) => {
   if (!projectId) {
     const err = new Error('A bot must belong to a project');
     err.status = 400;
     throw err;
   }
+  await assertProjectOwnership(projectId, userId);
   if (slug) {
     const existing = await Bot.findOne({ slug });
     if (existing) {
@@ -143,6 +156,9 @@ const removeDomain = async (botId, userId, domainId) => {
 
 const clone = async (botId, userId, { name, projectId }) => {
   const source = await getById(botId, userId);
+  if (projectId && String(projectId) !== String(source.project)) {
+    await assertProjectOwnership(projectId, userId);
+  }
   const cloned = await Bot.create({
     owner: userId,
     project: projectId || source.project,

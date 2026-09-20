@@ -28,6 +28,7 @@ router.post('/:projectId/bots/:botId/regenerate-key', projectController.regenera
 
 // Project token usage
 router.get('/:id/token-usage', async (req, res) => {
+  await projectService.getById(req.params.id, req.user._id); // ownership check (404s otherwise)
   const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
   const projectId = require('mongoose').Types.ObjectId.createFromHexString(req.params.id);
   const [total, perBot] = await Promise.all([

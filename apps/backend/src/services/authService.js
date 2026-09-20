@@ -48,7 +48,8 @@ const register = async ({ name, email, phone, password, otp }) => {
   // This prevents teams from accidentally splitting across multiple accounts.
   const domain = normalizedEmail.split('@')[1];
   if (domain && !PUBLIC_EMAIL_DOMAINS.has(domain)) {
-    const domainTaken = await User.exists({ email: { $regex: `@${domain.replace(/\./g, '\\.')}$`, $options: 'i' } });
+    const escapedDomain = domain.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); // full regex escape — the domain is attacker-typed
+    const domainTaken = await User.exists({ email: { $regex: `@${escapedDomain}$`, $options: 'i' } });
     if (domainTaken) {
       const err = new Error(
         `An account already exists for ${domain}. Ask your team admin to invite you to the existing account instead of creating a new one.`

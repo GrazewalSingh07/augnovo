@@ -187,10 +187,25 @@ async def index_document(bot_id: str, file_path: str, filename: str) -> dict:
     except Exception as e:
         logger.warning(f"Could not read indexed data for persistence: {e}")
 
+    # Full raw text so the backend can scan the DOCUMENT BODY for prompt
+    # injection before the doc goes live (capped to keep the payload sane).
+    extracted_text = ""
+    try:
+        if file_path.lower().endswith(".pdf"):
+            import pymupdf
+            with pymupdf.open(file_path) as pdf:
+                extracted_text = "\n".join(page.get_text() for page in pdf)
+        else:
+            extracted_text = Path(file_path).read_text(encoding="utf-8", errors="replace")
+        extracted_text = extracted_text[:500_000]
+    except Exception as e:
+        logger.warning(f"Could not extract raw text for scanning: {e}")
+
     return {
         "doc_id": doc_id,
         "bot_id": bot_id,
         "filename": filename,
+        "extracted_text": extracted_text,
         "page_count": page_count,
         "doc_title": doc_title,
         "status": "indexed",

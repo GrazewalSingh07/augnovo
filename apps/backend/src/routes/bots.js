@@ -44,6 +44,12 @@ router.post('/from-template/:templateId', requireQuota('bots', 1), async (req, r
   const { name, slug, projectId } = req.body;
   if (!projectId) return res.status(400).json({ message: 'A bot must belong to a project' });
 
+  // The target project must belong to the caller — otherwise a bot can be
+  // planted inside another tenant's project (and their portal)
+  const { Project } = require('@augnovo/db');
+  const ownsProject = await Project.findOne({ _id: projectId, owner: req.user._id }).select('_id').lean();
+  if (!ownsProject) return res.status(404).json({ message: 'Project not found' });
+
   const displayName = slug
     ? slug.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')
     : (name || template.name);
@@ -93,6 +99,13 @@ router.post('/:id/icon', iconUpload.single('icon'), async (req, res) => {
     if (!req.file) return res.status(400).json({ message: 'No file provided' });
     const allowed = ['image/png', 'image/jpeg', 'image/webp'];
     if (!allowed.includes(req.file.mimetype)) return res.status(400).json({ message: 'Only PNG, JPEG or WebP allowed' });
+    // Magic-byte check — the client's Content-Type is not trusted; without
+    // this, arbitrary payloads get hosted on our S3 under an image key
+    const buf = req.file.buffer;
+    const isPng = buf.length > 8 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47;
+    const isJpeg = buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+    const isWebp = buf.length > 12 && buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP';
+    if (!isPng && !isJpeg && !isWebp) return res.status(400).json({ message: 'File content is not a valid PNG, JPEG or WebP image' });
     const { Bot } = require('@augnovo/db');
     const bot = await Bot.findOne({ _id: req.params.id, owner: req.user.id });
     if (!bot) return res.status(404).json({ message: 'Bot not found' });
@@ -145,6 +158,7 @@ router.get('/:id/chat-sessions', async (req, res) => {
 
 // Bot token usage
 router.get('/:id/token-usage', async (req, res) => {
+  await botService.getById(req.params.id, req.user._id); // ownership check (404s otherwise)
   const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
   const usage = await TokenUsage.aggregate([
     { $match: { bot: require('mongoose').Types.ObjectId.createFromHexString(req.params.id), createdAt: { $gte: monthStart } } },

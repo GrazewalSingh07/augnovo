@@ -24,6 +24,11 @@ const app = express();
 
 connectDB();
 
+// Behind a reverse proxy/ALB, set TRUST_PROXY to the number of hops so
+// req.ip (and every rate limiter keyed on it) sees the real client address.
+// Off by default — enabling it without a proxy makes X-Forwarded-For spoofable.
+if (process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PROXY) || 1);
+
 // contentSecurityPolicy off — we serve raw JSON, not HTML pages, and the
 // embed script is loaded from a different origin. crossOriginResourcePolicy
 // off so the widget can fetch from chat.augnovo.com without CORP blocking.
@@ -32,25 +37,34 @@ app.use(helmet({
   crossOriginResourcePolicy: false,
 }));
 
-// Widget endpoints must accept any origin — the widget is embedded on customer websites.
-// No credentials needed; auth is via API key in the request body.
-app.use('/api/widget', cors({ origin: true, credentials: false }));
+// Widget endpoints must accept any origin — the widget is embedded on customer
+// websites and the PWA (slug.chat.augnovo.com) fetches its config/manifest
+// cross-origin. No credentials; auth is the per-bot key + origin check.
+const widgetCors = cors({ origin: true, credentials: false });
+app.use('/api/widget', widgetCors);
 
-// All other routes: restrict to known augnovo.com origins.
+// All other routes: restrict to the dashboard/admin origins with credentials.
+// /api/widget is EXCLUDED from this credentialed handler — otherwise a widget
+// response could carry a reflected origin together with Allow-Credentials.
+// The wildcard *.augnovo.com regex is gone on purpose: customer-facing chat
+// subdomains must never get credentialed CORS against the dashboard API.
 const TRUSTED_ORIGINS = new Set([
   'https://app.augnovo.com',
   'https://heimdall.augnovo.com',
 ]);
-app.use(cors({
+const dashboardCors = cors({
   origin: (origin, cb) => {
     if (!origin) return cb(null, true); // server-to-server or same-origin
     if (TRUSTED_ORIGINS.has(origin)) return cb(null, true);
-    if (/^https:\/\/[^/]+\.augnovo\.com$/.test(origin)) return cb(null, true);
     if (process.env.NODE_ENV !== 'production' && /^http:\/\/localhost/.test(origin)) return cb(null, true);
     cb(null, false);
   },
   credentials: true,
-}));
+});
+app.use((req, res, next) => {
+  if (req.path.startsWith('/api/widget')) return next();
+  return dashboardCors(req, res, next);
+});
 
 // Stripe webhook — raw body required before express.json() parses it
 app.post('/api/billing/webhook', express.raw({ type: 'application/json' }), require('./routes/billing').webhookHandler);

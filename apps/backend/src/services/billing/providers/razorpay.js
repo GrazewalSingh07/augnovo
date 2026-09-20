@@ -154,9 +154,15 @@ class RazorpayProvider extends PaymentProvider {
   }
 
   async handleWebhook(rawBody, signature) {
-    if (RAZORPAY_WEBHOOK_SECRET) {
-      const expected = crypto.createHmac('sha256', RAZORPAY_WEBHOOK_SECRET).update(rawBody).digest('hex');
-      if (expected !== signature) throw Object.assign(new Error('Invalid webhook signature'), { status: 400 });
+    // Fail CLOSED: an unset secret must reject webhooks, not accept forgeries
+    if (!RAZORPAY_WEBHOOK_SECRET) {
+      throw Object.assign(new Error('RAZORPAY_WEBHOOK_SECRET not configured — webhook rejected'), { status: 400 });
+    }
+    const expected = crypto.createHmac('sha256', RAZORPAY_WEBHOOK_SECRET).update(rawBody).digest('hex');
+    const sigBuf = Buffer.from(String(signature || ''));
+    const expBuf = Buffer.from(expected);
+    if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+      throw Object.assign(new Error('Invalid webhook signature'), { status: 400 });
     }
 
     const event = JSON.parse(rawBody);

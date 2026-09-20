@@ -35,7 +35,7 @@ const buildMatchers = ({ email, sessionId }) => {
       { 'fields.email_address': rx },
     ];
   }
-  if (sessionId) {
+  if (sessionId && typeof sessionId === 'string') {
     if (leadFilter.sessionId === undefined) leadFilter.sessionId = sessionId;
     sessionFilter.$or = [{ sessionId }, { visitorId: sessionId }];
   }

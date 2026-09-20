@@ -1,14 +1,43 @@
+import hmac
 import json
 import logging
-from fastapi import FastAPI
-from fastapi.responses import StreamingResponse
+import os
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel
+from starlette.middleware.base import BaseHTTPMiddleware
 
 from crawler import crawl_website, discover_sitemap_urls
 
 logging.basicConfig(level=logging.INFO)
 
 app = FastAPI(title="Augnovo Crawler Service")
+
+
+# The crawler is an SSRF proxy by nature — it must only accept requests from
+# the AI service, never from anything else that can reach the container.
+class BearerAuthMiddleware(BaseHTTPMiddleware):
+    def __init__(self, application):
+        super().__init__(application)
+        self.token = (os.getenv("CRAWLER_TOKEN") or os.getenv("AI_SERVICE_TOKEN") or "").strip()
+        if not self.token:
+            logging.warning(
+                "CRAWLER_TOKEN not set — crawler is unauthenticated. "
+                "Do not run this way in production."
+            )
+
+    async def dispatch(self, request: Request, call_next):
+        if not self.token or request.url.path == "/":
+            return await call_next(request)
+        header = request.headers.get("authorization", "")
+        if not header.lower().startswith("bearer "):
+            return JSONResponse({"detail": "Unauthorized"}, status_code=401)
+        if not hmac.compare_digest(header[7:].strip(), self.token):
+            return JSONResponse({"detail": "Unauthorized"}, status_code=401)
+        return await call_next(request)
+
+
+app.add_middleware(BearerAuthMiddleware)
 
 
 class CrawlRequest(BaseModel):

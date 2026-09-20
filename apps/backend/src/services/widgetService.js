@@ -163,6 +163,82 @@ const logoutChatSession = async (chatToken) => {
   }
 };
 
+// ── Widget authentication ──────────────────────────────────────────────────
+// The embed key is public (it ships in the customer's page HTML), so it is an
+// identifier, not a secret. Security properties enforced here:
+//  1. Exact match against the STORED key (constant-time) — regenerating the
+//     key in the dashboard genuinely revokes all previously issued keys.
+//  2. An Origin/Referer header must be present and belong to an allowed
+//     domain, an Augnovo-served chat page, or localhost (when enabled).
+//     Headers are forgeable outside browsers — this raises the bar; the
+//     revocable key + per-bot rate cap are the billing protection.
+
+const AUGNOVO_HOST_RE = /(^|\.)augnovo\.com$/i;
+
+const timingSafeEq = (a, b) => {
+  const A = Buffer.from(String(a || ''));
+  const B = Buffer.from(String(b || ''));
+  return A.length === B.length && A.length > 0 && crypto.timingSafeEqual(A, B);
+};
+
+const verifyWidgetAuth = async (botId, apiKey, req) => {
+  const bot = await Bot.findOne({ _id: botId, isActive: true });
+  if (!bot || !timingSafeEq(apiKey, bot.apiKey)) {
+    const err = new Error('Invalid auth key');
+    err.status = 401;
+    throw err;
+  }
+
+  const src = req?.get?.('origin') || req?.get?.('referer') || '';
+  let hostname = null;
+  try { hostname = src ? new URL(src).hostname.toLowerCase() : null; } catch {}
+  if (!hostname) {
+    const err = new Error('Request origin required');
+    err.status = 403;
+    throw err;
+  }
+  const isLocal = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(hostname);
+  const allowed = AUGNOVO_HOST_RE.test(hostname)
+    || (isLocal && bot.allowLocalhost)
+    || bot.allowedDomains?.some((d) => hostname === d.domain || hostname.endsWith('.' + d.domain));
+  if (!allowed) {
+    const err = new Error('This domain is not authorized for this chatbot');
+    err.status = 403;
+    throw err;
+  }
+
+  return bot;
+};
+
+// Per-bot chat throughput cap — the per-IP limiter is trivially distributed,
+// so this bounds total spend on a single bot regardless of source IPs.
+const BOT_CHAT_LIMIT_PER_MIN = Number(process.env.WIDGET_BOT_CHAT_LIMIT || 120);
+const _botChatWindows = new Map();
+const checkBotChatLimit = (botId) => {
+  const key = String(botId);
+  const now = Date.now();
+  let w = _botChatWindows.get(key);
+  if (!w || now >= w.resetAt) {
+    w = { count: 0, resetAt: now + 60_000 };
+    _botChatWindows.set(key, w);
+  }
+  w.count += 1;
+  if (_botChatWindows.size > 10_000) _botChatWindows.clear(); // bound memory
+  if (w.count > BOT_CHAT_LIMIT_PER_MIN) {
+    const err = new Error('This chatbot is receiving too many messages right now. Please try again in a minute.');
+    err.status = 429;
+    throw err;
+  }
+};
+
+// Session ids are client-supplied; constrain to a safe shape so they can't
+// smuggle query operators or unbounded strings into lookups.
+const SESSION_ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
+const safeSessionId = (sessionId) =>
+  (typeof sessionId === 'string' && SESSION_ID_RE.test(sessionId)) ? sessionId : uuidv4();
+
+const clip = (v, max) => (typeof v === 'string' ? v.slice(0, max) : null);
+
 // Check if user has exceeded their credit limit (includes bonus top-up credits)
 const checkTokenLimit = async (userId) => {
   // past_due is included: it keeps full entitlements during Stripe's retry
@@ -207,21 +283,33 @@ const syncDocsWithAI = async (botId, docs) => {
   }
 };
 
-const streamWidgetChat = async (botId, { question, sessionId = uuidv4(), history = [], apiKey, chatToken, visitorId, pageUrl, referrerUrl, deviceType, browser }, res) => {
+const MAX_QUESTION_LEN = 4000;
+
+const streamWidgetChat = async (botId, body, res, req) => {
+  const { question, apiKey, chatToken, browser } = body || {};
+
+  // Auth FIRST — the injection guard must not be an unauthenticated oracle
+  const bot = await verifyWidgetAuth(botId, apiKey, req);
+
+  if (typeof question !== 'string' || !question.trim()) {
+    const err = new Error('question is required');
+    err.status = 400;
+    throw err;
+  }
+  if (question.length > MAX_QUESTION_LEN) {
+    const err = new Error(`Message is too long (max ${MAX_QUESTION_LEN} characters)`);
+    err.status = 400;
+    throw err;
+  }
   guardChatMessage(question);
-  // Verify apiKey decrypts to this botId
-  const decryptedId = botKey.decrypt(apiKey);
-  if (!decryptedId || decryptedId !== botId) {
-    const err = new Error('Invalid auth key');
-    err.status = 401;
-    throw err;
-  }
-  const bot = await Bot.findOne({ _id: botId, isActive: true });
-  if (!bot) {
-    const err = new Error('Bot not found');
-    err.status = 404;
-    throw err;
-  }
+  checkBotChatLimit(botId);
+
+  // Client-supplied metadata is constrained to safe shapes/lengths
+  const sessionId = safeSessionId(body?.sessionId);
+  const visitorId = (typeof body?.visitorId === 'string' && /^[\w-]{1,64}$/.test(body.visitorId)) ? body.visitorId : null;
+  const pageUrl = clip(body?.pageUrl, 500);
+  const referrerUrl = clip(body?.referrerUrl, 500);
+  const deviceType = ['desktop', 'mobile', 'tablet'].includes(body?.deviceType) ? body.deviceType : null;
 
   // Block chats when the bot owner's subscription has lapsed.
   // past_due gets a 5-day grace window from the first failed payment (don't
@@ -253,7 +341,7 @@ const streamWidgetChat = async (botId, { question, sessionId = uuidv4(), history
     }
     let payload;
     try {
-      payload = jwt.verify(chatToken, JWT_SECRET);
+      payload = jwt.verify(chatToken, JWT_SECRET, { algorithms: ['HS256'] });
     } catch {
       const err = new Error('Invalid or expired session. Please log in again.');
       err.status = 401;
@@ -308,7 +396,11 @@ const streamWidgetChat = async (botId, { question, sessionId = uuidv4(), history
     const aiRes = await aiPost(
       '/chat',
       {
-        question, doc_ids: docIds, history,
+        // Client-supplied history is intentionally NOT forwarded — it would be
+        // an unguarded prompt channel. Conversation memory lives server-side
+        // in the AI service, keyed per session so visitors never share state.
+        question, doc_ids: docIds,
+        session_id: sessionId,
         bot_id: bot._id.toString(),
         bot_type: bot.type,
         bot_name: bot.theme?.botName || bot.name,
@@ -377,7 +469,7 @@ const streamWidgetChat = async (botId, { question, sessionId = uuidv4(), history
       if (pageUrl) sessionUpdate.$setOnInsert.pageUrl = pageUrl;
       if (referrerUrl) sessionUpdate.$setOnInsert.referrerUrl = referrerUrl;
       if (deviceType) sessionUpdate.$setOnInsert.deviceType = deviceType;
-      if (browser) sessionUpdate.$setOnInsert.browser = browser;
+      if (browser && typeof browser === 'string') sessionUpdate.$setOnInsert.browser = browser.slice(0, 100);
       if (country) sessionUpdate.$setOnInsert.country = country;
 
       await Session.findOneAndUpdate(
@@ -418,22 +510,36 @@ const streamWidgetChat = async (botId, { question, sessionId = uuidv4(), history
   }
 };
 
-const saveLead = async (botId, { sessionId, fields, apiKey }) => {
-  const decryptedId = botKey.decrypt(apiKey);
-  if (!decryptedId || decryptedId !== botId) {
-    const err = new Error('Invalid auth key');
-    err.status = 401;
+// Lead fields come from an anonymous visitor form — constrain shape and size
+// (max 20 string fields, bounded lengths) so exports, emails, and storage
+// can't be abused with arbitrary structures.
+const sanitizeLeadFields = (fields) => {
+  if (!fields || typeof fields !== 'object' || Array.isArray(fields)) return null;
+  const out = {};
+  let count = 0;
+  for (const [key, value] of Object.entries(fields)) {
+    if (count >= 20) break;
+    if (typeof key !== 'string' || !key.trim() || key.length > 50) continue;
+    if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean') continue;
+    out[key.trim()] = String(value).slice(0, 500);
+    count += 1;
+  }
+  return count > 0 ? out : null;
+};
+
+const saveLead = async (botId, { sessionId, fields, apiKey }, req) => {
+  const bot = await verifyWidgetAuth(botId, apiKey, req);
+
+  const cleanFields = sanitizeLeadFields(fields);
+  if (!cleanFields) {
+    const err = new Error('At least one valid field is required');
+    err.status = 400;
     throw err;
   }
-  const bot = await Bot.findOne({ _id: botId, isActive: true });
-  if (!bot) {
-    const err = new Error('Bot not found');
-    err.status = 404;
-    throw err;
-  }
+
   const result = await Lead.findOneAndUpdate(
-    { bot: bot._id, sessionId },
-    { fields },
+    { bot: bot._id, sessionId: safeSessionId(sessionId) },
+    { fields: cleanFields },
     { upsert: true, new: true, includeResultMetadata: true },
   );
   const lead = result.value;
@@ -600,13 +706,8 @@ const getWidgetConfigBySlug = async (slug) => {
   };
 };
 
-const submitFeedback = async (botId, { messageId, sessionId, feedback, apiKey }) => {
-  const decryptedId = botKey.decrypt(apiKey);
-  if (!decryptedId || decryptedId !== botId) {
-    const err = new Error('Invalid auth key');
-    err.status = 401;
-    throw err;
-  }
+const submitFeedback = async (botId, { messageId, sessionId, feedback, apiKey }, req) => {
+  await verifyWidgetAuth(botId, apiKey, req);
 
   if (!['thumbs_up', 'thumbs_down'].includes(feedback)) {
     const err = new Error('Invalid feedback value');
@@ -614,15 +715,22 @@ const submitFeedback = async (botId, { messageId, sessionId, feedback, apiKey })
     throw err;
   }
 
-  // Find the assistant message to update - either by ID or by session (last assistant message)
+  // Find the assistant message to update - either by ID or by session (last
+  // assistant message). Both identifiers are strictly typed so a smuggled
+  // query object ({"$ne":null}) can never widen the match.
   let msg;
   if (messageId) {
+    if (typeof messageId !== 'string' || !/^[0-9a-f]{24}$/i.test(messageId)) {
+      const err = new Error('Invalid messageId');
+      err.status = 400;
+      throw err;
+    }
     msg = await Message.findOneAndUpdate(
       { _id: messageId, bot: botId, role: 'assistant' },
       { feedback },
       { new: true },
     );
-  } else if (sessionId) {
+  } else if (sessionId && typeof sessionId === 'string' && SESSION_ID_RE.test(sessionId)) {
     msg = await Message.findOneAndUpdate(
       { bot: botId, sessionId, role: 'assistant' },
       { feedback },
@@ -638,4 +746,4 @@ const submitFeedback = async (botId, { messageId, sessionId, feedback, apiKey })
   return { success: true, feedback };
 };
 
-module.exports = { streamWidgetChat, saveLead, validateEmbed, getWidgetConfigBySlug, submitFeedback, requestMagicLink, verifyMagicLink, logoutChatSession };
+module.exports = { streamWidgetChat, saveLead, validateEmbed, getWidgetConfigBySlug, submitFeedback, requestMagicLink, verifyMagicLink, logoutChatSession, checkTokenLimit };

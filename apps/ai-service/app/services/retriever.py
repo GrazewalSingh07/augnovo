@@ -181,7 +181,8 @@ async def chat_stream(
             docs_context=docs_context,
             kb_context=kb_context,
         )
-        system_content += f"\n\n## Internal notes — additional context\n{context_text}"
+        from app.services.prompts import wrap_untrusted
+        system_content += "\n\n## Internal notes — additional context\n" + wrap_untrusted(context_text)
 
         messages = [{"role": "system", "content": system_content}]
         messages.extend(_build_history(relevant_history))

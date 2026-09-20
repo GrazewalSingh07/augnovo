@@ -397,7 +397,8 @@ router.patch('/:token/issues/:issueId', protect, async (req, res) => {
   const project = await Project.findOne({ _id: link.project, owner: req.user._id });
   if (!project) return res.status(403).json({ message: 'Access denied' });
 
-  const issue = await PortalIssue.findById(req.params.issueId);
+  // Scope to the token's project — an arbitrary global issueId must not be mutable
+  const issue = await PortalIssue.findOne({ _id: req.params.issueId, project: link.project });
   if (!issue) return res.status(404).json({ message: 'Issue not found' });
 
   if (req.body.status) {

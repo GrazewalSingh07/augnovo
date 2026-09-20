@@ -17,6 +17,8 @@ router = APIRouter()
 logger = logging.getLogger(__name__)
 
 CRAWLER_URL = os.getenv("CRAWLER_URL", "http://augnovo-crawler:80")
+_CRAWLER_TOKEN = (os.getenv("CRAWLER_TOKEN") or os.getenv("AI_SERVICE_TOKEN") or "").strip()
+CRAWLER_HEADERS = {"Authorization": f"Bearer {_CRAWLER_TOKEN}"} if _CRAWLER_TOKEN else {}
 
 
 class CrawlRequest(BaseModel):
@@ -51,7 +53,7 @@ async def crawl_site(req: CrawlRequest):
     async def stream():
         try:
             async with httpx.AsyncClient(timeout=300) as client:
-                async with client.stream("POST", f"{CRAWLER_URL}/crawl", json=req.model_dump()) as resp:
+                async with client.stream("POST", f"{CRAWLER_URL}/crawl", json=req.model_dump(), headers=CRAWLER_HEADERS) as resp:
                     async for line in resp.aiter_lines():
                         if line:
                             yield line + "\n"
@@ -68,7 +70,7 @@ async def discover_pages(req: CrawlRequest):
     """Proxy to the crawler service for sitemap discovery."""
     try:
         async with httpx.AsyncClient(timeout=30) as client:
-            resp = await client.post(f"{CRAWLER_URL}/crawl/discover", json=req.model_dump())
+            resp = await client.post(f"{CRAWLER_URL}/crawl/discover", json=req.model_dump(), headers=CRAWLER_HEADERS)
             return resp.json()
     except Exception as e:
         logger.error(f"Crawler service error: {e}")

@@ -92,7 +92,37 @@ router.post('/', async (req, res) => {
       collection_method: 'send_invoice',
       days_until_due: 7,
       metadata: { userId: userId.toString(), planId: planId.toString(), interval },
+      expand: ['latest_invoice'],
     });
+
+    // Stripe leaves send_invoice invoices in DRAFT for ~1h before finalizing
+    // and emailing (and never emails customers in test mode). Finalize + send
+    // NOW, and back it up with our own branded email carrying the pay link.
+    let hostedInvoiceUrl = null;
+    try {
+      let inv = stripeSub.latest_invoice;
+      if (inv && inv.status === 'draft') inv = await stripe.invoices.finalizeInvoice(inv.id);
+      if (inv && inv.status === 'open') inv = await stripe.invoices.sendInvoice(inv.id);
+      hostedInvoiceUrl = inv?.hosted_invoice_url || null;
+    } catch (err) {
+      console.error('[subscriptions] invoice finalize/send failed:', err.message);
+    }
+
+    try {
+      const { sendBrandedEmail, escapeHtml } = require('../utils/email');
+      await sendBrandedEmail({
+        to: user.email,
+        subject: `Your ${plan.name} plan is active — invoice for £${plan.price}`,
+        preheader: `Your ${plan.name} plan is active. Your first invoice (£${plan.price}) is ready.`,
+        heading: `Welcome to ${escapeHtml(plan.name)}`,
+        intro: `Hi ${escapeHtml(user.name || 'there')}, your ${escapeHtml(plan.name)} plan is now active. Your first invoice of <strong>£${plan.price}</strong> is due within 7 days — pay securely via the button below.`,
+        cta: hostedInvoiceUrl ? { label: 'View & pay invoice', url: hostedInvoiceUrl } : { label: 'Open billing', url: 'https://app.augnovo.com/billing' },
+        bodyHtml: `<p style="margin:0;color:#7c79a0;font-size:12px;">Each month you'll receive an invoice for the platform fee plus any usage beyond your included credits.</p>`,
+        footerNote: 'You received this email about billing on your Augnovo account.',
+      });
+    } catch (err) {
+      console.error('[subscriptions] welcome email failed:', err.message);
+    }
 
     // Upsert by Stripe id — the main backend's webhook may have already
     // created the local doc from customer.subscription.created.

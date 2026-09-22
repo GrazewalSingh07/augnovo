@@ -180,14 +180,16 @@ deploy_dashboard() {
   echo "▶ Building dashboard..."
   pnpm --filter dashboard build
 
-  # Generate portal-index.html — same bundle as index.html but with neutral
-  # branding so WhatsApp/social crawlers don't show Augnovo title/favicon on
-  # *.portal.augnovo.com links.
-  sed \
-    -e 's|<link rel="icon"[^>]*>||g' \
-    -e 's|<title>.*</title>|<title>Client Portal</title>|' \
-    -e '/<title>/a\    <meta name="robots" content="noindex, nofollow" />' \
-    apps/dashboard/dist/index.html > apps/dashboard/dist/portal-index.html
+  # Generate portal-index.html — same bundle but neutral branding so
+  # WhatsApp/social crawlers don't show Augnovo title/favicon on *.portal.augnovo.com
+  python3 -c "
+import re, sys
+html = open('apps/dashboard/dist/index.html').read()
+html = re.sub(r'<link rel=\"icon\"[^>]*>', '', html)
+html = re.sub(r'<title>.*?</title>', '<title>Client Portal</title><meta name=\"robots\" content=\"noindex, nofollow\" />', html, flags=re.DOTALL)
+open('apps/dashboard/dist/portal-index.html', 'w').write(html)
+print('portal-index.html generated')
+"
 
   echo "▶ Syncing to S3..."
   aws s3 sync apps/dashboard/dist s3://augnovo-dashboard --delete --region $REGION 2>&1 | tail -3

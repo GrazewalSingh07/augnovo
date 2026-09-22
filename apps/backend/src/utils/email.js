@@ -14,7 +14,7 @@ const LOGO_CID = 'augnovo-logo';
 // Env vars:
 //   SMTP_HOST   — e.g. smtp.hostinger.com
 //   SMTP_PORT   — 465 (SSL) or 587 (STARTTLS)
-//   SMTP_USER   — the mailbox address, e.g. noreply@augnovo.com
+//   SMTP_USER   — the mailbox address, e.g. no-reply@augnovo.com
 //   SMTP_PASS   — that mailbox's password
 //   SMTP_FROM   — optional; defaults to SMTP_USER
 let cachedTransport = null;

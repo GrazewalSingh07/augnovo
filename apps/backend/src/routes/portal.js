@@ -1,6 +1,6 @@
 const express = require('express');
 const rateLimit = require('express-rate-limit');
-const { PortalLink, Project, Bot, BotAnalyticsSnapshot, Session, Lead, PortalIssue, ClientAccount } = require('@augnovo/db');
+const { PortalLink, Project, Bot, BotAnalyticsSnapshot, Session, Lead, PortalIssue, ClientAccount, ChatSession } = require('@augnovo/db');
 const { protect } = require('../middleware/auth');
 const { clientProtect } = require('../middleware/clientAuth');
 const { requireFeature } = require('../middleware/entitlements');
@@ -135,7 +135,7 @@ async function resolvePortalToken(token, res) {
   }
 
   const bots = await Bot.find({ project: link.project, deletedAt: null, isActive: true })
-    .select('_id name description type isActive theme.botName publishedTheme.botName publishedTheme.primaryColor publishedTheme.backgroundColor publishedTheme.avatarUrl publishedTheme.welcomeMessage')
+    .select('_id name description type isActive deploymentMode theme.botName publishedTheme.botName publishedTheme.primaryColor publishedTheme.backgroundColor publishedTheme.avatarUrl publishedTheme.welcomeMessage')
     .lean();
 
   // Update last accessed timestamp (fire and forget)
@@ -185,6 +185,7 @@ router.get('/:token', async (req, res) => {
       description: b.description,
       type: b.type,
       isActive: b.isActive,
+      deploymentMode: b.deploymentMode || 'embed',
       // Published (client-facing) chat settings — safe display fields only
       settings: {
         botName: b.publishedTheme?.botName || b.theme?.botName || b.name,
@@ -437,6 +438,29 @@ router.get('/:token/bots/:botId/documents', clientProtect, async (req, res) => {
 });
 
 // ── Issues (client raises, owner manages) ────────────────────────────────────
+
+// GET /api/portal/:token/bots/:botId/app-users — PWA logged-in users for one bot
+router.get('/:token/bots/:botId/app-users', clientProtect, async (req, res) => {
+  const result = await resolvePortalToken(req.params.token, res);
+  if (!result) return;
+  if (!assertClientAccess(req, res, result)) return;
+
+  const bot = result.bots.find(b => b._id.toString() === req.params.botId);
+  if (!bot) return res.status(404).json({ message: 'Bot not found in this portal' });
+
+  const sessions = await ChatSession.find({ botId: bot._id })
+    .sort({ createdAt: -1 })
+    .limit(200)
+    .lean();
+
+  res.json(sessions.map(s => ({
+    _id: s._id,
+    email: s.email,
+    deviceLabel: s.deviceLabel,
+    expiresAt: s.expiresAt,
+    createdAt: s.createdAt,
+  })));
+});
 
 // GET /api/portal/:token/issues — list issues (owner or client)
 router.get('/:token/issues', clientProtect, async (req, res) => {

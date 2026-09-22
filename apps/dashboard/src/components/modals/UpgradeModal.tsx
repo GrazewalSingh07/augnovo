@@ -79,8 +79,8 @@ export default function UpgradeModal() {
 
         <div className="flex justify-end gap-2 pt-2">
           <Button variant="outline" onClick={() => {
+            // Only suppress feature nudges — hard quota limits should always re-prompt
             if (reason?.feature) localStorage.setItem(`upgrade-dismissed:${reason.feature}`, '1');
-            if (reason?.resource) localStorage.setItem(`upgrade-dismissed:${reason.resource}`, '1');
             closeModal();
           }}>Not now</Button>
           <Button onClick={handleUpgrade}>

@@ -61,3 +61,6 @@ export const fetchPortalBotDocuments = (token: string, botId: string) =>
 
 export const fetchPortalUsage = (token: string) =>
   portalApi.get(`/portal/${token}/usage`).then(r => r.data);
+
+export const fetchPortalBotAppUsers = (token: string, botId: string) =>
+  portalApi.get(`/portal/${token}/bots/${botId}/app-users`).then(r => r.data);

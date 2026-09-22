@@ -3,12 +3,13 @@ import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   Bot as BotIcon, MessageSquare, Users, AlertCircle, LogOut, FolderKanban,
-  ArrowLeft, BookOpen, FileText, X,
+  ArrowLeft, BookOpen, FileText, X, Smartphone,
 } from 'lucide-react';
 import { useClientAuthStore } from './store';
 import {
   fetchPortalMeta, fetchPortalAnalytics, fetchPortalUsage,
   fetchPortalBotSessions, fetchPortalBotMessages, fetchPortalBotLeads, fetchPortalBotDocuments,
+  fetchPortalBotAppUsers,
 } from './api';
 import PortalIssues from './components/PortalIssues';
 import { usePortalToken } from './host';
@@ -97,17 +98,19 @@ function TranscriptModal({ token, botId, session, onClose }: {
 
 // ── Bot detail (conversations / leads / knowledge) ───────────────────────────
 
-const BOT_TABS = [
-  { key: 'conversations', label: 'Conversations', icon: MessageSquare },
-  { key: 'leads',         label: 'Leads',         icon: Users },
-  { key: 'knowledge',     label: 'Knowledge Base', icon: BookOpen },
-];
-
 function BotDetail({ token, bot, onBack, botUsage, usage }: {
   token: string; bot: any; onBack: () => void;
   botUsage?: { credits: number; requests: number } | null;
   usage?: any;
 }) {
+  const isPwa = bot.deploymentMode === 'pwa';
+  const BOT_TABS = [
+    { key: 'conversations', label: 'Conversations', icon: MessageSquare },
+    { key: 'leads',         label: 'Leads',         icon: Users },
+    { key: 'knowledge',     label: 'Knowledge Base', icon: BookOpen },
+    ...(isPwa ? [{ key: 'app-users', label: 'App Users', icon: Smartphone }] : []),
+  ];
+
   const [tab, setTab] = useState('conversations');
   const [openSession, setOpenSession] = useState<any>(null);
   const settings = bot.settings || {};
@@ -126,6 +129,11 @@ function BotDetail({ token, bot, onBack, botUsage, usage }: {
     queryKey: ['portal-bot-docs', token, bot._id],
     queryFn: () => fetchPortalBotDocuments(token, bot._id),
     enabled: tab === 'knowledge',
+  });
+  const { data: appUsers = [] } = useQuery({
+    queryKey: ['portal-bot-app-users', token, bot._id],
+    queryFn: () => fetchPortalBotAppUsers(token, bot._id),
+    enabled: isPwa && tab === 'app-users',
   });
 
   return (
@@ -308,6 +316,37 @@ function BotDetail({ token, bot, onBack, botUsage, usage }: {
                     </span>
                   </td>
                   <td className={`${tdCell} text-dim whitespace-nowrap`}>{new Date(d.createdAt).toLocaleDateString()}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {tab === 'app-users' && (
+        <div className="bg-card border border-border rounded-xl overflow-x-auto">
+          <table className="w-full min-w-[480px]">
+            <thead className="border-b border-border">
+              <tr>
+                <th className={thCell}>Email</th>
+                <th className={thCell}>Device</th>
+                <th className={thCell}>Session Expires</th>
+                <th className={thCell}>First Login</th>
+              </tr>
+            </thead>
+            <tbody>
+              {appUsers.length === 0
+                ? <EmptyRow cols={4} message="No app users logged in yet" />
+                : appUsers.map((u: any) => (
+                <tr key={u._id} className="last:border-b-0">
+                  <td className={`${tdCell} text-white font-medium`}>{u.email}</td>
+                  <td className={`${tdCell} text-muted`}>{u.deviceLabel || '—'}</td>
+                  <td className={`${tdCell} text-dim whitespace-nowrap`}>
+                    {new Date(u.expiresAt) > new Date()
+                      ? new Date(u.expiresAt).toLocaleDateString()
+                      : <span className="text-red-400 text-xs">Expired</span>}
+                  </td>
+                  <td className={`${tdCell} text-dim whitespace-nowrap`}>{new Date(u.createdAt).toLocaleDateString()}</td>
                 </tr>
               ))}
             </tbody>

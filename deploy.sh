@@ -180,12 +180,24 @@ deploy_dashboard() {
   echo "▶ Building dashboard..."
   pnpm --filter dashboard build
 
+  # Generate portal-index.html — same bundle as index.html but with neutral
+  # branding so WhatsApp/social crawlers don't show Augnovo title/favicon on
+  # *.portal.augnovo.com links.
+  sed \
+    -e 's|<link rel="icon"[^>]*>||g' \
+    -e 's|<title>.*</title>|<title>Client Portal</title>|' \
+    -e '/<title>/a\    <meta name="robots" content="noindex, nofollow" />' \
+    apps/dashboard/dist/index.html > apps/dashboard/dist/portal-index.html
+
   echo "▶ Syncing to S3..."
   aws s3 sync apps/dashboard/dist s3://augnovo-dashboard --delete --region $REGION 2>&1 | tail -3
 
-  echo "▶ Invalidating CloudFront..."
+  echo "▶ Invalidating CloudFront (dashboard + portal)..."
   aws cloudfront create-invalidation \
     --distribution-id E2RXMYYIM8V4GK --paths "/*" \
+    --region $REGION --query 'Invalidation.Status' --output text
+  aws cloudfront create-invalidation \
+    --distribution-id E2ID4HU6C822YI --paths "/*" \
     --region $REGION --query 'Invalidation.Status' --output text
   echo "✓ Dashboard deployed"
 }

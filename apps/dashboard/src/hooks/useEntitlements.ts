@@ -58,8 +58,11 @@ export function useEntitlements() {
     // Proactive click-path check — opens the upgrade modal with a synthetic
     // PlanLimitError payload so the modal renders the right context.
     const promptUpgrade = (opts: { feature?: FeatureName; resource?: QuotaResource }): void => {
-      const key = opts.feature ? `upgrade-dismissed:${opts.feature}` : `upgrade-dismissed:${opts.resource}`;
-      if (localStorage.getItem(key) === '1') return;
+      // Hard quota limits always show — only suppress optional feature nudges
+      if (opts.feature) {
+        const key = `upgrade-dismissed:${opts.feature}`;
+        if (localStorage.getItem(key) === '1') return;
+      }
       openModal({
         code: 'PLAN_LIMIT_EXCEEDED',
         message: opts.feature

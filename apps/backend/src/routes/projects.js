@@ -1,8 +1,10 @@
 const express = require('express');
-const { TokenUsage } = require('@augnovo/db');
+const { TokenUsage, Subscription } = require('@augnovo/db');
 const { protect } = require('../middleware/auth');
 const { requireFeature, requireQuota } = require('../middleware/entitlements');
 const projectController = require('../controllers/projectController');
+const projectService = require('../services/projectService');
+const { monthlyWindowStart } = require('../utils/billingPeriod');
 
 const router = express.Router();
 router.use(protect);
@@ -29,23 +31,31 @@ router.post('/:projectId/bots/:botId/regenerate-key', projectController.regenera
 // Project token usage
 router.get('/:id/token-usage', async (req, res) => {
   await projectService.getById(req.params.id, req.user._id); // ownership check (404s otherwise)
-  const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+
+  // Billing-anchored window, same as portal usage and credit enforcement —
+  // the owner's meter and the client's portal must agree on the numbers.
+  const sub = await Subscription.findOne({
+    user: req.user._id,
+    status: { $in: ['active', 'trialing', 'past_due'] },
+  }).lean();
+  const windowStart = monthlyWindowStart(sub);
+
   const projectId = require('mongoose').Types.ObjectId.createFromHexString(req.params.id);
   const [total, perBot] = await Promise.all([
     TokenUsage.aggregate([
-      { $match: { project: projectId, createdAt: { $gte: monthStart } } },
-      { $group: { _id: null, input: { $sum: '$inputTokens' }, output: { $sum: '$outputTokens' }, total: { $sum: '$totalTokens' }, requests: { $sum: 1 } } },
+      { $match: { project: projectId, createdAt: { $gte: windowStart } } },
+      { $group: { _id: null, input: { $sum: '$inputTokens' }, output: { $sum: '$outputTokens' }, total: { $sum: '$totalTokens' }, credits: { $sum: '$credits' }, requests: { $sum: 1 } } },
     ]),
     TokenUsage.aggregate([
-      { $match: { project: projectId, createdAt: { $gte: monthStart } } },
-      { $group: { _id: '$bot', total: { $sum: '$totalTokens' }, requests: { $sum: 1 } } },
+      { $match: { project: projectId, createdAt: { $gte: windowStart } } },
+      { $group: { _id: '$bot', total: { $sum: '$totalTokens' }, credits: { $sum: '$credits' }, requests: { $sum: 1 } } },
       { $sort: { total: -1 } },
       { $lookup: { from: 'bots', localField: '_id', foreignField: '_id', as: 'bot' } },
       { $unwind: { path: '$bot', preserveNullAndEmptyArrays: true } },
-      { $project: { total: 1, requests: 1, botName: '$bot.name' } },
+      { $project: { total: 1, credits: 1, requests: 1, botName: '$bot.name' } },
     ]),
   ]);
-  res.json({ month: total[0] || { input: 0, output: 0, total: 0, requests: 0 }, perBot });
+  res.json({ windowStart, month: total[0] || { input: 0, output: 0, total: 0, credits: 0, requests: 0 }, perBot });
 });
 
 module.exports = router;

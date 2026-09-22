@@ -31,7 +31,7 @@ export default function CreditAllocationSection({ projectId, monthlyCreditLimit 
     queryKey: ['project-token-usage', projectId],
     queryFn: () => api.get(`/projects/${projectId}/token-usage`).then((r) => r.data),
   });
-  const usedCredits = Math.round((usage?.month?.total || 0) / 1000);
+  const usedCredits = usage?.month?.credits || 0;
 
   const parsed = Math.max(0, Math.floor(Number(value) || 0));
   const isDirty = parsed !== (monthlyCreditLimit || 0);

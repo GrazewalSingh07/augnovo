@@ -2,7 +2,7 @@ import { Pencil, Trash2, Share2, FolderKanban, MessageSquare, MessagesSquare, Da
 
 export const MENU_ITEMS = [
   { id: 'edit', label: 'Edit Project', icon: Pencil, danger: false },
-  { id: 'share', label: 'Share with Client', icon: Share2, danger: false },
+  { id: 'share', label: 'Share project', icon: Share2, danger: false },
   { id: 'delete', label: 'Delete Project', icon: Trash2, danger: true },
 ] as const;
 

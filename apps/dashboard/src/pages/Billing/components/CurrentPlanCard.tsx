@@ -367,9 +367,9 @@ export default function CurrentPlanCard() {
               <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted text-sm">£</span>
                 <input
-                  type="number" min={10} step={5}
+                  type="number" min={10} max={10000} step={5}
                   value={buyAmount}
-                  onChange={e => { setBuyAmount(Math.max(10, Number(e.target.value))); setCouponData(null); setCouponError(''); }}
+                  onChange={e => { setBuyAmount(Math.min(10000, Math.max(10, Number(e.target.value) || 10))); setCouponData(null); setCouponError(''); }}
                   className="w-full bg-surface border border-border rounded-xl pl-7 pr-4 py-2.5 text-white text-sm outline-none focus:border-accent/50"
                 />
               </div>

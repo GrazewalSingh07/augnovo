@@ -46,9 +46,8 @@ export default function EnterprisePlanCard() {
           </div>
 
           <div className="lg:text-right shrink-0 lg:pl-6 lg:border-l lg:border-border">
-            <p className="text-muted text-xs mb-1">Starting from</p>
-            <p className="text-white text-3xl font-bold">£499<span className="text-muted text-sm font-normal">/mo + usage</span></p>
-            <p className="text-dim text-xs mt-1 mb-4">Invoice billing · custom terms</p>
+            <p className="text-white text-2xl font-bold mb-0.5">Custom Pricing</p>
+            <p className="text-muted text-xs mb-4">Invoice billing · tailored to your usage</p>
             <button
               onClick={() => setShowModal(true)}
               className="w-full lg:w-auto px-8 py-3 rounded-full text-white font-semibold text-sm bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574] hover:opacity-90 transition-opacity"

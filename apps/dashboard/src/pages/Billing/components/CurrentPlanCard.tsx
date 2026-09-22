@@ -129,21 +129,30 @@ export default function CurrentPlanCard() {
               </div>
               <p className="text-muted text-xs">
                 {isEnterprise
-                  ? `£${plan.price}/mo platform fee incl. ${fmtCreditCount(includedCredits)} credits · overage £${ratePer1kCredits.toFixed(2)} per 1,000 credits, invoiced monthly`
+                  ? `Incl. ${fmtCreditCount(includedCredits)} credits · overage £${ratePer1kCredits.toFixed(2)} per 1,000 credits, invoiced monthly`
                   : plan.isFree ? 'Free plan' : sub.interval === 'yearly'
                   ? `£${Math.round(plan.price * 0.8)}/mo · billed £${Math.round(plan.price * 0.8 * 12)}/year`
                   : `£${plan.price} charged every month`}
               </p>
             </div>
             <div className="text-right">
-              <div className="flex items-baseline gap-1">
-                <span className="text-white text-3xl font-bold">
-                  {plan.isFree ? 'Free' : sub.interval === 'yearly' && !isEnterprise ? `£${Math.round(plan.price * 0.8)}` : `£${plan.price}`}
-                </span>
-                {!plan.isFree && <span className="text-muted text-sm">{isEnterprise ? '/mo + usage' : '/mo'}</span>}
-              </div>
-              {!plan.isFree && !isEnterprise && sub.interval === 'yearly' && (
-                <p className="text-green-400 text-xs mt-0.5">Saving 20% vs monthly</p>
+              {isEnterprise ? (
+                <div>
+                  <p className="text-white text-2xl font-bold">Custom Pricing</p>
+                  <p className="text-muted text-xs mt-0.5">Invoice billing</p>
+                </div>
+              ) : (
+                <div>
+                  <div className="flex items-baseline gap-1">
+                    <span className="text-white text-3xl font-bold">
+                      {plan.isFree ? 'Free' : sub.interval === 'yearly' ? `£${Math.round(plan.price * 0.8)}` : `£${plan.price}`}
+                    </span>
+                    {!plan.isFree && <span className="text-muted text-sm">/mo</span>}
+                  </div>
+                  {!plan.isFree && sub.interval === 'yearly' && (
+                    <p className="text-green-400 text-xs mt-0.5">Saving 20% vs monthly</p>
+                  )}
+                </div>
               )}
             </div>
           </div>
@@ -274,13 +283,13 @@ export default function CurrentPlanCard() {
                   <p className="text-white text-lg font-bold">≈ £{estNextBill.toFixed(2)}</p>
                 </div>
                 <div className="text-right text-xs text-muted">
-                  <p>£{plan.price} platform fee</p>
+                  <p>Platform fee (custom)</p>
                   <p>+ ≈ £{projectedUsageCost.toFixed(2)} projected usage</p>
                 </div>
               </div>
               <p className="text-dim text-[11px]">
                 Projection based on your current rate of consumption ({fmtCreditCount(Math.round(tokensUsed / daysElapsed))} credits/day).
-                Your £{plan.price}/mo platform fee includes {fmtCreditCount(includedCredits)} credits; only usage above that is billed, at £{ratePer1kCredits.toFixed(2)} per 1,000 credits.
+                Your plan includes {fmtCreditCount(includedCredits)} credits; only usage above that is billed, at £{ratePer1kCredits.toFixed(2)} per 1,000 credits.
               </p>
             </div>
           )}

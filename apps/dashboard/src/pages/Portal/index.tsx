@@ -158,8 +158,8 @@ function BotDetail({ token, bot, onBack, botUsage, usage }: {
       </div>
 
       {/* Chatbot settings + consumption at a glance */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6">
-        <div className="bg-card border border-border rounded-xl p-4">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 md:gap-4 mb-6 md:mb-8">
+        <div className="bg-card border border-border rounded-xl p-4 md:p-5">
           <p className="text-muted text-[10px] uppercase tracking-wider mb-3">Chatbot settings</p>
           <div className="space-y-2.5 text-sm">
             <div className="flex items-center justify-between">
@@ -192,7 +192,7 @@ function BotDetail({ token, bot, onBack, botUsage, usage }: {
             )}
           </div>
         </div>
-        <div className="bg-card border border-border rounded-xl p-4">
+        <div className="bg-card border border-border rounded-xl p-4 md:p-5">
           <p className="text-muted text-[10px] uppercase tracking-wider mb-3">AI credits · this month</p>
           <p className="text-white text-2xl font-bold">{fmtCredits(botUsage?.credits || 0)}</p>
           <p className="text-muted text-xs mt-0.5">used by this bot ({botUsage?.requests || 0} requests)</p>
@@ -465,12 +465,17 @@ export default function PortalDashboard() {
         </header>
 
         <main className="flex-1 overflow-y-auto bg-main-bg">
-          <div className="px-4 md:px-7 py-5 md:py-6 max-w-5xl">
+          <div className="px-4 md:px-8 py-6 md:py-8 max-w-6xl mx-auto w-full">
 
             {/* Project view: overview + bots grid */}
             {nav === 'project' && !selectedBot && (
               <div>
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
+                <div className="mb-6">
+                  <h1 className="text-white text-xl font-bold">Project overview</h1>
+                  <p className="text-muted text-sm mt-0.5">Activity and consumption across {project?.name || 'your project'}</p>
+                </div>
+
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4 mb-4 md:mb-5">
                   <StatCard label="Total Sessions" value={analytics?.totals?.sessions ?? '—'} />
                   <StatCard label="Total Messages" value={analytics?.totals?.requests ?? '—'} />
                   <StatCard label="Leads Captured" value={analytics?.totals?.leads ?? '—'} />
@@ -478,10 +483,10 @@ export default function PortalDashboard() {
                 </div>
 
                 {/* AI credit consumption — percentage of the monthly allowance */}
-                <div className="bg-card border border-border rounded-xl p-5 mb-8">
-                  <div className="flex items-center justify-between mb-1">
+                <div className="bg-card border border-border rounded-xl p-5 md:p-6 mb-8 md:mb-10">
+                  <div className="flex items-center justify-between gap-4 mb-1">
                     <p className="text-muted text-xs font-medium uppercase tracking-wider">AI credits consumed this month</p>
-                    <p className="text-white text-sm font-semibold">
+                    <p className="text-white text-sm font-semibold shrink-0">
                       {usage?.percentUsed != null
                         ? `${usage.percentUsed}%`
                         : usage ? `${fmtCredits(usage.creditsUsed || 0)} credits` : '—'}
@@ -489,13 +494,13 @@ export default function PortalDashboard() {
                   </div>
                   {usage?.percentUsed != null ? (
                     <>
-                      <div className="mt-2 h-2 rounded-full bg-border overflow-hidden">
+                      <div className="mt-3 h-2 rounded-full bg-border overflow-hidden">
                         <div
                           className={`h-full rounded-full ${usage.percentUsed >= 90 ? 'bg-red-400' : usage.percentUsed >= 70 ? 'bg-yellow-400' : 'bg-accent'}`}
                           style={{ width: `${Math.max(usage.percentUsed, 2)}%` }}
                         />
                       </div>
-                      <p className="text-dim text-[11px] mt-1.5">
+                      <p className="text-dim text-[11px] mt-2">
                         {fmtCredits(usage.creditsUsed || 0)} of {fmtCredits(usage.creditsLimit || 0)} credits allocated to this project
                       </p>
                     </>
@@ -504,17 +509,25 @@ export default function PortalDashboard() {
                   )}
                 </div>
 
-                <h2 className="text-white font-semibold mb-4">Bots</h2>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div className="flex items-center gap-2.5 mb-4">
+                  <h2 className="text-white font-semibold">Bots</h2>
+                  {bots.length > 0 && (
+                    <span className="text-muted text-xs bg-card border border-border rounded-full px-2 py-0.5">{bots.length}</span>
+                  )}
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 md:gap-4">
                   {bots.length === 0 ? (
-                    <p className="text-muted text-sm">No bots yet.</p>
+                    <div className="col-span-full bg-card border border-border border-dashed rounded-xl py-12 text-center">
+                      <BotIcon size={22} className="text-muted mx-auto mb-2" />
+                      <p className="text-muted text-sm">No bots in this project yet.</p>
+                    </div>
                   ) : bots.map((b: any) => {
                     const a = analyticsByBot[b._id];
                     return (
                       <button
                         key={b._id}
                         onClick={() => setSelectedBot(b)}
-                        className="bg-card border border-border hover:border-accent/40 rounded-xl p-4 text-left transition-colors group"
+                        className="bg-card border border-border hover:border-accent/40 rounded-xl p-4 md:p-5 text-left transition-colors group"
                       >
                         <div className="flex items-center gap-3">
                           <div className="w-9 h-9 rounded-lg bg-accent/10 border border-accent/20 flex items-center justify-center shrink-0">
@@ -531,10 +544,10 @@ export default function PortalDashboard() {
                           </span>
                         </div>
                         {a && (
-                          <div className="flex gap-4 mt-3 pt-3 border-t border-border-soft text-xs text-muted">
-                            <span>{a.sessions} sessions</span>
-                            <span>{a.requests} messages</span>
-                            <span>{a.leads} leads</span>
+                          <div className="flex gap-4 mt-4 pt-3.5 border-t border-border-soft text-xs text-muted">
+                            <span><span className="text-white font-medium">{a.sessions}</span> sessions</span>
+                            <span><span className="text-white font-medium">{a.requests}</span> messages</span>
+                            <span><span className="text-white font-medium">{a.leads}</span> leads</span>
                           </div>
                         )}
                       </button>

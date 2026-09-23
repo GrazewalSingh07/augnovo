@@ -91,18 +91,50 @@ const deleteTenant = async (tenantId) => {
   await client.send(new DeleteDistributionTenantCommand({ Id: tenantId, IfMatch: current.ETag }));
 };
 
+// Returns true only when CloudFront reports the tenant domain as "active" —
+// the one signal that means viewers actually get a TLS handshake.
+//
+// A managed cert being "issued" is NOT enough on its own: CloudFront issues
+// the cert but never attaches it to the tenant, so the domain stays
+// "inactive" (TLS handshake failure / 403 "Bad request") indefinitely. The
+// console's final "Submit" step attaches it; the API equivalent is an
+// UpdateDistributionTenant with Customizations.Certificate.Arn set to the
+// issued cert — which flips the domain to "active" immediately. We do that
+// here so "Check status" completes the setup end-to-end.
 const tenantIsServing = async (tenantId, domain) => {
   const client = getCfClient();
   if (!client || !tenantId) return null; // unknown — fall back to DNS check
-  const { GetManagedCertificateDetailsCommand } = require('@aws-sdk/client-cloudfront');
+  const {
+    GetDistributionTenantCommand,
+    GetManagedCertificateDetailsCommand,
+    UpdateDistributionTenantCommand,
+  } = require('@aws-sdk/client-cloudfront');
   try {
-    const res = await client.send(new GetManagedCertificateDetailsCommand({ Identifier: tenantId }));
+    const { DistributionTenant: tenant, ETag } = await client.send(new GetDistributionTenantCommand({ Identifier: tenantId }));
+    const domainEntry = (tenant?.Domains || []).find((d) => d.Domain === domain) || tenant?.Domains?.[0];
+    if (String(domainEntry?.Status || '').toLowerCase() === 'active') return true;
+
+    const cert = await client.send(new GetManagedCertificateDetailsCommand({ Identifier: tenantId }));
+    const details = cert.ManagedCertificateDetails || {};
     // The live API returns CertificateStatus 'issued' (lowercase), despite
-    // docs suggesting upper case — compare case-insensitively or "Check
-    // status" can never flip a domain to active.
-    return String(res.ManagedCertificateDetails?.CertificateStatus || '').toLowerCase() === 'issued';
+    // docs suggesting upper case — compare case-insensitively.
+    const issued = String(details.CertificateStatus || '').toLowerCase() === 'issued';
+    const alreadyAttached = tenant?.Customizations?.Certificate?.Arn === details.CertificateArn;
+    if (!issued || !details.CertificateArn || alreadyAttached) return false;
+    // Skip while a previous update is still rolling out (IfMatch would fail anyway)
+    if (tenant?.Status !== 'Deployed') return false;
+
+    const res = await client.send(new UpdateDistributionTenantCommand({
+      Id: tenantId,
+      IfMatch: ETag,
+      Domains: [{ Domain: domain }],
+      Customizations: { ...(tenant.Customizations || {}), Certificate: { Arn: details.CertificateArn } },
+    }));
+    const after = (res.DistributionTenant?.Domains || []).find((d) => d.Domain === domain);
+    console.log(`[portal-domain] attached cert to tenant ${tenantId} for ${domain}; domain status now ${after?.Status}`);
+    return String(after?.Status || '').toLowerCase() === 'active';
   } catch (e) {
-    console.error(`[portal-domain] cert status check failed for ${domain}:`, e.message);
+    console.error(`[portal-domain] tenant status check failed for ${domain}:`, e.message);
     return null;
   }
 };

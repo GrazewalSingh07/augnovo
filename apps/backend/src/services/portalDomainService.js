@@ -97,7 +97,10 @@ const tenantIsServing = async (tenantId, domain) => {
   const { GetManagedCertificateDetailsCommand } = require('@aws-sdk/client-cloudfront');
   try {
     const res = await client.send(new GetManagedCertificateDetailsCommand({ Identifier: tenantId }));
-    return res.ManagedCertificateDetails?.CertificateStatus === 'ISSUED';
+    // The live API returns CertificateStatus 'issued' (lowercase), despite
+    // docs suggesting upper case — compare case-insensitively or "Check
+    // status" can never flip a domain to active.
+    return String(res.ManagedCertificateDetails?.CertificateStatus || '').toLowerCase() === 'issued';
   } catch (e) {
     console.error(`[portal-domain] cert status check failed for ${domain}:`, e.message);
     return null;

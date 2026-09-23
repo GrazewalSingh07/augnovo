@@ -9,6 +9,8 @@ services:
     environment:
       - PORT=4000
       - AI_SERVICE_URL=http://augnovo-ai-service:80
+      - PORTAL_CF_DISTRIBUTION_ID=E214B0PFMNQMJT
+      - PORTAL_CNAME_TARGET=d1sawhq2wxf07j.cloudfront.net
     depends_on:
       - ai-service
     restart: unless-stopped

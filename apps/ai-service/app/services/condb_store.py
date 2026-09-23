@@ -4,6 +4,7 @@ Provides optimized LLM-driven tree retrieval with KV-cache reuse.
 """
 import json
 import logging
+import threading
 from pathlib import Path
 
 from app.config import INDEXING_MODEL, OPENROUTER_API_KEY, WORKSPACE_ROOT
@@ -11,6 +12,25 @@ from app.config import INDEXING_MODEL, OPENROUTER_API_KEY, WORKSPACE_ROOT
 logger = logging.getLogger(__name__)
 
 _dbs: dict = {}
+
+# condb_mapping.json is updated read-modify-write; without a lock two
+# concurrent store/delete calls can drop each other's entries.
+_mapping_lock = threading.Lock()
+
+
+def _mapping_path(bot_id: str) -> Path:
+    return WORKSPACE_ROOT / bot_id / "condb_mapping.json"
+
+
+def _read_mapping(bot_id: str) -> dict:
+    path = _mapping_path(bot_id)
+    if not path.exists():
+        return {}
+    try:
+        return json.loads(path.read_text())
+    except (json.JSONDecodeError, OSError) as e:
+        logger.warning(f"Corrupt condb mapping for {bot_id}: {e}")
+        return {}
 
 
 def _get_db(bot_id: str):
@@ -47,12 +67,10 @@ def store_tree(bot_id: str, doc_id: str, tree_dict: dict) -> str:
     try:
         tree_id = db.store(tree_dict, format="pageindex")
         # Save mapping doc_id -> tree_id
-        mapping_path = WORKSPACE_ROOT / bot_id / "condb_mapping.json"
-        mapping = {}
-        if mapping_path.exists():
-            mapping = json.loads(mapping_path.read_text())
-        mapping[doc_id] = tree_id
-        mapping_path.write_text(json.dumps(mapping))
+        with _mapping_lock:
+            mapping = _read_mapping(bot_id)
+            mapping[doc_id] = tree_id
+            _mapping_path(bot_id).write_text(json.dumps(mapping))
         logger.info(f"Stored tree {tree_id} in ConDB for doc {doc_id}")
         return tree_id
     except Exception as e:
@@ -70,11 +88,8 @@ def query_tree(bot_id: str, doc_id: str, question: str) -> list:
         return []
 
     # Look up ConDB tree_id from mapping
-    mapping_path = WORKSPACE_ROOT / bot_id / "condb_mapping.json"
-    if not mapping_path.exists():
-        return []
-
-    mapping = json.loads(mapping_path.read_text())
+    with _mapping_lock:
+        mapping = _read_mapping(bot_id)
     tree_id = mapping.get(doc_id)
     if not tree_id:
         return []
@@ -93,15 +108,13 @@ def delete_tree(bot_id: str, doc_id: str):
     if db is None:
         return
 
-    mapping_path = WORKSPACE_ROOT / bot_id / "condb_mapping.json"
-    if not mapping_path.exists():
-        return
-
-    mapping = json.loads(mapping_path.read_text())
-    tree_id = mapping.pop(doc_id, None)
+    with _mapping_lock:
+        mapping = _read_mapping(bot_id)
+        tree_id = mapping.pop(doc_id, None)
+        if tree_id:
+            _mapping_path(bot_id).write_text(json.dumps(mapping))
     if tree_id:
         try:
             db.delete_tree(tree_id)
         except Exception:
             pass
-        mapping_path.write_text(json.dumps(mapping))

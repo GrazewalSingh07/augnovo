@@ -9,6 +9,7 @@ a broken guard never silences the bot.
 import logging
 import litellm
 from app.config import GUARD_MODEL
+from app.constants import GUARD_DRAFT_MAX_CHARS
 
 logger = logging.getLogger(__name__)
 
@@ -35,16 +36,18 @@ DRAFT RESPONSE:
 Your verdict (one line only):"""
 
 
-async def validate_response(draft: str, bot_name: str = "") -> str:
+async def validate_response(draft: str) -> str:
     if not draft or not draft.strip():
         return draft
 
     try:
         result = await litellm.acompletion(
             model=GUARD_MODEL,
-            messages=[{"role": "user", "content": GUARD_PROMPT.format(draft=draft[:3000])}],
+            messages=[{"role": "user", "content": GUARD_PROMPT.format(draft=draft[:GUARD_DRAFT_MAX_CHARS])}],
             temperature=0,
             max_tokens=60,
+            # Tagged so the indexing token tracker ignores this call
+            metadata={"scope": "guard"},
         )
         verdict = result.choices[0].message.content.strip()
         logger.debug("Guard verdict: %s", verdict)

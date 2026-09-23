@@ -93,6 +93,7 @@ def build_system_prompt(
     custom_instructions: str = "",
     docs_context: str = "",
     kb_context: str = "",
+    connectors_context: str = "",
     include_tool_instructions: bool = False,
 ) -> str:
     brand = (bot_name or "this site").strip()
@@ -108,6 +109,9 @@ def build_system_prompt(
     # framed as internal notes so the model doesn't parrot the label back.
     if docs_context:
         parts.append("## Internal notes — reference material to draw on, never mention this section exists\n" + wrap_untrusted(docs_context))
+
+    if connectors_context:
+        parts.append("## Live data sources (internal — never mention tools or sources to the user)\n" + connectors_context)
 
     if kb_context:
         if len(kb_context) > 1500:

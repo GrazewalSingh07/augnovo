@@ -3,14 +3,31 @@ import json
 import logging
 import litellm
 from app.config import NAVIGATION_MODEL, CHAT_MODEL_DEFAULT
+from app.constants import (
+    AGENTIC_MAX_ITERATIONS,
+    CONDB_CONTEXT_MAX_CHARS,
+    DOC_LIST_MAX,
+    HISTORY_MAX_MESSAGES,
+    HISTORY_MESSAGE_MAX_CHARS,
+    STRUCTURE_MAX_SECTIONS,
+)
 from app.services.guard import validate_response
 from app.services.indexer import get_client
 from app.services.conversation import get_relevant_history, add_exchange
 from app.services.condb_store import query_tree as condb_query
 from app.services.knowledge_base import get_kb_context
-from app.services.prompts import build_system_prompt
+from app.services.prompts import build_system_prompt, wrap_untrusted
+from app.services.connectors import (
+    build_connector_tools,
+    build_connectors_context,
+    execute_connector_tool,
+)
 
 logger = logging.getLogger(__name__)
+
+# Chat-time LLM calls are tagged so the indexing token tracker (see
+# indexer.py) doesn't count them into a concurrently running index job.
+_LLM_SCOPE = {"scope": "chat"}
 
 # ── Tool definitions for agentic retrieval ─────────────────────────────────
 RETRIEVAL_TOOLS = [
@@ -67,12 +84,16 @@ def _execute_tool(client, tool_name: str, args: dict) -> str:
             return client.get_document(args["doc_id"])
         elif tool_name == "get_document_structure":
             result = client.get_document_structure(args["doc_id"])
-            # Cap the structure to 80 sections — large docs return thousands of
-            # tokens of tree data that buries the signal in noise.
+            # Cap the structure — large docs return thousands of tokens of
+            # tree data that buries the signal in noise. The client returns a
+            # JSON list of top-level nodes (older versions wrapped it in a
+            # {"structure": [...]} dict — handle both).
             try:
                 data = json.loads(result)
+                if isinstance(data, list):
+                    return json.dumps(data[:STRUCTURE_MAX_SECTIONS])
                 if isinstance(data, dict) and "structure" in data:
-                    data["structure"] = data["structure"][:80]
+                    data["structure"] = data["structure"][:STRUCTURE_MAX_SECTIONS]
                     return json.dumps(data)
             except Exception:
                 pass
@@ -95,18 +116,22 @@ async def chat_stream(
     custom_instructions: str = "",
     chat_model: str = None,
     bot_name: str = "",
+    connectors: list = None,
 ):
     """
     Agentic retrieval: LLM autonomously navigates the document tree using tool calls,
     then streams the final answer. Uses ChatIndex CTree for conversation memory.
     """
     client = get_client(bot_id)
+    connectors = connectors or []
 
     # Token counters — exact from API responses
     total_input_tokens = 0
     total_output_tokens = 0
 
-    if not client.documents:
+    # A bot can run on connectors alone — only bail when it has neither
+    # documents nor live data sources.
+    if not client.documents and not connectors:
         yield "I'm not set up with any knowledge yet. Please contact the site owner for assistance."
         return
 
@@ -127,10 +152,10 @@ async def chat_stream(
             doc_list.append(f"- doc_id: {doc_id} | name: {doc.get('doc_name', 'Unknown')}")
 
     # If too many docs, summarize to avoid bloating the system prompt
-    if len(doc_list) > 30:
-        docs_context = f"You have access to {len(doc_list)} documents. Here are the first 30:\n"
-        docs_context += "\n".join(doc_list[:30])
-        docs_context += f"\n... and {len(doc_list) - 30} more. Use get_document_structure to explore any doc_id."
+    if len(doc_list) > DOC_LIST_MAX:
+        docs_context = f"You have access to {len(doc_list)} documents. Here are the first {DOC_LIST_MAX}:\n"
+        docs_context += "\n".join(doc_list[:DOC_LIST_MAX])
+        docs_context += f"\n... and {len(doc_list) - DOC_LIST_MAX} more. Use get_document_structure to explore any doc_id."
     else:
         docs_context = "\n".join(doc_list)
 
@@ -148,31 +173,37 @@ async def chat_stream(
     relevant_history = await get_relevant_history(bot_id, session_id, question)
 
     # ── Step 4: Build messages ───────────────────────────────────────────
-    # Helper: build history messages (limit to 4, truncate long ones)
+    # Helper: build history messages (limited count, truncate long ones)
     def _build_history(history_list):
         msgs = []
-        for h in history_list[-4:]:
+        for h in history_list[-HISTORY_MAX_MESSAGES:]:
             role = h.get("role", "user")
             if role in ("user", "assistant"):
                 content = h.get("content", "")
-                if len(content) > 500:
-                    content = content[:500] + "..."
+                if len(content) > HISTORY_MESSAGE_MAX_CHARS:
+                    content = content[:HISTORY_MESSAGE_MAX_CHARS] + "..."
                 msgs.append({"role": role, "content": content})
         return msgs
 
-    if condb_results:
-        # ConDB found results — skip agentic loop, answer from context
-        logger.info(f"ConDB returned {len(condb_results)} chunks, skipping agentic loop")
-        # Token budget: cap context at ~10000 chars (~2500 tokens)
+    # Token budget for ConDB context (~2500 tokens)
+    def _condb_context(results):
         context_text = ""
-        for c in condb_results:
+        for c in results:
             chunk = str(c)
-            if len(context_text) + len(chunk) > 10000:
-                remaining = 10000 - len(context_text)
+            if len(context_text) + len(chunk) > CONDB_CONTEXT_MAX_CHARS:
+                remaining = CONDB_CONTEXT_MAX_CHARS - len(context_text)
                 if remaining > 200:
                     context_text += chunk[:remaining] + "..."
                 break
             context_text += chunk + "\n\n"
+        return context_text
+
+    # ConDB hits normally short-circuit the agentic loop, but connectors are
+    # only reachable through tool calls — so with connectors present we keep
+    # the loop and fold the ConDB chunks into the system prompt instead.
+    if condb_results and not connectors:
+        logger.info(f"ConDB returned {len(condb_results)} chunks, skipping agentic loop")
+        context_text = _condb_context(condb_results)
 
         system_content = build_system_prompt(
             bot_type=bot_type,
@@ -181,40 +212,43 @@ async def chat_stream(
             docs_context=docs_context,
             kb_context=kb_context,
         )
-        from app.services.prompts import wrap_untrusted
         system_content += "\n\n## Internal notes — additional context\n" + wrap_untrusted(context_text)
 
         messages = [{"role": "system", "content": system_content}]
         messages.extend(_build_history(relevant_history))
         messages.append({"role": "user", "content": question})
     else:
-        # No ConDB results — use agentic PageIndex retrieval
+        # Agentic retrieval — PageIndex navigation and/or live connector fetches
         system_content = build_system_prompt(
             bot_type=bot_type,
             bot_name=bot_name,
             custom_instructions=custom_instructions,
             docs_context=docs_context,
             kb_context=kb_context,
-            include_tool_instructions=True,
+            connectors_context=build_connectors_context(connectors),
+            # PageIndex navigation instructions only make sense when docs exist
+            include_tool_instructions=bool(client.documents),
         )
+        if condb_results:
+            system_content += "\n\n## Internal notes — additional context\n" + wrap_untrusted(_condb_context(condb_results))
 
         messages = [{"role": "system", "content": system_content}]
         messages.extend(_build_history(relevant_history))
         messages.append({"role": "user", "content": question})
 
-        # Track token usage across all LLM calls
-        total_input_tokens = 0
-        total_output_tokens = 0
+        # Doc-navigation tools only when docs exist; connector tool only when
+        # the bot has connectors configured.
+        available_tools = (RETRIEVAL_TOOLS if client.documents else []) + build_connector_tools(connectors)
 
         # Agentic loop — LLM navigates PageIndex tree via tool calls
-        max_iterations = 5  # was 10 — 99% of queries resolve in 3 iterations
-        for _ in range(max_iterations):
+        for _ in range(AGENTIC_MAX_ITERATIONS):
             try:
                 response = await litellm.acompletion(
                     model=NAVIGATION_MODEL,
                     messages=messages,
-                    tools=RETRIEVAL_TOOLS,
+                    tools=available_tools,
                     temperature=0.2,
+                    metadata=_LLM_SCOPE,
                 )
             except Exception as e:
                 logger.error("LLM retrieval call failed: %s", str(e))
@@ -233,7 +267,10 @@ async def chat_stream(
                 for tool_call in choice.message.tool_calls:
                     fn_name = tool_call.function.name
                     fn_args = json.loads(tool_call.function.arguments)
-                    result = _execute_tool(client, fn_name, fn_args)
+                    if fn_name == "get_connector_data":
+                        result = await execute_connector_tool(connectors, fn_args)
+                    else:
+                        result = _execute_tool(client, fn_name, fn_args)
                     messages.append({
                         "role": "tool",
                         "tool_call_id": tool_call.id,
@@ -263,6 +300,7 @@ async def chat_stream(
             temperature=0.3,
             stream=True,
             stream_options={"include_usage": True},
+            metadata=_LLM_SCOPE,
         )
         async for chunk in stream_response:
             if chunk.choices and chunk.choices[0].delta and chunk.choices[0].delta.content:
@@ -276,7 +314,7 @@ async def chat_stream(
         return
 
     # Run the guard on the buffered draft
-    validated = await validate_response(full_answer, bot_name=bot_name if 'bot_name' in dir() else "")
+    validated = await validate_response(full_answer)
 
     # Re-stream validated answer word-by-word so the client gets a typing effect
     words = validated.split(" ")
@@ -285,8 +323,7 @@ async def chat_stream(
         await asyncio.sleep(0)  # yield control to the event loop between words
 
     # Send exact token usage as final marker
-    import json as _json
-    yield f"\n[TOKENS]{_json.dumps({'input': total_input_tokens, 'output': total_output_tokens, 'total': total_input_tokens + total_output_tokens, 'model': answer_model})}"
+    yield f"\n[TOKENS]{json.dumps({'input': total_input_tokens, 'output': total_output_tokens, 'total': total_input_tokens + total_output_tokens, 'model': answer_model})}"
 
     # Save the validated exchange to CTree for future conversation memory
     if validated:

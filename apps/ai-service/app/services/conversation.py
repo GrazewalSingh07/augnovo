@@ -5,15 +5,19 @@ Each bot+session pair gets its own CTree that grows over time.
 import json
 import logging
 from pathlib import Path
-from typing import List, Dict, Optional
+from typing import List, Dict
 
 from app.config import INDEXING_MODEL, WORKSPACE_ROOT
-from ctree import CTree, TopicNode, MessageNode
+from app.constants import CTREE_MAX_HISTORY_MESSAGES, CTREE_MAX_NAV_TURNS
+from ctree import CTree
 from retrieval.llm_tools import ChatIndexTools
 
 import litellm
 
 logger = logging.getLogger(__name__)
+
+# Tagged so the indexing token tracker (see indexer.py) ignores these calls.
+_LLM_SCOPE = {"scope": "chat"}
 
 _trees: Dict[str, CTree] = {}
 
@@ -66,7 +70,9 @@ def add_exchange(bot_id: str, session_id: str, user_msg: str, assistant_msg: str
         tree.conversation.extend(messages)
 
 
-async def get_relevant_history(bot_id: str, session_id: str, question: str, max_messages: int = 6) -> List[Dict]:
+async def get_relevant_history(
+    bot_id: str, session_id: str, question: str, max_messages: int = CTREE_MAX_HISTORY_MESSAGES
+) -> List[Dict]:
     """
     Retrieve relevant conversation history using CTree agentic navigation.
     Falls back to recent messages if tree is small or retrieval fails.
@@ -133,13 +139,14 @@ Start by viewing the root node, drill into relevant topics, then retrieve messag
     ]
 
     retrieved_messages = []
-    for _ in range(4):  # max 4 navigation turns — 8 was overkill for history lookup
+    for _ in range(CTREE_MAX_NAV_TURNS):
         try:
             response = await litellm.acompletion(
                 model=INDEXING_MODEL,
                 messages=messages,
                 tools=litellm_tools,
                 temperature=0,
+                metadata=_LLM_SCOPE,
             )
         except Exception as e:
             logger.warning(f"CTree retrieval LLM error: {e}")

@@ -12,11 +12,12 @@ where the backend and AI service run on the same machine.
 
 import hmac
 import logging
-import os
 
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse
+
+from app.config import AI_SERVICE_TOKEN
 
 log = logging.getLogger(__name__)
 
@@ -28,7 +29,7 @@ PUBLIC_PATHS = {"/", "/health"}
 class BearerAuthMiddleware(BaseHTTPMiddleware):
     def __init__(self, app):
         super().__init__(app)
-        self.token = os.getenv("AI_SERVICE_TOKEN", "").strip()
+        self.token = AI_SERVICE_TOKEN
         if not self.token:
             log.warning(
                 "AI_SERVICE_TOKEN not set — service is unauthenticated. "

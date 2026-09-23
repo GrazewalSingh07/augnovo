@@ -30,6 +30,22 @@ GUARD_MODEL = os.getenv("GUARD_MODEL", "openrouter/google/gemini-2.5-flash")
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "")
 WORKSPACE_ROOT = Path(os.getenv("WORKSPACE_ROOT", "./workspaces"))
 
+# Shared secret checked by BearerAuthMiddleware on every non-health request.
+# Empty in local dev = no auth. MUST be set in production.
+AI_SERVICE_TOKEN = os.getenv("AI_SERVICE_TOKEN", "").strip()
+
+# Crawler sidecar service (Playwright/httpx). Falls back to the shared service
+# token when no dedicated crawler token is configured.
+CRAWLER_URL = os.getenv("CRAWLER_URL", "http://augnovo-crawler:80")
+CRAWLER_TOKEN = (os.getenv("CRAWLER_TOKEN") or os.getenv("AI_SERVICE_TOKEN") or "").strip()
+
+# Google Sheets connectors — same credentials as the backend, first match wins:
+# inline service-account JSON, a key file path, or a plain API key (the last
+# only reads link-shared sheets).
+GOOGLE_SERVICE_ACCOUNT_JSON = os.getenv("GOOGLE_SERVICE_ACCOUNT_JSON", "")
+GOOGLE_APPLICATION_CREDENTIALS = os.getenv("GOOGLE_APPLICATION_CREDENTIALS", "")
+GOOGLE_SHEETS_API_KEY = os.getenv("GOOGLE_SHEETS_API_KEY", "")
+
 os.environ["OPENROUTER_API_KEY"] = OPENROUTER_API_KEY
 # Route litellm's "unknown provider" calls through OpenRouter's OpenAI-compatible
 # endpoint. pageindex_lib and condb_lib strip the "openrouter/" prefix before

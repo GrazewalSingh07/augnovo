@@ -1,5 +1,4 @@
 from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
 
 # Import config first to set up sys.path and env vars
 import app.config  # noqa: F401
@@ -11,17 +10,11 @@ from app.routes.crawl_route import router as crawl_router
 
 app = FastAPI(title="Augnovo AI Service")
 
-# Bearer-token gate BEFORE CORS so unauthenticated requests never reach the
-# routes at all. `/health` and `/` are bypassed inside the middleware for ALB
-# health checks and uptime monitors.
+# Bearer-token gate — unauthenticated requests never reach the routes.
+# `/health` and `/` are bypassed inside the middleware for ALB health checks
+# and uptime monitors. No CORS middleware on purpose: this service is
+# server-to-server only (the backend proxies for browsers).
 app.add_middleware(BearerAuthMiddleware)
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
 
 app.include_router(index_router)
 app.include_router(chat_router)

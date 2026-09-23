@@ -4,12 +4,30 @@ import json
 import logging
 import shutil
 from pathlib import Path
-from app.config import INDEXING_MODEL, NAVIGATION_MODEL, WORKSPACE_ROOT
 
+import litellm
 from pageindex import PageIndexClient
+
+from app.config import INDEXING_MODEL, NAVIGATION_MODEL, WORKSPACE_ROOT
+from app.constants import (
+    EXTRACTED_TEXT_MAX_CHARS,
+    KB_PREVIEW_INPUT_MAX_CHARS,
+    LONG_DOC_PAGE_THRESHOLD,
+    MIN_CHARS_PER_PAGE,
+    VISION_PAGE_MAX_TOKENS,
+)
+from app.services.condb_store import delete_tree, query_tree, store_tree
+from app.services.knowledge_base import compile_document
+from app.services.site_assembler import PageInput, build_site_markdown
+from app.utils import safe_slug
 
 logger = logging.getLogger(__name__)
 _clients = {}
+
+# Serializes the token-tracked indexing window. PageIndex makes its LLM calls
+# internally, so per-call attribution is impossible — without this lock two
+# concurrent index jobs would count each other's tokens.
+_index_lock = asyncio.Lock()
 
 
 def get_client(bot_id: str) -> PageIndexClient:
@@ -22,9 +40,6 @@ def get_client(bot_id: str) -> PageIndexClient:
             workspace=str(workspace),
         )
     return _clients[bot_id]
-
-
-MIN_CHARS_PER_PAGE = 80  # below this we consider a page "image-only"
 
 
 def _is_image_heavy_pdf(file_path: str) -> bool:
@@ -41,13 +56,13 @@ def _is_image_heavy_pdf(file_path: str) -> bool:
         return False
 
 
-async def _pdf_to_markdown_via_vision(file_path: str, filename: str) -> str:
+async def _pdf_to_markdown_via_vision(file_path: str, filename: str, token_counter: dict) -> str:
     """
     Render each page of an image-heavy PDF to a PNG and ask the LLM to
     transcribe it. Returns a single markdown string ready for indexing.
+    Token usage is added to `token_counter` ({"input": n, "output": n}).
     """
     import pymupdf
-    import litellm
 
     doc = pymupdf.open(file_path)
     md_parts = [f"# {Path(filename).stem}\n"]
@@ -65,7 +80,7 @@ async def _pdf_to_markdown_via_vision(file_path: str, filename: str) -> str:
             "Do not add commentary — output only the transcribed content."
         )
         try:
-            resp = await asyncio.get_event_loop().run_in_executor(None, lambda: litellm.completion(
+            resp = await litellm.acompletion(
                 model=INDEXING_MODEL,
                 messages=[{
                     "role": "user",
@@ -74,9 +89,17 @@ async def _pdf_to_markdown_via_vision(file_path: str, filename: str) -> str:
                         {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{b64}"}},
                     ],
                 }],
-                max_tokens=2048,
-            ))
+                max_tokens=VISION_PAGE_MAX_TOKENS,
+                # Tagged so a concurrently running index job's tracker
+                # (which only counts untagged PageIndex-internal calls)
+                # doesn't absorb these tokens — we count them ourselves.
+                metadata={"scope": "vision"},
+            )
             page_md = resp.choices[0].message.content or ""
+            usage = getattr(resp, "usage", None)
+            if usage:
+                token_counter["input"] += getattr(usage, "prompt_tokens", 0) or 0
+                token_counter["output"] += getattr(usage, "completion_tokens", 0) or 0
         except Exception as e:
             logger.warning(f"Vision extraction failed for page {i+1}: {e}")
             page_md = f"*[Page {i+1}: could not extract text]*"
@@ -86,48 +109,67 @@ async def _pdf_to_markdown_via_vision(file_path: str, filename: str) -> str:
     return "\n".join(md_parts)
 
 
+async def _run_tracked_index(client: PageIndexClient, file_path: str, index_tokens: dict) -> str:
+    """Run client.index() while counting the tokens of its internal LLM calls.
+
+    PageIndex calls litellm itself, so the only hook is a global success
+    callback. To keep attribution correct despite that:
+    - the callback is APPENDED and removed in a finally block, never assigned
+      over litellm.success_callback (the old code clobbered other callbacks);
+    - calls the app makes directly (chat, guard, vision, KB…) carry a
+      metadata "scope" tag and are skipped here;
+    - _index_lock serializes tracked windows so two index jobs can't count
+      each other's untagged calls.
+    """
+    def token_tracker(kwargs, completion_response, start_time, end_time):
+        try:
+            meta = (kwargs.get("litellm_params") or {}).get("metadata") or {}
+            if meta.get("scope"):
+                return  # app-level call, not part of this indexing run
+            usage = getattr(completion_response, "usage", None)
+            if usage:
+                index_tokens["input"] += getattr(usage, "prompt_tokens", 0) or 0
+                index_tokens["output"] += getattr(usage, "completion_tokens", 0) or 0
+                index_tokens["calls"] += 1
+        except Exception as e:
+            logger.warning(f"Token tracker error: {e}")
+
+    async with _index_lock:
+        litellm.success_callback.append(token_tracker)
+        try:
+            loop = asyncio.get_running_loop()
+            return await loop.run_in_executor(None, client.index, file_path)
+        finally:
+            try:
+                litellm.success_callback.remove(token_tracker)
+            except ValueError:
+                pass
+
+
 async def index_document(bot_id: str, file_path: str, filename: str) -> dict:
     """Index a document with PageIndex, then store in ConDB and compile to KB."""
-    import litellm
+    index_tokens = {"input": 0, "output": 0, "calls": 0}
 
     # For image-heavy PDFs (design proposals, canvas-based docs) PyMuPDF still
     # returns near-empty text. Fall back to vision extraction → index as markdown.
     if file_path.lower().endswith(".pdf") and _is_image_heavy_pdf(file_path):
         logger.info(f"Image-heavy PDF detected: {filename} — using vision extraction")
-        md_text = await _pdf_to_markdown_via_vision(file_path, filename)
+        md_text = await _pdf_to_markdown_via_vision(file_path, filename, index_tokens)
         md_path = Path(file_path).with_suffix(".md")
         md_path.write_text(md_text, encoding="utf-8")
         logger.info(f"Vision-extracted markdown saved to {md_path}")
         file_path = str(md_path)
         filename = md_path.name
 
-    # Track tokens used during indexing via litellm callback
-    index_tokens = {"input": 0, "output": 0, "calls": 0}
-
-    def token_tracker(kwargs, completion_response, start_time, end_time):
-        try:
-            usage = getattr(completion_response, 'usage', None)
-            if usage:
-                index_tokens["input"] += getattr(usage, 'prompt_tokens', 0) or 0
-                index_tokens["output"] += getattr(usage, 'completion_tokens', 0) or 0
-                index_tokens["calls"] += 1
-                logger.info(f"Token callback: +{usage.prompt_tokens}in +{usage.completion_tokens}out (call #{index_tokens['calls']})")
-        except Exception as e:
-            logger.warning(f"Token tracker error: {e}")
-
-    prev_callbacks = litellm.success_callback.copy() if isinstance(litellm.success_callback, list) else []
-    litellm.success_callback = [token_tracker]
-
     client = get_client(bot_id)
-    loop = asyncio.get_event_loop()
-    doc_id = await loop.run_in_executor(None, client.index, file_path)
-
-    litellm.success_callback = prev_callbacks
-    logger.info(f"Indexing done. Total tokens: {index_tokens['input']}in + {index_tokens['output']}out from {index_tokens['calls']} calls")
+    doc_id = await _run_tracked_index(client, file_path, index_tokens)
+    logger.info(
+        f"Indexing done. Total tokens: {index_tokens['input']}in + "
+        f"{index_tokens['output']}out from {index_tokens['calls']} calls"
+    )
 
     # Store tree in ConDB for optimized retrieval
     try:
-        from app.services.condb_store import store_tree
         doc_data = json.loads(client.get_document(doc_id))
         structure = json.loads(client.get_document_structure(doc_id))
         tree_dict = {
@@ -141,10 +183,10 @@ async def index_document(bot_id: str, file_path: str, filename: str) -> dict:
 
     # Compile into knowledge base wiki
     try:
-        from app.services.knowledge_base import compile_document
         doc_data = json.loads(client.get_document(doc_id))
         doc_name = doc_data.get("doc_name", filename).replace(".pdf", "").replace(".md", "")
-        num_pages = doc_data.get("num_pages", 0)
+        # get_document reports page_count for PDFs and line_count for markdown.
+        page_count = doc_data.get("page_count", 0)
 
         # Get a preview of content for summary generation
         content_preview = ""
@@ -160,8 +202,8 @@ async def index_document(bot_id: str, file_path: str, filename: str) -> dict:
         await compile_document(
             bot_id=bot_id,
             doc_name=doc_name,
-            doc_content=content_preview,
-            is_long=(num_pages >= 20),
+            doc_content=content_preview[:KB_PREVIEW_INPUT_MAX_CHARS],
+            is_long=(page_count >= LONG_DOC_PAGE_THRESHOLD),
             doc_id=doc_id,
         )
     except Exception as e:
@@ -172,7 +214,7 @@ async def index_document(bot_id: str, file_path: str, filename: str) -> dict:
     doc_title = filename
     try:
         doc_meta = json.loads(client.get_document(doc_id))
-        page_count = doc_meta.get("page_count", 0)
+        page_count = doc_meta.get("page_count") or doc_meta.get("line_count") or 0
         doc_title = doc_meta.get("doc_name", filename)
     except Exception:
         pass
@@ -197,7 +239,7 @@ async def index_document(bot_id: str, file_path: str, filename: str) -> dict:
                 extracted_text = "\n".join(page.get_text() for page in pdf)
         else:
             extracted_text = Path(file_path).read_text(encoding="utf-8", errors="replace")
-        extracted_text = extracted_text[:500_000]
+        extracted_text = extracted_text[:EXTRACTED_TEXT_MAX_CHARS]
     except Exception as e:
         logger.warning(f"Could not extract raw text for scanning: {e}")
 
@@ -218,6 +260,51 @@ async def index_document(bot_id: str, file_path: str, filename: str) -> dict:
     }
 
 
+async def index_crawled_page(bot_id: str, url: str, title: str, markdown: str) -> dict:
+    """Write a single crawled page's markdown to the workspace and index it."""
+    upload_dir = WORKSPACE_ROOT / bot_id / "uploads"
+    upload_dir.mkdir(parents=True, exist_ok=True)
+
+    safe_name = safe_slug(
+        url.replace("https://", "").replace("http://", "").replace("/", "_").replace("?", "_"),
+        fallback="page",
+    )
+    file_path = upload_dir / f"{safe_name}.md"
+    content = f"# {title}\n\nSource: {url}\n\n{markdown}"
+    file_path.write_text(content, encoding="utf-8")
+
+    result = await index_document(bot_id, str(file_path), f"{title or safe_name}.md")
+    return {
+        "doc_id": result["doc_id"],
+        "status": "ready",
+        "page_count": result.get("page_count", 0),
+        "doc_title": result.get("doc_title", title),
+        "indexed_data": result.get("indexed_data"),
+        "tokens_used": result.get("tokens_used"),
+    }
+
+
+async def index_crawled_site(bot_id: str, site_url: str, pages: list[PageInput]) -> dict:
+    """Assemble crawled pages into one site-wide document and index it."""
+    site_title, assembled = build_site_markdown(site_url, pages)
+
+    upload_dir = WORKSPACE_ROOT / bot_id / "uploads"
+    upload_dir.mkdir(parents=True, exist_ok=True)
+    filename = f"site-{safe_slug(site_title, fallback='site')}.md"
+    file_path = upload_dir / filename
+    file_path.write_text(assembled, encoding="utf-8")
+
+    result = await index_document(bot_id, str(file_path), filename)
+    return {
+        "doc_id": result["doc_id"],
+        "status": "ready",
+        "page_count": result.get("page_count", 0),
+        "doc_title": result.get("doc_title", site_title),
+        "indexed_data": result.get("indexed_data"),
+        "tokens_used": result.get("tokens_used"),
+    }
+
+
 def list_documents(bot_id: str) -> list:
     client = get_client(bot_id)
     docs = []
@@ -227,7 +314,9 @@ def list_documents(bot_id: str) -> list:
             "doc_name": doc.get("doc_name", ""),
             "doc_description": doc.get("doc_description", ""),
             "type": doc.get("type", ""),
-            "num_pages": doc.get("num_pages", 0),
+            # Response key kept as num_pages for backend compat; PageIndex
+            # stores page_count (PDF) / line_count (markdown) internally.
+            "num_pages": doc.get("page_count") or doc.get("line_count") or 0,
         })
     return docs
 
@@ -258,6 +347,46 @@ def restore_document(bot_id: str, doc_id: str, indexed_data: dict) -> bool:
         return False
 
 
+def sync_documents(bot_id: str, documents: list) -> dict:
+    """Restore indexed documents from persisted MongoDB data into this
+    instance's PageIndex workspace, and rebuild any missing ConDB trees —
+    covers the case where the AI service restarted and SQLite is stale.
+
+    `documents` is a list of objects with .doc_id and .indexed_data.
+    """
+    client = get_client(bot_id)
+    restored = []
+    condb_rebuilt = []
+
+    for doc in documents:
+        if doc.doc_id not in client.documents:
+            if restore_document(bot_id, doc.doc_id, doc.indexed_data):
+                restored.append(doc.doc_id)
+
+        # Rebuild ConDB tree if missing — a quick probe query returns [] on miss
+        probe = query_tree(bot_id, doc.doc_id, "test")
+        if probe is not None and len(probe) == 0:
+            try:
+                restored_doc = client.documents.get(doc.doc_id, {})
+                structure_raw = client.get_document_structure(doc.doc_id)
+                structure = json.loads(structure_raw)
+                tree_dict = {
+                    "doc_name": restored_doc.get("doc_name", doc.doc_id),
+                    "doc_description": restored_doc.get("doc_description", ""),
+                    "structure": structure.get("structure", []) if isinstance(structure, dict) else structure,
+                }
+                store_tree(bot_id, doc.doc_id, tree_dict)
+                condb_rebuilt.append(doc.doc_id)
+            except Exception as e:
+                logger.warning(f"ConDB rebuild failed for {doc.doc_id}: {e}")
+
+    return {
+        "restored": restored,
+        "condb_rebuilt": condb_rebuilt,
+        "total_loaded": len(client.documents),
+    }
+
+
 def check_missing_docs(bot_id: str, expected_doc_ids: list) -> list:
     """Return doc_ids that exist in MongoDB but not in the PageIndex workspace."""
     client = get_client(bot_id)
@@ -272,9 +401,7 @@ def delete_document(bot_id: str, doc_id: str) -> bool:
         if doc_dir.exists():
             shutil.rmtree(doc_dir)
 
-        # Also remove from ConDB
         try:
-            from app.services.condb_store import delete_tree
             delete_tree(bot_id, doc_id)
         except Exception:
             pass

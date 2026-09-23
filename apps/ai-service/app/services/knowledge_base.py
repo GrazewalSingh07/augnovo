@@ -3,14 +3,22 @@ OpenKB integration for cross-document wiki synthesis.
 Compiles multiple documents into an interlinked knowledge base
 with summaries, concepts, and entities.
 """
-import asyncio
 import json
 import logging
 from pathlib import Path
 
+import litellm
+import yaml
+
 from app.config import INDEXING_MODEL, WORKSPACE_ROOT
+from app.constants import KB_CONTEXT_MAX_CHARS, KB_SUMMARY_INPUT_MAX_CHARS
+from app.utils import safe_slug
 
 logger = logging.getLogger(__name__)
+
+# All LLM calls here are tagged so the indexing token tracker (which counts
+# only untagged PageIndex-internal calls) doesn't absorb them. See indexer.py.
+_LLM_SCOPE = {"scope": "kb_compile"}
 
 
 def _kb_dir(bot_id: str) -> Path:
@@ -30,7 +38,6 @@ def _ensure_kb_structure(bot_id: str) -> Path:
     # Write config if not exists
     config_path = openkb_dir / "config.yaml"
     if not config_path.exists():
-        import yaml
         config = {
             "model": INDEXING_MODEL,
             "language": "en",
@@ -55,6 +62,10 @@ async def compile_document(bot_id: str, doc_name: str, doc_content: str, is_long
     kb = _ensure_kb_structure(bot_id)
     wiki_dir = kb / "wiki"
 
+    # doc_name comes from the document itself (LLM-extracted title) and is
+    # used in wiki file paths — slug it so it can't traverse or break paths.
+    doc_name = safe_slug(doc_name, fallback="document")
+
     try:
         if is_long and doc_id:
             # Long doc — store reference and generate summary from PageIndex
@@ -64,16 +75,15 @@ async def compile_document(bot_id: str, doc_name: str, doc_content: str, is_long
                 "doc_id": doc_id,
                 "doc_name": doc_name,
             }))
-            # Generate summary using LLM
-            import litellm
             summary_prompt = f"Write a concise 2-3 paragraph summary of a document titled '{doc_name}'."
             if doc_content:
-                summary_prompt += f"\n\nContent preview:\n{doc_content[:3000]}"
+                summary_prompt += f"\n\nContent preview:\n{doc_content[:KB_SUMMARY_INPUT_MAX_CHARS]}"
 
             response = await litellm.acompletion(
                 model=INDEXING_MODEL,
                 messages=[{"role": "user", "content": summary_prompt}],
                 temperature=0.3,
+                metadata=_LLM_SCOPE,
             )
             summary = response.choices[0].message.content
         else:
@@ -81,15 +91,14 @@ async def compile_document(bot_id: str, doc_name: str, doc_content: str, is_long
             source_path = wiki_dir / "sources" / f"{doc_name}.md"
             source_path.write_text(doc_content)
 
-            # Generate summary
-            import litellm
             response = await litellm.acompletion(
                 model=INDEXING_MODEL,
                 messages=[{
                     "role": "user",
-                    "content": f"Write a concise summary of this document:\n\n{doc_content[:5000]}"
+                    "content": f"Write a concise summary of this document:\n\n{doc_content[:KB_SUMMARY_INPUT_MAX_CHARS]}"
                 }],
                 temperature=0.3,
+                metadata=_LLM_SCOPE,
             )
             summary = response.choices[0].message.content
 
@@ -109,6 +118,7 @@ Summary:
 {summary}"""
             }],
             temperature=0,
+            metadata=_LLM_SCOPE,
         )
         concepts_text = response.choices[0].message.content.strip()
         if concepts_text.startswith("```"):
@@ -120,7 +130,7 @@ Summary:
             concepts = []
 
         for concept in concepts:
-            concept_slug = concept.lower().replace(" ", "-")
+            concept_slug = safe_slug(concept.lower().replace(" ", "-"), fallback="concept")
             concept_path = wiki_dir / "concepts" / f"{concept_slug}.md"
             if not concept_path.exists():
                 concept_path.write_text(f"# {concept}\n\nReferenced in: [[{doc_name}]]\n")
@@ -169,7 +179,7 @@ def get_kb_context(bot_id: str, question: str) -> str:
 
     context_parts = []
     total_chars = 0
-    max_context_chars = 3000  # reduced from 6000 — ~750 tokens is enough for context
+    max_context_chars = KB_CONTEXT_MAX_CHARS
 
     idx_text = index_path.read_text()
     context_parts.append(f"## Knowledge Base Index\n{idx_text}")

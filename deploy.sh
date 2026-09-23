@@ -201,6 +201,14 @@ print('portal-index.html generated')
   aws cloudfront create-invalidation \
     --distribution-id E2ID4HU6C822YI --paths "/*" \
     --region $REGION --query 'Invalidation.Status' --output text
+  # Customer custom domains are served by the multi-tenant distribution
+  # (E214B0PFMNQMJT), which can only be invalidated per tenant.
+  for tenant in $(aws cloudfront list-distribution-tenants --region $REGION \
+      --query 'DistributionTenantList[].Id' --output text); do
+    aws cloudfront create-invalidation-for-distribution-tenant --id "$tenant" \
+      --invalidation-batch "{\"Paths\":{\"Quantity\":1,\"Items\":[\"/*\"]},\"CallerReference\":\"deploy-$(date +%s)-$tenant\"}" \
+      --region $REGION --query 'Invalidation.Status' --output text || true
+  done
   echo "✓ Dashboard deployed"
 }
 

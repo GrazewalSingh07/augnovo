@@ -119,8 +119,16 @@ const updateSession = wrapController('bot', async (req, res) => {
 });
 
 const generateSummary = wrapController('bot', async (req, res) => {
-  await botService.getById(req.params.id, req.user._id);
+  const bot = await botService.getById(req.params.id, req.user._id);
   const { sessionId } = req.params;
+
+  // Summaries hit the paid LLM — enforce the same credit ceiling as chat
+  // (this was the one AI endpoint with no gate at all).
+  const { checkTokenLimit } = require('./../services/widgetService');
+  const gate = await checkTokenLimit(bot.owner);
+  if (!gate.allowed) {
+    return res.status(402).json({ message: 'Monthly credit limit reached.', code: 'PLAN_LIMIT_EXCEEDED' });
+  }
 
   const messages = await Message.find({ bot: req.params.id, sessionId }).sort({ createdAt: 1 }).limit(50);
   if (!messages.length) return res.json({ summary: '' });

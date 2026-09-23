@@ -2,7 +2,8 @@ const express = require('express');
 const rateLimit = require('express-rate-limit');
 const { protect } = require('../middleware/auth');
 const chatController = require('../controllers/chatController');
-const { checkTokenLimit } = require('../services/widgetService');
+const { checkTokenLimit, checkProjectCreditLimit } = require('../services/widgetService');
+const { Bot } = require('@augnovo/db');
 
 const router = express.Router();
 router.use(protect);
@@ -27,6 +28,20 @@ router.post('/:botId/chat', chatLimiter, async (req, res, next) => {
         code: 'PLAN_LIMIT_EXCEEDED',
         feature: 'credits',
       });
+    }
+    // Per-project credit allocation applies to the dashboard path too — the
+    // widget path already enforced it, so a project at its cap could still
+    // burn credits from the owner's dashboard.
+    const bot = await Bot.findOne({ _id: req.params.botId, deletedAt: null }).select('project owner').lean();
+    if (bot) {
+      const projCheck = await checkProjectCreditLimit(bot);
+      if (!projCheck.allowed) {
+        return res.status(402).json({
+          message: "This project's monthly credit allocation is used up.",
+          code: 'PROJECT_LIMIT_EXCEEDED',
+          feature: 'credits',
+        });
+      }
     }
   } catch (e) {
     return next(e);

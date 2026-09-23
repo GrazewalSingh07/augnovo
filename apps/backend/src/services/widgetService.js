@@ -473,72 +473,80 @@ const streamWidgetChat = async (botId, body, res, req) => {
 
       res.write('data: [DONE]\n\n');
       res.end();
-      await Message.create([
-        { bot: bot._id, sessionId, role: 'user', content: question },
-        { bot: bot._id, sessionId, role: 'assistant', content: fullAnswer, latencyMs },
-      ]);
+      // Everything below MUST be caught: a rejection in a stream listener is
+      // an unhandled promise (process-fatal on Node >= 15), and an error
+      // before TokenUsage.create would silently skip billing an answer the
+      // visitor already received.
+      try {
+        await Message.create([
+          { bot: bot._id, sessionId, role: 'user', content: question },
+          { bot: bot._id, sessionId, role: 'assistant', content: fullAnswer, latencyMs },
+        ]);
 
-      // Record exact token usage from AI service
-      const inputTokens = tokenData?.input || 0;
-      const outputTokens = tokenData?.output || 0;
-      if (inputTokens > 0 || outputTokens > 0) {
-        const model = tokenData?.model || '';
-        await TokenUsage.create({
-          user: bot.owner,
-          bot: bot._id,
-          project: bot.project,
-          sessionId,
-          inputTokens,
-          outputTokens,
-          totalTokens: inputTokens + outputTokens,
-          credits: tokensToCredits(inputTokens + outputTokens),
-          model,
-          source: 'widget',
-          estimatedCostUsd: estimateCost(inputTokens, outputTokens, model),
-          latencyMs,
-        });
-      }
-
-      // Upsert session with visitor metadata
-      const sessionUpdate = {
-        $setOnInsert: { source: 'widget', tags: [] },
-        $inc: { messageCount: 2 },
-        $set: { endedAt: new Date() },
-      };
-      // Only set visitor metadata on first message (insert)
-      if (visitorId) sessionUpdate.$setOnInsert.visitorId = visitorId;
-      if (pageUrl) sessionUpdate.$setOnInsert.pageUrl = pageUrl;
-      if (referrerUrl) sessionUpdate.$setOnInsert.referrerUrl = referrerUrl;
-      if (deviceType) sessionUpdate.$setOnInsert.deviceType = deviceType;
-      if (browser && typeof browser === 'string') sessionUpdate.$setOnInsert.browser = browser.slice(0, 100);
-      if (country) sessionUpdate.$setOnInsert.country = country;
-
-      await Session.findOneAndUpdate(
-        { bot: bot._id, sessionId },
-        sessionUpdate,
-        { upsert: true, new: false, includeResultMetadata: true },
-      );
-
-      // No per-session emails by design — owners are only emailed when a
-      // session produces a lead (visitor shares contact details), via
-      // notifyLead below and in saveLead.
-
-      // Auto-capture lead if user typed an email in this message
-      const EMAIL_RE = /[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}/;
-      const emailMatch = question.match(EMAIL_RE);
-      if (emailMatch) {
-        const detectedEmail = emailMatch[0].toLowerCase();
-        const existing = await Lead.findOne({ bot: bot._id, sessionId });
-        if (!existing) {
-          const lead = await Lead.create({
+        // Record exact token usage from AI service
+        const inputTokens = tokenData?.input || 0;
+        const outputTokens = tokenData?.output || 0;
+        if (inputTokens > 0 || outputTokens > 0) {
+          const model = tokenData?.model || '';
+          await TokenUsage.create({
+            user: bot.owner,
             bot: bot._id,
+            project: bot.project,
             sessionId,
-            fields: { email: detectedEmail },
+            inputTokens,
+            outputTokens,
+            totalTokens: inputTokens + outputTokens,
+            credits: tokensToCredits(inputTokens + outputTokens),
+            model,
+            source: 'widget',
+            estimatedCostUsd: estimateCost(inputTokens, outputTokens, model),
+            latencyMs,
           });
-          notifyLead(bot, lead).catch((e) => console.error('[auto-lead] notify failed:', e.message));
-        } else if (!existing.fields?.email) {
-          await Lead.findByIdAndUpdate(existing._id, { $set: { 'fields.email': detectedEmail } });
         }
+
+        // Upsert session with visitor metadata
+        const sessionUpdate = {
+          $setOnInsert: { source: 'widget', tags: [] },
+          $inc: { messageCount: 2 },
+          $set: { endedAt: new Date() },
+        };
+        // Only set visitor metadata on first message (insert)
+        if (visitorId) sessionUpdate.$setOnInsert.visitorId = visitorId;
+        if (pageUrl) sessionUpdate.$setOnInsert.pageUrl = pageUrl;
+        if (referrerUrl) sessionUpdate.$setOnInsert.referrerUrl = referrerUrl;
+        if (deviceType) sessionUpdate.$setOnInsert.deviceType = deviceType;
+        if (browser && typeof browser === 'string') sessionUpdate.$setOnInsert.browser = browser.slice(0, 100);
+        if (country) sessionUpdate.$setOnInsert.country = country;
+
+        await Session.findOneAndUpdate(
+          { bot: bot._id, sessionId },
+          sessionUpdate,
+          { upsert: true, new: false, includeResultMetadata: true },
+        );
+
+        // No per-session emails by design — owners are only emailed when a
+        // session produces a lead (visitor shares contact details), via
+        // notifyLead below and in saveLead.
+
+        // Auto-capture lead if user typed an email in this message
+        const EMAIL_RE = /[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}/;
+        const emailMatch = question.match(EMAIL_RE);
+        if (emailMatch) {
+          const detectedEmail = emailMatch[0].toLowerCase();
+          const existing = await Lead.findOne({ bot: bot._id, sessionId });
+          if (!existing) {
+            const lead = await Lead.create({
+              bot: bot._id,
+              sessionId,
+              fields: { email: detectedEmail },
+            });
+            notifyLead(bot, lead).catch((e) => console.error('[auto-lead] notify failed:', e.message));
+          } else if (!existing.fields?.email) {
+            await Lead.findByIdAndUpdate(existing._id, { $set: { 'fields.email': detectedEmail } });
+          }
+        }
+      } catch (e) {
+        console.error('[widget-chat] post-stream persistence failed:', e.message);
       }
     });
     aiRes.data.on('error', () => {
@@ -785,4 +793,4 @@ const submitFeedback = async (botId, { messageId, sessionId, feedback, apiKey },
   return { success: true, feedback };
 };
 
-module.exports = { streamWidgetChat, saveLead, validateEmbed, getWidgetConfigBySlug, submitFeedback, requestMagicLink, verifyMagicLink, logoutChatSession, checkTokenLimit };
+module.exports = { streamWidgetChat, saveLead, validateEmbed, getWidgetConfigBySlug, submitFeedback, requestMagicLink, verifyMagicLink, logoutChatSession, checkTokenLimit, checkProjectCreditLimit };

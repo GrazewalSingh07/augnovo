@@ -4,7 +4,8 @@ const { streamChat, getHistory, ensureBotOwnership } = require('../services/chat
 const chat = wrapController('chat', async (req, res) => {
   if (!requireFields(req.body, ['question'], res)) return;
   const bot = await ensureBotOwnership(req.params.botId, req.user._id);
-  await streamChat(bot, req.body, res);
+  // req is passed so the stream can abort the AI call on client disconnect
+  await streamChat(bot, req.body, res, req);
 });
 
 const history = wrapController('chat', async (req, res) => {

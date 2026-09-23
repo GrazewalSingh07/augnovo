@@ -8,6 +8,7 @@ const { estimateCost } = require('../utils/tokenCost');
 const { TokenUsage } = require('@augnovo/db');
 const { validateCrawlUrl } = require('../utils/validateUrl');
 const { containsInjection } = require('../utils/guardRails');
+const { checkTokenLimit } = require('../services/widgetService');
 
 const router = express.Router();
 router.use(protect);
@@ -26,26 +27,43 @@ const crawlLimiter = rateLimit({
 // POST /api/bots/:botId/crawl — Start a crawl job
 router.post('/:botId/crawl', crawlLimiter, async (req, res) => {
   const bot = await botService.getById(req.params.botId, req.user._id);
-  const { url, maxPages = 50, maxDepth = 3 } = req.body;
+  const { url, maxPages, maxDepth } = req.body;
 
   if (!url) return res.status(400).json({ message: 'URL is required' });
 
-  try { await validateCrawlUrl(url); } catch (e) {
+  // Use the NORMALIZED url from validation everywhere downstream — the raw
+  // body value must not survive the check it just passed.
+  let normalizedUrl;
+  try { normalizedUrl = await validateCrawlUrl(url); } catch (e) {
     return res.status(400).json({ message: e.message });
+  }
+
+  // NaN-safe numeric clamps ("abc" through Math.min used to propagate NaN
+  // into the job and the crawler payload).
+  const wantPages = Math.min(Math.max(parseInt(maxPages, 10) || 50, 1), 100);
+  const wantDepth = Math.min(Math.max(parseInt(maxDepth, 10) || 3, 1), 5);
+
+  // Crawling spends AI-service tokens on our bill — same credit gate as chat.
+  // (Usage is still recorded after the fact in /crawl/index.)
+  const gate = await checkTokenLimit(bot.owner);
+  if (!gate.allowed) {
+    return res.status(402).json({
+      message: 'Monthly credit limit reached — top up or upgrade your plan to crawl and index more pages.',
+    });
   }
 
   // Silently clamp maxPages by the user's plan. Frontend already caps the
   // dropdown to the plan limit; this is defense-in-depth for API abuse.
   const ent = await getForUser(req.user._id);
   const planCap = Math.min(ent.limits?.pagesPerCrawl || 10, 100); // hard cap at 100
-  const effectiveMax = Math.min(maxPages, planCap);
+  const effectiveMax = Math.min(wantPages, planCap);
 
   // Create crawl job
   const job = await CrawlJob.create({
     bot: bot._id,
-    url,
+    url: normalizedUrl,
     maxPages: effectiveMax,
-    maxDepth: Math.min(maxDepth, 5),
+    maxDepth: wantDepth,
     status: 'crawling',
   });
 
@@ -72,10 +90,10 @@ router.post('/:botId/crawl', crawlLimiter, async (req, res) => {
   });
 
   try {
-    res.write(JSON.stringify({ type: 'status', message: `Crawling up to ${effectiveMax} pages…`, planCap, requested: maxPages }) + '\n');
+    res.write(JSON.stringify({ type: 'status', message: `Crawling up to ${effectiveMax} pages…`, planCap, requested: wantPages }) + '\n');
 
     const aiRes = await aiPost('/crawl', {
-      url,
+      url: normalizedUrl,
       bot_id: bot._id.toString(),
       max_pages: job.maxPages,
       max_depth: job.maxDepth,
@@ -87,66 +105,82 @@ router.post('/:botId/crawl', crawlLimiter, async (req, res) => {
     let pagesFound = 0;
     let buffer = '';
 
-    aiRes.data.on('data', async (chunk) => {
+    // All DB writes and client writes are serialized through this queue.
+    // Node does NOT await stream listeners: an async 'data' handler suspends
+    // at its first await while the next chunk's handler starts, interleaving
+    // page upserts, emitting NDJSON lines out of order, and leaking any
+    // rejection as an unhandled promise (process-fatal on Node >= 15).
+    let pipeline = Promise.resolve();
+
+    const handleLine = async (line) => {
+      let data;
+      try { data = JSON.parse(line); } catch { return; }
+
+      if (data.type === 'page' && data.status === 'crawled') {
+        pagesFound++;
+        await CrawledPage.findOneAndUpdate(
+          { bot: bot._id, url: data.url },
+          {
+            title: data.title || '',
+            markdown: data.markdown || '',
+            contentHash: data.content_hash || '',
+            wordCount: data.word_count || 0,
+            status: 'crawled',
+            lastCrawledAt: new Date(),
+          },
+          { upsert: true, new: true },
+        );
+      } else if (data.type === 'page' && data.status === 'failed') {
+        await CrawledPage.findOneAndUpdate(
+          { bot: bot._id, url: data.url },
+          { status: 'failed', errorMessage: data.error },
+          { upsert: true },
+        );
+      }
+
+      const { markdown: _md, ...clientData } = data;
+      if (!res.writableEnded) res.write(JSON.stringify(clientData) + '\n');
+    };
+
+    aiRes.data.on('data', (chunk) => {
       if (cancelled) { try { aiRes.data.destroy(); } catch {} return; }
       buffer += chunk.toString();
       const lines = buffer.split('\n');
       buffer = lines.pop();
-
       for (const line of lines) {
         if (!line.trim()) continue;
-        try {
-          const data = JSON.parse(line);
-
-          if (data.type === 'page' && data.status === 'crawled') {
-            pagesFound++;
-            await CrawledPage.findOneAndUpdate(
-              { bot: bot._id, url: data.url },
-              {
-                title: data.title || '',
-                markdown: data.markdown || '',
-                contentHash: data.content_hash || '',
-                wordCount: data.word_count || 0,
-                status: 'crawled',
-                lastCrawledAt: new Date(),
-              },
-              { upsert: true, new: true },
-            );
-          } else if (data.type === 'page' && data.status === 'failed') {
-            await CrawledPage.findOneAndUpdate(
-              { bot: bot._id, url: data.url },
-              { status: 'failed', errorMessage: data.error },
-              { upsert: true },
-            );
-          }
-
-          const { markdown: _md, ...clientData } = data;
-          if (!res.writableEnded) res.write(JSON.stringify(clientData) + '\n');
-        } catch {}
+        pipeline = pipeline
+          .then(() => handleLine(line))
+          .catch((err) => console.error('[crawl] page persist failed:', err.message));
       }
     });
 
-    aiRes.data.on('end', async () => {
-      if (cancelled) return;
-      await CrawlJob.findByIdAndUpdate(job._id, {
-        status: 'completed',
-        pagesFound,
-        pagesCrawled: pagesFound,
-        lastCompletedAt: new Date(),
-      });
-      if (!res.writableEnded) {
-        res.write(JSON.stringify({ type: 'done', jobId: job._id, pagesFound }) + '\n');
-        res.end();
-      }
+    aiRes.data.on('end', () => {
+      // Wait for queued page writes to land before declaring the job done.
+      pipeline = pipeline.then(async () => {
+        if (cancelled) return;
+        await CrawlJob.findByIdAndUpdate(job._id, {
+          status: 'completed',
+          pagesFound,
+          pagesCrawled: pagesFound,
+          lastCompletedAt: new Date(),
+        });
+        if (!res.writableEnded) {
+          res.write(JSON.stringify({ type: 'done', jobId: job._id, pagesFound }) + '\n');
+          res.end();
+        }
+      }).catch((err) => console.error('[crawl] completion write failed:', err.message));
     });
 
-    aiRes.data.on('error', async (err) => {
-      if (cancelled) return;
-      await CrawlJob.findByIdAndUpdate(job._id, { status: 'failed', errorMessage: err.message });
-      if (!res.writableEnded) {
-        res.write(JSON.stringify({ type: 'error', message: err.message }) + '\n');
-        res.end();
-      }
+    aiRes.data.on('error', (err) => {
+      pipeline = pipeline.then(async () => {
+        if (cancelled) return;
+        await CrawlJob.findByIdAndUpdate(job._id, { status: 'failed', errorMessage: err.message });
+        if (!res.writableEnded) {
+          res.write(JSON.stringify({ type: 'error', message: err.message }) + '\n');
+          res.end();
+        }
+      }).catch((e) => console.error('[crawl] failure write failed:', e.message));
     });
 
   } catch (err) {
@@ -183,6 +217,14 @@ router.post('/:botId/crawl/index', crawlLimiter, async (req, res) => {
   const { pageIds } = req.body;
 
   if (!pageIds?.length) return res.status(400).json({ message: 'No pages selected' });
+
+  // Indexing spends AI-service tokens — same credit gate as chat/crawl.
+  const gate = await checkTokenLimit(bot.owner);
+  if (!gate.allowed) {
+    return res.status(402).json({
+      message: 'Monthly credit limit reached — top up or upgrade your plan to index these pages.',
+    });
+  }
 
   const pages = await CrawledPage.find({
     _id: { $in: pageIds },

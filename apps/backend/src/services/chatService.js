@@ -33,7 +33,7 @@ const syncDocsWithAI = async (botId, docs) => {
   }
 };
 
-const streamChat = async (bot, { question, sessionId = 'preview', history = [] }, res) => {
+const streamChat = async (bot, { question, sessionId = 'preview' }, res, req = null) => {
   guardChatMessage(question);
   const docs = await Document.find({ bot: bot._id, status: 'ready' });
   const docIds = docs.map(d => d.aiDocId).filter(Boolean);
@@ -52,10 +52,14 @@ const streamChat = async (bot, { question, sessionId = 'preview', history = [] }
   try {
     const chat_model = await chatModelForUser(bot.owner);
     const connectors = await connectorService.payloadForBot(bot._id);
+    // Client-supplied history is intentionally NOT forwarded — same rule as
+    // the widget path: it would be an unguarded prompt channel (only
+    // `question` passes guardChatMessage) and an unbounded token-cost vector.
+    // The AI service keeps its own per-session conversation memory.
     const aiRes = await aiPost(
       '/chat',
       {
-        question, doc_ids: docIds, history,
+        question, doc_ids: docIds,
         bot_id: bot._id.toString(), session_id: sessionId,
         bot_type: bot.type,
         bot_name: bot.theme?.botName || bot.name,
@@ -65,6 +69,14 @@ const streamChat = async (bot, { question, sessionId = 'preview', history = [] }
       },
       { responseType: 'stream', timeout: 120000 },
     );
+
+    // Client disconnect: stop the AI stream so abandoned chats don't keep
+    // burning tokens. writableEnded guard — 'close' also fires on normal end.
+    if (req) {
+      req.on('close', () => {
+        if (!res.writableEnded) { try { aiRes.data.destroy(); } catch {} }
+      });
+    }
     const processChunk = makeStreamProcessor({
       onStatus: (status) => {
         res.write(`data: ${JSON.stringify({ status })}\n\n`);

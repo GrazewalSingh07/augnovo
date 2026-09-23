@@ -3,6 +3,7 @@ const { aiPost } = require('./aiServiceClient');
 const { estimateCost } = require('../utils/tokenCost');
 const { tokensToCredits } = require('../utils/credits');
 const { chatModelForUser } = require('../utils/planModel');
+const connectorService = require('./connectorService');
 const { makeStreamProcessor } = require('../utils/chatStreamParser');
 const { guardChatMessage } = require('../utils/guardRails');
 
@@ -50,6 +51,7 @@ const streamChat = async (bot, { question, sessionId = 'preview', history = [] }
   const startTime = Date.now();
   try {
     const chat_model = await chatModelForUser(bot.owner);
+    const connectors = await connectorService.payloadForBot(bot._id);
     const aiRes = await aiPost(
       '/chat',
       {
@@ -59,6 +61,7 @@ const streamChat = async (bot, { question, sessionId = 'preview', history = [] }
         bot_name: bot.theme?.botName || bot.name,
         custom_instructions: bot.customInstructions,
         chat_model,
+        connectors,
       },
       { responseType: 'stream', timeout: 120000 },
     );

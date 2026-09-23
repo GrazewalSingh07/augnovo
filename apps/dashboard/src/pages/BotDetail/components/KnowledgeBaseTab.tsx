@@ -1,10 +1,11 @@
 import { useState, useRef } from 'react';
-import { Upload, FileText, Trash2, CheckCircle, XCircle, Loader, Eye, RefreshCw, Search, CloudUpload, AlignLeft, Globe } from 'lucide-react';
-import { useDocuments, useUploadDocument, useReprocessDocument, useDeleteDocument } from '@/hooks/queries';
+import { Upload, FileText, Trash2, CheckCircle, XCircle, Loader, Eye, RefreshCw, Search, CloudUpload, AlignLeft, Globe, FileSpreadsheet, PlugZap } from 'lucide-react';
+import { useDocuments, useUploadDocument, useReprocessDocument, useDeleteDocument, useConnectors, useTestConnector, useDeleteConnector } from '@/hooks/queries';
 import { useToast } from '@/components/ui/Toast';
 import Button from '@/components/ui/Button';
 import Badge from '@/components/ui/Badge';
 import AddTextContentModal from '@/components/modals/AddTextContentModal';
+import AddConnectorModal from '@/components/modals/AddConnectorModal';
 import WebsiteCrawlModal from './WebsiteCrawlModal';
 import type { KnowledgeBaseTabProps } from '../types';
 
@@ -13,11 +14,15 @@ export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [showTextModal, setShowTextModal] = useState(false);
   const [showCrawlModal, setShowCrawlModal] = useState(false);
+  const [showConnectorModal, setShowConnectorModal] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const { data: docs = [], isLoading } = useDocuments(botId);
+  const { data: connectors = [] } = useConnectors(botId);
   const uploadDoc = useUploadDocument();
   const reprocessDoc = useReprocessDocument();
   const deleteDoc = useDeleteDocument();
+  const testConnector = useTestConnector();
+  const deleteConnector = useDeleteConnector();
   const { toast, confirm } = useToast();
 
   const handleUpload = async (file: File | null | undefined) => {
@@ -111,6 +116,10 @@ export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
             <Button variant="outline" onClick={() => setShowCrawlModal(true)}>
               <Globe size={14} /> Crawl Website
             </Button>
+            <span className="text-dim text-xs">OR</span>
+            <Button variant="outline" onClick={() => setShowConnectorModal(true)}>
+              <FileSpreadsheet size={14} /> Connect Google Sheet
+            </Button>
           </div>
         </div>
       </div>
@@ -118,6 +127,12 @@ export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
       <AddTextContentModal
         open={showTextModal}
         onClose={() => setShowTextModal(false)}
+        botId={botId}
+      />
+
+      <AddConnectorModal
+        open={showConnectorModal}
+        onClose={() => setShowConnectorModal(false)}
         botId={botId}
       />
 
@@ -130,6 +145,67 @@ export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
           window.location.reload();
         }}
       />
+
+      {/* Connected Sources — live data the bot fetches at answer time */}
+      {connectors.length > 0 && (
+        <div>
+          <h3 className="text-white text-sm font-semibold mb-4">Connected Sources</h3>
+          <div className="bg-card border border-border rounded-xl overflow-hidden">
+            {connectors.map((conn) => (
+              <div key={conn._id} className="flex items-center justify-between gap-3 px-5 py-4 border-b border-border last:border-0">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-lg bg-green-500/15 flex items-center justify-center shrink-0">
+                    <FileSpreadsheet size={16} className="text-green-400" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-white text-sm font-medium truncate">{conn.name}</p>
+                    <p className="text-dim text-xs truncate">
+                      Google Sheet{conn.config?.tabName ? ` · Tab: ${conn.config.tabName}` : ''}
+                      {conn.description ? ` · ${conn.description}` : ''}
+                    </p>
+                    {conn.status === 'error' && conn.lastError && (
+                      <p className="text-red-400/70 text-[10px] truncate" title={conn.lastError}>{conn.lastError}</p>
+                    )}
+                  </div>
+                </div>
+                <div className="flex items-center gap-3 shrink-0">
+                  {conn.status === 'active' ? <Badge variant="green">Connected</Badge> : <Badge variant="red">Error</Badge>}
+                  <button
+                    onClick={async () => {
+                      try {
+                        await testConnector.mutateAsync({ botId, connectorId: conn._id });
+                        toast('Connection works', 'success');
+                      } catch (e: any) {
+                        toast(e.response?.data?.message || 'Connection failed', 'error');
+                      }
+                    }}
+                    disabled={testConnector.isPending}
+                    className="text-muted hover:text-white transition-colors disabled:opacity-30"
+                    title="Test connection"
+                  >
+                    <PlugZap size={14} />
+                  </button>
+                  <button
+                    onClick={async () => {
+                      if (!(await confirm('Disconnect this sheet? The bot will no longer be able to look up its data.'))) return;
+                      try {
+                        await deleteConnector.mutateAsync({ botId, connectorId: conn._id });
+                        toast('Sheet disconnected', 'success');
+                      } catch {
+                        toast('Failed to disconnect — please try again', 'error');
+                      }
+                    }}
+                    className="text-muted hover:text-red-400 transition-colors"
+                    title="Disconnect"
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Uploaded Files */}
       <div>

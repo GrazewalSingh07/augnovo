@@ -18,4 +18,8 @@ export const queryKeys = {
   documents: {
     list: (botId: string) => ['bots', botId, 'documents'] as const,
   },
+  connectors: {
+    list: (botId: string) => ['bots', botId, 'connectors'] as const,
+    meta: (botId: string) => ['bots', botId, 'connectors', 'meta'] as const,
+  },
 };

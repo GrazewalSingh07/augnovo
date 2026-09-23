@@ -27,6 +27,7 @@ const Offer                = require('./models/Offer');
 const ClientAccount        = require('./models/ClientAccount');
 const ClientInvite         = require('./models/ClientInvite');
 const PortalIssue          = require('./models/PortalIssue');
+const Connector            = require('./models/Connector');
 const botKey               = require('./botKey');
 
-module.exports = { connectDB, mongoose, User, Project, Bot, Document, Message, Lead, Session, Plan, Subscription, Payment, SalesLead, TokenUsage, DailyAnalytics, BotAnalyticsSnapshot, CrawlJob, CrawledPage, Otp, PortalLink, BotTemplate, TeamMember, TeamInvite, ChatMagicLink, ChatSession, Coupon, Offer, ClientAccount, ClientInvite, PortalIssue, botKey };
+module.exports = { connectDB, mongoose, User, Project, Bot, Document, Message, Lead, Session, Plan, Subscription, Payment, SalesLead, TokenUsage, DailyAnalytics, BotAnalyticsSnapshot, CrawlJob, CrawledPage, Otp, PortalLink, BotTemplate, TeamMember, TeamInvite, ChatMagicLink, ChatSession, Coupon, Offer, ClientAccount, ClientInvite, PortalIssue, Connector, botKey };

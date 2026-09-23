@@ -12,6 +12,7 @@ const { tokensToCredits } = require('../utils/credits');
 const { monthlyWindowStart } = require('../utils/billingPeriod');
 const { JWT_SECRET } = require('../config');
 const { guardChatMessage } = require('../utils/guardRails');
+const connectorService = require('./connectorService');
 
 const MAGIC_LINK_TTL_MINUTES = 15;
 
@@ -431,6 +432,7 @@ const streamWidgetChat = async (botId, body, res, req) => {
   const startTime = Date.now();
   try {
     const chat_model = await chatModelForUser(bot.owner);
+    const connectors = await connectorService.payloadForBot(bot._id);
     const aiRes = await aiPost(
       '/chat',
       {
@@ -444,6 +446,7 @@ const streamWidgetChat = async (botId, body, res, req) => {
         bot_name: bot.theme?.botName || bot.name,
         custom_instructions: bot.customInstructions,
         chat_model,
+        connectors,
       },
       { responseType: 'stream', timeout: 120000 },
     );

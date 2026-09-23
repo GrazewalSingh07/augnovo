@@ -71,7 +71,9 @@
       "Bash(aws sesv2 create-email-identity:*)",
       "Bash(aws sesv2:*)",
       "Bash(.venv/bin/python3 -c ' *)",
-      "Bash(.venv/bin/python3 *)"
+      "Bash(.venv/bin/python3 *)",
+      "Bash(git add *)",
+      "Bash(git commit -q -m 'fix\\(portal\\): attach issued managed cert to CloudFront tenant so custom domains actually go live *)"
     ]
   }
 }

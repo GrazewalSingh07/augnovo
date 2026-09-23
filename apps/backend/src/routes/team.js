@@ -45,18 +45,12 @@ router.post('/team/invites/:token/accept', async (req, res) => {
     return res.status(403).json({ message: `This invite was sent to ${invite.email}. Please log in with that account to accept it.` });
   }
 
-  // Claim the invite ATOMICALLY — two concurrent accepts both used to pass
-  // the pending check, and the loser died on the unique {project,user} index
-  // with a confusing 409.
-  const claimed = await TeamInvite.findOneAndUpdate(
-    { _id: invite._id, status: 'pending' },
-    { $set: { status: 'accepted' } },
-  );
-  if (!claimed) return res.status(404).json({ message: 'Invite not found or already used' });
-
-  // Upsert, not create: a previously REMOVED member re-joining flips their
-  // record back to active instead of colliding with the unique index (which
-  // made removed members permanently un-invitable).
+  // Membership FIRST, invite second. The upsert is idempotent, so a failure
+  // after it leaves the invite pending and the link retryable; the reverse
+  // order burned the invite when the member write failed. Upsert, not
+  // create: a previously REMOVED member re-joining flips their record back
+  // to active instead of colliding with the unique {project,user} index
+  // (which made removed members permanently un-invitable).
   const member = await TeamMember.findOneAndUpdate(
     { project: invite.project, user: req.user._id },
     {
@@ -64,6 +58,10 @@ router.post('/team/invites/:token/accept', async (req, res) => {
     },
     { upsert: true, new: true },
   );
+
+  // Mark accepted — if a concurrent accept already did, both requests
+  // upserted the same membership, so either way the caller is a member.
+  await TeamInvite.updateOne({ _id: invite._id, status: 'pending' }, { $set: { status: 'accepted' } });
 
   res.json(member);
 });

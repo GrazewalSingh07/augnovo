@@ -380,6 +380,16 @@ export default function PortalDashboard() {
     enabled: !!token,
   });
 
+  // requiresLogin with a client token means this account has no access to
+  // THIS portal's project — clear the session and send them to log in with
+  // the right account instead of rendering an empty shell.
+  useEffect(() => {
+    if (meta?.requiresLogin && clientToken) {
+      logout();
+      navigate(to('/login'));
+    }
+  }, [meta?.requiresLogin, clientToken]);
+
   const { data: analytics } = useQuery({
     queryKey: ['portal-analytics', token],
     queryFn: () => fetchPortalAnalytics(token!),

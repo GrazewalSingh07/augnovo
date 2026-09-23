@@ -486,12 +486,10 @@ const streamWidgetChat = async (botId, body, res, req) => {
       // before TokenUsage.create would silently skip billing an answer the
       // visitor already received.
       try {
-        await Message.create([
-          { bot: bot._id, sessionId, role: 'user', content: question },
-          { bot: bot._id, sessionId, role: 'assistant', content: fullAnswer, latencyMs },
-        ]);
-
-        // Record exact token usage from AI service
+        // Billing FIRST — if persistence fails partway, the token usage for
+        // an answer the visitor already received is the write that must not
+        // be lost (a missing Message row is cosmetic; a missing TokenUsage
+        // row is free inference).
         const inputTokens = tokenData?.input || 0;
         const outputTokens = tokenData?.output || 0;
         if (inputTokens > 0 || outputTokens > 0) {
@@ -511,6 +509,11 @@ const streamWidgetChat = async (botId, body, res, req) => {
             latencyMs,
           });
         }
+
+        await Message.create([
+          { bot: bot._id, sessionId, role: 'user', content: question },
+          { bot: bot._id, sessionId, role: 'assistant', content: fullAnswer, latencyMs },
+        ]);
 
         // Upsert session with visitor metadata
         const sessionUpdate = {

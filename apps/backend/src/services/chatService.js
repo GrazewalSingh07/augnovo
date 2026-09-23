@@ -33,7 +33,7 @@ const syncDocsWithAI = async (botId, docs) => {
   }
 };
 
-const streamChat = async (bot, { question, sessionId = 'preview' }, res, req = null) => {
+const streamChat = async (bot, { question, sessionId = 'preview' }, res) => {
   guardChatMessage(question);
   const docs = await Document.find({ bot: bot._id, status: 'ready' });
   const docIds = docs.map(d => d.aiDocId).filter(Boolean);
@@ -70,13 +70,12 @@ const streamChat = async (bot, { question, sessionId = 'preview' }, res, req = n
       { responseType: 'stream', timeout: 120000 },
     );
 
-    // Client disconnect: stop the AI stream so abandoned chats don't keep
-    // burning tokens. writableEnded guard — 'close' also fires on normal end.
-    if (req) {
-      req.on('close', () => {
-        if (!res.writableEnded) { try { aiRes.data.destroy(); } catch {} }
-      });
-    }
+    // No abort-on-disconnect, deliberately: the AI service generates the FULL
+    // answer before it starts streaming words, so by first byte the LLM cost
+    // is already incurred — destroying the stream here would save nothing and
+    // would skip the 'end' handler that records Message rows and TokenUsage
+    // (i.e. a send-then-abort loop would chat for free). Writes to a closed
+    // res are no-ops, so letting the stream finish is safe.
     const processChunk = makeStreamProcessor({
       onStatus: (status) => {
         res.write(`data: ${JSON.stringify({ status })}\n\n`);
@@ -101,10 +100,8 @@ const streamChat = async (bot, { question, sessionId = 'preview' }, res, req = n
       res.end();
       if (question && fullAnswer) {
         try {
-          await Message.create([
-            { bot: bot._id, sessionId, role: 'user', content: question },
-            { bot: bot._id, sessionId, role: 'assistant', content: fullAnswer, latencyMs },
-          ]);
+          // Billing first — a partial failure must not skip the usage row
+          // for an answer already delivered (see widgetService).
           const inputTokens = tokenData?.input || 0;
           const outputTokens = tokenData?.output || 0;
           if (inputTokens > 0 || outputTokens > 0) {
@@ -118,6 +115,10 @@ const streamChat = async (bot, { question, sessionId = 'preview' }, res, req = n
               latencyMs,
             });
           }
+          await Message.create([
+            { bot: bot._id, sessionId, role: 'user', content: question },
+            { bot: bot._id, sessionId, role: 'assistant', content: fullAnswer, latencyMs },
+          ]);
           await Session.findOneAndUpdate(
             { bot: bot._id, sessionId },
             {

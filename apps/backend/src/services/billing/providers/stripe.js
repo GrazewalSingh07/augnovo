@@ -742,8 +742,12 @@ class StripeProvider extends PaymentProvider {
     // that already advanced refundedAmount makes this a no-op instead of
     // writing a second negative row for the same delta.
     const delta = totalRefunded - alreadyRecorded;
+    // When nothing was recorded yet, match 0, null, AND a missing field —
+    // legacy rows predate the refundedAmount default, and a bare 0 equality
+    // does not match a document where the field is absent.
+    const casFilter = alreadyRecorded === 0 ? { $in: [0, null] } : alreadyRecorded;
     const advanced = await Payment.findOneAndUpdate(
-      { _id: payment._id, refundedAmount: alreadyRecorded },
+      { _id: payment._id, refundedAmount: casFilter },
       {
         $set: {
           refundedAmount: totalRefunded,
@@ -967,6 +971,9 @@ class StripeProvider extends PaymentProvider {
 
     // Record payment — the unique dedupeKey makes redeliveries no-ops, and
     // the email goes out only from the delivery that created the row.
+    // Legacy rows (pre-dedupeKey) sit outside the unique index — skip them.
+    const legacy = await Payment.findOne({ 'stripe.invoiceId': invoice.id, status: 'succeeded', dedupeKey: { $exists: false } }).select('_id').lean();
+    if (legacy) return;
     const plan = await Plan.findById(sub.plan);
     const created = await createPaymentOnce({
       user: sub.user, subscription: sub._id,
@@ -1003,15 +1010,20 @@ class StripeProvider extends PaymentProvider {
     );
     invalidateEntitlements(sub.user);
 
+    // Keyed per dunning ATTEMPT (attempt_count), not per invoice: Stripe
+    // Smart Retries re-fail the same invoice days apart and the customer must
+    // be warned each time — while redeliveries of the SAME attempt stay
+    // deduped. Legacy rows (pre-dedupeKey) recorded one row per invoice; the
+    // customer keeps getting per-attempt emails either way.
     const created = await createPaymentOnce({
       user: sub.user, subscription: sub._id,
       amount: invoice.amount_due, currency: invoice.currency, status: 'failed',
       stripe: { paymentIntentId: invoice.payment_intent, invoiceId: invoice.id },
       description: 'Payment failed — renewal',
-      dedupeKey: `stripe:inv:${invoice.id}:failed`,
+      dedupeKey: `stripe:inv:${invoice.id}:failed:${invoice.attempt_count ?? 0}`,
     });
 
-    // Failure email only from the delivery that recorded the failure
+    // Failure email only from the delivery that recorded this attempt
     if (created) this._sendRenewalEmail(sub.user, 'failed', invoice, null).catch(() => {});
   }
 
@@ -1144,6 +1156,18 @@ class StripeProvider extends PaymentProvider {
     // died before granting.
     const dedupeKey = `stripe:topup:${session.id}`;
 
+    // Legacy guard: top-ups processed before dedupeKey existed wrote rows
+    // keyed only by paymentIntentId/invoiceId. Those rows don't participate
+    // in the unique index, so a post-deploy redelivery of an old event would
+    // otherwise re-grant the credits.
+    const legacyFilter = session.payment_intent
+      ? { 'stripe.paymentIntentId': session.payment_intent }
+      : session.invoice ? { 'stripe.invoiceId': session.invoice } : null;
+    if (legacyFilter) {
+      const legacy = await Payment.findOne({ ...legacyFilter, dedupeKey: { $exists: false } }).select('_id').lean();
+      if (legacy) return;
+    }
+
     let invoiceUrl = null;
     if (session.invoice) {
       try {
@@ -1168,22 +1192,36 @@ class StripeProvider extends PaymentProvider {
       payment = await Payment.findOne({ dedupeKey }).select('_id').lean();
       if (!payment) return;
     }
+    // Claim-before-grant means at-most-once: a hard crash in the milliseconds
+    // between the claim and the $inc loses the grant (redelivery sees
+    // "granted" and skips). That window is accepted — the alternative
+    // (grant-before-claim) double-credits under concurrent redelivery, which
+    // is worse. Thrown errors ARE recoverable: the claim is reverted below so
+    // the provider's retry re-attempts the grant.
     if (!(await claimCreditsGrant(payment._id))) return; // credits already granted
 
-    let granted = await Subscription.findOneAndUpdate(
-      { user: userId, status: { $in: ['active', 'past_due', 'trialing'] } },
-      { $inc: { bonusCredits: creditsToAdd } },
-    );
-    if (!granted) {
-      // Payment settled but no live subscription (cancelled between checkout
-      // and webhook). Attach to the most recent sub so the credits are never
-      // silently lost, and flag loudly for reconciliation.
+    let granted;
+    try {
       granted = await Subscription.findOneAndUpdate(
-        { user: userId },
+        { user: userId, status: { $in: ['active', 'past_due', 'trialing'] } },
         { $inc: { bonusCredits: creditsToAdd } },
-        { sort: { createdAt: -1 } },
       );
-      console.error(`[billing] credit top-up for user ${userId} had no active subscription — ${granted ? 'attached to most recent sub ' + granted._id : 'NO SUBSCRIPTION FOUND, credits unallocated'}`);
+      if (!granted) {
+        // Payment settled but no live subscription (cancelled between checkout
+        // and webhook). Attach to the most recent sub so the credits are never
+        // silently lost, and flag loudly for reconciliation.
+        granted = await Subscription.findOneAndUpdate(
+          { user: userId },
+          { $inc: { bonusCredits: creditsToAdd } },
+          { sort: { createdAt: -1 } },
+        );
+        console.error(`[billing] credit top-up for user ${userId} had no active subscription — ${granted ? 'attached to most recent sub ' + granted._id : 'NO SUBSCRIPTION FOUND, credits unallocated'}`);
+      }
+    } catch (err) {
+      // Release the claim so the webhook retry can grant — then let the
+      // handler fail (non-2xx → provider redelivers).
+      await Payment.updateOne({ _id: payment._id }, { $set: { creditsGranted: false } }).catch(() => {});
+      throw err;
     }
     invalidateEntitlements(userId);
 
@@ -1334,20 +1372,26 @@ class StripeProvider extends PaymentProvider {
 
   async _recordPaymentIfNew(sub, invoice, stripeSub, pi) {
     if (!invoice?.id) return;
-    const dupe = await Payment.findOne({ 'stripe.invoiceId': invoice.id });
-    if (dupe) return;
+    // Legacy rows (written before dedupeKey existed) don't participate in the
+    // unique index — treat them as already-recorded.
+    const legacy = await Payment.findOne({ 'stripe.invoiceId': invoice.id, dedupeKey: { $exists: false } }).select('_id').lean();
+    if (legacy) return;
     const plan = await Plan.findById(sub.plan);
-    await Payment.create({
+    const paymentIntentId = pi?.id || invoice.payment_intent;
+    // Same key convention as _onPaymentSucceeded, so the confirm() path and
+    // the racing invoice.payment_succeeded webhook dedupe against each other.
+    await createPaymentOnce({
       user: sub.user, subscription: sub._id,
       amount: pi?.amount || invoice.amount_paid || 0,
       amountUsd: plan?.price || 0,
       currency: pi?.currency || invoice.currency || 'gbp',
       status: 'succeeded',
-      stripe: { paymentIntentId: pi?.id || invoice.payment_intent, invoiceId: invoice.id },
+      stripe: { paymentIntentId, invoiceId: invoice.id },
       invoiceUrl: invoice.hosted_invoice_url || invoice.invoice_pdf || null,
       periodStart: subPeriods(stripeSub).start,
       periodEnd: subPeriods(stripeSub).end,
       description: `${plan?.name || 'Plan'} — ${sub.interval || 'monthly'} (first payment)`,
+      dedupeKey: paymentIntentId ? `stripe:pi:${paymentIntentId}` : `stripe:inv:${invoice.id}:succeeded`,
     });
   }
 }

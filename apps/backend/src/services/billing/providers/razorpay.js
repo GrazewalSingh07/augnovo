@@ -116,13 +116,16 @@ class RazorpayProvider extends PaymentProvider {
     });
 
     const priceUsd = interval === 'yearly' ? Math.round((plan?.price || 0) * 12 * 0.8) : (plan?.price || 0);
-    await Payment.create({
+    // Same key convention as _onCharged so the confirm path and the racing
+    // subscription.charged webhook dedupe against each other.
+    await createPaymentOnce({
       user: userId, subscription: sub._id,
       amount: toAmount(priceUsd), amountUsd: priceUsd,
       currency: CURRENCY.toLowerCase(), status: 'succeeded',
       razorpay: { paymentId, subscriptionId },
       periodStart: sub.currentPeriodStart, periodEnd: sub.currentPeriodEnd,
       description: `${plan?.name || 'Plan'} — ${interval} (first payment)`,
+      ...(paymentId ? { dedupeKey: `rzp:pay:${paymentId}` } : {}),
     });
 
     return sub;
@@ -200,7 +203,10 @@ class RazorpayProvider extends PaymentProvider {
     if (rzpSub.current_end) set.currentPeriodEnd = new Date(rzpSub.current_end * 1000);
     await Subscription.updateOne({ _id: sub._id }, { $set: set });
     // Unique dedupeKey makes webhook redeliveries no-ops (the old findOne
-    // check was a race under concurrent redelivery).
+    // check was a race under concurrent redelivery). Legacy rows written
+    // before dedupeKey existed sit outside the unique index — skip them.
+    const legacy = await Payment.findOne({ 'razorpay.paymentId': rzpPayment.id, dedupeKey: { $exists: false } }).select('_id').lean();
+    if (legacy) return;
     await createPaymentOnce({
       user: sub.user, subscription: sub._id,
       amount: rzpPayment.amount, currency: rzpPayment.currency?.toLowerCase() || 'inr',
@@ -223,6 +229,8 @@ class RazorpayProvider extends PaymentProvider {
     if (!sub) return;
     await Subscription.updateOne({ _id: sub._id }, { $set: { status: 'past_due' } });
     if (rzpPayment) {
+      const legacy = await Payment.findOne({ 'razorpay.paymentId': rzpPayment.id, dedupeKey: { $exists: false } }).select('_id').lean();
+      if (legacy) return;
       await createPaymentOnce({
         user: sub.user, subscription: sub._id,
         amount: rzpPayment.amount || 0, currency: rzpPayment.currency?.toLowerCase() || 'inr',

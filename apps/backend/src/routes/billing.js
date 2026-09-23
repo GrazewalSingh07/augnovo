@@ -178,12 +178,15 @@ router.get('/payments', async (req, res) => {
 // what they buy. 1,800/£ locks in ~30% margin at current Gemini Flash rates.
 const CREDITS_PER_DOLLAR = 1800;
 const MIN_PURCHASE = 10;         // minimum £10
+const MAX_PURCHASE = 1000;       // £ ceiling per top-up — quote AND charge use this
 
 router.post('/validate-credit-coupon', async (req, res) => {
   const { code, amount } = req.body;
   if (!code) return res.status(400).json({ message: 'code required' });
 
-  const basePrice = Math.max(MIN_PURCHASE, Number(amount) || 50);
+  // Same clamp as /buy-credits — an uncapped quote promised credits the
+  // charge path would never grant.
+  const basePrice = Math.min(Math.max(MIN_PURCHASE, Number(amount) || 50), MAX_PURCHASE);
 
   // Same validation + discount math as the charge path (buyCredits) — the
   // old inline copy skipped the cent re-rounding, so the quoted credits
@@ -198,7 +201,6 @@ router.post('/validate-credit-coupon', async (req, res) => {
 // One-time credit top-up — dynamic amount, returns a Stripe checkout URL
 router.post('/buy-credits', async (req, res) => {
   const { couponCode, amount } = req.body;
-  const MAX_PURCHASE = 1000; // £ ceiling per top-up
   const dollars = Math.min(Math.max(MIN_PURCHASE, Number(amount) || 50), MAX_PURCHASE);
   const result = await billing.buyCredits(req.user.id, couponCode || null, dollars);
   res.json(result);

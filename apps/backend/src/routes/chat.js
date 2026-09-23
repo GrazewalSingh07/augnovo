@@ -31,8 +31,10 @@ router.post('/:botId/chat', chatLimiter, async (req, res, next) => {
     }
     // Per-project credit allocation applies to the dashboard path too — the
     // widget path already enforced it, so a project at its cap could still
-    // burn credits from the owner's dashboard.
-    const bot = await Bot.findOne({ _id: req.params.botId, deletedAt: null }).select('project owner').lean();
+    // burn credits from the owner's dashboard. Owner-scoped on purpose:
+    // without it this check leaked other tenants' quota state on public bot
+    // ids (non-owners fall through to the controller's 404).
+    const bot = await Bot.findOne({ _id: req.params.botId, owner: req.user._id, deletedAt: null }).select('project owner').lean();
     if (bot) {
       const projCheck = await checkProjectCreditLimit(bot);
       if (!projCheck.allowed) {

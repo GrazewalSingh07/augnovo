@@ -27,6 +27,27 @@ const otpLimiter = rateLimit({
   },
 });
 
+// Separate bucket for the CONSUME endpoints (verify-otp, reset-password):
+// they must not share otpLimiter's 3/60s send budget, or a resend + one
+// mistype would 429 the correct code. Wide enough for honest mistypes
+// (otpService already caps 5 wrong guesses per code), tight enough to brake
+// cross-target brute-force.
+const otpConsumeLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req) => `${req.ip}:${(req.body?.target || req.body?.email || '').toLowerCase()}`,
+  handler: (req, res) => {
+    const retryAfterSeconds = Math.ceil((req.rateLimit.resetTime.getTime() - Date.now()) / 1000);
+    res.status(429).json({
+      message: `Too many attempts. Please wait ${Math.ceil(retryAfterSeconds / 60)} minute(s) and try again.`,
+      code: 'RATE_LIMITED',
+      retryAfterSeconds,
+    });
+  },
+});
+
 // Login is worth rate-limiting too — protects against credential-stuffing.
 // Slightly more permissive than OTP since legit users mistype passwords.
 const loginLimiter = rateLimit({
@@ -126,10 +147,9 @@ router.post('/send-otp', otpLimiter, wrapController('auth', async (req, res) => 
   res.json(result);
 }));
 
-// Verify OTP — limited like the send side: the consume endpoints are the
-// ones a brute-forcer actually hits (per-OTP attempt caps don't brake
-// guessing spread across many targets).
-router.post('/verify-otp', otpLimiter, wrapController('auth', async (req, res) => {
+// Verify OTP — the consume endpoints are the ones a brute-forcer actually
+// hits (per-OTP attempt caps don't brake guessing spread across targets).
+router.post('/verify-otp', otpConsumeLimiter, wrapController('auth', async (req, res) => {
   const { target, code, purpose } = req.body;
   if (!target || !code || !purpose) return res.status(400).json({ message: 'target, code, and purpose are required' });
   await otpService.verifyOtp(target, code, purpose);
@@ -149,7 +169,7 @@ router.post('/forgot-password', otpLimiter, wrapController('auth', async (req, r
 }));
 
 // Reset password — verify OTP + set new password
-router.post('/reset-password', otpLimiter, wrapController('auth', async (req, res) => {
+router.post('/reset-password', otpConsumeLimiter, wrapController('auth', async (req, res) => {
   const { email, code, newPassword } = req.body;
   if (!email || !code || !newPassword) return res.status(400).json({ message: 'email, code, and newPassword are required' });
   if (String(newPassword).length < 8) return res.status(400).json({ message: 'Password must be at least 8 characters' });

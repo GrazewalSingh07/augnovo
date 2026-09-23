@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Globe, Copy, Check, RefreshCw, Trash2 } from 'lucide-react';
+import { Globe, Copy, RefreshCw, Trash2 } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import Badge from '@/components/ui/Badge';
@@ -27,7 +27,6 @@ export default function PortalCustomDomainModal({ open, onClose, linkId, linkNam
   const [domainInput, setDomainInput] = useState('');
   const [saving, setSaving] = useState(false);
   const [checking, setChecking] = useState(false);
-  const [copied, setCopied] = useState(false);
   const { toast, confirm } = useToast();
 
   const current = customDomain?.domain ? customDomain : null;
@@ -77,11 +76,9 @@ export default function PortalCustomDomainModal({ open, onClose, linkId, linkNam
     }
   };
 
-  const copyTarget = () => {
-    if (!current?.cnameTarget) return;
-    navigator.clipboard.writeText(current.cnameTarget);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  const copyText = (text: string) => {
+    navigator.clipboard.writeText(text);
+    toast('Copied', 'success');
   };
 
   return (
@@ -118,24 +115,34 @@ export default function PortalCustomDomainModal({ open, onClose, linkId, linkNam
 
             {current.status !== 'active' && (
               <div className="bg-card border border-border rounded-xl p-4">
-                <p className="text-white text-xs font-semibold mb-2">Add this DNS record at your domain provider</p>
-                <div className="grid grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-1 text-xs">
-                  <span className="text-muted">Type</span>
-                  <code className="text-white">CNAME</code>
-                  <span />
-                  <span className="text-muted">Name</span>
-                  <code className="text-white truncate">{current.domain}</code>
-                  <span />
-                  <span className="text-muted">Value</span>
-                  <code className="text-white truncate">{current.cnameTarget || '— not configured, contact support —'}</code>
-                  {current.cnameTarget ? (
-                    <button onClick={copyTarget} className="text-muted hover:text-white transition-colors" title="Copy">
-                      {copied ? <Check size={13} className="text-green-400" /> : <Copy size={13} />}
-                    </button>
-                  ) : <span />}
-                </div>
+                <p className="text-white text-xs font-semibold mb-3">Add these DNS records at your domain provider</p>
+                {[
+                  { label: '1. Routes traffic to the portal', type: 'CNAME', name: current.domain!, value: current.cnameTarget },
+                  { label: '2. Verifies you own the domain', type: 'TXT', name: `_cf-challenge.${current.domain}`, value: current.cnameTarget },
+                ].map((rec) => (
+                  <div key={rec.type} className="mb-3 last:mb-0">
+                    <p className="text-muted text-[11px] mb-1">{rec.label}</p>
+                    <div className="grid grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-1 text-xs bg-input-bg border border-input-border rounded-lg px-3 py-2">
+                      <span className="text-muted">Type</span>
+                      <code className="text-white">{rec.type}</code>
+                      <span />
+                      <span className="text-muted">Name</span>
+                      <code className="text-white truncate">{rec.name}</code>
+                      <button onClick={() => copyText(rec.name)} className="text-muted hover:text-white transition-colors" title="Copy name">
+                        <Copy size={12} />
+                      </button>
+                      <span className="text-muted">Value</span>
+                      <code className="text-white truncate">{rec.value || '— not configured, contact support —'}</code>
+                      {rec.value ? (
+                        <button onClick={() => copyText(rec.value!)} className="text-muted hover:text-white transition-colors" title="Copy value">
+                          <Copy size={12} />
+                        </button>
+                      ) : <span />}
+                    </div>
+                  </div>
+                ))}
                 <p className="text-dim text-xs mt-3">
-                  The SSL certificate is issued automatically once the record is in place. DNS changes can take up to an hour to propagate.
+                  The SSL certificate is issued automatically once the records are in place. DNS changes usually propagate in minutes, but can take up to an hour.
                 </p>
               </div>
             )}

@@ -22,7 +22,7 @@ export default function Projects() {
   const navigate = useNavigate();
   const deleteProject = useDeleteProject();
   const { toast } = useToast();
-  const { hasQuotaFor, promptUpgrade } = useEntitlements();
+  const { hasQuotaFor, promptUpgrade, can } = useEntitlements();
 
   const requestCreateProject = () => {
     if (!hasQuotaFor('projects', 1)) return promptUpgrade({ resource: 'projects' });
@@ -40,6 +40,9 @@ export default function Projects() {
   };
 
   const handleShare = (project: Project) => {
+    // The invite endpoint is clientPortal-gated server-side — surface the
+    // upgrade prompt here instead of letting the request 402.
+    if (!can('clientPortal')) return promptUpgrade({ feature: 'clientPortal' });
     setPendingShare(project);
   };
 

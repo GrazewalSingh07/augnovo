@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Link2, Plus, Copy, Trash2, Check, ExternalLink, Lock, UserPlus, AlertCircle } from 'lucide-react';
+import { Link2, Plus, Copy, Trash2, Check, ExternalLink, Lock, UserPlus, AlertCircle, Globe } from 'lucide-react';
+import PortalCustomDomainModal from '@/components/modals/PortalCustomDomainModal';
+import type { PortalCustomDomain } from '@/components/modals/PortalCustomDomainModal';
 import api from '@/services/client';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
@@ -20,6 +22,7 @@ interface PortalLink {
   _id: string;
   token: string;
   subdomain?: string;
+  customDomain?: PortalCustomDomain;
   name: string;
   isActive: boolean;
   expiresAt: string | null;
@@ -62,6 +65,7 @@ export default function ClientPortalSection({ projectId }: Props) {
   const [inviteName, setInviteName] = useState('');
   const [inviteLoading, setInviteLoading] = useState(false);
   const [activeTab, setActiveTab] = useState<'links' | 'issues'>('links');
+  const [domainLink, setDomainLink] = useState<PortalLink | null>(null);
 
   const queryClient = useQueryClient();
   const { toast, confirm } = useToast();
@@ -71,8 +75,14 @@ export default function ClientPortalSection({ projectId }: Props) {
     if (!inviteEmail.trim()) return;
     setInviteLoading(true);
     try {
-      await api.post('/client-auth/invite', { projectId, email: inviteEmail.trim(), name: inviteName.trim() });
-      toast('Invite sent — client will receive an email with access link', 'success');
+      const res = await api.post('/client-auth/invite', { projectId, email: inviteEmail.trim(), name: inviteName.trim() });
+      if (res.data?.emailSent === false && res.data?.joinUrl) {
+        // Invite exists but the email didn't go out — hand over the link instead
+        navigator.clipboard.writeText(res.data.joinUrl);
+        toast('Email delivery failed — invite link copied to clipboard, share it directly', 'error');
+      } else {
+        toast('Invite sent — client will receive an email with access link', 'success');
+      }
       setShowInvite(false); setInviteEmail(''); setInviteName('');
     } catch (e: any) {
       toast(e.response?.data?.message || 'Failed to send invite', 'error');
@@ -147,8 +157,11 @@ export default function ClientPortalSection({ projectId }: Props) {
 
   // Portals live only on their branded subdomains — path URLs no longer exist.
   // ensureSubdomain backfills on list, so subdomain is always present here.
+  // A live custom domain takes over as the canonical share URL.
   const getPortalUrl = (link: PortalLink) =>
-    `https://${link.subdomain}.portal.augnovo.com`;
+    link.customDomain?.status === 'active' && link.customDomain.domain
+      ? `https://${link.customDomain.domain}`
+      : `https://${link.subdomain}.portal.augnovo.com`;
 
   const copyToClipboard = (link: PortalLink) => {
     navigator.clipboard.writeText(getPortalUrl(link));
@@ -264,6 +277,12 @@ export default function ClientPortalSection({ projectId }: Props) {
                     )}
                   </div>
                   <div className="flex items-center gap-3 mt-1">
+                    {link.customDomain?.domain && (
+                      <span className={`text-xs flex items-center gap-1 ${link.customDomain.status === 'active' ? 'text-green-400' : 'text-yellow-400'}`}>
+                        <Globe size={10} /> {link.customDomain.domain}
+                        {link.customDomain.status !== 'active' && ' (pending)'}
+                      </span>
+                    )}
                     <span className="text-dim text-xs">Created {formatDate(link.createdAt)}</span>
                     {link.expiresAt && (
                       <span className="text-dim text-xs">
@@ -279,6 +298,17 @@ export default function ClientPortalSection({ projectId }: Props) {
                 </div>
 
                 <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    onClick={() => {
+                      // Attaching a domain is a paid feature; managing an existing one isn't gated
+                      if (!link.customDomain?.domain && !can('customDomain')) return promptUpgrade({ feature: 'customDomain' });
+                      setDomainLink(link);
+                    }}
+                    className={`p-2 rounded-lg transition-colors hover:bg-white/5 ${link.customDomain?.status === 'active' ? 'text-green-400' : 'text-muted hover:text-white'}`}
+                    title={link.customDomain?.domain ? `Custom domain: ${link.customDomain.domain}` : 'Connect custom domain'}
+                  >
+                    <Globe size={14} />
+                  </button>
                   <button
                     onClick={() => copyToClipboard(link)}
                     className="p-2 rounded-lg text-muted hover:text-white hover:bg-white/5 transition-colors"
@@ -319,6 +349,21 @@ export default function ClientPortalSection({ projectId }: Props) {
           </div>
         )}
       </div>}
+
+      {domainLink && (() => {
+        // Re-read from the live query so verify/save results show without reopening
+        const fresh = links.find((l) => l._id === domainLink._id) || domainLink;
+        return (
+          <PortalCustomDomainModal
+            open={!!domainLink}
+            onClose={() => setDomainLink(null)}
+            linkId={fresh._id}
+            linkName={fresh.name}
+            customDomain={fresh.customDomain?.domain ? fresh.customDomain : null}
+            onChanged={() => queryClient.invalidateQueries({ queryKey: ['portal-links', projectId] })}
+          />
+        );
+      })()}
 
       {/* Invite Client Modal */}
       <Modal open={showInvite} onClose={() => { setShowInvite(false); setInviteEmail(''); setInviteName(''); }}

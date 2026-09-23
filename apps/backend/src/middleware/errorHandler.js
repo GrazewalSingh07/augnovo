@@ -45,9 +45,14 @@ const errorHandler = (err, req, res, next) => {
     return res.status(409).json({ message: `${field} already exists` });
   }
 
-  // Log 500s server-side (with stack) but never leak stack traces to the client.
+  // Log 500s server-side (with stack) but never leak internals to the client —
+  // unexpected errors carry provider/library messages (SMTP logins, driver
+  // errors) that mean nothing to users and can reveal infrastructure details.
   const status = err.status || 500;
-  if (status >= 500) console.error(err.stack);
+  if (status >= 500) {
+    console.error(err.stack);
+    return res.status(status).json({ message: 'Something went wrong. Please try again.' });
+  }
   res.status(status).json({
     message: err.message || 'Something went wrong. Please try again.',
   });

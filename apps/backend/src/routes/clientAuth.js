@@ -58,32 +58,47 @@ router.post('/invite', protect, requireFeature('clientPortal'), async (req, res)
     expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
   });
 
-  const { ensureSubdomain } = require('../utils/portalSubdomain');
+  const { ensureSubdomain, portalUrlFor } = require('../utils/portalSubdomain');
   await ensureSubdomain(portalLink, project.name);
 
-  // Portals live only on their branded subdomains (no path-based URLs)
-  const portalBase = `https://${portalLink.subdomain}.portal.augnovo.com`;
+  // Branded subdomain, or the owner's custom domain once it's active
+  const portalBase = portalUrlFor(portalLink);
   const joinUrl = `${portalBase}/join?invite=${invite.token}`;
   const loginUrl = `${portalBase}/login`;
 
-  await sendBrandedEmail({
-    to: email.toLowerCase(),
-    subject: `You've been invited to view the ${project.name} portal`,
-    preheader: `You've been given access to the ${project.name} client portal.`,
-    heading: "You're invited",
-    intro: isLinked
-      ? `You've been given access to the <strong>${escapeHtml(project.name)}</strong> client portal. Since this email already has an Augnovo account, just click below and sign in with your existing Augnovo password.`
-      : `You've been given access to the <strong>${escapeHtml(project.name)}</strong> client portal. Click below to set up your access and view your project dashboard.`,
-    cta: { label: isLinked ? 'Open the portal' : 'Set up access', url: joinUrl },
-    bodyHtml: `
-      <p style="margin:0;color:#7c79a0;font-size:12px;">
-        This link expires in 7 days. Afterwards, you can log in anytime at:<br/>
-        <a href="${loginUrl}" style="color:#5752D9;">${loginUrl}</a>
-      </p>`,
-    footerNote: 'You received this email because you were invited to an Augnovo client portal.',
-  });
+  // The invite records above are already committed — a mail outage (bad SMTP
+  // creds, provider down) must not surface as a failed share. Report it and
+  // hand the owner the join link to deliver manually instead.
+  let emailSent = true;
+  try {
+    await sendBrandedEmail({
+      to: email.toLowerCase(),
+      subject: `You've been invited to view the ${project.name} portal`,
+      preheader: `You've been given access to the ${project.name} client portal.`,
+      heading: "You're invited",
+      intro: isLinked
+        ? `You've been given access to the <strong>${escapeHtml(project.name)}</strong> client portal. Since this email already has an Augnovo account, just click below and sign in with your existing Augnovo password.`
+        : `You've been given access to the <strong>${escapeHtml(project.name)}</strong> client portal. Click below to set up your access and view your project dashboard.`,
+      cta: { label: isLinked ? 'Open the portal' : 'Set up access', url: joinUrl },
+      bodyHtml: `
+        <p style="margin:0;color:#7c79a0;font-size:12px;">
+          This link expires in 7 days. Afterwards, you can log in anytime at:<br/>
+          <a href="${loginUrl}" style="color:#5752D9;">${loginUrl}</a>
+        </p>`,
+      footerNote: 'You received this email because you were invited to an Augnovo client portal.',
+    });
+  } catch (e) {
+    emailSent = false;
+    console.error('[client-invite] email send failed:', e.message);
+  }
 
-  res.json({ message: 'Invite sent', portalToken: portalLink.token });
+  res.json({
+    message: emailSent ? 'Invite sent' : 'Invite created, but the email could not be sent',
+    portalToken: portalLink.token,
+    emailSent,
+    joinUrl,
+    loginUrl,
+  });
 });
 
 // ── Client sets password from invite link ─────────────────────────────────────

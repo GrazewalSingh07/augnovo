@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { X, Share2 } from 'lucide-react';
+import { X, Share2, Copy, Check, AlertTriangle } from 'lucide-react';
 import Input from '@/components/ui/Input';
 import Button from '@/components/ui/Button';
 import { useToast } from '@/components/ui/Toast';
@@ -15,6 +15,8 @@ export default function ShareProjectModal({ projectId, projectName, onClose }: P
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
   const [loading, setLoading] = useState(false);
+  const [fallbackLink, setFallbackLink] = useState<string | null>(null);
+  const [linkCopied, setLinkCopied] = useState(false);
   const { toast } = useToast();
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -22,14 +24,27 @@ export default function ShareProjectModal({ projectId, projectName, onClose }: P
     if (!email.trim()) return;
     setLoading(true);
     try {
-      await api.post('/client-auth/invite', { projectId, email: email.trim(), name: name.trim() });
-      toast(`Invite sent to ${email.trim()}`, 'success');
-      onClose();
+      const res = await api.post('/client-auth/invite', { projectId, email: email.trim(), name: name.trim() });
+      if (res.data?.emailSent === false && res.data?.joinUrl) {
+        // Invite exists but the email didn't go out — let the owner deliver the link
+        setFallbackLink(res.data.joinUrl);
+        toast('Email delivery failed — copy the invite link and share it directly', 'error');
+      } else {
+        toast(`Invite sent to ${email.trim()}`, 'success');
+        onClose();
+      }
     } catch (err: any) {
       toast(err.response?.data?.message || 'Failed to send invite', 'error');
     } finally {
       setLoading(false);
     }
+  };
+
+  const copyFallback = () => {
+    if (!fallbackLink) return;
+    navigator.clipboard.writeText(fallbackLink);
+    setLinkCopied(true);
+    setTimeout(() => setLinkCopied(false), 2000);
   };
 
   return (
@@ -69,11 +84,28 @@ export default function ShareProjectModal({ projectId, projectName, onClose }: P
           <p className="text-dim text-xs -mt-1">
             They'll receive a link to set up their password and view the client portal.
           </p>
+          {fallbackLink && (
+            <div className="bg-yellow-500/10 border border-yellow-500/30 rounded-xl p-3">
+              <div className="flex items-center gap-2 mb-2">
+                <AlertTriangle size={13} className="text-yellow-400 shrink-0" />
+                <p className="text-yellow-400 text-xs font-medium">Invite created, but the email could not be sent</p>
+              </div>
+              <p className="text-muted text-xs mb-2">Share this link with your client directly — it expires in 7 days:</p>
+              <div className="flex items-center gap-2">
+                <code className="text-white text-[11px] bg-input-bg border border-input-border rounded-lg px-2.5 py-2 flex-1 truncate">{fallbackLink}</code>
+                <button type="button" onClick={copyFallback} className="text-muted hover:text-white transition-colors shrink-0" title="Copy link">
+                  {linkCopied ? <Check size={14} className="text-green-400" /> : <Copy size={14} />}
+                </button>
+              </div>
+            </div>
+          )}
           <div className="flex justify-end gap-3 mt-1">
-            <Button variant="outline" type="button" onClick={onClose}>Cancel</Button>
-            <Button type="submit" loading={loading} disabled={!email.trim()}>
-              Send Invite
-            </Button>
+            <Button variant="outline" type="button" onClick={onClose}>{fallbackLink ? 'Done' : 'Cancel'}</Button>
+            {!fallbackLink && (
+              <Button type="submit" loading={loading} disabled={!email.trim()}>
+                Send Invite
+              </Button>
+            )}
           </div>
         </form>
       </div>

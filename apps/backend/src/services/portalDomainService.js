@@ -1,0 +1,215 @@
+const dns = require('dns').promises;
+const { PortalLink, Project } = require('@augnovo/db');
+
+// ── CloudFront SaaS Manager (multi-tenant distribution) integration ─────────
+//
+// Env:
+//   PORTAL_CF_DISTRIBUTION_ID  — id of the multi-tenant portal distribution.
+//                                When set, a distribution tenant is created per
+//                                custom domain and CloudFront issues a managed
+//                                cert once the customer's CNAME is in place.
+//   PORTAL_CNAME_TARGET        — the connection group routing endpoint the
+//                                customer must CNAME to (e.g. dxxxx.cloudfront.net).
+//                                Also used alone in "manual mode" when no
+//                                distribution id is configured (dev, or before
+//                                the multi-tenant distribution exists).
+const CF_DISTRIBUTION_ID = process.env.PORTAL_CF_DISTRIBUTION_ID || '';
+const CNAME_TARGET = process.env.PORTAL_CNAME_TARGET || '';
+
+let _cfClient = null;
+const getCfClient = () => {
+  if (!CF_DISTRIBUTION_ID) return null;
+  if (!_cfClient) {
+    const { CloudFrontClient } = require('@aws-sdk/client-cloudfront');
+    // CloudFront is a global service — us-east-1 is its API home region
+    _cfClient = new CloudFrontClient({ region: 'us-east-1' });
+  }
+  return _cfClient;
+};
+
+const badRequest = (message) => {
+  const err = new Error(message);
+  err.status = 400;
+  return err;
+};
+
+// Hostname validation: dotted labels, no scheme/path/port, at least one dot.
+const DOMAIN_RE = /^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+
+const normalizeDomain = (input) => {
+  let raw = String(input || '').trim().toLowerCase();
+  raw = raw.replace(/^https?:\/\//, '').replace(/\/.*$/, '').replace(/:\d+$/, '');
+  if (!DOMAIN_RE.test(raw)) {
+    throw badRequest('Enter a valid domain, e.g. portal.yourcompany.com');
+  }
+  if (raw.endsWith('.augnovo.com') || raw === 'augnovo.com') {
+    throw badRequest('augnovo.com domains are managed automatically — enter your own domain');
+  }
+  return raw;
+};
+
+const ensureLinkOwned = async (linkId, userId) => {
+  const link = await PortalLink.findById(linkId);
+  if (link) {
+    const project = await Project.findOne({ _id: link.project, owner: userId });
+    if (project) return link;
+  }
+  const err = new Error('Portal link not found');
+  err.status = 404;
+  throw err;
+};
+
+// ── CloudFront tenant lifecycle (no-ops in manual mode) ──────────────────────
+
+const createTenant = async (link, domain) => {
+  const client = getCfClient();
+  if (!client) return { tenantId: '', cnameTarget: CNAME_TARGET };
+  const { CreateDistributionTenantCommand } = require('@aws-sdk/client-cloudfront');
+  const res = await client.send(new CreateDistributionTenantCommand({
+    DistributionId: CF_DISTRIBUTION_ID,
+    // Tenant names must be unique within the distribution — key on the link id
+    Name: `portal-${link._id.toString()}`,
+    Domains: [{ Domain: domain }],
+    Enabled: true,
+    // CloudFront-hosted validation: the cert issues automatically once the
+    // customer's CNAME routes traffic to CloudFront — no ACM DNS records.
+    ManagedCertificateRequest: { ValidationTokenHost: 'cloudfront' },
+  }));
+  const tenant = res.DistributionTenant || {};
+  return {
+    tenantId: tenant.Id || '',
+    cnameTarget: CNAME_TARGET || tenant.Domains?.[0]?.Domain || '',
+  };
+};
+
+const deleteTenant = async (tenantId) => {
+  const client = getCfClient();
+  if (!client || !tenantId) return;
+  const { GetDistributionTenantCommand, DeleteDistributionTenantCommand } = require('@aws-sdk/client-cloudfront');
+  // Delete requires the current ETag
+  const current = await client.send(new GetDistributionTenantCommand({ Identifier: tenantId }));
+  await client.send(new DeleteDistributionTenantCommand({ Id: tenantId, IfMatch: current.ETag }));
+};
+
+const tenantIsServing = async (tenantId, domain) => {
+  const client = getCfClient();
+  if (!client || !tenantId) return null; // unknown — fall back to DNS check
+  const { GetManagedCertificateDetailsCommand } = require('@aws-sdk/client-cloudfront');
+  try {
+    const res = await client.send(new GetManagedCertificateDetailsCommand({ Identifier: tenantId }));
+    return res.ManagedCertificateDetails?.CertificateStatus === 'ISSUED';
+  } catch (e) {
+    console.error(`[portal-domain] cert status check failed for ${domain}:`, e.message);
+    return null;
+  }
+};
+
+// ── Public API ───────────────────────────────────────────────────────────────
+
+const setCustomDomain = async (linkId, userId, domainInput) => {
+  const link = await ensureLinkOwned(linkId, userId);
+  const domain = normalizeDomain(domainInput);
+
+  const taken = await PortalLink.exists({ 'customDomain.domain': domain, _id: { $ne: link._id } });
+  if (taken) throw badRequest('That domain is already connected to another portal');
+
+  // Replacing an existing domain — clean up its tenant first (best effort)
+  if (link.customDomain?.cfTenantId && link.customDomain.domain !== domain) {
+    await deleteTenant(link.customDomain.cfTenantId).catch((e) =>
+      console.error('[portal-domain] stale tenant cleanup failed:', e.message));
+  }
+
+  let tenantId = '';
+  let cnameTarget = CNAME_TARGET;
+  try {
+    ({ tenantId, cnameTarget } = await createTenant(link, domain));
+  } catch (e) {
+    console.error(`[portal-domain] tenant creation failed for ${domain}:`, e.message);
+    link.customDomain = { domain, status: 'error', cnameTarget: CNAME_TARGET, cfTenantId: '', lastError: 'Provisioning failed — retry with Check status, or contact support' };
+    await link.save();
+    return link;
+  }
+
+  link.customDomain = { domain, status: 'pending_dns', cnameTarget, cfTenantId: tenantId };
+  await link.save();
+  _originCache.clear();
+  return link;
+};
+
+const verifyCustomDomain = async (linkId, userId) => {
+  const link = await ensureLinkOwned(linkId, userId);
+  const cd = link.customDomain;
+  if (!cd?.domain) throw badRequest('No custom domain configured for this portal');
+
+  // Authoritative signal when CloudFront is wired: managed cert issued.
+  // Fall back to a plain DNS CNAME comparison in manual mode.
+  let serving = await tenantIsServing(cd.cfTenantId, cd.domain);
+  if (serving === null) {
+    try {
+      const cnames = await dns.resolveCname(cd.domain);
+      serving = !!cd.cnameTarget && cnames.some((c) => c.replace(/\.$/, '') === cd.cnameTarget.replace(/\.$/, ''));
+    } catch {
+      serving = false;
+    }
+  }
+
+  if (serving) {
+    cd.status = 'active';
+    cd.lastError = undefined;
+    cd.verifiedAt = cd.verifiedAt || new Date();
+  } else {
+    if (cd.status === 'active') cd.status = 'pending_dns';
+    cd.lastError = cd.cnameTarget
+      ? `CNAME not detected yet — point ${cd.domain} to ${cd.cnameTarget} and allow time for DNS to propagate`
+      : 'Domain routing is not configured on the server yet — contact support';
+  }
+  await link.save();
+  _originCache.clear();
+  return link;
+};
+
+const removeCustomDomain = async (linkId, userId) => {
+  const link = await ensureLinkOwned(linkId, userId);
+  if (link.customDomain?.cfTenantId) {
+    await deleteTenant(link.customDomain.cfTenantId).catch((e) =>
+      console.error('[portal-domain] tenant delete failed:', e.message));
+  }
+  link.customDomain = undefined;
+  await link.save();
+  _originCache.clear();
+  return link;
+};
+
+const findLinkByCustomDomain = (host) =>
+  PortalLink.findOne({ 'customDomain.domain': String(host || '').toLowerCase(), isActive: true });
+
+// ── CORS origin check with a small TTL cache ─────────────────────────────────
+// Called on every credentialed cross-origin request, so it must not hit Mongo
+// each time. Both hits and misses are cached.
+const _originCache = new Map();
+const ORIGIN_CACHE_TTL_MS = 60_000;
+
+const isPortalCustomOrigin = async (origin) => {
+  let host;
+  try {
+    const url = new URL(origin);
+    if (url.protocol !== 'https:') return false;
+    host = url.hostname.toLowerCase();
+  } catch {
+    return false;
+  }
+  const cached = _originCache.get(host);
+  if (cached && Date.now() - cached.at < ORIGIN_CACHE_TTL_MS) return cached.ok;
+  const ok = !!(await PortalLink.exists({ 'customDomain.domain': host, isActive: true }));
+  _originCache.set(host, { ok, at: Date.now() });
+  return ok;
+};
+
+module.exports = {
+  normalizeDomain,
+  setCustomDomain,
+  verifyCustomDomain,
+  removeCustomDomain,
+  findLinkByCustomDomain,
+  isPortalCustomOrigin,
+};

@@ -45,7 +45,13 @@ const ensureSubdomain = async (link, projectName) => {
 };
 
 const PORTAL_HOST_SUFFIX = '.portal.augnovo.com';
-const portalUrlFor = (link) =>
-  link.subdomain ? `https://${link.subdomain}${PORTAL_HOST_SUFFIX}` : null;
+// An active customer domain wins over the branded subdomain everywhere a
+// portal URL is handed out (emails, share links).
+const portalUrlFor = (link) => {
+  if (link.customDomain?.status === 'active' && link.customDomain.domain) {
+    return `https://${link.customDomain.domain}`;
+  }
+  return link.subdomain ? `https://${link.subdomain}${PORTAL_HOST_SUFFIX}` : null;
+};
 
 module.exports = { ensureSubdomain, portalUrlFor, slugify, PORTAL_HOST_SUFFIX };

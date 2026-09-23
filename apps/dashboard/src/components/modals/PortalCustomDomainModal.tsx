@@ -1,0 +1,180 @@
+import { useState } from 'react';
+import { Globe, Copy, Check, RefreshCw, Trash2 } from 'lucide-react';
+import Modal from '@/components/ui/Modal';
+import Button from '@/components/ui/Button';
+import Badge from '@/components/ui/Badge';
+import { useToast } from '@/components/ui/Toast';
+import api from '@/services/client';
+
+export interface PortalCustomDomain {
+  domain?: string;
+  status?: 'pending_dns' | 'active' | 'error';
+  cnameTarget?: string;
+  lastError?: string;
+  verifiedAt?: string;
+}
+
+interface Props {
+  open: boolean;
+  onClose: () => void;
+  linkId: string;
+  linkName: string;
+  customDomain: PortalCustomDomain | null;
+  onChanged: () => void; // invalidate the links query
+}
+
+export default function PortalCustomDomainModal({ open, onClose, linkId, linkName, customDomain, onChanged }: Props) {
+  const [domainInput, setDomainInput] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const { toast, confirm } = useToast();
+
+  const current = customDomain?.domain ? customDomain : null;
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!domainInput.trim()) return;
+    setSaving(true);
+    try {
+      await api.post(`/portal/links/${linkId}/custom-domain`, { domain: domainInput.trim() });
+      toast('Domain saved — add the CNAME record to finish', 'success');
+      setDomainInput('');
+      onChanged();
+    } catch (e: any) {
+      toast(e.response?.data?.message || 'Failed to save domain', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleVerify = async () => {
+    setChecking(true);
+    try {
+      const res = await api.post(`/portal/links/${linkId}/custom-domain/verify`);
+      onChanged();
+      if (res.data?.customDomain?.status === 'active') {
+        toast('Domain is live — the portal now serves on it', 'success');
+      } else {
+        toast(res.data?.customDomain?.lastError || 'Not detected yet — DNS can take a while to propagate', 'error');
+      }
+    } catch (e: any) {
+      toast(e.response?.data?.message || 'Check failed — please try again', 'error');
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  const handleRemove = async () => {
+    if (!(await confirm(`Disconnect ${current?.domain}? The portal stays available on its augnovo.com subdomain.`))) return;
+    try {
+      await api.delete(`/portal/links/${linkId}/custom-domain`);
+      toast('Domain disconnected', 'success');
+      onChanged();
+      onClose();
+    } catch (e: any) {
+      toast(e.response?.data?.message || 'Failed to disconnect', 'error');
+    }
+  };
+
+  const copyTarget = () => {
+    if (!current?.cnameTarget) return;
+    navigator.clipboard.writeText(current.cnameTarget);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  return (
+    <Modal open={open} onClose={onClose} title="" size="lg">
+      <div className="-mt-4 -mx-6 -mb-2 px-6">
+        <div className="flex items-center gap-2 mb-1">
+          <Globe size={18} className="text-muted" />
+          <h2 className="text-white text-lg font-semibold">Custom Domain</h2>
+        </div>
+        <p className="text-muted text-xs mb-6">
+          Serve the "{linkName}" portal on your client's own domain instead of the augnovo.com subdomain.
+        </p>
+
+        {current ? (
+          <div className="flex flex-col gap-4">
+            <div className="bg-input-bg border border-border rounded-xl p-4">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-white text-sm font-medium truncate">{current.domain}</p>
+                  {current.status === 'active' && current.verifiedAt && (
+                    <p className="text-dim text-xs mt-0.5">Serving traffic since {new Date(current.verifiedAt).toLocaleDateString()}</p>
+                  )}
+                  {current.status !== 'active' && current.lastError && (
+                    <p className="text-yellow-400/80 text-xs mt-0.5">{current.lastError}</p>
+                  )}
+                </div>
+                <div className="shrink-0">
+                  {current.status === 'active' && <Badge variant="green" dot>Live</Badge>}
+                  {current.status === 'pending_dns' && <Badge variant="yellow">Waiting on DNS</Badge>}
+                  {current.status === 'error' && <Badge variant="red">Error</Badge>}
+                </div>
+              </div>
+            </div>
+
+            {current.status !== 'active' && (
+              <div className="bg-card border border-border rounded-xl p-4">
+                <p className="text-white text-xs font-semibold mb-2">Add this DNS record at your domain provider</p>
+                <div className="grid grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-1 text-xs">
+                  <span className="text-muted">Type</span>
+                  <code className="text-white">CNAME</code>
+                  <span />
+                  <span className="text-muted">Name</span>
+                  <code className="text-white truncate">{current.domain}</code>
+                  <span />
+                  <span className="text-muted">Value</span>
+                  <code className="text-white truncate">{current.cnameTarget || '— not configured, contact support —'}</code>
+                  {current.cnameTarget ? (
+                    <button onClick={copyTarget} className="text-muted hover:text-white transition-colors" title="Copy">
+                      {copied ? <Check size={13} className="text-green-400" /> : <Copy size={13} />}
+                    </button>
+                  ) : <span />}
+                </div>
+                <p className="text-dim text-xs mt-3">
+                  The SSL certificate is issued automatically once the record is in place. DNS changes can take up to an hour to propagate.
+                </p>
+              </div>
+            )}
+
+            <div className="flex justify-between gap-3 pt-4 border-t border-border">
+              <Button variant="outline" onClick={handleRemove}>
+                <Trash2 size={14} /> Disconnect
+              </Button>
+              <div className="flex gap-3">
+                <Button variant="outline" onClick={onClose}>Close</Button>
+                <Button onClick={handleVerify} loading={checking}>
+                  <RefreshCw size={14} /> Check status
+                </Button>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <form onSubmit={handleSave} className="flex flex-col gap-4">
+            <div className="flex flex-col gap-2">
+              <label className="text-muted text-sm font-medium">Domain</label>
+              <input
+                value={domainInput}
+                onChange={(e) => setDomainInput(e.target.value)}
+                placeholder="portal.yourcompany.com"
+                className="w-full bg-input-bg border border-input-border rounded-xl px-4 py-3 text-sm text-white placeholder:text-dim outline-none focus:border-accent transition-colors"
+              />
+              <p className="text-dim text-xs">
+                Use a subdomain your client controls (e.g. portal.theircompany.com). You'll get a CNAME record to add after saving.
+              </p>
+            </div>
+            <div className="flex justify-end gap-3 pt-4 border-t border-border">
+              <Button variant="outline" type="button" onClick={onClose}>Cancel</Button>
+              <Button type="submit" loading={saving} disabled={!domainInput.trim()}>
+                Save Domain
+              </Button>
+            </div>
+          </form>
+        )}
+      </div>
+    </Modal>
+  );
+}

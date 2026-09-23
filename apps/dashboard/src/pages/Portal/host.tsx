@@ -5,11 +5,19 @@ import { Loader2 } from 'lucide-react';
 
 const BASE = import.meta.env.VITE_API_URL || '/api';
 
-// True when the SPA is being served on a portal subdomain
-// (acme.portal.augnovo.com, or acme.portal.localhost in dev). The client
-// portal ONLY exists on these hosts — there are no path-based portal routes.
-export const isPortalHost = () =>
-  /\.portal\.(augnovo\.com|localhost)$/.test(window.location.hostname);
+// Hosts where this bundle is the Augnovo dashboard. Everything else — the
+// *.portal.* subdomains AND customer-owned domains CNAMEd onto the portal
+// CloudFront distribution — boots the client portal instead. Inverted logic
+// so a new custom domain needs no frontend change or deploy.
+const DASHBOARD_HOSTS = new Set(['app.augnovo.com', 'localhost', '127.0.0.1']);
+
+// True when the SPA is being served as a client portal. The portal ONLY
+// exists per-host — there are no path-based portal routes.
+export const isPortalHost = () => {
+  const host = window.location.hostname;
+  if (/\.portal\.(augnovo\.com|localhost)$/.test(host)) return true;
+  return !DASHBOARD_HOSTS.has(host);
+};
 
 interface PortalCtx {
   token: string;

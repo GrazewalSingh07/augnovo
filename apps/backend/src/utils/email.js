@@ -7,15 +7,16 @@ const fs = require('fs');
 const LOGO_PATH = path.join(__dirname, '../augnovo-logo.png');
 const LOGO_CID = 'augnovo-logo';
 
-// Hostinger SMTP (or any SMTP provider). SES was replaced because SES domain
-// verification kept getting stuck in review. Hostinger gives us the sender
-// address that matches the mailbox we already own.
+// SMTP via Google Workspace (Gmail) — the no-reply@augnovo.com mailbox.
+// (History: SES verification stayed stuck in review; Hostinger was used for a
+// while and then dropped when the mailbox moved to Google Workspace.)
 //
 // Env vars:
-//   SMTP_HOST   — e.g. smtp.hostinger.com
+//   SMTP_HOST   — smtp.gmail.com
 //   SMTP_PORT   — 465 (SSL) or 587 (STARTTLS)
 //   SMTP_USER   — the mailbox address, e.g. no-reply@augnovo.com
-//   SMTP_PASS   — that mailbox's password
+//   SMTP_PASS   — a Google App Password (2-Step Verification → App passwords);
+//                 the mailbox login password is rejected with 535 5.7.8
 //   SMTP_FROM   — optional; defaults to SMTP_USER
 let cachedTransport = null;
 const getTransport = () => {

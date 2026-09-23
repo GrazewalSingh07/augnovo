@@ -61,7 +61,12 @@ const dashboardCors = cors({
     if (/^https:\/\/[a-z0-9-]+\.portal\.augnovo\.com$/.test(origin)) return cb(null, true);
     if (process.env.NODE_ENV !== 'production' && /^http:\/\/[a-z0-9-]+\.portal\.localhost(:\d+)?$/.test(origin)) return cb(null, true);
     if (process.env.NODE_ENV !== 'production' && /^http:\/\/localhost/.test(origin)) return cb(null, true);
-    cb(null, false);
+    // Customer-owned portal domains (CNAMEd onto our CloudFront) — DB-backed
+    // allow-list with a 60s cache; HTTPS-only, checked last so the static
+    // rules above stay the fast path. Portal API calls are normally
+    // same-origin (no Origin header), so this mostly covers preflights.
+    const { isPortalCustomOrigin } = require('./services/portalDomainService');
+    isPortalCustomOrigin(origin).then((ok) => cb(null, ok)).catch(() => cb(null, false));
   },
   credentials: true,
 });

@@ -5,6 +5,7 @@ const { protect } = require('../middleware/auth');
 const { clientProtect } = require('../middleware/clientAuth');
 const { requireFeature } = require('../middleware/entitlements');
 const { ensureSubdomain } = require('../utils/portalSubdomain');
+const portalDomainService = require('../services/portalDomainService');
 
 // Data routes require a logged-in portal client WITH access to the link's
 // project. The bare portal token stopped being sufficient once guessable
@@ -94,6 +95,34 @@ router.patch('/links/:linkId', portalGate, async (req, res) => {
   res.json(link);
 });
 
+// ── Custom domains (customer CNAMEs their own domain onto the portal) ────────
+// Setting one is customDomain-gated (Business/Enterprise); verify/remove are
+// only portalGate so a downgraded owner can still see status and disconnect.
+
+// POST /api/portal/links/:linkId/custom-domain — attach/replace a domain
+router.post('/links/:linkId/custom-domain', portalGate, requireFeature('customDomain'), async (req, res, next) => {
+  try {
+    const link = await portalDomainService.setCustomDomain(req.params.linkId, req.user._id, req.body?.domain);
+    res.json(link);
+  } catch (e) { next(e); }
+});
+
+// POST /api/portal/links/:linkId/custom-domain/verify — re-check DNS/cert
+router.post('/links/:linkId/custom-domain/verify', portalGate, async (req, res, next) => {
+  try {
+    const link = await portalDomainService.verifyCustomDomain(req.params.linkId, req.user._id);
+    res.json(link);
+  } catch (e) { next(e); }
+});
+
+// DELETE /api/portal/links/:linkId/custom-domain — disconnect the domain
+router.delete('/links/:linkId/custom-domain', portalGate, async (req, res, next) => {
+  try {
+    const link = await portalDomainService.removeCustomDomain(req.params.linkId, req.user._id);
+    res.json(link);
+  } catch (e) { next(e); }
+});
+
 // DELETE /api/portal/links/:linkId — delete a portal link
 router.delete('/links/:linkId', portalGate, async (req, res) => {
   const link = await PortalLink.findById(req.params.linkId);
@@ -154,9 +183,14 @@ router.get('/resolve-domain', async (req, res) => {
   const host = String(req.query.host || '').toLowerCase();
   // Accept <sub>.portal.augnovo.com and <sub>.portal.localhost[:port] (dev)
   const m = host.match(/^([a-z0-9-]{2,63})\.portal\.(augnovo\.com|localhost(:\d+)?)$/);
-  if (!m) return res.status(400).json({ message: 'Not a portal host' });
 
-  const link = await PortalLink.findOne({ subdomain: m[1], isActive: true }).select('token expiresAt').lean();
+  // Anything else may be a customer's own domain CNAMEd onto the portal.
+  // Status isn't checked here: DNS/TLS already gate who can reach us on that
+  // host, and resolving during pending_dns lets owners preview before verify.
+  const link = m
+    ? await PortalLink.findOne({ subdomain: m[1], isActive: true }).select('token expiresAt').lean()
+    : await portalDomainService.findLinkByCustomDomain(host).select('token expiresAt').lean();
+
   if (!link) return res.status(404).json({ message: 'Portal not found' });
   if (link.expiresAt && new Date(link.expiresAt) < new Date()) {
     return res.status(410).json({ message: 'Portal link has expired' });

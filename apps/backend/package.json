@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@augnovo/db": "*",
+    "@aws-sdk/client-cloudfront": "^3.1138.0",
     "@aws-sdk/client-s3": "^3.1072.0",
     "@aws-sdk/client-ses": "^3.1079.0",
     "@sentry/node": "^10.66.0",

@@ -85,10 +85,10 @@ const create = async (userId, { name, clientName, contactName, contactEmail, des
         expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
       });
 
-      const { ensureSubdomain } = require('../utils/portalSubdomain');
+      const { ensureSubdomain, portalUrlFor } = require('../utils/portalSubdomain');
       await ensureSubdomain(portalLink, name);
 
-      const portalBase = `https://${portalLink.subdomain}.portal.augnovo.com`;
+      const portalBase = portalUrlFor(portalLink);
       const joinUrl = `${portalBase}/join?invite=${invite.token}`;
 
       sendBrandedEmail({

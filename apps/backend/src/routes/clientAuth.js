@@ -28,27 +28,29 @@ router.post('/invite', protect, requireFeature('clientPortal'), async (req, res)
     portalLink = await PortalLink.create({ project: projectId, name: `${project.name} Portal` });
   }
 
-  // Find or create client account
-  let client = await ClientAccount.findOne({ email: email.toLowerCase() });
-  if (!client) {
-    client = await ClientAccount.create({
-      email: email.toLowerCase(),
-      name: name || '',
-      invitedBy: req.user._id,
-    });
-  }
+  // Find-or-create + project grant in ONE atomic upsert. The old
+  // load-push-save lost grants when two owners invited the same client email
+  // to different projects concurrently (last save() won).
+  let client = await ClientAccount.findOneAndUpdate(
+    { email: email.toLowerCase() },
+    {
+      $setOnInsert: { name: name || '', invitedBy: req.user._id },
+      $addToSet: { projects: projectId },
+    },
+    { upsert: true, new: true },
+  );
 
   // If this email already belongs to an Augnovo dashboard user, link the two
   // — they sign in to portals with their existing Augnovo password instead of
-  // creating a second one.
+  // creating a second one. Guarded update: never overwrite an existing link.
   const existingUser = await User.findOne({ email: email.toLowerCase() }).select('_id').lean();
-  if (existingUser && !client.linkedUser) client.linkedUser = existingUser._id;
-
-  // Add project to client's access list
-  if (!client.projects.map(String).includes(String(projectId))) {
-    client.projects.push(projectId);
+  if (existingUser && !client.linkedUser) {
+    client = await ClientAccount.findOneAndUpdate(
+      { _id: client._id, linkedUser: null },
+      { $set: { linkedUser: existingUser._id } },
+      { new: true },
+    ) || client;
   }
-  await client.save();
   const isLinked = !!client.linkedUser;
 
   // Create one-time invite token (7 days)
@@ -141,20 +143,29 @@ router.post('/accept-linked', async (req, res) => {
   const { inviteToken } = req.body;
   if (!inviteToken) return res.status(400).json({ message: 'inviteToken is required' });
 
-  const invite = await ClientInvite.findOne({ token: inviteToken, used: false });
-  if (!invite) return res.status(400).json({ message: 'Invalid or already used invite link' });
-  if (invite.expiresAt < new Date()) return res.status(400).json({ message: 'Invite link has expired' });
+  // Peek first (so a linked-user precondition failure doesn't burn the
+  // invite), then CONSUME ATOMICALLY before minting a session — the old
+  // read-then-save let two concurrent redemptions both pass the used:false
+  // check and both sign in.
+  const peek = await ClientInvite.findOne({ token: inviteToken, used: false });
+  if (!peek) return res.status(400).json({ message: 'Invalid or already used invite link' });
+  if (peek.expiresAt < new Date()) return res.status(400).json({ message: 'Invite link has expired' });
 
-  const client = await ClientAccount.findById(invite.clientAccount);
+  const client = await ClientAccount.findById(peek.clientAccount);
   if (!client) return res.status(404).json({ message: 'Client account not found' });
   if (!client.linkedUser) return res.status(400).json({ message: 'This invite requires setting a password' });
 
-  client.firstLoginAt = client.firstLoginAt || new Date();
-  client.lastLoginAt = new Date();
-  await client.save();
+  const consumed = await ClientInvite.findOneAndUpdate(
+    { token: inviteToken, used: false },
+    { $set: { used: true } },
+  );
+  if (!consumed) return res.status(400).json({ message: 'Invalid or already used invite link' });
 
-  invite.used = true;
-  await invite.save();
+  await ClientAccount.updateOne(
+    { _id: client._id, firstLoginAt: null },
+    { $set: { firstLoginAt: new Date() } },
+  );
+  await ClientAccount.updateOne({ _id: client._id }, { $set: { lastLoginAt: new Date() } });
 
   res.json({
     token: signClientToken(client._id),
@@ -187,7 +198,12 @@ router.post('/reset-password', clientLoginLimiter, async (req, res) => {
   await otpService.verifyOtp(String(email).toLowerCase(), String(code), 'client-reset');
 
   const client = await ClientAccount.findOne({ email: String(email).toLowerCase() });
-  if (!client) return res.status(400).json({ message: 'Invalid reset request' });
+  // Re-apply the eligibility rules from /forgot-password — the guard must
+  // hold at consume time too (inactive accounts, and linked-only accounts
+  // that sign in with their Augnovo password, cannot set a portal password).
+  if (!client || !client.isActive || (client.linkedUser && !client.password)) {
+    return res.status(400).json({ message: 'Invalid reset request' });
+  }
   client.password = String(newPassword); // pre-save hook hashes it
   await client.save();
   res.json({ message: 'Password reset successfully — you can now log in' });
@@ -198,9 +214,14 @@ router.post('/set-password', clientLoginLimiter, async (req, res) => {
   if (!inviteToken || !password) return res.status(400).json({ message: 'inviteToken and password are required' });
   if (password.length < 8) return res.status(400).json({ message: 'Password must be at least 8 characters' });
 
-  const invite = await ClientInvite.findOne({ token: inviteToken, used: false });
-  if (!invite) return res.status(400).json({ message: 'Invalid or already used invite link' });
-  if (invite.expiresAt < new Date()) return res.status(400).json({ message: 'Invite link has expired' });
+  // Consume the invite ATOMICALLY before touching the password — with the
+  // old read-then-save, two racing requests with the same emailed token both
+  // passed the used:false check and the later save() planted the password.
+  const invite = await ClientInvite.findOneAndUpdate(
+    { token: inviteToken, used: false, expiresAt: { $gt: new Date() } },
+    { $set: { used: true } },
+  );
+  if (!invite) return res.status(400).json({ message: 'Invalid, expired, or already used invite link' });
 
   const client = await ClientAccount.findById(invite.clientAccount);
   if (!client) return res.status(404).json({ message: 'Client account not found' });
@@ -210,9 +231,6 @@ router.post('/set-password', clientLoginLimiter, async (req, res) => {
   client.firstLoginAt = client.firstLoginAt || new Date();
   client.lastLoginAt = new Date();
   await client.save();
-
-  invite.used = true;
-  await invite.save();
 
   res.json({ token: signClientToken(client._id), client: { id: client._id, name: client.name, email: client.email, projects: client.projects } });
 });

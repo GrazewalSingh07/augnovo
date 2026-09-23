@@ -126,8 +126,10 @@ router.post('/send-otp', otpLimiter, wrapController('auth', async (req, res) => 
   res.json(result);
 }));
 
-// Verify OTP
-router.post('/verify-otp', wrapController('auth', async (req, res) => {
+// Verify OTP — limited like the send side: the consume endpoints are the
+// ones a brute-forcer actually hits (per-OTP attempt caps don't brake
+// guessing spread across many targets).
+router.post('/verify-otp', otpLimiter, wrapController('auth', async (req, res) => {
   const { target, code, purpose } = req.body;
   if (!target || !code || !purpose) return res.status(400).json({ message: 'target, code, and purpose are required' });
   await otpService.verifyOtp(target, code, purpose);
@@ -147,9 +149,10 @@ router.post('/forgot-password', otpLimiter, wrapController('auth', async (req, r
 }));
 
 // Reset password — verify OTP + set new password
-router.post('/reset-password', wrapController('auth', async (req, res) => {
+router.post('/reset-password', otpLimiter, wrapController('auth', async (req, res) => {
   const { email, code, newPassword } = req.body;
   if (!email || !code || !newPassword) return res.status(400).json({ message: 'email, code, and newPassword are required' });
+  if (String(newPassword).length < 8) return res.status(400).json({ message: 'Password must be at least 8 characters' });
   await otpService.verifyOtp(email.toLowerCase(), code, 'reset-password');
   const user = await User.findOne({ email: email.toLowerCase() });
   if (!user) return res.status(404).json({ message: 'User not found' });

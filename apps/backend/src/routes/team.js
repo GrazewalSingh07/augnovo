@@ -37,8 +37,7 @@ router.post('/team/invites/:token/accept', async (req, res) => {
   if (!invite) return res.status(404).json({ message: 'Invite not found or already used' });
 
   if (invite.expiresAt < new Date()) {
-    invite.status = 'expired';
-    await invite.save();
+    await TeamInvite.updateOne({ _id: invite._id, status: 'pending' }, { $set: { status: 'expired' } });
     return res.status(400).json({ message: 'Invite has expired' });
   }
 
@@ -46,30 +45,36 @@ router.post('/team/invites/:token/accept', async (req, res) => {
     return res.status(403).json({ message: `This invite was sent to ${invite.email}. Please log in with that account to accept it.` });
   }
 
-  const member = await TeamMember.create({
-    project: invite.project,
-    user: req.user._id,
-    role: invite.role,
-    invitedBy: invite.invitedBy,
-  });
+  // Claim the invite ATOMICALLY — two concurrent accepts both used to pass
+  // the pending check, and the loser died on the unique {project,user} index
+  // with a confusing 409.
+  const claimed = await TeamInvite.findOneAndUpdate(
+    { _id: invite._id, status: 'pending' },
+    { $set: { status: 'accepted' } },
+  );
+  if (!claimed) return res.status(404).json({ message: 'Invite not found or already used' });
 
-  invite.status = 'accepted';
-  await invite.save();
+  // Upsert, not create: a previously REMOVED member re-joining flips their
+  // record back to active instead of colliding with the unique index (which
+  // made removed members permanently un-invitable).
+  const member = await TeamMember.findOneAndUpdate(
+    { project: invite.project, user: req.user._id },
+    {
+      $set: { role: invite.role, status: 'active', invitedBy: invite.invitedBy, invitedAt: new Date() },
+    },
+    { upsert: true, new: true },
+  );
 
   res.json(member);
 });
 
 // POST /api/team/invites/:token/decline — decline invite
 router.post('/team/invites/:token/decline', async (req, res) => {
-  const invite = await TeamInvite.findOne({
-    token: req.params.token,
-    status: 'pending',
-  });
-
+  const invite = await TeamInvite.findOneAndUpdate(
+    { token: req.params.token, status: 'pending' },
+    { $set: { status: 'expired' } },
+  );
   if (!invite) return res.status(404).json({ message: 'Invite not found or already used' });
-
-  invite.status = 'expired';
-  await invite.save();
 
   res.json({ message: 'Invite declined' });
 });
@@ -242,11 +247,11 @@ router.delete(
   requireFeature('teamEnabled'),
   requireProjectRole('owner', 'admin'),
   async (req, res) => {
-    const invite = await TeamInvite.findOne({ _id: req.params.inviteId, project: req.params.projectId });
+    const invite = await TeamInvite.findOneAndUpdate(
+      { _id: req.params.inviteId, project: req.params.projectId, status: 'pending' },
+      { $set: { status: 'expired' } },
+    );
     if (!invite) return res.status(404).json({ message: 'Invite not found' });
-
-    invite.status = 'expired';
-    await invite.save();
 
     res.json({ message: 'Invite cancelled' });
   }

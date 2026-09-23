@@ -40,7 +40,24 @@ const verifyOtp = async (target, code, purpose) => {
   // able to select someone else's OTP document.
   target = String(target || '').toLowerCase().trim();
   code = String(code || '').trim();
-  const otp = await Otp.findOne({ target, purpose, expiresAt: { $gt: new Date() } });
+
+  // Atomic consume: matches only a correct code with attempt budget left,
+  // and deletes it in the same operation — a code can be redeemed once.
+  const valid = await Otp.findOneAndDelete({
+    target, purpose, code,
+    expiresAt: { $gt: new Date() },
+    attempts: { $lt: MAX_ATTEMPTS },
+  });
+  if (valid) return true;
+
+  // Wrong code (or exhausted OTP): burn an attempt atomically. The old
+  // `otp.attempts += 1; save()` let parallel guesses all read attempts=0,
+  // so MAX_ATTEMPTS never tripped under concurrent brute-force.
+  const otp = await Otp.findOneAndUpdate(
+    { target, purpose, expiresAt: { $gt: new Date() } },
+    { $inc: { attempts: 1 } },
+    { new: true },
+  );
 
   if (!otp) {
     const err = new Error('OTP expired or not found. Please request a new one.');
@@ -55,17 +72,9 @@ const verifyOtp = async (target, code, purpose) => {
     throw err;
   }
 
-  if (otp.code !== code) {
-    otp.attempts += 1;
-    await otp.save();
-    const err = new Error('Invalid OTP');
-    err.status = 400;
-    throw err;
-  }
-
-  // Valid — delete the OTP
-  await Otp.deleteOne({ _id: otp._id });
-  return true;
+  const err = new Error('Invalid OTP');
+  err.status = 400;
+  throw err;
 };
 
 const sendEmailOtp = async (email, code, purpose) => {

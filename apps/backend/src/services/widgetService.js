@@ -109,6 +109,7 @@ const verifyMagicLink = async ({ token, forceLogin = false }, userAgent = '') =>
   }
 
   const tokenHash = ChatMagicLink.hashToken(token);
+  // Peek first so the device-conflict prompt doesn't burn the link…
   const link = await ChatMagicLink.findOne({ tokenHash, used: false, expiresAt: { $gt: new Date() } });
 
   if (!link) {
@@ -125,12 +126,19 @@ const verifyMagicLink = async ({ token, forceLogin = false }, userAgent = '') =>
     }
   }
 
-  // Mark used — one-time only
-  link.used = true;
-  await link.save();
+  // …then consume ATOMICALLY. The old read-then-save let two simultaneous
+  // redemptions of the same emailed link both mint a chat session.
+  const consumed = await ChatMagicLink.findOneAndUpdate(
+    { _id: link._id, used: false },
+    { $set: { used: true } },
+  );
+  if (!consumed) {
+    const err = new Error('This link has expired or already been used. Please request a new one.');
+    err.status = 401;
+    throw err;
+  }
 
-  const sessionDays = link.botId && link.sessionDays ? link.sessionDays
-    : (await Bot.findById(link.botId).select('chatAuth').lean())?.chatAuth?.sessionDays ?? 7;
+  const sessionDays = (await Bot.findById(link.botId).select('chatAuth').lean())?.chatAuth?.sessionDays ?? 7;
   const sessionMs = sessionDays * 24 * 60 * 60 * 1000;
 
   const rawChatToken = jwt.sign(

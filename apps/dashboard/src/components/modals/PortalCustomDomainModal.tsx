@@ -8,7 +8,7 @@ import api from '@/services/client';
 
 export interface PortalCustomDomain {
   domain?: string;
-  status?: 'pending_dns' | 'active' | 'error';
+  status?: 'pending_dns' | 'pending_cert' | 'active' | 'error';
   cnameTarget?: string;
   lastError?: string;
   verifiedAt?: string;
@@ -37,7 +37,7 @@ export default function PortalCustomDomainModal({ open, onClose, linkId, linkNam
     setSaving(true);
     try {
       await api.post(`/portal/links/${linkId}/custom-domain`, { domain: domainInput.trim() });
-      toast('Domain saved — add the CNAME record to finish', 'success');
+      toast('Domain saved — add the CNAME record, then press Check status', 'success');
       setDomainInput('');
       onChanged();
     } catch (e: any) {
@@ -108,41 +108,44 @@ export default function PortalCustomDomainModal({ open, onClose, linkId, linkNam
                 <div className="shrink-0">
                   {current.status === 'active' && <Badge variant="green" dot>Live</Badge>}
                   {current.status === 'pending_dns' && <Badge variant="yellow">Waiting on DNS</Badge>}
+                  {current.status === 'pending_cert' && <Badge variant="yellow">Issuing certificate</Badge>}
                   {current.status === 'error' && <Badge variant="red">Error</Badge>}
                 </div>
               </div>
             </div>
 
-            {current.status !== 'active' && (
+            {current.status === 'pending_cert' && (
               <div className="bg-card border border-border rounded-xl p-4">
-                <p className="text-white text-xs font-semibold mb-3">Add these DNS records at your domain provider</p>
-                {[
-                  { label: '1. Routes traffic to the portal', type: 'CNAME', name: current.domain!, value: current.cnameTarget },
-                  { label: '2. Verifies you own the domain', type: 'TXT', name: `_cf-challenge.${current.domain}`, value: current.cnameTarget },
-                ].map((rec) => (
-                  <div key={rec.type} className="mb-3 last:mb-0">
-                    <p className="text-muted text-[11px] mb-1">{rec.label}</p>
-                    <div className="grid grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-1 text-xs bg-input-bg border border-input-border rounded-lg px-3 py-2">
-                      <span className="text-muted">Type</span>
-                      <code className="text-white">{rec.type}</code>
-                      <span />
-                      <span className="text-muted">Name</span>
-                      <code className="text-white truncate">{rec.name}</code>
-                      <button onClick={() => copyText(rec.name)} className="text-muted hover:text-white transition-colors" title="Copy name">
-                        <Copy size={12} />
-                      </button>
-                      <span className="text-muted">Value</span>
-                      <code className="text-white truncate">{rec.value || '— not configured, contact support —'}</code>
-                      {rec.value ? (
-                        <button onClick={() => copyText(rec.value!)} className="text-muted hover:text-white transition-colors" title="Copy value">
-                          <Copy size={12} />
-                        </button>
-                      ) : <span />}
-                    </div>
-                  </div>
-                ))}
+                <p className="text-white text-xs font-semibold mb-1">DNS is set up — issuing the SSL certificate</p>
+                <p className="text-dim text-xs">
+                  This usually takes a minute or two. Press Check status to finish once it's issued.
+                </p>
+              </div>
+            )}
+
+            {(current.status === 'pending_dns' || current.status === 'error') && (
+              <div className="bg-card border border-border rounded-xl p-4">
+                <p className="text-white text-xs font-semibold mb-1">Add this DNS record at your domain provider</p>
+                <p className="text-muted text-[11px] mb-3">Routes traffic for {current.domain} to the portal</p>
+                <div className="grid grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-1 text-xs bg-input-bg border border-input-border rounded-lg px-3 py-2">
+                  <span className="text-muted">Type</span>
+                  <code className="text-white">CNAME</code>
+                  <span />
+                  <span className="text-muted">Name</span>
+                  <code className="text-white truncate">{current.domain}</code>
+                  <button onClick={() => copyText(current.domain!)} className="text-muted hover:text-white transition-colors" title="Copy name">
+                    <Copy size={12} />
+                  </button>
+                  <span className="text-muted">Value</span>
+                  <code className="text-white truncate">{current.cnameTarget || '— not configured, contact support —'}</code>
+                  {current.cnameTarget ? (
+                    <button onClick={() => copyText(current.cnameTarget!)} className="text-muted hover:text-white transition-colors" title="Copy value">
+                      <Copy size={12} />
+                    </button>
+                  ) : <span />}
+                </div>
                 <p className="text-dim text-xs mt-3">
-                  The SSL certificate is issued automatically once the records are in place. DNS changes usually propagate in minutes, but can take up to an hour.
+                  Once the record is live, press Check status — the SSL certificate is then issued automatically. DNS changes usually propagate in minutes, but can take up to an hour.
                 </p>
               </div>
             )}

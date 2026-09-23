@@ -60,6 +60,20 @@ const ensureLinkOwned = async (linkId, userId) => {
 };
 
 // ── CloudFront tenant lifecycle (no-ops in manual mode) ──────────────────────
+//
+// Lifecycle of a customer domain (status field):
+//   pending_dns  — saved; CloudFront refuses to create a tenant until the
+//                  customer's CNAME already resolves to our routing endpoint,
+//                  so we wait for DNS and retry creation on "Check status".
+//   pending_cert — tenant exists; ACM is issuing the managed cert (HTTP
+//                  validation via the CNAME). Once issued we attach it.
+//   active       — CloudFront reports the domain active: cert attached, serving.
+//   error        — an unexpected provisioning failure (message in lastError).
+
+// CloudFront's "domain doesn't point at us yet" rejection — expected while the
+// customer hasn't added the CNAME, not a real error.
+const isDnsNotReadyError = (e) =>
+  /not valid|could not verify domain name ownership|not be pointing to a valid cloudfront/i.test(e?.message || '');
 
 const createTenant = async (link, domain) => {
   const client = getCfClient();
@@ -154,21 +168,39 @@ const setCustomDomain = async (linkId, userId, domainInput) => {
       console.error('[portal-domain] stale tenant cleanup failed:', e.message));
   }
 
-  let tenantId = '';
-  let cnameTarget = CNAME_TARGET;
-  try {
-    ({ tenantId, cnameTarget } = await createTenant(link, domain));
-  } catch (e) {
-    console.error(`[portal-domain] tenant creation failed for ${domain}:`, e.message);
-    link.customDomain = { domain, status: 'error', cnameTarget: CNAME_TARGET, cfTenantId: '', lastError: 'Provisioning failed — retry with Check status, or contact support' };
-    await link.save();
-    return link;
-  }
-
-  link.customDomain = { domain, status: 'pending_dns', cnameTarget, cfTenantId: tenantId };
+  link.customDomain = { domain, status: 'pending_dns', cnameTarget: CNAME_TARGET, cfTenantId: '' };
+  // Provision straight away if the customer already pointed DNS at us;
+  // otherwise it happens on "Check status" once the CNAME resolves.
+  await provisionTenant(link);
   await link.save();
   _originCache.clear();
   return link;
+};
+
+const dnsMessage = (cd) => cd.cnameTarget
+  ? `CNAME not detected yet — point ${cd.domain} to ${cd.cnameTarget} and allow time for DNS to propagate`
+  : 'Domain routing is not configured on the server yet — contact support';
+
+// Try to create the CloudFront tenant for link.customDomain. Mutates the
+// customDomain subdoc (status / cfTenantId / lastError); caller saves.
+const provisionTenant = async (link) => {
+  const cd = link.customDomain;
+  try {
+    const { tenantId, cnameTarget } = await createTenant(link, cd.domain);
+    if (cnameTarget) cd.cnameTarget = cnameTarget;
+    cd.cfTenantId = tenantId;
+    cd.status = getCfClient() ? 'pending_cert' : 'pending_dns';
+    cd.lastError = getCfClient() ? 'DNS detected — the SSL certificate is being issued, check again in a minute' : undefined;
+  } catch (e) {
+    if (isDnsNotReadyError(e)) {
+      cd.status = 'pending_dns';
+      cd.lastError = dnsMessage(cd);
+    } else {
+      console.error(`[portal-domain] tenant creation failed for ${cd.domain}:`, e.message);
+      cd.status = 'error';
+      cd.lastError = 'Provisioning failed — retry with Check status, or contact support';
+    }
+  }
 };
 
 const verifyCustomDomain = async (linkId, userId) => {
@@ -176,28 +208,38 @@ const verifyCustomDomain = async (linkId, userId) => {
   const cd = link.customDomain;
   if (!cd?.domain) throw badRequest('No custom domain configured for this portal');
 
-  // Authoritative signal when CloudFront is wired: managed cert issued.
-  // Fall back to a plain DNS CNAME comparison in manual mode.
-  let serving = await tenantIsServing(cd.cfTenantId, cd.domain);
-  if (serving === null) {
+  if (!getCfClient()) {
+    // Manual mode (no multi-tenant distribution configured): a plain DNS
+    // CNAME comparison is all we can do.
+    let serving = false;
     try {
       const cnames = await dns.resolveCname(cd.domain);
       serving = !!cd.cnameTarget && cnames.some((c) => c.replace(/\.$/, '') === cd.cnameTarget.replace(/\.$/, ''));
-    } catch {
-      serving = false;
+    } catch { /* NXDOMAIN / no CNAME */ }
+    cd.status = serving ? 'active' : 'pending_dns';
+    cd.lastError = serving ? undefined : dnsMessage(cd);
+    if (serving) cd.verifiedAt = cd.verifiedAt || new Date();
+  } else if (!cd.cfTenantId) {
+    // No tenant yet — CloudFront only lets us create one once DNS points at
+    // us, so this is effectively the DNS check.
+    await provisionTenant(link);
+  } else {
+    const serving = await tenantIsServing(cd.cfTenantId, cd.domain);
+    if (serving === true) {
+      cd.status = 'active';
+      cd.lastError = undefined;
+      cd.verifiedAt = cd.verifiedAt || new Date();
+    } else if (serving === false) {
+      if (cd.status !== 'active') cd.status = 'pending_cert';
+      cd.lastError = cd.status === 'active'
+        ? undefined
+        : 'The SSL certificate is still being issued — this usually takes a minute or two, check again shortly';
+    } else {
+      // CloudFront API error — keep whatever state we had, surface a retry hint
+      cd.lastError = 'Status check failed — please try again in a moment';
     }
   }
 
-  if (serving) {
-    cd.status = 'active';
-    cd.lastError = undefined;
-    cd.verifiedAt = cd.verifiedAt || new Date();
-  } else {
-    if (cd.status === 'active') cd.status = 'pending_dns';
-    cd.lastError = cd.cnameTarget
-      ? `CNAME not detected yet — point ${cd.domain} to ${cd.cnameTarget} and allow time for DNS to propagate`
-      : 'Domain routing is not configured on the server yet — contact support';
-  }
   await link.save();
   _originCache.clear();
   return link;

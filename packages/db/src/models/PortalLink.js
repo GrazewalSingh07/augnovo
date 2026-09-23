@@ -12,7 +12,8 @@ const portalLinkSchema = new mongoose.Schema({
   // multi-tenant distribution). Absent unless the owner configured one.
   customDomain: {
     domain:      { type: String, lowercase: true, trim: true },
-    status:      { type: String, enum: ['pending_dns', 'active', 'error'] },
+    // pending_dns → pending_cert → active (see backend portalDomainService)
+    status:      { type: String, enum: ['pending_dns', 'pending_cert', 'active', 'error'] },
     cnameTarget: { type: String, default: '' },  // where the customer points their CNAME
     cfTenantId:  { type: String, default: '' },  // CloudFront distribution tenant id
     lastError:   { type: String },

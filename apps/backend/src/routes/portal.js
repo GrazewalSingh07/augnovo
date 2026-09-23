@@ -2,7 +2,7 @@ const express = require('express');
 const rateLimit = require('express-rate-limit');
 const { PortalLink, Project, Bot, BotAnalyticsSnapshot, Session, Lead, PortalIssue, ClientAccount, ChatSession } = require('@augnovo/db');
 const { protect } = require('../middleware/auth');
-const { clientProtect } = require('../middleware/clientAuth');
+const { clientProtect, tryClientAuth } = require('../middleware/clientAuth');
 const { requireFeature } = require('../middleware/entitlements');
 const { ensureSubdomain } = require('../utils/portalSubdomain');
 const portalDomainService = require('../services/portalDomainService');
@@ -167,8 +167,10 @@ async function resolvePortalToken(token, res) {
     .select('_id name description type isActive deploymentMode theme.botName publishedTheme.botName publishedTheme.primaryColor publishedTheme.backgroundColor publishedTheme.avatarUrl publishedTheme.welcomeMessage')
     .lean();
 
-  // Update last accessed timestamp (fire and forget)
-  PortalLink.updateOne({ _id: link._id }, { lastAccessedAt: new Date() }).exec();
+  // Update last accessed timestamp (fire and forget — but always .catch():
+  // an unhandled rejection here would crash the process on Node >= 15)
+  PortalLink.updateOne({ _id: link._id }, { lastAccessedAt: new Date() })
+    .catch((err) => console.error('[portal] lastAccessedAt write failed:', err.message));
 
   return { link, project, bots };
 }
@@ -198,12 +200,31 @@ router.get('/resolve-domain', async (req, res) => {
   res.json({ token: link.token });
 });
 
-// GET /api/portal/:token — validate token, return project info + bot list
+// GET /api/portal/:token — validate token. Anonymous viewers get login-screen
+// branding ONLY: portal tokens are discoverable (guessable subdomains resolve
+// to them via /resolve-domain), so the project details and bot roster require
+// a logged-in client with access to this project — same rule as every data
+// route below.
 router.get('/:token', async (req, res) => {
   const result = await resolvePortalToken(req.params.token, res);
   if (!result) return;
 
-  const { project, bots } = result;
+  const { link, project, bots } = result;
+
+  const client = await tryClientAuth(req);
+  const hasAccess = client?.projects?.map(String).includes(String(link.project));
+  if (!hasAccess) {
+    return res.json({
+      project: {
+        name: project.name,
+        clientName: project.clientName,
+        logoUrl: project.logoUrl || null,
+      },
+      requiresLogin: true,
+      bots: [],
+    });
+  }
+
   res.json({
     project: {
       _id: project._id,

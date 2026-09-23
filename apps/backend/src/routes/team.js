@@ -2,7 +2,7 @@ const express = require('express');
 const { Project, TeamMember, TeamInvite, User } = require('@augnovo/db');
 const { protect } = require('../middleware/auth');
 const { requireProjectRole } = require('../middleware/teamAuth');
-const { requireFeature } = require('../middleware/entitlements');
+const { requireFeature, checkQuota } = require('../middleware/entitlements');
 const { sendBrandedEmail, escapeHtml } = require('../utils/email');
 
 const router = express.Router();
@@ -120,6 +120,14 @@ router.post(
       return res.status(400).json({ message: 'Invalid role' });
     }
 
+    const projectDoc = await Project.findById(projectId);
+    if (!projectDoc) return res.status(404).json({ message: 'Project not found' });
+
+    // Seat quota belongs to the project OWNER's plan — an admin sending the
+    // invite must not be checked against their own (possibly free) plan.
+    const quotaErr = await checkQuota(projectDoc.owner, 'teamMembers');
+    if (quotaErr) throw quotaErr;
+
     // Check if user is already a member
     const existingUser = await User.findOne({ email: email.toLowerCase() });
     if (existingUser) {
@@ -132,9 +140,7 @@ router.post(
         return res.status(400).json({ message: 'User is already a team member' });
       }
 
-      // Check if they are the project owner
-      const project = await Project.findById(projectId);
-      if (project.owner.toString() === existingUser._id.toString()) {
+      if (projectDoc.owner.toString() === existingUser._id.toString()) {
         return res.status(400).json({ message: 'Cannot invite the project owner' });
       }
     }
@@ -149,7 +155,6 @@ router.post(
       return res.status(400).json({ message: 'An invite is already pending for this email' });
     }
 
-    const projectDoc = await Project.findById(projectId);
     const invite = await TeamInvite.create({
       project: projectId,
       email: email.toLowerCase(),

@@ -36,7 +36,16 @@ const requireFeature = (feature) => async (req, res, next) => {
 const _liveCount = {
   projects: (userId) => Project.countDocuments({ owner: userId }),
   bots: (userId) => Bot.countDocuments({ owner: userId, deletedAt: null }),
-  teamMembers: (userId) => TeamMember.countDocuments({ owner: userId, status: { $ne: 'removed' } }).catch(() => 0),
+  // Team members have no owner field — they hang off projects. Count members
+  // across all projects the user owns. (The old query filtered on a
+  // nonexistent `owner` field and always returned 0, so the plan limit was
+  // never enforced; the .catch(() => 0) additionally read DB failures as
+  // "no members". Errors now propagate → 500, fail-closed like the others.)
+  teamMembers: async (userId) => {
+    const projectIds = await Project.find({ owner: userId }).distinct('_id');
+    if (!projectIds.length) return 0;
+    return TeamMember.countDocuments({ project: { $in: projectIds }, status: { $ne: 'removed' } });
+  },
   storageMB: async (userId) => {
     const agg = await Document.aggregate([
       { $lookup: { from: 'bots', localField: 'bot', foreignField: '_id', as: 'botInfo' } },
@@ -47,24 +56,34 @@ const _liveCount = {
   },
 };
 
+// Core quota check against an arbitrary user's plan. Returns null when within
+// limits, or a PlanLimitError to throw/forward. Exposed separately from the
+// middleware because some quotas belong to someone other than req.user — e.g.
+// a project ADMIN inviting a team member consumes the project OWNER's quota.
+const checkQuota = async (userId, resource, delta = 1, entOverride = null) => {
+  const ent = entOverride || (await getForUser(userId));
+  const limit = ent.limits?.[resource];
+  if (limit == null) return null; // unknown resource — don't block
+
+  const current = _liveCount[resource] ? await _liveCount[resource](userId) : (ent.usage?.[resource] || 0);
+  if (current + delta <= limit) return null;
+
+  const requiredPlan = await requiredPlanFor({ resource, needed: current + delta });
+  return new PlanLimitError({
+    resource,
+    currentPlan: ent.plan?.slug || 'free',
+    requiredPlan,
+    current,
+    limit,
+    message: `You've reached your plan's limit for ${resource} (${current}/${limit}).`,
+  });
+};
+
 const requireQuota = (resource, delta = 1) => async (req, res, next) => {
   try {
-    const ent = req.entitlements || (await getForUser(req.user?._id));
-    const limit = ent.limits?.[resource];
-    if (limit == null) return next(); // unknown resource — don't block
-
-    const current = _liveCount[resource] ? await _liveCount[resource](req.user._id) : (ent.usage?.[resource] || 0);
-    if (current + delta <= limit) return next();
-
-    const requiredPlan = await requiredPlanFor({ resource, needed: current + delta });
-    throw new PlanLimitError({
-      resource,
-      currentPlan: ent.plan?.slug || 'free',
-      requiredPlan,
-      current,
-      limit,
-      message: `You've reached your plan's limit for ${resource} (${current}/${limit}).`,
-    });
+    const err = await checkQuota(req.user?._id, resource, delta, req.entitlements || null);
+    if (err) throw err;
+    next();
   } catch (e) {
     next(e);
   }
@@ -102,4 +121,4 @@ const invalidateAfter = (req, _res, next) => {
   next();
 };
 
-module.exports = { attach, requireFeature, requireQuota, requireStorageForUpload, invalidateAfter };
+module.exports = { attach, requireFeature, requireQuota, checkQuota, requireStorageForUpload, invalidateAfter };

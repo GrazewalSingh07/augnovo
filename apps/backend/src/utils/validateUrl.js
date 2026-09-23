@@ -55,13 +55,13 @@ const validateCrawlUrl = async (rawUrl) => {
     parsed = new URL(rawUrl);
   } catch {
     const err = new Error('Invalid URL');
-    err.statusCode = 400;
+    err.status = 400;
     throw err;
   }
 
   if (!['http:', 'https:'].includes(parsed.protocol)) {
     const err = new Error('Only http and https URLs are allowed');
-    err.statusCode = 400;
+    err.status = 400;
     throw err;
   }
 
@@ -70,7 +70,7 @@ const validateCrawlUrl = async (rawUrl) => {
 
   const blockedErr = () => {
     const err = new Error('URL points to a private, reserved, or blocked host');
-    err.statusCode = 400;
+    err.status = 400;
     return err;
   };
 
@@ -88,7 +88,7 @@ const validateCrawlUrl = async (rawUrl) => {
     addresses = await dns.lookup(host, { all: true, verbatim: true });
   } catch {
     const err = new Error('Could not resolve host');
-    err.statusCode = 400;
+    err.status = 400;
     throw err;
   }
   if (!addresses.length || addresses.some((a) => isPrivateIp(a.address))) throw blockedErr();

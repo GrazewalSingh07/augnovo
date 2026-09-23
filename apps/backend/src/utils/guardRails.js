@@ -56,7 +56,7 @@ const containsInjection = (text) => {
 const guardChatMessage = (message) => {
   if (containsInjection(message)) {
     const err = new Error('Message contains content that cannot be processed.');
-    err.statusCode = 400;
+    err.status = 400;
     err.code = 'PROMPT_INJECTION';
     throw err;
   }

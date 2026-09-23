@@ -56,15 +56,19 @@ router.post('/:botId/crawl', crawlLimiter, async (req, res) => {
 
   let cancelled = false;
 
-  // Detect client disconnect (user cancelled) — abort the AI stream + mark cancelled
-  req.on('close', async () => {
-    if (cancelled) return;
+  // Detect client disconnect (user cancelled) — mark the job cancelled.
+  // Node fires 'close' on the request after a NORMAL completion too, so the
+  // res.writableEnded guard is load-bearing: without it every successful
+  // crawl was overwritten to cancelled/0-pages moments after being marked
+  // completed. Not async — an awaited rejection here would be unhandled.
+  req.on('close', () => {
+    if (cancelled || res.writableEnded) return;
     cancelled = true;
-    await CrawlJob.findByIdAndUpdate(job._id, {
+    CrawlJob.findByIdAndUpdate(job._id, {
       status: 'cancelled',
       pagesFound: 0,
       pagesCrawled: 0,
-    });
+    }).catch((err) => console.error('[crawl] cancel-status write failed:', err.message));
   });
 
   try {

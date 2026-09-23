@@ -26,9 +26,11 @@ portalApi.interceptors.response.use(
 
 export default portalApi;
 
-// Public (branding/meta only — powers the login page)
+// Dual-mode: anonymous requests get login-screen branding only
+// ({ requiresLogin: true, bots: [] }); with the client's login token attached
+// (portalApi interceptor) the server returns the full project + bot roster.
 export const fetchPortalMeta = (token: string) =>
-  axios.get(`${BASE}/portal/${token}`).then(r => r.data);
+  portalApi.get(`/portal/${token}`).then(r => r.data);
 
 // Authenticated data endpoints
 export const fetchPortalAnalytics = (token: string) =>

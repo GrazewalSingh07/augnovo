@@ -1,5 +1,14 @@
 # Backend audit — 2026-09-23
 
+> **Status (2026-09-23):** All P0s and the P1 concurrency/auth/spend bugs are
+> FIXED in commits `08f8fd0`, `536f32a`, `43e616b`, `d77182c`, `88c65da`
+> (the last one addresses findings from a code review of the fixes).
+> Still open: P1 money-semantics (Plan.price USD/GBP split, amountUsd naming),
+> Stripe API-version fragility, analytics timezone/returning-visitor bugs,
+> account-deletion orphans, unbounded CSV exports, /check-email oracle — and
+> all of P2/P3 (dead code, separation, duplication, config, magic numbers,
+> multi-replica cron locking).
+
 Scope: `apps/backend` (~10,400 lines). Method: full read of all routes, controllers,
 middleware, services, jobs and utils by three parallel reviewers, with the highest-severity
 claims independently re-verified against the code (marked ✅). Same categories as the

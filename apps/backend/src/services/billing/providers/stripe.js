@@ -6,6 +6,7 @@ const { sendBrandedEmail, escapeHtml } = require('../../../utils/email');
 const { invalidateEntitlements } = require('../../entitlementsService');
 const { validateCoupon, computeDiscount, consumeCoupon } = require('../../../utils/coupons');
 const { monthlyWindowStart } = require('../../../utils/billingPeriod');
+const { createPaymentOnce, claimCreditsGrant } = require('../paymentLedger');
 
 const stripe = STRIPE_SECRET_KEY ? new Stripe(STRIPE_SECRET_KEY) : null;
 
@@ -177,20 +178,19 @@ class StripeProvider extends PaymentProvider {
       const pi = updatedSub.latest_invoice?.payment_intent;
       const invoice = updatedSub.latest_invoice;
 
-      // Auto-charged on saved card — record payment inline
+      // Auto-charged on saved card — record payment inline (deduped against
+      // the invoice.payment_succeeded webhook racing this same charge)
       if (pi && pi.status === 'succeeded') {
-        const dupe = await Payment.findOne({ 'stripe.paymentIntentId': pi.id });
-        if (!dupe) {
-          await Payment.create({
-            user: userId, subscription: activeSub._id,
-            amount: pi.amount, amountUsd: plan?.price || 0,
-            currency: pi.currency, status: 'succeeded',
-            stripe: { paymentIntentId: pi.id, invoiceId: invoice?.id || null },
-            periodStart: subPeriods(updatedSub).start,
-            periodEnd: subPeriods(updatedSub).end,
-            description: `Upgrade to ${plan.name} — ${interval}`,
-          });
-        }
+        await createPaymentOnce({
+          user: userId, subscription: activeSub._id,
+          amount: pi.amount, amountUsd: plan?.price || 0,
+          currency: pi.currency, status: 'succeeded',
+          stripe: { paymentIntentId: pi.id, invoiceId: invoice?.id || null },
+          periodStart: subPeriods(updatedSub).start,
+          periodEnd: subPeriods(updatedSub).end,
+          description: `Upgrade to ${plan.name} — ${interval}`,
+          dedupeKey: `stripe:pi:${pi.id}`,
+        });
         return {
           provider: this.name, subscriptionId: updatedSub.id,
           clientSecret: null, plan: planData, interval,
@@ -654,21 +654,26 @@ class StripeProvider extends PaymentProvider {
     }
     if (!sub) return;
 
-    const prevStatus = sub.status;
     if (s.status === 'incomplete_expired') {
-      sub.status = 'cancelled';
-      sub.cancelledAt = new Date();
-      await sub.save();
+      await Subscription.updateOne(
+        { _id: sub._id },
+        { $set: { status: 'cancelled', cancelledAt: new Date() } },
+      );
       return;
     }
-    sub.status = s.status === 'active' ? 'active'
+
+    // Collect all changes into one atomic $set — this handler races
+    // invoice.payment_succeeded and checkout.session.completed for the same
+    // sub, and a whole-doc save() used to clobber their writes (including a
+    // concurrent top-up's $inc bonusCredits).
+    const status = s.status === 'active' ? 'active'
       : s.status === 'past_due' ? 'past_due'
       : s.status === 'trialing' ? 'trialing'
       : s.status === 'incomplete' ? 'incomplete'
       : sub.status;
-    if (sub.status === 'active') sub.pastDueSince = null;
-    else if (sub.status === 'past_due' && !sub.pastDueSince) sub.pastDueSince = new Date();
-    sub.cancelAtPeriodEnd = s.cancel_at_period_end;
+    const set = { status, cancelAtPeriodEnd: s.cancel_at_period_end };
+    if (status === 'active') set.pastDueSince = null;
+    else if (status === 'past_due' && !sub.pastDueSince) set.pastDueSince = new Date();
 
     // Enterprise tail billing at the moment the period ADVANCES. For
     // invoice-billed subs, invoice.payment_succeeded arrives only when the
@@ -687,13 +692,13 @@ class StripeProvider extends PaymentProvider {
       }
     }
 
-    if (periods.start) sub.currentPeriodStart = periods.start;
-    if (periods.end) sub.currentPeriodEnd = periods.end;
-    if (s.canceled_at) sub.cancelledAt = new Date(s.canceled_at * 1000);
+    if (periods.start) set.currentPeriodStart = periods.start;
+    if (periods.end) set.currentPeriodEnd = periods.end;
+    if (s.canceled_at) set.cancelledAt = new Date(s.canceled_at * 1000);
     // Update plan if metadata changed (upgrade/downgrade path)
-    if (planId && planId !== sub.plan?.toString()) sub.plan = planId;
-    if (interval) sub.interval = interval;
-    await sub.save();
+    if (planId && planId !== sub.plan?.toString()) set.plan = planId;
+    if (interval) set.interval = interval;
+    await Subscription.updateOne({ _id: sub._id }, { $set: set });
     invalidateEntitlements(sub.user);
   }
 
@@ -733,12 +738,22 @@ class StripeProvider extends PaymentProvider {
     const alreadyRecorded = payment.refundedAmount || 0;
     if (totalRefunded <= alreadyRecorded) return; // already synced
 
+    // CAS on the previously-recorded amount: a concurrent/redelivered event
+    // that already advanced refundedAmount makes this a no-op instead of
+    // writing a second negative row for the same delta.
     const delta = totalRefunded - alreadyRecorded;
-    payment.refundedAmount = totalRefunded;
-    if (totalRefunded >= payment.amount) payment.status = 'refunded';
-    await payment.save();
+    const advanced = await Payment.findOneAndUpdate(
+      { _id: payment._id, refundedAmount: alreadyRecorded },
+      {
+        $set: {
+          refundedAmount: totalRefunded,
+          ...(totalRefunded >= payment.amount ? { status: 'refunded' } : {}),
+        },
+      },
+    );
+    if (!advanced) return; // lost the race — the winner writes the ledger row
 
-    await Payment.create({
+    await createPaymentOnce({
       user: payment.user,
       subscription: payment.subscription,
       amount: -delta,
@@ -747,6 +762,9 @@ class StripeProvider extends PaymentProvider {
       status: 'refunded',
       stripe: { paymentIntentId: piId, refundId: charge.refunds?.data?.[0]?.id || null },
       description: 'Refund (synced from Stripe)',
+      // Keyed on the cumulative refunded amount: each distinct refund state
+      // gets one row; redelivery of the same state collides and no-ops.
+      dedupeKey: `stripe:refund:${piId}:${totalRefunded}`,
     });
   }
 
@@ -870,13 +888,19 @@ class StripeProvider extends PaymentProvider {
     const sub = await Subscription.findOne({ 'stripe.subscriptionId': invoice.subscription });
     if (!sub) return;
 
-    // For the first payment, activate the subscription in case confirm() was never called
-    // (user closed the tab before redirect). Idempotent — dedup check below handles doubles.
-    if (invoice.billing_reason === 'subscription_create' && sub.status !== 'active') {
-      sub.status = 'active';
-    }
-
     const stripeSub = await stripe.subscriptions.retrieve(invoice.subscription);
+
+    // All subscription-doc changes are collected into one atomic $set —
+    // customer.subscription.updated and checkout.session.completed can run
+    // concurrently for the same sub, and a whole-doc save() here used to
+    // clobber their writes (a top-up's $inc bonusCredits could be lost).
+    const set = {
+      // Covers the first payment too, in case confirm() was never called
+      // (user closed the tab before redirect).
+      status: 'active',
+      pastDueSince: null, // payment received — grace window over
+    };
+    const unset = {};
 
     // Apply pending downgrade if it was due at this renewal
     if (sub.pendingPlanChange?.planId && sub.pendingPlanChange?.effectiveDate) {
@@ -891,12 +915,12 @@ class StripeProvider extends PaymentProvider {
             proration_behavior: 'none',
             metadata: { planId: planId.toString(), interval: newInterval },
           });
-          sub.plan = planId;
-          sub.interval = newInterval;
+          set.plan = planId;
+          set.interval = newInterval;
         } catch (err) {
           console.error('[billing] failed to apply pending downgrade:', err.message);
         }
-        sub.pendingPlanChange = undefined;
+        unset.pendingPlanChange = 1;
       }
     }
 
@@ -913,51 +937,56 @@ class StripeProvider extends PaymentProvider {
     }
 
     // Update period dates — belt-and-suspenders alongside customer.subscription.updated
-    sub.status = 'active';
-    sub.pastDueSince = null; // payment received — grace window over
     {
       const p = subPeriods(stripeSub);
-      if (p.start) sub.currentPeriodStart = p.start;
-      if (p.end) sub.currentPeriodEnd = p.end;
+      if (p.start) set.currentPeriodStart = p.start;
+      if (p.end) set.currentPeriodEnd = p.end;
     }
 
     // Reset per-cycle state ONLY on a real renewal. Upgrade proration
     // invoices also fire invoice.payment_succeeded (billing_reason
     // 'subscription_update') and must not wipe credits mid-cycle.
     if (invoice.billing_reason === 'subscription_cycle') {
-      sub.creditAlert50Sent = false;
-      sub.creditAlert90Sent = false;
-      sub.creditAlert100Sent = false;
-      sub.bonusCredits = 0;         // credits are valid until the next cycle
+      set.creditAlert50Sent = false;
+      set.creditAlert90Sent = false;
+      set.creditAlert100Sent = false;
+      set.bonusCredits = 0;         // credits are valid until the next cycle
     }
 
     // First successful payment consumes the coupon (idempotent per user)
     if (invoice.billing_reason === 'subscription_create' && stripeSub.metadata?.couponId) {
-      if (!sub.couponUsed) sub.couponUsed = stripeSub.metadata.couponId;
+      if (!sub.couponUsed) set.couponUsed = stripeSub.metadata.couponId;
       await consumeCoupon(stripeSub.metadata.couponId, sub.user);
     }
 
-    await sub.save();
+    await Subscription.updateOne(
+      { _id: sub._id },
+      Object.keys(unset).length ? { $set: set, $unset: unset } : { $set: set },
+    );
     invalidateEntitlements(sub.user);
 
-    // Record payment (idempotent)
-    const dupe = await Payment.findOne({ 'stripe.invoiceId': invoice.id });
-    if (!dupe) {
-      const plan = await Plan.findById(sub.plan);
-      await Payment.create({
-        user: sub.user, subscription: sub._id,
-        amount: invoice.amount_paid, amountUsd: plan?.price || 0,
-        currency: invoice.currency, status: 'succeeded',
-        stripe: { paymentIntentId: invoice.payment_intent, invoiceId: invoice.id },
-        invoiceUrl: invoice.hosted_invoice_url || invoice.invoice_pdf || null,
-        periodStart: subPeriods(stripeSub).start,
-        periodEnd: subPeriods(stripeSub).end,
-        description: `Renewal — ${plan?.name || 'plan'}`,
-      });
-    }
+    // Record payment — the unique dedupeKey makes redeliveries no-ops, and
+    // the email goes out only from the delivery that created the row.
+    const plan = await Plan.findById(sub.plan);
+    const created = await createPaymentOnce({
+      user: sub.user, subscription: sub._id,
+      amount: invoice.amount_paid, amountUsd: plan?.price || 0,
+      currency: invoice.currency, status: 'succeeded',
+      stripe: { paymentIntentId: invoice.payment_intent, invoiceId: invoice.id },
+      invoiceUrl: invoice.hosted_invoice_url || invoice.invoice_pdf || null,
+      periodStart: subPeriods(stripeSub).start,
+      periodEnd: subPeriods(stripeSub).end,
+      description: `Renewal — ${plan?.name || 'plan'}`,
+      // Key on the payment intent when present so this dedupes against the
+      // inline upgrade-path write for the same charge (which uses stripe:pi:).
+      dedupeKey: invoice.payment_intent
+        ? `stripe:pi:${invoice.payment_intent}`
+        : `stripe:inv:${invoice.id}:succeeded`,
+    });
 
-    // Send renewal success email
-    this._sendRenewalEmail(sub.user, 'succeeded', invoice, sub.currentPeriodEnd).catch(() => {});
+    if (created) {
+      this._sendRenewalEmail(sub.user, 'succeeded', invoice, set.currentPeriodEnd || sub.currentPeriodEnd).catch(() => {});
+    }
   }
 
   async _onPaymentFailed(invoice) {
@@ -965,23 +994,25 @@ class StripeProvider extends PaymentProvider {
     const sub = await Subscription.findOne({ 'stripe.subscriptionId': invoice.subscription });
     if (!sub) return;
 
-    sub.status = 'past_due';
-    if (!sub.pastDueSince) sub.pastDueSince = new Date(); // grace window starts now
-    await sub.save();
+    // Atomic, targeted writes — never a whole-doc save (concurrent webhooks).
+    await Subscription.updateOne({ _id: sub._id }, { $set: { status: 'past_due' } });
+    // Grace window starts at the FIRST failure only.
+    await Subscription.updateOne(
+      { _id: sub._id, pastDueSince: null },
+      { $set: { pastDueSince: new Date() } },
+    );
     invalidateEntitlements(sub.user);
 
-    const dupe = await Payment.findOne({ 'stripe.invoiceId': invoice.id });
-    if (!dupe) {
-      await Payment.create({
-        user: sub.user, subscription: sub._id,
-        amount: invoice.amount_due, currency: invoice.currency, status: 'failed',
-        stripe: { paymentIntentId: invoice.payment_intent, invoiceId: invoice.id },
-        description: 'Payment failed — renewal',
-      });
-    }
+    const created = await createPaymentOnce({
+      user: sub.user, subscription: sub._id,
+      amount: invoice.amount_due, currency: invoice.currency, status: 'failed',
+      stripe: { paymentIntentId: invoice.payment_intent, invoiceId: invoice.id },
+      description: 'Payment failed — renewal',
+      dedupeKey: `stripe:inv:${invoice.id}:failed`,
+    });
 
-    // Send renewal failure email
-    this._sendRenewalEmail(sub.user, 'failed', invoice, null).catch(() => {});
+    // Failure email only from the delivery that recorded the failure
+    if (created) this._sendRenewalEmail(sub.user, 'failed', invoice, null).catch(() => {});
   }
 
   // ── Email notifications ───────────────────────────────────────────────────────
@@ -1105,16 +1136,13 @@ class StripeProvider extends PaymentProvider {
 
     const creditsToAdd = parseInt(credits, 10);
 
-    // Idempotency: Stripe redelivers this event on any non-2xx/timeout. The
-    // Payment record doubles as the processed-marker, so it is written FIRST
-    // — a redelivery then exits here instead of double-granting credits.
-    const dedupeKey = session.payment_intent
-      ? { 'stripe.paymentIntentId': session.payment_intent }
-      : { 'stripe.invoiceId': session.invoice };
-    if (dedupeKey['stripe.paymentIntentId'] || dedupeKey['stripe.invoiceId']) {
-      const dupe = await Payment.findOne(dedupeKey);
-      if (dupe) return;
-    }
+    // Idempotency: Stripe redelivers this event on any non-2xx/timeout, and
+    // two replicas can process the same redelivery concurrently. The Payment
+    // row's unique dedupeKey makes the DB the duplicate arbiter, and the
+    // creditsGranted claim guarantees exactly one delivery applies the $inc —
+    // including the crash case where a previous delivery wrote the row but
+    // died before granting.
+    const dedupeKey = `stripe:topup:${session.id}`;
 
     let invoiceUrl = null;
     if (session.invoice) {
@@ -1124,7 +1152,7 @@ class StripeProvider extends PaymentProvider {
       } catch {}
     }
 
-    await Payment.create({
+    let payment = await createPaymentOnce({
       user: userId,
       amount: session.amount_total,
       amountUsd: session.amount_total / 100,
@@ -1133,7 +1161,14 @@ class StripeProvider extends PaymentProvider {
       stripe: { paymentIntentId: session.payment_intent, invoiceId: session.invoice || null },
       invoiceUrl,
       description: `Credit top-up — ${creditsToAdd.toLocaleString()} credits`,
+      dedupeKey,
+      creditsGranted: false,
     });
+    if (!payment) {
+      payment = await Payment.findOne({ dedupeKey }).select('_id').lean();
+      if (!payment) return;
+    }
+    if (!(await claimCreditsGrant(payment._id))) return; // credits already granted
 
     let granted = await Subscription.findOneAndUpdate(
       { user: userId, status: { $in: ['active', 'past_due', 'trialing'] } },
@@ -1213,14 +1248,23 @@ class StripeProvider extends PaymentProvider {
       const used = usage[0]?.total || 0;
       const pct = used / totalLimit;
 
-      if (pct >= 1 && sub.creditAlert100Sent === false) {
-        await sub.updateOne({ creditAlert100Sent: true });
+      // Atomically claim each flag: `$ne: true` matches false AND undefined
+      // (pre-schema docs used to `=== false`-compare and never alerted), and
+      // modifiedCount tells us whether THIS replica won — the cron runs on
+      // every instance, so a plain read-then-set sent duplicate emails.
+      const claimAlert = async (field) => {
+        const r = await Subscription.updateOne(
+          { _id: sub._id, [field]: { $ne: true } },
+          { $set: { [field]: true } },
+        );
+        return r.modifiedCount === 1;
+      };
+
+      if (pct >= 1 && await claimAlert('creditAlert100Sent')) {
         this._sendCreditAlertEmail(sub.user, used, totalLimit, 100).catch(() => {});
-      } else if (pct >= 0.9 && sub.creditAlert90Sent === false) {
-        await sub.updateOne({ creditAlert90Sent: true });
+      } else if (pct >= 0.9 && await claimAlert('creditAlert90Sent')) {
         this._sendCreditAlertEmail(sub.user, used, totalLimit, 90).catch(() => {});
-      } else if (pct >= 0.5 && sub.creditAlert50Sent === false) {
-        await sub.updateOne({ creditAlert50Sent: true });
+      } else if (pct >= 0.5 && await claimAlert('creditAlert50Sent')) {
         this._sendCreditAlertEmail(sub.user, used, totalLimit, 50).catch(() => {});
       }
     }

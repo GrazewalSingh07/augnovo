@@ -3,6 +3,7 @@ const crypto = require('crypto');
 const PaymentProvider = require('./base');
 const { Plan, Subscription, Payment, User, Bot, Message } = require('@augnovo/db');
 const { RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, RAZORPAY_WEBHOOK_SECRET } = require('../../../config');
+const { createPaymentOnce } = require('../paymentLedger');
 
 const CURRENCY = (process.env.RAZORPAY_CURRENCY || 'INR').toUpperCase();
 const USD_TO_INR = parseFloat(process.env.USD_TO_INR || '84');
@@ -180,33 +181,34 @@ class RazorpayProvider extends PaymentProvider {
 
   async _onActivated(rzpSub) {
     if (!rzpSub) return;
-    const sub = await Subscription.findOne({ 'razorpay.subscriptionId': rzpSub.id });
-    if (!sub) return;
-    sub.status = 'active';
-    if (rzpSub.current_start) sub.currentPeriodStart = new Date(rzpSub.current_start * 1000);
-    if (rzpSub.current_end) sub.currentPeriodEnd = new Date(rzpSub.current_end * 1000);
-    await sub.save();
+    const set = { status: 'active' };
+    if (rzpSub.current_start) set.currentPeriodStart = new Date(rzpSub.current_start * 1000);
+    if (rzpSub.current_end) set.currentPeriodEnd = new Date(rzpSub.current_end * 1000);
+    await Subscription.updateOne({ 'razorpay.subscriptionId': rzpSub.id }, { $set: set });
   }
 
   async _onCharged(rzpSub, rzpPayment) {
     if (!rzpSub || !rzpPayment) return;
     const sub = await Subscription.findOne({ 'razorpay.subscriptionId': rzpSub.id });
     if (!sub) return;
-    const dupe = await Payment.findOne({ 'razorpay.paymentId': rzpPayment.id });
-    if (dupe) return;
-    sub.status = 'active';
-    sub.cancelAtPeriodEnd = false;
-    if (rzpSub.current_start) sub.currentPeriodStart = new Date(rzpSub.current_start * 1000);
-    if (rzpSub.current_end) sub.currentPeriodEnd = new Date(rzpSub.current_end * 1000);
-    sub.razorpay.paymentId = rzpPayment.id;
-    await sub.save();
-    await Payment.create({
+    const set = {
+      status: 'active',
+      cancelAtPeriodEnd: false,
+      'razorpay.paymentId': rzpPayment.id,
+    };
+    if (rzpSub.current_start) set.currentPeriodStart = new Date(rzpSub.current_start * 1000);
+    if (rzpSub.current_end) set.currentPeriodEnd = new Date(rzpSub.current_end * 1000);
+    await Subscription.updateOne({ _id: sub._id }, { $set: set });
+    // Unique dedupeKey makes webhook redeliveries no-ops (the old findOne
+    // check was a race under concurrent redelivery).
+    await createPaymentOnce({
       user: sub.user, subscription: sub._id,
       amount: rzpPayment.amount, currency: rzpPayment.currency?.toLowerCase() || 'inr',
       status: 'succeeded', razorpay: { paymentId: rzpPayment.id, subscriptionId: rzpSub.id },
       periodStart: rzpSub.current_start ? new Date(rzpSub.current_start * 1000) : null,
       periodEnd: rzpSub.current_end ? new Date(rzpSub.current_end * 1000) : null,
       description: 'Subscription renewal',
+      dedupeKey: `rzp:pay:${rzpPayment.id}`,
     });
   }
 
@@ -219,18 +221,15 @@ class RazorpayProvider extends PaymentProvider {
     if (!rzpSub) return;
     const sub = await Subscription.findOne({ 'razorpay.subscriptionId': rzpSub.id });
     if (!sub) return;
-    sub.status = 'past_due';
-    await sub.save();
+    await Subscription.updateOne({ _id: sub._id }, { $set: { status: 'past_due' } });
     if (rzpPayment) {
-      const dupe = await Payment.findOne({ 'razorpay.paymentId': rzpPayment.id });
-      if (!dupe) {
-        await Payment.create({
-          user: sub.user, subscription: sub._id,
-          amount: rzpPayment.amount || 0, currency: rzpPayment.currency?.toLowerCase() || 'inr',
-          status: 'failed', razorpay: { paymentId: rzpPayment.id, subscriptionId: rzpSub.id },
-          description: 'Payment failed',
-        });
-      }
+      await createPaymentOnce({
+        user: sub.user, subscription: sub._id,
+        amount: rzpPayment.amount || 0, currency: rzpPayment.currency?.toLowerCase() || 'inr',
+        status: 'failed', razorpay: { paymentId: rzpPayment.id, subscriptionId: rzpSub.id },
+        description: 'Payment failed',
+        dedupeKey: `rzp:payfail:${rzpPayment.id}`,
+      });
     }
   }
 

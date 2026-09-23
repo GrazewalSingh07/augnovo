@@ -2,7 +2,7 @@ const express = require('express');
 const { SalesLead, TokenUsage, Bot, Subscription } = require('@augnovo/db');
 const { protect } = require('../middleware/auth');
 const billing = require('../services/billing');
-const { validateCoupon } = require('../utils/coupons');
+const { validateCoupon, computeDiscount } = require('../utils/coupons');
 const { monthlyWindowStart } = require('../utils/billingPeriod');
 
 const router = express.Router();
@@ -185,20 +185,11 @@ router.post('/validate-credit-coupon', async (req, res) => {
 
   const basePrice = Math.max(MIN_PURCHASE, Number(amount) || 50);
 
-  const { Coupon } = require('@augnovo/db');
-  const coupon = await Coupon.findOne({ code: code.toUpperCase().trim(), isActive: true });
-  if (!coupon) return res.status(404).json({ message: 'Invalid coupon code' });
-  if (coupon.expiresAt && coupon.expiresAt < new Date())
-    return res.status(400).json({ message: 'This coupon has expired' });
-  if (coupon.maxUses !== null && coupon.usedCount >= coupon.maxUses)
-    return res.status(400).json({ message: 'Coupon has reached its usage limit' });
-  if (coupon.usedBy.some(id => id.toString() === req.user._id.toString()))
-    return res.status(400).json({ message: 'You have already used this coupon' });
-
-  const discountAmount = coupon.type === 'percentage'
-    ? Math.round(basePrice * coupon.value / 100 * 100) / 100
-    : Math.min(coupon.value, basePrice);
-  const finalPrice = Math.max(0, basePrice - discountAmount);
+  // Same validation + discount math as the charge path (buyCredits) — the
+  // old inline copy skipped the cent re-rounding, so the quoted credits
+  // could disagree with the credits actually granted by the webhook.
+  const { coupon } = await validateCoupon({ code, userId: req.user._id });
+  const { discountAmount, finalPrice } = computeDiscount(coupon, basePrice);
   const credits = Math.floor(finalPrice * CREDITS_PER_DOLLAR);
 
   res.json({ valid: true, code: coupon.code, description: coupon.description, type: coupon.type, value: coupon.value, originalPrice: basePrice, discountAmount, finalPrice, credits });
@@ -218,28 +209,13 @@ router.post('/validate-coupon', async (req, res) => {
   const { code, planId } = req.body;
   if (!code || !planId) return res.status(400).json({ message: 'code and planId required' });
 
-  const { Coupon, Plan } = require('@augnovo/db');
-  const coupon = await Coupon.findOne({ code: code.toUpperCase().trim(), isActive: true });
-  if (!coupon) return res.status(404).json({ message: 'Invalid or expired coupon code' });
-
-  if (coupon.expiresAt && coupon.expiresAt < new Date())
-    return res.status(400).json({ message: 'This coupon has expired' });
-  if (coupon.maxUses !== null && coupon.usedCount >= coupon.maxUses)
-    return res.status(400).json({ message: 'This coupon has reached its usage limit' });
-  if (coupon.usedBy.some(id => id.toString() === req.user._id.toString()))
-    return res.status(400).json({ message: 'You have already used this coupon' });
-
+  const { Plan } = require('@augnovo/db');
   const plan = await Plan.findById(planId).lean();
   if (!plan) return res.status(404).json({ message: 'Plan not found' });
 
-  if (coupon.appliesTo.length > 0 && !coupon.appliesTo.includes(plan.slug))
-    return res.status(400).json({ message: `This coupon only applies to: ${coupon.appliesTo.join(', ')}` });
-
-  const originalPrice = plan.price;
-  const discountAmount = coupon.type === 'percentage'
-    ? Math.round(originalPrice * coupon.value / 100 * 100) / 100
-    : Math.min(coupon.value, originalPrice);
-  const finalPrice = Math.max(0, originalPrice - discountAmount);
+  // Single source of truth — same validation + rounding as the checkout path
+  const { coupon } = await validateCoupon({ code, userId: req.user._id, planId });
+  const { discountAmount, finalPrice } = computeDiscount(coupon, plan.price);
 
   res.json({
     valid: true,
@@ -248,7 +224,7 @@ router.post('/validate-coupon', async (req, res) => {
     description: coupon.description,
     type: coupon.type,
     value: coupon.value,
-    originalPrice,
+    originalPrice: plan.price,
     discountAmount,
     finalPrice,
   });

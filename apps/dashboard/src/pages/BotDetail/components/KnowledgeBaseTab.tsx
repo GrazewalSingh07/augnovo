@@ -6,6 +6,7 @@ import Button from '@/components/ui/Button';
 import Badge from '@/components/ui/Badge';
 import AddTextContentModal from '@/components/modals/AddTextContentModal';
 import AddConnectorModal from '@/components/modals/AddConnectorModal';
+import AddDocConnectorModal from '@/components/modals/AddDocConnectorModal';
 import WebsiteCrawlModal from './WebsiteCrawlModal';
 import KnowledgeSourceTiles from './KnowledgeSourceTiles';
 import type { KnowledgeBaseTabProps } from '../types';
@@ -15,6 +16,7 @@ export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
   const [showTextModal, setShowTextModal] = useState(false);
   const [showCrawlModal, setShowCrawlModal] = useState(false);
   const [showConnectorModal, setShowConnectorModal] = useState(false);
+  const [showDocModal, setShowDocModal] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const { data: docs = [], isLoading } = useDocuments(botId);
   const { data: connectors = [] } = useConnectors(botId);
@@ -65,6 +67,7 @@ export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
             else if (action === 'text') setShowTextModal(true);
             else if (action === 'crawl') setShowCrawlModal(true);
             else if (action === 'sheets') setShowConnectorModal(true);
+            else if (action === 'docs') setShowDocModal(true);
           }}
         />
       </div>
@@ -78,6 +81,12 @@ export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
       <AddConnectorModal
         open={showConnectorModal}
         onClose={() => setShowConnectorModal(false)}
+        botId={botId}
+      />
+
+      <AddDocConnectorModal
+        open={showDocModal}
+        onClose={() => setShowDocModal(false)}
         botId={botId}
       />
 
@@ -99,15 +108,19 @@ export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
             {connectors.map((conn) => (
               <div key={conn._id} className="flex items-center justify-between gap-3 px-5 py-4 border-b border-border last:border-0">
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-9 h-9 rounded-lg bg-green-500/15 flex items-center justify-center shrink-0">
-                    <FileSpreadsheet size={16} className="text-green-400" />
+                  <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${conn.type === 'google_docs' ? 'bg-blue-500/15' : 'bg-green-500/15'}`}>
+                    {conn.type === 'google_docs'
+                      ? <FileText size={16} className="text-blue-400" />
+                      : <FileSpreadsheet size={16} className="text-green-400" />}
                   </div>
                   <div className="min-w-0">
                     <p className="text-white text-sm font-medium truncate">{conn.name}</p>
                     <p className="text-dim text-xs truncate">
-                      Google Sheet{conn.config?.tabName
-                        ? ` · Tab: ${conn.config.tabName}`
-                        : conn.config?.tabs?.length ? ` · ${conn.config.tabs.length} ${conn.config.tabs.length === 1 ? 'tab' : 'tabs'}` : ''}
+                      {conn.type === 'google_docs'
+                        ? `Google Doc · ${conn.config?.wordCount ? `${conn.config.wordCount.toLocaleString()} words · ` : ''}${conn.config?.lastSyncedAt ? `synced ${new Date(conn.config.lastSyncedAt).toLocaleString()}` : 'not synced yet'}`
+                        : `Google Sheet${conn.config?.tabName
+                            ? ` · Tab: ${conn.config.tabName}`
+                            : conn.config?.tabs?.length ? ` · ${conn.config.tabs.length} ${conn.config.tabs.length === 1 ? 'tab' : 'tabs'}` : ''}`}
                       {conn.description ? ` · ${conn.description}` : ''}
                     </p>
                     {conn.status === 'error' && conn.lastError && (
@@ -128,16 +141,16 @@ export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
                     }}
                     disabled={testConnector.isPending}
                     className="text-muted hover:text-white transition-colors disabled:opacity-30"
-                    title="Test connection"
+                    title={conn.type === 'google_docs' ? 'Sync now' : 'Test connection'}
                   >
                     <PlugZap size={14} />
                   </button>
                   <button
                     onClick={async () => {
-                      if (!(await confirm('Disconnect this sheet? The bot will no longer be able to look up its data.'))) return;
+                      if (!(await confirm(conn.type === 'google_docs' ? 'Disconnect this document? Its indexed copy is removed too.' : 'Disconnect this sheet? The bot will no longer be able to look up its data.'))) return;
                       try {
                         await deleteConnector.mutateAsync({ botId, connectorId: conn._id });
-                        toast('Sheet disconnected', 'success');
+                        toast(conn.type === 'google_docs' ? 'Document disconnected' : 'Sheet disconnected', 'success');
                       } catch {
                         toast('Failed to disconnect — please try again', 'error');
                       }
@@ -209,7 +222,7 @@ export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
                       <p className="text-white text-sm font-medium truncate">{doc.docTitle || doc.originalName}</p>
                       <p className="text-dim text-xs truncate">{doc.originalName}</p>
                     </div>
-                    <Badge variant="purple">{ext}</Badge>
+                    <Badge variant={doc.source === 'google_docs' ? 'blue' : 'purple'}>{doc.source === 'google_docs' ? 'GOOGLE DOC' : ext}</Badge>
                     <div className="text-sm">
                       <span className="text-white">{doc.pageCount || 0} Pages</span>
                       <br />

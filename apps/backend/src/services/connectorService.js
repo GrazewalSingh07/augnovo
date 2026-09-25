@@ -1,5 +1,10 @@
-const { Bot, Connector } = require('@augnovo/db');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { Bot, Connector, Document } = require('@augnovo/db');
 const { inspectSpreadsheet, connectorMeta } = require('../utils/googleSheets');
+const { fetchGoogleDoc, parseDocumentId, DOC_URL_RE } = require('../utils/googleDocs');
+const { uploadToS3 } = require('../utils/s3');
 const { getForUser } = require('./entitlementsService');
 const { containsInjection } = require('../utils/guardRails');
 
@@ -67,15 +72,17 @@ const list = async (botId, userId) => {
   return Connector.find({ bot: botId }).sort({ createdAt: -1 });
 };
 
-const testConfig = async (botId, userId, { sheet, tabName }) => {
+const testConfig = async (botId, userId, body) => {
   await ensureBotOwnership(botId, userId);
+  if ((body.type || 'google_sheets') === 'google_docs') return testDocConfig(body);
+  const { sheet, tabName } = body;
   const spreadsheetId = parseSpreadsheetId(sheet);
   const structure = await inspectSpreadsheet(spreadsheetId, tabName);
   guardStructure(structure);
   return previewFromStructure(structure);
 };
 
-const create = async (botId, userId, { name, sheet, tabName, description }) => {
+const create = async (botId, userId, body) => {
   await ensureBotOwnership(botId, userId);
 
   const count = await Connector.countDocuments({ bot: botId });
@@ -83,10 +90,12 @@ const create = async (botId, userId, { name, sheet, tabName, description }) => {
     throw badRequest(`Limit reached — a bot can have up to ${MAX_CONNECTORS_PER_BOT} connectors`);
   }
 
-  const cleanName = validateName(name);
+  const cleanName = validateName(body.name);
   const duplicate = await Connector.findOne({ bot: botId, name: new RegExp(`^${cleanName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') });
   if (duplicate) throw badRequest('A connector with that name already exists on this bot');
 
+  if ((body.type || 'google_sheets') === 'google_docs') return createDoc(botId, cleanName, body);
+  const { sheet, tabName, description } = body;
   const spreadsheetId = parseSpreadsheetId(sheet);
   // Verify access up-front so a broken link never gets saved silently
   const structure = await inspectSpreadsheet(spreadsheetId, tabName);
@@ -118,6 +127,7 @@ const test = async (connectorId, botId, userId) => {
     err.status = 404;
     throw err;
   }
+  if (connector.type === 'google_docs') return syncDoc(connector);
   try {
     const structure = await inspectSpreadsheet(connector.config.spreadsheetId, connector.config.tabName);
     connector.status = 'active';
@@ -145,6 +155,10 @@ const remove = async (connectorId, botId, userId) => {
     err.status = 404;
     throw err;
   }
+  // A Docs connector owns its indexed copy — remove that too
+  if (deleted.type === 'google_docs' && deleted.config?.document) {
+    await Document.deleteOne({ _id: deleted.config.document, bot: botId });
+  }
 };
 
 // Flattened shape the AI service's /chat payload expects. Connectors in
@@ -157,7 +171,8 @@ const payloadForBot = async (botId, ownerId) => {
     const ent = await getForUser(ownerId);
     if (ent.features?.connectors !== true) return [];
   }
-  const connectors = await Connector.find({ bot: botId, status: { $ne: 'error' } }).lean();
+  // Only live sources become tools; google_docs are indexed documents.
+  const connectors = await Connector.find({ bot: botId, type: 'google_sheets', status: { $ne: 'error' } }).lean();
   return connectors.map((c) => ({
     id: c._id.toString(),
     name: c.name,
@@ -172,6 +187,117 @@ const payloadForBot = async (botId, ownerId) => {
       headers: (t.headers || []).slice(0, 30),
     })),
   }));
+};
+
+// ── Google Docs: fetch → Markdown → indexed like an upload ──────────────────
+
+const guardDocText = (title, markdown) => {
+  if (containsInjection(`${title}\n${markdown}`)) {
+    throw badRequest('This document contains instruction-like content that could alter your chatbot\'s behaviour. Remove phrases that address the AI directly (e.g. "ignore previous instructions") and try again.');
+  }
+};
+
+const wordCount = (md) => (md.match(/\S+/g) || []).length;
+
+// Upload the Markdown as a file so the existing document queue indexes it.
+const storeMarkdown = async (botId, title, markdown) => {
+  const safe = String(title).replace(/[^\w.\- ]/g, '_').slice(0, 100) || 'google-doc';
+  const tmp = path.join(os.tmpdir(), `gdoc-${botId}-${Date.now()}.md`);
+  fs.writeFileSync(tmp, markdown, 'utf8');
+  try {
+    const { url, key } = await uploadToS3(tmp, `bots/${botId}`);
+    return { url, key, filename: `${safe}.md`, size: Buffer.byteLength(markdown, 'utf8') };
+  } finally {
+    fs.unlink(tmp, () => {});
+  }
+};
+
+// Dry run for the modal: proves access and shows what would be indexed
+const testDocConfig = async ({ doc }) => {
+  const documentId = parseDocumentId(doc);
+  const fetched = await fetchGoogleDoc(documentId);
+  guardDocText(fetched.title, fetched.markdown);
+  return { title: fetched.title, wordCount: wordCount(fetched.markdown), images: fetched.images, preview: fetched.markdown.slice(0, 400) };
+};
+
+const createDoc = async (botId, cleanName, { doc, description }) => {
+  const documentId = parseDocumentId(doc);
+  const fetched = await fetchGoogleDoc(documentId);
+  guardDocText(fetched.title, fetched.markdown);
+  const stored = await storeMarkdown(botId, fetched.title, fetched.markdown);
+
+  const document = await Document.create({
+    bot: botId,
+    filename: stored.filename,
+    originalName: stored.filename,
+    mimeType: 'text/markdown',
+    size: stored.size,
+    status: 'queued',
+    fileUrl: stored.url,
+    s3Key: stored.key,
+    docTitle: fetched.title,
+    source: 'google_docs',
+  });
+  const connector = await Connector.create({
+    bot: botId,
+    type: 'google_docs',
+    name: cleanName,
+    description: String(description || '').trim().slice(0, 300),
+    status: 'active',
+    lastTestedAt: new Date(),
+    config: {
+      documentId,
+      docUrl: DOC_URL_RE.test(String(doc)) ? String(doc).trim().slice(0, 500) : '',
+      title: fetched.title,
+      revisionId: fetched.revisionId,
+      document: document._id,
+      lastSyncedAt: new Date(),
+      wordCount: wordCount(fetched.markdown),
+    },
+  });
+  await Document.updateOne({ _id: document._id }, { connector: connector._id });
+  return { connector, preview: { title: fetched.title, wordCount: wordCount(fetched.markdown) } };
+};
+
+// Re-fetch; re-index only when Google's revision changed. Manual — the
+// connector's Sync button. Docs don't change often enough to poll.
+const syncDoc = async (connector) => {
+  try {
+    const fetched = await fetchGoogleDoc(connector.config.documentId);
+    const changed = fetched.revisionId !== connector.config.revisionId;
+    if (changed) {
+      guardDocText(fetched.title, fetched.markdown);
+      const stored = await storeMarkdown(connector.bot, fetched.title, fetched.markdown);
+      const docUpdate = {
+        filename: stored.filename, originalName: stored.filename, size: stored.size,
+        fileUrl: stored.url, s3Key: stored.key, docTitle: fetched.title,
+        status: 'queued', aiDocId: null, pageCount: 0, indexedData: null, errorMessage: undefined,
+        source: 'google_docs', connector: connector._id,
+      };
+      const existing = connector.config.document && await Document.findById(connector.config.document);
+      if (existing) {
+        await Document.updateOne({ _id: existing._id }, { $set: docUpdate });
+      } else {
+        const created = await Document.create({ bot: connector.bot, mimeType: 'text/markdown', ...docUpdate });
+        connector.config.document = created._id;
+      }
+      connector.config.revisionId = fetched.revisionId;
+      connector.config.wordCount = wordCount(fetched.markdown);
+    }
+    connector.config.title = fetched.title;
+    connector.config.lastSyncedAt = new Date();
+    connector.status = 'active';
+    connector.lastError = undefined;
+    connector.lastTestedAt = new Date();
+    await connector.save();
+    return { connector, preview: { title: fetched.title, wordCount: connector.config.wordCount, changed } };
+  } catch (e) {
+    connector.status = 'error';
+    connector.lastError = e.message;
+    connector.lastTestedAt = new Date();
+    await connector.save();
+    throw e;
+  }
 };
 
 const meta = async (botId, userId) => {

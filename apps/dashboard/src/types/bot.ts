@@ -112,6 +112,9 @@ export interface BotDocument {
   s3Key?: string;
   errorMessage?: string;
   createdAt: string;
+  /** 'google_docs' docs are owned by a connector and re-synced from it */
+  source?: 'upload' | 'google_docs';
+  connector?: string;
 }
 
 export interface ChatMessage {

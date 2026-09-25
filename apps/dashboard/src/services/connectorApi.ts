@@ -3,13 +3,17 @@ import api from './client';
 export interface BotConnector {
   _id: string;
   bot: string;
-  type: 'google_sheets';
+  type: 'google_sheets' | 'google_docs';
   name: string;
   description?: string;
   status: 'active' | 'error';
   lastError?: string;
   lastTestedAt?: string;
-  config: { spreadsheetId: string; tabName?: string; sheetUrl?: string; title?: string; tabs?: ConnectorTab[] };
+  config: {
+    spreadsheetId?: string; tabName?: string; sheetUrl?: string; title?: string; tabs?: ConnectorTab[];
+    // google_docs
+    documentId?: string; docUrl?: string; revisionId?: string; document?: string; lastSyncedAt?: string; wordCount?: number;
+  };
   createdAt: string;
   updatedAt: string;
 }
@@ -31,9 +35,18 @@ export interface ConnectorPreview {
 
 export interface CreateConnectorInput {
   name: string;
-  sheet: string; // full Google Sheets URL or bare spreadsheet ID
+  type?: 'google_sheets' | 'google_docs';
+  sheet?: string; // full Google Sheets URL or bare spreadsheet ID
   tabName?: string;
+  doc?: string;   // full Google Docs URL or bare document ID
   description?: string;
+}
+
+export interface DocConnectorPreview {
+  title: string;
+  wordCount: number;
+  images?: number;   // images/drawings in the doc — not indexed, so the owner knows
+  preview?: string;
 }
 
 export interface ConnectorMeta {
@@ -53,6 +66,9 @@ export const createConnector = (botId: string, data: CreateConnectorInput) =>
 
 export const testConnectorConfig = (botId: string, data: { sheet: string; tabName?: string }) =>
   api.post<ConnectorPreview>(`/bots/${botId}/connectors/test`, data).then((r) => r.data);
+
+export const testDocConnectorConfig = (botId: string, data: { doc: string }) =>
+  api.post<DocConnectorPreview>(`/bots/${botId}/connectors/test`, { ...data, type: 'google_docs' }).then((r) => r.data);
 
 export const testConnector = (botId: string, connectorId: string) =>
   api.post<{ connector: BotConnector; preview: ConnectorPreview }>(`/bots/${botId}/connectors/${connectorId}/test`).then((r) => r.data);

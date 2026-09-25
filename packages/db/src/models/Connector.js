@@ -5,7 +5,10 @@ const { mongoose } = require('../connection');
 // fresh on each relevant question.
 const connectorSchema = new mongoose.Schema({
   bot:          { type: mongoose.Schema.Types.ObjectId, ref: 'Bot', required: true },
-  type:         { type: String, enum: ['google_sheets'], required: true },
+  // google_sheets: read live at answer time via tool calls.
+  // google_docs:   fetched, converted to Markdown and INDEXED like an upload;
+  //                re-synced on demand (Sync button) when Google's revisionId changed.
+  type:         { type: String, enum: ['google_sheets', 'google_docs'], required: true },
   // Shown to the LLM as the tool target — must stay unique per bot
   name:         { type: String, required: true, trim: true, maxlength: 60 },
   // Owner's note on what data the source holds — helps the LLM decide when to fetch it
@@ -14,7 +17,8 @@ const connectorSchema = new mongoose.Schema({
   lastError:    { type: String },
   lastTestedAt: { type: Date },
   config: {
-    spreadsheetId: { type: String, required: true },
+    // google_sheets
+    spreadsheetId: { type: String },
     // Empty = the whole spreadsheet (every tab); set = pinned to one tab
     tabName:       { type: String, default: '' },
     sheetUrl:      { type: String, default: '' },
@@ -27,6 +31,13 @@ const connectorSchema = new mongoose.Schema({
       rowCount: { type: Number, default: 0 },
       headers:  [{ type: String }],
     }],
+    // google_docs
+    documentId:   { type: String },
+    docUrl:       { type: String, default: '' },
+    revisionId:   { type: String, default: '' },   // Google's revision at last sync
+    document:     { type: mongoose.Schema.Types.ObjectId, ref: 'Document' }, // the indexed copy
+    lastSyncedAt: { type: Date },
+    wordCount:    { type: Number, default: 0 },
   },
 }, { timestamps: true });
 

@@ -109,6 +109,12 @@ const remove = async (docId, botId, userId) => {
     err.status = 404;
     throw err;
   }
+  // A connector-sourced doc (Google Docs) would just be re-synced back —
+  // deleting the copy means disconnecting the source.
+  if (doc.connector) {
+    const { Connector } = require('@augnovo/db');
+    await Connector.deleteOne({ _id: doc.connector, bot: botId });
+  }
 };
 
 const reprocess = async (docId, botId, userId) => {

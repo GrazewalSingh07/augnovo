@@ -104,7 +104,7 @@ export default function AddConnectorModal({ open, onClose, botId }: AddConnector
           </div>
 
           <div className="flex flex-col gap-2">
-            <label className="text-muted text-sm font-medium">Tab name <span className="text-dim font-normal">(optional — first tab if empty)</span></label>
+            <label className="text-muted text-sm font-medium">Tab name <span className="text-dim font-normal">(optional — leave empty to connect every tab)</span></label>
             <input
               value={tabName}
               onChange={(e) => { setTabName(e.target.value); setPreview(null); }}
@@ -112,6 +112,7 @@ export default function AddConnectorModal({ open, onClose, botId }: AddConnector
               maxLength={100}
               className="w-full bg-input-bg border border-input-border rounded-xl px-4 py-3 text-sm text-white placeholder:text-dim outline-none focus:border-accent transition-colors"
             />
+            <p className="text-dim text-xs">Only fill this in to restrict the bot to a single tab.</p>
           </div>
 
           <div className="flex flex-col gap-2">
@@ -129,13 +130,16 @@ export default function AddConnectorModal({ open, onClose, botId }: AddConnector
           {preview && (
             <div className="bg-input-bg border border-border rounded-xl p-4">
               <p className="text-green-400 text-xs font-medium mb-2">
-                Connected — {preview.rowCount} rows found
+                Connected — {preview.title ? `"${preview.title}", ` : ''}{preview.tabs.length} {preview.tabs.length === 1 ? 'tab' : 'tabs'}
               </p>
-              {preview.headers.length > 0 && (
-                <p className="text-muted text-xs truncate">
-                  Columns: {preview.headers.join(', ')}
-                </p>
-              )}
+              <ul className="flex flex-col gap-1">
+                {preview.tabs.map((t) => (
+                  <li key={t.title} className="text-muted text-xs truncate">
+                    <span className="text-white">{t.title}</span>
+                    {t.headers.length > 0 ? ` — ${t.headers.join(', ')}` : ' — no header row'}
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
         </div>

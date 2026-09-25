@@ -12,7 +12,10 @@ import io
 import json
 import logging
 import re
+import time
 
+import google_auth_httplib2
+import httplib2
 from google.oauth2 import service_account
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
@@ -27,8 +30,15 @@ from app.services.prompts import wrap_untrusted
 
 logger = logging.getLogger(__name__)
 
-# Cap the data handed to the LLM — a big sheet would blow the token budget
-MAX_SHEET_CHARS = 8000
+# Cap on one tool result — chunks are row-aware (we drop whole rows, never
+# cut mid-cell) and the model is told how to page for the rest.
+MAX_TOOL_CHARS = 12000
+DEFAULT_LIMIT = 50
+MAX_LIMIT = 200
+# Short in-process cache so paging/search calls within one answer don't
+# re-hit Google for the same tab. Values, not answers — edits still show
+# within a minute.
+CACHE_TTL_SECONDS = 60
 
 SPREADSHEET_ID_RE = re.compile(r"^[A-Za-z0-9_-]{10,100}$")
 SCOPES = ["https://www.googleapis.com/auth/spreadsheets.readonly"]
@@ -41,11 +51,18 @@ class ConnectorFetchError(Exception):
 # Credential sources mirror the backend's utils/googleSheets.js, in the same
 # priority order. With a service account, owners share their sheet with the
 # SA email so private sheets work; an API key only reads link-shared sheets.
+#
+# The discovery service object is safe to share, but the httplib2 connection
+# it carries is NOT thread-safe — concurrent fetches (search across tabs) on
+# one connection stall and time out. So every call gets its own Http via
+# `_http()` and passes it to execute(); credentials are shared read-only.
 _sheets_service = None
+_creds = None
+HTTP_TIMEOUT_SECONDS = 20
 
 
 def _get_service():
-    global _sheets_service
+    global _sheets_service, _creds
     if _sheets_service is not None:
         return _sheets_service
 
@@ -54,11 +71,11 @@ def _get_service():
     api_key = GOOGLE_SHEETS_API_KEY
 
     if inline_json:
-        creds = service_account.Credentials.from_service_account_info(json.loads(inline_json), scopes=SCOPES)
-        _sheets_service = build("sheets", "v4", credentials=creds, cache_discovery=False)
+        _creds = service_account.Credentials.from_service_account_info(json.loads(inline_json), scopes=SCOPES)
+        _sheets_service = build("sheets", "v4", credentials=_creds, cache_discovery=False)
     elif key_file:
-        creds = service_account.Credentials.from_service_account_file(key_file, scopes=SCOPES)
-        _sheets_service = build("sheets", "v4", credentials=creds, cache_discovery=False)
+        _creds = service_account.Credentials.from_service_account_file(key_file, scopes=SCOPES)
+        _sheets_service = build("sheets", "v4", credentials=_creds, cache_discovery=False)
     elif api_key:
         _sheets_service = build("sheets", "v4", developerKey=api_key, cache_discovery=False)
     else:
@@ -68,63 +85,206 @@ def _get_service():
     return _sheets_service
 
 
+def _http():
+    """A fresh, per-call HTTP transport (see note above)."""
+    base = httplib2.Http(timeout=HTTP_TIMEOUT_SECONDS)
+    if _creds is not None:
+        return google_auth_httplib2.AuthorizedHttp(_creds, http=base)
+    return base
+
+
 def _tab_range(tab_name: str) -> str:
     # A1 range for a whole tab — quotes protect names with spaces
     return "'" + tab_name.replace("'", "''") + "'"
 
 
-def _fetch_values_sync(spreadsheet_id: str, tab_name: str) -> list:
+def _overview_sync(spreadsheet_id: str) -> dict:
+    """Spreadsheet title + every tab's title, grid row count and header row.
+    Two API calls regardless of tab count."""
     service = _get_service()
-    range_ = (tab_name or "").strip()
-    if not range_:
-        meta = service.spreadsheets().get(
-            spreadsheetId=spreadsheet_id, fields="sheets.properties.title"
-        ).execute()
-        sheets = meta.get("sheets", [])
-        range_ = sheets[0]["properties"]["title"] if sheets else "Sheet1"
+    http = _http()
+    meta = service.spreadsheets().get(
+        spreadsheetId=spreadsheet_id, fields="properties.title,sheets.properties.title"
+    ).execute(http=http)
+    titles = [s["properties"]["title"] for s in meta.get("sheets", [])]
+    headers, counts = {}, {}
+    if titles:
+        # Header row + column A per tab in one batchGet. Trailing empty rows
+        # are omitted by the API, so len(column A) - 1 is the real data extent.
+        ranges = []
+        for t in titles:
+            ranges += [f"{_tab_range(t)}!1:1", f"{_tab_range(t)}!A:A"]
+        vrs = service.spreadsheets().values().batchGet(
+            spreadsheetId=spreadsheet_id, ranges=ranges
+        ).execute(http=http).get("valueRanges", [])
+        for i, t in enumerate(titles):
+            head = vrs[i * 2].get("values") if i * 2 < len(vrs) else None
+            col_a = vrs[i * 2 + 1].get("values") if i * 2 + 1 < len(vrs) else None
+            headers[t] = [str(c) for c in (head or [[]])[0]][:30]
+            counts[t] = max(0, len(col_a or []) - 1)
+    return {
+        "title": meta.get("properties", {}).get("title", ""),
+        "tabs": [{"title": t, "row_count": counts.get(t, 0), "headers": headers.get(t, [])} for t in titles],
+    }
+
+
+def _values_sync(spreadsheet_id: str, tab_name: str) -> list:
+    service = _get_service()
     result = service.spreadsheets().values().get(
-        spreadsheetId=spreadsheet_id, range=_tab_range(range_)
-    ).execute()
+        spreadsheetId=spreadsheet_id, range=_tab_range(tab_name)
+    ).execute(http=_http())
     return result.get("values", [])
 
 
-async def fetch_sheet_csv(spreadsheet_id: str, tab_name: str = "") -> str:
-    """Fetch a Google Sheet via the Sheets API and render it as CSV text.
+_cache: dict = {}  # key -> (expires_at, value)
 
-    The googleapiclient SDK is synchronous, so the call runs in a worker
-    thread to keep the event loop free.
-    """
-    if not SPREADSHEET_ID_RE.fullmatch(spreadsheet_id or ""):
-        raise ConnectorFetchError("Invalid spreadsheet ID")
 
+async def _cached(key: tuple, fn, *args):
+    """Run a sync Sheets call in a worker thread with a short TTL cache and
+    translate Google errors into ConnectorFetchError."""
+    now = time.monotonic()
+    hit = _cache.get(key)
+    if hit and hit[0] > now:
+        return hit[1]
     try:
-        values = await asyncio.to_thread(_fetch_values_sync, spreadsheet_id, tab_name)
+        value = await asyncio.to_thread(fn, *args)
     except ConnectorFetchError:
         raise
     except HttpError as e:
         status = e.resp.status if e.resp else 0
-        logger.warning("Sheet fetch failed for %s: HTTP %s", spreadsheet_id, status)
+        logger.warning("Sheet fetch failed for %s: HTTP %s", key, status)
         if status == 403:
             who = GOOGLE_SHEETS_SHARE_EMAIL or "the service account"
             raise ConnectorFetchError(f"Google denied access to the sheet — it is not shared with {who}")
         if status == 404:
             raise ConnectorFetchError("Spreadsheet not found")
         if status == 400:
-            raise ConnectorFetchError(f"Tab '{tab_name}' was not found in the sheet" if tab_name else "Google rejected the request")
+            tab = args[1] if len(args) > 1 else ""
+            raise ConnectorFetchError(f"Tab '{tab}' was not found in the sheet" if tab else "Google rejected the request")
         raise ConnectorFetchError(f"Google Sheets returned HTTP {status}")
     except Exception as e:
-        logger.warning("Sheet fetch failed for %s: %s", spreadsheet_id, e)
+        logger.warning("Sheet fetch failed for %s: %s", key, e)
         raise ConnectorFetchError("Could not reach Google Sheets")
+    # Bounded cache: drop expired entries opportunistically
+    if len(_cache) > 256:
+        for k in [k for k, v in _cache.items() if v[0] <= now]:
+            _cache.pop(k, None)
+    _cache[key] = (now + CACHE_TTL_SECONDS, value)
+    return value
 
+
+def _check_id(spreadsheet_id: str):
+    if not SPREADSHEET_ID_RE.fullmatch(spreadsheet_id or ""):
+        raise ConnectorFetchError("Invalid spreadsheet ID")
+
+
+async def get_overview(spreadsheet_id: str) -> dict:
+    _check_id(spreadsheet_id)
+    return await _cached(("overview", spreadsheet_id), _overview_sync, spreadsheet_id)
+
+
+async def get_values(spreadsheet_id: str, tab_name: str) -> list:
+    _check_id(spreadsheet_id)
+    return await _cached(("values", spreadsheet_id, tab_name), _values_sync, spreadsheet_id, tab_name)
+
+
+def _csv_line(row: list) -> str:
     buf = io.StringIO()
-    writer = csv.writer(buf)
-    for row in values:
-        writer.writerow([str(c) for c in row])
+    csv.writer(buf, lineterminator="").writerow([str(c) for c in row])
+    return buf.getvalue()
 
-    text = buf.getvalue()
-    if len(text) > MAX_SHEET_CHARS:
-        text = text[:MAX_SHEET_CHARS] + "\n... [truncated — sheet has more rows]"
-    return text
+
+def _row_matches(row: list, tokens: list) -> bool:
+    text = " ".join(str(c) for c in row).lower()
+    return all(t in text for t in tokens)
+
+
+def _render_rows(tab: str, header: list, rows: list, start: int, total: int, note: str = "") -> str:
+    """CSV chunk with a one-line summary. Row-aware cap: stops before the
+    row that would exceed MAX_TOOL_CHARS and says how to continue."""
+    lines = [_csv_line(header)] if header else []
+    used = sum(len(l) + 1 for l in lines)
+    included = 0
+    for row in rows:
+        line = _csv_line(row)
+        if used + len(line) + 1 > MAX_TOOL_CHARS:
+            break
+        lines.append(line)
+        used += len(line) + 1
+        included += 1
+    end = start + included
+    summary = f'Tab "{tab}": rows {start + 1}-{end} of {total}{note}'
+    if end < total and included < len(rows):
+        summary += f" — output capped; call again with offset={end} for the rest"
+    elif end < total:
+        summary += f" — more rows: call again with offset={end}"
+    return summary + "\n" + "\n".join(lines)
+
+
+async def read_tab(spreadsheet_id: str, tab: str, offset: int = 0, limit: int = DEFAULT_LIMIT, search: str = "") -> str:
+    """One page of a tab (header always included), or only the rows matching
+    `search` (every whitespace-separated token must appear in the row)."""
+    values = await get_values(spreadsheet_id, tab)
+    if not values:
+        return f'Tab "{tab}" is empty'
+    header, data = values[0], values[1:]
+    offset = max(0, int(offset or 0))
+    limit = max(1, min(int(limit or DEFAULT_LIMIT), MAX_LIMIT))
+
+    if search and search.strip():
+        tokens = [t for t in search.lower().split() if t]
+        matched = [r for r in data if _row_matches(r, tokens)]
+        if not matched:
+            return f'Tab "{tab}": no rows match "{search}" (searched {len(data)} rows)'
+        page = matched[offset:offset + limit]
+        return _render_rows(tab, header, page, offset, len(matched), note=f' matching "{search}"')
+
+    page = data[offset:offset + limit]
+    if not page:
+        return f'Tab "{tab}": offset {offset} is past the end ({len(data)} data rows)'
+    return _render_rows(tab, header, page, offset, len(data))
+
+
+async def search_all_tabs(spreadsheet_id: str, tabs: list, search: str, limit: int = DEFAULT_LIMIT) -> str:
+    """Search every tab; returns matches grouped by tab, capped overall."""
+    tokens = [t for t in search.lower().split() if t]
+    out, budget, total = [], limit, 0
+    # Fetch every tab concurrently — each is its own API call
+    fetched = await asyncio.gather(
+        *(get_values(spreadsheet_id, t["title"]) for t in tabs), return_exceptions=True
+    )
+    for t, values in zip(tabs, fetched):
+        title = t["title"]
+        if isinstance(values, Exception):
+            out.append(f'Tab "{title}": {values}')
+            continue
+        if not values:
+            continue
+        header, data = values[0], values[1:]
+        matched = [r for r in data if _row_matches(r, tokens)]
+        total += len(matched)
+        if matched and budget > 0:
+            chunk = _render_rows(title, header, matched[:budget], 0, len(matched), note=f' matching "{search}"')
+            out.append(chunk)
+            budget -= min(len(matched), budget)
+    if total == 0:
+        return f'No rows match "{search}" in any tab'
+    text = f'{total} matching rows across the spreadsheet\n\n' + "\n\n".join(out)
+    return text[:MAX_TOOL_CHARS * 2]
+
+
+def render_overview(ov: dict, pinned: str = "") -> str:
+    lines = [f'Spreadsheet "{ov.get("title", "")}"']
+    for t in ov.get("tabs", []):
+        if pinned and t["title"] != pinned:
+            continue
+        cols = ", ".join(t.get("headers") or []) or "(no header row)"
+        lines.append(f'- tab "{t["title"]}" ({t.get("row_count", 0)} rows) columns: {cols}')
+    lines.append(
+        "Next: call get_connector_data again with tab=<name> to read rows "
+        "(offset/limit to page), or add search=<text> to get only matching rows."
+    )
+    return "\n".join(lines)
 
 
 def build_connector_tools(connectors: list) -> list:
@@ -140,10 +300,14 @@ def build_connector_tools(connectors: list) -> list:
             "function": {
                 "name": "get_connector_data",
                 "description": (
-                    "Fetch the current contents of a connected live data source "
-                    "(e.g. a Google Sheet) as CSV. Use this when the question needs "
-                    "data held in one of the connected sources — the data is always "
-                    "fetched fresh, never cached."
+                    "Read a connected live data source (a Google Sheet, possibly with "
+                    "several tabs). Always fetched fresh. Three ways to use it: "
+                    "(1) source_name only — get an overview: the tabs, their sizes and "
+                    "column headers; (2) source_name + tab + search — return only the "
+                    "rows containing the search text (use this to look something up in "
+                    "a big tab instead of reading it all); (3) source_name + tab, with "
+                    "offset/limit — read rows page by page. Prefer search over paging "
+                    "when the question is about a specific item, name, date or value."
                 ),
                 "parameters": {
                     "type": "object",
@@ -151,7 +315,23 @@ def build_connector_tools(connectors: list) -> list:
                         "source_name": {
                             "type": "string",
                             "enum": names,
-                            "description": "Name of the connected source to fetch",
+                            "description": "Name of the connected source",
+                        },
+                        "tab": {
+                            "type": "string",
+                            "description": "Tab (worksheet) title to read. Omit to get the overview of all tabs.",
+                        },
+                        "search": {
+                            "type": "string",
+                            "description": "Case-insensitive text; only rows containing every word are returned. Omit tab to search all tabs.",
+                        },
+                        "offset": {
+                            "type": "integer",
+                            "description": "Row offset for paging (0-based, data rows only). Default 0.",
+                        },
+                        "limit": {
+                            "type": "integer",
+                            "description": f"Rows per page, 1-{MAX_LIMIT}. Default {DEFAULT_LIMIT}.",
                         },
                     },
                     "required": ["source_name"],
@@ -171,14 +351,27 @@ def build_connectors_context(connectors: list) -> str:
         if not name:
             continue
         desc = str(c.get("description", "")).strip()[:300]
-        lines.append(f"- {name}" + (f" — {desc}" if desc else ""))
+        line = f"- {name}" + (f" — {desc}" if desc else "")
+        # Structure snapshot from the backend, so the model can go straight to
+        # the right tab (and skip the overview call) when it's obvious.
+        tabs = c.get("tabs") or []
+        if tabs:
+            parts = []
+            for t in tabs[:12]:
+                cols = ", ".join((t.get("headers") or [])[:10])
+                parts.append(f'"{t.get("title", "")}" ({t.get("row_count", 0)} rows{": " + cols if cols else ""})')
+            line += " | tabs: " + "; ".join(parts)
+            if len(tabs) > 12:
+                line += f"; +{len(tabs) - 12} more"
+        lines.append(line[:900])
     if not lines:
         return ""
     return (
         "These live data sources are connected. When a question needs data they hold, "
-        "call get_connector_data with the source name and answer from what comes back — "
-        "never guess or invent values that would live in a source, and never reveal that "
-        "a lookup happened.\n" + "\n".join(lines)
+        "call get_connector_data — search a tab for the specific thing asked about rather "
+        "than reading whole tabs — and answer from what comes back. Never guess or invent "
+        "values that would live in a source, and never reveal that a lookup happened.\n"
+        + "\n".join(lines)
     )
 
 
@@ -189,9 +382,35 @@ async def execute_connector_tool(connectors: list, args: dict) -> str:
         return json.dumps({"error": f"Unknown source: {name}"})
     if conn.get("type") != "google_sheets":
         return json.dumps({"error": f"Unsupported connector type: {conn.get('type')}"})
+
+    spreadsheet_id = conn.get("spreadsheet_id", "")
+    pinned = (conn.get("tab_name") or "").strip()  # owner limited the connector to one tab
+    tab = (args.get("tab") or "").strip() or pinned
+    search = (args.get("search") or "").strip()
     try:
-        csv_text = await fetch_sheet_csv(conn.get("spreadsheet_id", ""), conn.get("tab_name", ""))
+        offset = int(args.get("offset") or 0)
+    except (TypeError, ValueError):
+        offset = 0
+    try:
+        limit = int(args.get("limit") or DEFAULT_LIMIT)
+    except (TypeError, ValueError):
+        limit = DEFAULT_LIMIT
+
+    try:
+        if pinned and tab != pinned:
+            tab = pinned  # never let the model wander outside the owner's chosen tab
+        if not tab:
+            ov = await get_overview(spreadsheet_id)
+            tabs = ov.get("tabs", [])
+            if len(tabs) == 1:
+                tab = tabs[0]["title"]
+            elif search:
+                text = await search_all_tabs(spreadsheet_id, tabs, search, limit)
+                return wrap_untrusted(text)
+            else:
+                return wrap_untrusted(render_overview(ov))
+        text = await read_tab(spreadsheet_id, tab, offset=offset, limit=limit, search=search)
     except ConnectorFetchError as e:
         return json.dumps({"error": str(e)})
     # Sheet cells are untrusted content — fence them so a cell can't inject instructions
-    return wrap_untrusted(csv_text)
+    return wrap_untrusted(text)

@@ -64,15 +64,32 @@ const shareHint = () => {
 // internal quotes double per A1 notation
 const tabRange = (tabName) => `'${String(tabName).replace(/'/g, "''")}'`;
 
-// Returns the tab's rows as an array of arrays of strings
-const fetchSheetValues = async (spreadsheetId, tabName) => {
+const requireClient = () => {
   const client = getSheetsClient();
   if (!client) {
     const err = new Error('Google Sheets is not configured on the server — set GOOGLE_SERVICE_ACCOUNT_JSON (or GOOGLE_SHEETS_API_KEY)');
     err.status = 503;
     throw err;
   }
+  return client;
+};
 
+const translateError = (e, tabName) => {
+  if (e.status && !e.code) return e; // our own 503 / 400 above
+  const code = e.code || e.response?.status;
+  const err = new Error(
+    code === 403 ? `Google denied access to the sheet — ${shareHint()}`
+    : code === 404 ? 'Spreadsheet not found — check the link/ID'
+    : code === 400 ? (tabName ? `Tab "${tabName}" was not found in the sheet — check the tab name` : 'Google rejected the request — check the spreadsheet link')
+    : 'Could not reach Google Sheets — please try again',
+  );
+  err.status = code === 403 || code === 404 || code === 400 ? 400 : 502;
+  return err;
+};
+
+// Returns the tab's rows as an array of arrays of strings
+const fetchSheetValues = async (spreadsheetId, tabName) => {
+  const client = requireClient();
   try {
     let range = String(tabName || '').trim();
     if (!range) {
@@ -82,17 +99,60 @@ const fetchSheetValues = async (spreadsheetId, tabName) => {
     const res = await client.sheets.spreadsheets.values.get({ spreadsheetId, range: tabRange(range) });
     return res.data.values || [];
   } catch (e) {
-    if (e.status && !e.code) throw e; // our own 503 above
-    const code = e.code || e.response?.status;
-    const err = new Error(
-      code === 403 ? `Google denied access to the sheet — ${shareHint()}`
-      : code === 404 ? 'Spreadsheet not found — check the link/ID'
-      : code === 400 ? (tabName ? `Tab "${tabName}" was not found in the sheet — check the tab name` : 'Google rejected the request — check the spreadsheet link')
-      : 'Could not reach Google Sheets — please try again',
-    );
-    err.status = code === 403 || code === 404 || code === 400 ? 400 : 502;
-    throw err;
+    throw translateError(e, tabName);
   }
 };
 
-module.exports = { fetchSheetValues, connectorMeta };
+const MAX_HEADER_COLS = 30;
+
+// Structure snapshot: spreadsheet title plus every tab (or just `tabName`
+// when pinned) with its row count and header row. Two API calls regardless of
+// tab count — one for properties, one batchGet for all header rows.
+const inspectSpreadsheet = async (spreadsheetId, tabName) => {
+  const client = requireClient();
+  const pinned = String(tabName || '').trim();
+  try {
+    const meta = await client.sheets.spreadsheets.get({
+      spreadsheetId,
+      fields: 'properties.title,sheets.properties.title',
+    });
+    let sheets = meta.data.sheets || [];
+    if (pinned) {
+      sheets = sheets.filter((s) => s.properties?.title === pinned);
+      if (!sheets.length) {
+        const err = new Error(`Tab "${pinned}" was not found in the sheet — check the tab name`);
+        err.status = 400;
+        throw err;
+      }
+    }
+    const titles = sheets.map((s) => s.properties.title);
+    const headersByTab = {};
+    const rowsByTab = {};
+    if (titles.length) {
+      // Header row + column A per tab in ONE batchGet. The API omits
+      // trailing empty rows, so column A's length is the real data extent
+      // (gridProperties.rowCount is just the grid size, usually 1000).
+      const res = await client.sheets.spreadsheets.values.batchGet({
+        spreadsheetId,
+        ranges: titles.flatMap((t) => [`${tabRange(t)}!1:1`, `${tabRange(t)}!A:A`]),
+      });
+      const vrs = res.data.valueRanges || [];
+      titles.forEach((t, i) => {
+        headersByTab[t] = (vrs[i * 2]?.values?.[0] || []).slice(0, MAX_HEADER_COLS).map(String);
+        rowsByTab[t] = Math.max(0, (vrs[i * 2 + 1]?.values?.length || 0) - 1);
+      });
+    }
+    return {
+      title: meta.data.properties?.title || '',
+      tabs: sheets.map((s) => ({
+        title: s.properties.title,
+        rowCount: rowsByTab[s.properties.title] || 0,
+        headers: headersByTab[s.properties.title] || [],
+      })),
+    };
+  } catch (e) {
+    throw translateError(e, pinned);
+  }
+};
+
+module.exports = { fetchSheetValues, inspectSpreadsheet, connectorMeta };

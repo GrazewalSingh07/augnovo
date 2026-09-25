@@ -160,7 +160,9 @@ export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
                   <div className="min-w-0">
                     <p className="text-white text-sm font-medium truncate">{conn.name}</p>
                     <p className="text-dim text-xs truncate">
-                      Google Sheet{conn.config?.tabName ? ` · Tab: ${conn.config.tabName}` : ''}
+                      Google Sheet{conn.config?.tabName
+                        ? ` · Tab: ${conn.config.tabName}`
+                        : conn.config?.tabs?.length ? ` · ${conn.config.tabs.length} ${conn.config.tabs.length === 1 ? 'tab' : 'tabs'}` : ''}
                       {conn.description ? ` · ${conn.description}` : ''}
                     </p>
                     {conn.status === 'error' && conn.lastError && (

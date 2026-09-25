@@ -9,15 +9,24 @@ export interface BotConnector {
   status: 'active' | 'error';
   lastError?: string;
   lastTestedAt?: string;
-  config: { spreadsheetId: string; tabName?: string; sheetUrl?: string };
+  config: { spreadsheetId: string; tabName?: string; sheetUrl?: string; title?: string; tabs?: ConnectorTab[] };
   createdAt: string;
   updatedAt: string;
 }
 
-export interface ConnectorPreview {
-  headers: string[];
+export interface ConnectorTab {
+  title: string;
   rowCount: number;
-  sampleRows: string[][];
+  headers: string[];
+}
+
+export interface ConnectorPreview {
+  title: string;
+  tabs: ConnectorTab[];
+  /** First tab's header row */
+  headers: string[];
+  /** Rows across all connected tabs (grid size, so an upper bound) */
+  rowCount: number;
 }
 
 export interface CreateConnectorInput {

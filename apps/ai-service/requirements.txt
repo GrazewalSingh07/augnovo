@@ -18,3 +18,4 @@ pyyaml>=6.0
 # Google Sheets connector — official SDK; auth via service account or API key
 google-api-python-client>=2.140.0
 google-auth>=2.30.0
+google-auth-httplib2>=0.2.0  # per-call HTTP transports for concurrent sheet fetches

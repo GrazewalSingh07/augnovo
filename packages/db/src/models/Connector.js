@@ -15,8 +15,18 @@ const connectorSchema = new mongoose.Schema({
   lastTestedAt: { type: Date },
   config: {
     spreadsheetId: { type: String, required: true },
+    // Empty = the whole spreadsheet (every tab); set = pinned to one tab
     tabName:       { type: String, default: '' },
     sheetUrl:      { type: String, default: '' },
+    // Structure snapshot taken at connect/test time — handed to the LLM so it
+    // knows which tab holds what before making any fetch
+    title:         { type: String, default: '' },
+    tabs: [{
+      _id: false,
+      title:    { type: String },
+      rowCount: { type: Number, default: 0 },
+      headers:  [{ type: String }],
+    }],
   },
 }, { timestamps: true });
 

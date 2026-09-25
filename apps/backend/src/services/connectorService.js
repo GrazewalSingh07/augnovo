@@ -1,5 +1,5 @@
 const { Bot, Connector } = require('@augnovo/db');
-const { fetchSheetValues, connectorMeta } = require('../utils/googleSheets');
+const { inspectSpreadsheet, connectorMeta } = require('../utils/googleSheets');
 
 const MAX_CONNECTORS_PER_BOT = 5;
 
@@ -31,11 +31,13 @@ const parseSpreadsheetId = (input) => {
   throw badRequest('Could not read a spreadsheet ID — paste the full Google Sheets link, or the ID between /d/ and /edit in the URL');
 };
 
-// Display-only preview built from the Sheets API rows
-const previewFromRows = (rows) => ({
-  headers: (rows[0] || []).slice(0, 20).map(String),
-  rowCount: Math.max(0, rows.length - 1),
-  sampleRows: rows.slice(1, 4).map((r) => (r || []).slice(0, 20).map(String)),
+// Display preview from the structure snapshot. `headers`/`rowCount` describe
+// the first tab / whole sheet so older UI reads still make sense.
+const previewFromStructure = ({ title, tabs }) => ({
+  title,
+  tabs,
+  headers: tabs[0]?.headers || [],
+  rowCount: tabs.reduce((n, t) => n + (t.rowCount || 0), 0),
 });
 
 const NAME_RE = /^[\w][\w\s.-]{0,59}$/;
@@ -56,8 +58,7 @@ const list = async (botId, userId) => {
 const testConfig = async (botId, userId, { sheet, tabName }) => {
   await ensureBotOwnership(botId, userId);
   const spreadsheetId = parseSpreadsheetId(sheet);
-  const rows = await fetchSheetValues(spreadsheetId, tabName);
-  return previewFromRows(rows);
+  return previewFromStructure(await inspectSpreadsheet(spreadsheetId, tabName));
 };
 
 const create = async (botId, userId, { name, sheet, tabName, description }) => {
@@ -74,7 +75,7 @@ const create = async (botId, userId, { name, sheet, tabName, description }) => {
 
   const spreadsheetId = parseSpreadsheetId(sheet);
   // Verify access up-front so a broken link never gets saved silently
-  const rows = await fetchSheetValues(spreadsheetId, tabName);
+  const structure = await inspectSpreadsheet(spreadsheetId, tabName);
 
   const connector = await Connector.create({
     bot: botId,
@@ -87,9 +88,11 @@ const create = async (botId, userId, { name, sheet, tabName, description }) => {
       spreadsheetId,
       tabName: String(tabName || '').trim().slice(0, 100),
       sheetUrl: SHEET_URL_RE.test(String(sheet)) ? String(sheet).trim().slice(0, 500) : '',
+      title: structure.title,
+      tabs: structure.tabs,
     },
   });
-  return { connector, preview: previewFromRows(rows) };
+  return { connector, preview: previewFromStructure(structure) };
 };
 
 const test = async (connectorId, botId, userId) => {
@@ -101,12 +104,15 @@ const test = async (connectorId, botId, userId) => {
     throw err;
   }
   try {
-    const rows = await fetchSheetValues(connector.config.spreadsheetId, connector.config.tabName);
+    const structure = await inspectSpreadsheet(connector.config.spreadsheetId, connector.config.tabName);
     connector.status = 'active';
     connector.lastError = undefined;
     connector.lastTestedAt = new Date();
+    // Refresh the snapshot — tabs get added/renamed over time
+    connector.config.title = structure.title;
+    connector.config.tabs = structure.tabs;
     await connector.save();
-    return { connector, preview: previewFromRows(rows) };
+    return { connector, preview: previewFromStructure(structure) };
   } catch (e) {
     connector.status = 'error';
     connector.lastError = e.message;
@@ -126,9 +132,11 @@ const remove = async (connectorId, botId, userId) => {
   }
 };
 
-// Flattened shape the AI service's /chat payload expects
+// Flattened shape the AI service's /chat payload expects. Connectors in
+// 'error' state are left out — the model shouldn't burn a tool call on a
+// source we already know is unreadable.
 const payloadForBot = async (botId) => {
-  const connectors = await Connector.find({ bot: botId }).lean();
+  const connectors = await Connector.find({ bot: botId, status: { $ne: 'error' } }).lean();
   return connectors.map((c) => ({
     id: c._id.toString(),
     name: c.name,
@@ -136,6 +144,12 @@ const payloadForBot = async (botId) => {
     type: c.type,
     spreadsheet_id: c.config?.spreadsheetId || '',
     tab_name: c.config?.tabName || '',
+    title: c.config?.title || '',
+    tabs: (c.config?.tabs || []).map((t) => ({
+      title: t.title,
+      row_count: t.rowCount || 0,
+      headers: (t.headers || []).slice(0, 30),
+    })),
   }));
 };
 

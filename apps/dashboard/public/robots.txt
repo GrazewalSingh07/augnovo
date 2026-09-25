@@ -1,0 +1,10 @@
+# app.augnovo.com — the logged-in dashboard is not for indexing; the public
+# legal pages are.
+User-agent: *
+Allow: /terms
+Allow: /privacy
+Allow: /login
+Allow: /register
+Disallow: /
+
+Sitemap: https://app.augnovo.com/sitemap.xml

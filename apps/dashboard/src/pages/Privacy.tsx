@@ -1,85 +1,121 @@
 import { Link } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
-import Logo from '@/components/ui/Logo';
+import { LegalPage, Section, UL, Fill } from '@/components/LegalPage';
 
-// Placeholder privacy policy — mirrors GDPR-friendly SaaS conventions so the
-// eventual counsel-reviewed version slots in without layout changes.
+// Grounded in what the product actually does (see docs/legal/README.md for
+// the data inventory behind each clause). Bracketed <Fill> values must be
+// completed and the whole text reviewed by counsel before it is relied on.
 
 export default function Privacy() {
   return (
-    <div className="min-h-screen bg-white text-gray-900">
-      <header className="border-b border-gray-100">
-        <div className="max-w-3xl mx-auto flex items-center justify-between px-6 py-5">
-          <Link to="/"><Logo size="md" /></Link>
-          <Link to="/login" className="text-gray-400 hover:text-gray-700 flex items-center gap-1 text-sm">
-            <ArrowLeft size={14} /> Back
-          </Link>
-        </div>
-      </header>
+    <LegalPage
+      title="Privacy Policy"
+      description="How Augnovo collects, uses, shares and protects personal data — for account holders, for the visitors who chat with bots built on Augnovo, and for content connected from Google Sheets and Google Docs."
+      updated="26 September 2026"
+    >
+      <p className="text-gray-600 leading-relaxed mb-8">
+        This policy explains what personal data Augnovo (<Fill>Legal entity name</Fill>, <Fill>registered address</Fill>, "Augnovo", "we") collects, why, who it is shared with, and what rights you have. It covers our website, the dashboard at app.augnovo.com, the chat widget and chat pages we host for our customers, and the client portal. Questions: <a href="mailto:privacy@augnovo.com" className="text-accent hover:underline">privacy@augnovo.com</a>.
+      </p>
 
-      <article className="max-w-3xl mx-auto px-6 py-14">
-        <p className="text-gray-400 text-xs uppercase tracking-wide font-medium mb-2">Last updated: 2 September 2026</p>
-        <h1 className="text-4xl font-bold mb-6">Privacy Policy</h1>
-        <p className="text-gray-600 leading-relaxed mb-10">
-          This policy describes what data Augnovo collects, why, and what your rights are. If anything here is unclear, email <a href="mailto:support@augnovo.com" className="text-accent hover:underline">support@augnovo.com </a>.
-        </p>
+      <Section id="roles" title="1. Who is responsible for your data">
+        <p>Augnovo has two kinds of people whose data we handle, and our role differs for each.</p>
+        <UL>
+          <li><b>Customers</b> (people who create an Augnovo account and build bots). For your account, billing and usage data, Augnovo is the <b>data controller</b>.</li>
+          <li><b>End users</b> (visitors who chat with a bot on a customer's website, the customer's clients using a portal, and people whose information appears in content a customer connects). For that data, the <b>customer is the controller</b> and Augnovo is a <b>processor</b> acting on the customer's instructions. If you chatted with a bot on someone else's website, that website's operator decides how your data is used; contact them first. Our <Link to="/terms" className="text-accent hover:underline">Terms of Service</Link> and Data Processing Addendum set out our obligations to customers.</li>
+        </UL>
+      </Section>
 
-        <Section title="What we collect">
-          <ul className="list-disc pl-5 space-y-1.5 text-gray-600">
-            <li><b>Account</b>: name, email, optional phone, hashed password.</li>
-            <li><b>Content you upload</b>: PDFs, documents, crawled pages, bot configuration.</li>
-            <li><b>Conversations</b>: messages exchanged with your bots, plus session metadata (visitor ID, page URL, coarse country / device / browser).</li>
-            <li><b>Payments</b>: billing details are processed by Stripe — we don't store card numbers.</li>
-            <li><b>Product usage</b>: token counts, API calls, feature usage. Used for billing and improving the product.</li>
-          </ul>
-        </Section>
+      <Section id="collect" title="2. What we collect">
+        <p><b>From customers</b></p>
+        <UL>
+          <li><b>Account</b>: name, email address, optional phone number, organisation name and website, a hashed password, and whether your email and phone are verified.</li>
+          <li><b>Content you give the bot</b>: files you upload (PDF, DOCX, TXT, Markdown), text you paste, pages we crawl from websites you point us at, and the contents of Google Sheets and Google Docs you connect (see section 4).</li>
+          <li><b>Configuration</b>: bot names, instructions, branding, lead-form fields, custom domains, team members you invite, and portal links you create.</li>
+          <li><b>Billing</b>: plan, subscription status, invoices and payment history. Card and bank details are collected by our payment providers (Stripe, Razorpay) and never reach our servers.</li>
+          <li><b>Usage</b>: token counts, credits consumed, feature usage, and technical logs (timestamps, request paths, IP address, browser type) needed to run and secure the service.</li>
+        </UL>
+        <p><b>From end users, on behalf of customers</b></p>
+        <UL>
+          <li><b>Conversations</b>: every message sent to and by a bot, any thumbs-up or thumbs-down feedback, and which sources the answer used.</li>
+          <li><b>Session metadata</b>: a random visitor identifier stored in the browser, the page URL and referrer where the widget was opened, device type, browser, and coarse country. We do not build cross-site profiles.</li>
+          <li><b>Lead forms</b>: whatever the customer's form asks for (typically name, email, phone) and anything a visitor types into the chat, including contact details.</li>
+          <li><b>Portal and chat accounts</b>: email, name, login timestamps and device information for people the customer invites to a client portal or a verified chat page.</li>
+        </UL>
+      </Section>
 
-        <Section title="How we use it">
-          To operate the service you signed up for — index your content, answer end-user questions, keep your account working, bill you, and respond to support requests. We don't sell your data. We don't use your content or your conversations to train models.
-        </Section>
+      <Section id="use" title="3. How we use it">
+        <UL>
+          <li>To provide the service: index your content, generate answers, keep sessions working, capture leads, serve portals on your domains, and bill you.</li>
+          <li>To keep the service secure: detect abuse, prompt-injection attempts, rate-limit violations and fraud.</li>
+          <li>To support you: respond to requests and investigate problems, which may involve reading conversation logs for your bots.</li>
+          <li>To improve the product using aggregated, de-identified usage statistics.</li>
+          <li>To send service messages (verification codes, invoices, security notices) and, with your consent where required, product news. You can opt out of news at any time.</li>
+        </UL>
+        <p><b>We do not sell personal data. We do not use your content or your end users' conversations to train AI models</b>, and our AI providers are contractually barred from doing so (section 5).</p>
+      </Section>
 
+      <Section id="ai" title="4. AI processing and connected Google content">
+        <p><b>Answers are generated by large language models.</b> To answer a question, the relevant parts of your content and the conversation are sent to a model provider and returned. We route model calls through OpenRouter, Inc. to models operated by third parties (currently Google's Gemini family). These providers process the data only to return a response, under terms that prohibit training on it and that limit retention to abuse monitoring windows. Content is never sent to a model unless it is needed for a question.</p>
+        <p><b>Google Sheets and Google Docs.</b> When you connect a sheet or document, you share it with an Augnovo-controlled service account (shown in the dashboard). We then access it read-only using the Google Sheets API and Google Docs API. Sheets are read at answer time and cached in memory for up to 60 seconds; Docs are converted to text, stored in our systems and indexed, and re-read only when you press Sync or open the Knowledge Base tab. We never write to your Google files, and access ends the moment you disconnect the source or remove the share.</p>
+        <p><b>Google API Services User Data Policy.</b> Augnovo's use of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">Google API Services User Data Policy</a>, including the Limited Use requirements. We use Google user data only to provide and improve the connector features you have enabled, do not transfer it except as necessary to provide those features, do not use it for advertising, and do not allow humans to read it except with your consent, for security purposes, or as required by law.</p>
+        <p><b>Website crawling.</b> When you ask us to crawl a website, we fetch the pages you select using our own crawler. You confirm you are entitled to have that site's content used by your bot. We honour standard blocking signals where practical and do not crawl behind logins.</p>
+        <p><b>Safety scanning.</b> Uploaded, crawled and connected content is automatically scanned for text that attempts to change the bot's instructions. Matching content is blocked or removed before it reaches the model, and the customer is told.</p>
+      </Section>
 
-        <Section title="Where data is stored">
-          Primary storage is MongoDB Atlas (currently in the region configured for your cluster). Backups are retained for 30 days. Encrypted in transit (TLS) and at rest.
-        </Section>
+      <Section id="sharing" title="5. Who we share data with">
+        <p>We share personal data only with providers who process it for us under contract, and only as needed:</p>
+        <UL>
+          <li><b>Amazon Web Services</b> (US East): hosting, file storage and content delivery.</li>
+          <li><b>MongoDB Atlas</b>: primary database.</li>
+          <li><b>OpenRouter</b> and the model providers it routes to (<b>Google</b>): AI processing, as described in section 4.</li>
+          <li><b>Google</b>: Sheets and Docs APIs for connectors, and Google Workspace for our transactional email.</li>
+          <li><b>Stripe</b> and <b>Razorpay</b>: payments and invoicing.</li>
+          <li><b>Cloudflare / Amazon CloudFront</b>: serving customer portals on custom domains and issuing their TLS certificates.</li>
+        </UL>
+        <p>We may also disclose data when the law requires it, to protect our rights or safety, or as part of a merger or acquisition (with notice). A current list of sub-processors is available on request and customers are told 30 days before we add one.</p>
+      </Section>
 
-        <Section title="Retention">
-          Bot content, conversations, and analytics are kept while your account is active. Archiving a bot disables it and removes it from your dashboard, but preserves all conversation history, leads, and analytics. When you delete your account or use the GDPR delete tool, we permanently remove your data. Historical billing records are retained for tax and audit purposes.
-        </Section>
+      <Section id="transfers" title="6. Where data is stored and international transfers">
+        <p>Our servers and database are in the United States. Our team and some providers operate from <Fill>India / United Kingdom / other countries</Fill>. Where data from the UK, EEA or Switzerland is transferred outside those regions, we rely on the UK International Data Transfer Addendum and the EU Standard Contractual Clauses with our providers, plus the safeguards in this policy. Customers in India: we process data in accordance with the Digital Personal Data Protection Act 2023 to the extent it applies.</p>
+      </Section>
 
-        <Section title="Your rights">
-          You can access, export, or delete data on end-users of your bot from the Privacy tab inside each bot. For data about your own account (as a bot creator), contact us at <a href="mailto:support@augnovo.com " className="text-accent hover:underline">support@augnovo.com </a> — we respond within 30 days. GDPR/CCPA rights apply where the law extends them to you.
-        </Section>
+      <Section id="retention" title="7. How long we keep it">
+        <UL>
+          <li><b>Account data</b>: for as long as your account exists, then deleted within 30 days of a deletion request or account closure, except records we must keep for tax and accounting (invoices, typically 7 years).</li>
+          <li><b>Customer content and indexes</b>: until you delete the file, page or connector, or close your account.</li>
+          <li><b>Conversations, sessions and leads</b>: until the customer deletes them, deletes the bot, or closes the account. Customers can delete an individual end user's data at any time (section 9).</li>
+          <li><b>One-time codes and magic links</b>: minutes to hours; deleted automatically on expiry.</li>
+          <li><b>Chat sessions on verified chat pages</b>: deleted automatically when they expire.</li>
+          <li><b>Backups and logs</b>: rolling backups and technical logs are kept for up to <Fill>30</Fill> days and then overwritten.</li>
+        </UL>
+      </Section>
 
-        <Section title="Cookies">
-          Augnovo's dashboard uses local storage to keep you signed in. The embeddable chat widget uses local storage on the customer's site to give returning visitors a stable anonymous visitor ID. No third-party ad-tracking cookies.
-        </Section>
+      <Section id="security" title="8. How we protect it">
+        <p>Data is encrypted in transit (TLS) and at rest by our hosting providers. Passwords are hashed, never stored in clear. Access to production is limited to named staff with multi-factor authentication and is logged. Content retrieved for the model is treated as untrusted data and fenced from instructions. No method is perfect; if we learn of a breach affecting your data we will notify you and any regulator as the law requires, without undue delay.</p>
+      </Section>
 
-        <Section title="Children">
-          Augnovo is not directed at children under 16. Don't create an account if you're under 16.
-        </Section>
+      <Section id="rights" title="9. Your rights">
+        <p>Depending on where you live (including under the UK GDPR, EU GDPR, California's CCPA/CPRA and India's DPDP Act) you may have the right to access, correct, export, restrict or delete your personal data, to object to certain processing, and to complain to a supervisory authority.</p>
+        <UL>
+          <li><b>Customers</b>: most account data can be edited in Settings. For export or deletion of your account, email <a href="mailto:privacy@augnovo.com" className="text-accent hover:underline">privacy@augnovo.com</a>. We respond within 30 days.</li>
+          <li><b>End users</b>: contact the operator of the website or portal you used; they control your data. Customers have tools in each bot's Privacy tab to look up, export and delete an end user's conversations and leads by email or session, and we will assist them with any request. If you cannot reach the operator, email us and we will forward your request.</li>
+        </UL>
+      </Section>
 
-        <Section title="Changes to this policy">
-          Material changes will be announced by email and shown at the top of this page before taking effect.
-        </Section>
+      <Section id="cookies" title="10. Cookies and browser storage">
+        <p>We use no advertising or cross-site tracking cookies. The dashboard keeps your login token in browser storage so you stay signed in. The chat widget stores a random visitor identifier and the current conversation in the visitor's browser so the conversation survives a page reload; nothing in it identifies the visitor unless they type identifying details. Customers embedding the widget are responsible for any cookie consent their own site requires.</p>
+      </Section>
 
-        <Section title="Contact">
-          <a href="mailto:support@augnovo.com " className="text-accent hover:underline">support@augnovo.com </a>
-        </Section>
+      <Section id="children" title="11. Children">
+        <p>Augnovo accounts are for people aged 18 or over. Our customers must not deploy bots aimed at children under 16 without appropriate parental-consent mechanisms of their own. We do not knowingly collect data from children; if you believe we have, contact us and we will delete it.</p>
+      </Section>
 
-        <div className="mt-16 pt-6 border-t border-gray-100 text-sm text-gray-500">
-          See our <Link to="/terms" className="text-accent hover:underline">Terms of Service</Link>.
-        </div>
-      </article>
-    </div>
-  );
-}
+      <Section id="changes" title="12. Changes to this policy">
+        <p>We will post any changes here and update the date above. For material changes we will email customers at least 14 days before they take effect.</p>
+      </Section>
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section className="mb-10">
-      <h2 className="text-xl font-semibold mb-3">{title}</h2>
-      <div className="text-gray-600 leading-relaxed">{children}</div>
-    </section>
+      <Section id="contact" title="13. Contact">
+        <p><Fill>Legal entity name</Fill>, <Fill>registered address</Fill>. Privacy questions and requests: <a href="mailto:privacy@augnovo.com" className="text-accent hover:underline">privacy@augnovo.com</a>. General support: <a href="mailto:support@augnovo.com" className="text-accent hover:underline">support@augnovo.com</a>. <Fill>If required: name and contact of Data Protection Officer / UK or EU representative.</Fill></p>
+      </Section>
+    </LegalPage>
   );
 }

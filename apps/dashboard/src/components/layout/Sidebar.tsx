@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { NavLink, useNavigate, useLocation } from 'react-router-dom';
+import { Link, NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { ChevronUp, ChevronDown, LogOut, X } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
 import { useEntitlements } from '@/hooks/useEntitlements';
@@ -162,6 +162,11 @@ export default function Sidebar() {
         >
           <LogOut size={14} />
         </button>
+      </div>
+      <div className="mx-1 mt-2 px-2 flex items-center gap-3 text-[11px] text-dim">
+        <Link to="/terms" target="_blank" className="hover:text-muted">Terms</Link>
+        <span>·</span>
+        <Link to="/privacy" target="_blank" className="hover:text-muted">Privacy</Link>
       </div>
       </aside>
     </>

@@ -60,6 +60,11 @@ export default function Login() {
           New to Augnovo?{' '}
           <Link to="/register" className="text-accent font-semibold hover:underline">Create Account</Link>
         </p>
+        <p className="text-center text-gray-400 text-xs mt-4">
+          <Link to="/terms" target="_blank" className="hover:underline">Terms of Service</Link>
+          {' · '}
+          <Link to="/privacy" target="_blank" className="hover:underline">Privacy Policy</Link>
+        </p>
       </div>
     </AuthLayout>
   );

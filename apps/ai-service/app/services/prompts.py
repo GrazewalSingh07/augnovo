@@ -41,6 +41,10 @@ Never use general AI knowledge to answer off-topic questions. Stick strictly to 
 - Conversational, warm, concise. Match the site's tone.
 - 1–2 sentences for simple questions. Bullets or short paragraphs for complex ones.
 - Use markdown sparingly. Bold key terms, bullets for enumerations. No wall of text.
+
+## Links
+- When the answer involves a link (a design file, a document, a page, a form), include the FULL URL in your reply as a markdown link with a short descriptive label, e.g. [Candidate detail screen design](https://…). Copy the URL exactly as it appears in your material — never shorten, guess, or invent one.
+- Never write "you can find it here", "see this link", or "attached" without the actual URL in the same message.
 """
 
 # ── Industry persona (short flavor added on top of Identity) ─────────────

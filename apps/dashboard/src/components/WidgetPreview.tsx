@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useMemo } from 'react';
-import ReactMarkdown from 'react-markdown';
+import BotMessage from '@/components/BotMessage';
 
 export interface ChatMessage {
   role: 'user' | 'assistant' | 'bot';
@@ -52,23 +52,6 @@ export interface WidgetPreviewProps {
   onMinimize?: () => void;
 }
 
-function BotMessage({ content }: { content: string }) {
-  return (
-    <ReactMarkdown
-      components={{
-        p: ({ children }) => <p className="my-1">{children}</p>,
-        ul: ({ children }) => <ul className="list-disc ml-4 my-1">{children}</ul>,
-        ol: ({ children }) => <ol className="list-decimal ml-4 my-1">{children}</ol>,
-        li: ({ children }) => <li className="my-0.5">{children}</li>,
-        strong: ({ children }) => <strong className="font-semibold">{children}</strong>,
-        code: ({ children }) => <code className="bg-white/10 px-1 py-0.5 rounded text-xs">{children}</code>,
-        pre: ({ children }) => <pre className="bg-white/10 p-2 rounded my-1 overflow-x-auto text-xs">{children}</pre>,
-      }}
-    >
-      {content}
-    </ReactMarkdown>
-  );
-}
 
 const ChatIcon = ({ color = 'white' }: { color?: string }) => (
   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2">

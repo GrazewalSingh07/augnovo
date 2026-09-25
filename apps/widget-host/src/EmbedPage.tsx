@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
-import ReactMarkdown from 'react-markdown';
+import BotMessage from './BotMessage';
 
 // VITE_API_URL includes the `/api` segment — matches the convention used by
 // apps/dashboard so the same GitHub secret works for both builds.
@@ -64,23 +64,6 @@ interface BotConfig {
   branding?: boolean;
 }
 
-function BotMessage({ content }: { content: string }) {
-  return (
-    <ReactMarkdown
-      components={{
-        p: ({ children }) => <p className="my-1">{children}</p>,
-        ul: ({ children }) => <ul className="list-disc ml-4 my-1">{children}</ul>,
-        ol: ({ children }) => <ol className="list-decimal ml-4 my-1">{children}</ol>,
-        li: ({ children }) => <li className="my-0.5">{children}</li>,
-        strong: ({ children }) => <strong className="font-semibold">{children}</strong>,
-        code: ({ children }) => <code className="bg-white/10 px-1 py-0.5 rounded text-xs">{children}</code>,
-        pre: ({ children }) => <pre className="bg-white/10 p-2 rounded my-1 overflow-x-auto text-xs">{children}</pre>,
-      }}
-    >
-      {content}
-    </ReactMarkdown>
-  );
-}
 
 export default function EmbedPage() {
   const [config, setConfig] = useState<BotConfig | null>(null);

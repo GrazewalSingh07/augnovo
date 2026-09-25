@@ -73,5 +73,9 @@ export const testDocConnectorConfig = (botId: string, data: { doc: string }) =>
 export const testConnector = (botId: string, connectorId: string) =>
   api.post<{ connector: BotConnector; preview: ConnectorPreview }>(`/bots/${botId}/connectors/${connectorId}/test`).then((r) => r.data);
 
+// Re-sync every connected Google Doc whose revision changed (throttled server-side)
+export const syncDocConnectors = (botId: string) =>
+  api.post<{ checked: number; changed: number }>(`/bots/${botId}/connectors/sync-docs`).then((r) => r.data);
+
 export const deleteConnector = (botId: string, connectorId: string) =>
   api.delete(`/bots/${botId}/connectors/${connectorId}`).then((r) => r.data);

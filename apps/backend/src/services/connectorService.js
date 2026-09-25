@@ -300,9 +300,30 @@ const syncDoc = async (connector) => {
   }
 };
 
+// Called when the owner opens the Knowledge Base tab: one revision check
+// per connected Doc, re-index only the changed ones. Throttled so a page
+// refresh storm doesn't hammer Google.
+const SYNC_THROTTLE_MS = 2 * 60 * 1000;
+const syncDocsForBot = async (botId, userId) => {
+  await ensureBotOwnership(botId, userId);
+  const connectors = await Connector.find({ bot: botId, type: 'google_docs' });
+  let checked = 0, changed = 0;
+  for (const c of connectors) {
+    if (c.config?.lastSyncedAt && Date.now() - new Date(c.config.lastSyncedAt).getTime() < SYNC_THROTTLE_MS) continue;
+    checked += 1;
+    try {
+      const { preview } = await syncDoc(c);
+      if (preview.changed) changed += 1;
+    } catch (e) {
+      console.warn(`[docs-sync] ${c._id} (${c.name}): ${e.message}`); // status/lastError already set by syncDoc
+    }
+  }
+  return { checked, changed };
+};
+
 const meta = async (botId, userId) => {
   await ensureBotOwnership(botId, userId);
   return connectorMeta();
 };
 
-module.exports = { list, create, test, testConfig, remove, meta, payloadForBot, MAX_CONNECTORS_PER_BOT };
+module.exports = { list, create, test, testConfig, remove, meta, payloadForBot, syncDocsForBot, MAX_CONNECTORS_PER_BOT };

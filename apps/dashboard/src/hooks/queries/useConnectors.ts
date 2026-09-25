@@ -20,6 +20,26 @@ export function useConnectorMeta(botId: string) {
   });
 }
 
+/** Run once when the Knowledge Base tab opens: picks up edits to connected
+ *  Docs. Silent — nothing to show unless something changed. */
+export function useSyncDocConnectors(botId: string, enabled: boolean) {
+  const queryClient = useQueryClient();
+  return useQuery({
+    queryKey: [...queryKeys.connectors.list(botId), 'sync-docs'],
+    queryFn: async () => {
+      const r = await connectorApi.syncDocConnectors(botId);
+      if (r.changed > 0) {
+        queryClient.invalidateQueries({ queryKey: queryKeys.connectors.list(botId) });
+        queryClient.invalidateQueries({ queryKey: queryKeys.documents.list(botId) });
+      }
+      return r;
+    },
+    enabled: !!botId && enabled,
+    staleTime: 2 * 60 * 1000,
+    retry: false,
+  });
+}
+
 export function useCreateConnector() {
   const queryClient = useQueryClient();
   return useMutation({

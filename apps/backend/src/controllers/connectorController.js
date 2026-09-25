@@ -27,10 +27,15 @@ const remove = wrapController('connector', async (req, res) => {
   res.json({ message: 'Connector deleted' });
 });
 
+// Knowledge Base tab opened — refresh connected Docs whose revision changed
+const syncDocs = wrapController('connector', async (req, res) => {
+  res.json(await connectorService.syncDocsForBot(req.params.botId, req.user._id));
+});
+
 // Tells the dashboard how Sheets access is configured (service-account email
 // to share with, or link-sharing when only an API key is set)
 const meta = wrapController('connector', async (req, res) => {
   res.json(await connectorService.meta(req.params.botId, req.user._id));
 });
 
-module.exports = { list, create, testConfig, test, remove, meta };
+module.exports = { list, create, testConfig, test, remove, meta, syncDocs };

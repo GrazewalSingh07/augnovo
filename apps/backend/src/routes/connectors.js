@@ -12,6 +12,7 @@ router.get('/:botId/connectors/meta', connectorController.meta);
 // removing stay open so a downgraded owner can still see and disconnect.
 router.post('/:botId/connectors', requireFeature('connectors'), connectorController.create);
 router.post('/:botId/connectors/test', requireFeature('connectors'), connectorController.testConfig);
+router.post('/:botId/connectors/sync-docs', requireFeature('connectors'), connectorController.syncDocs);
 router.post('/:botId/connectors/:connectorId/test', connectorController.test);
 router.delete('/:botId/connectors/:connectorId', connectorController.remove);
 

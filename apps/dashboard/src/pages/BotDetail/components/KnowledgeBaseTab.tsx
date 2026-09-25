@@ -1,6 +1,6 @@
 import { useState, useRef } from 'react';
 import { FileText, Trash2, Eye, RefreshCw, Search, FileSpreadsheet, PlugZap } from 'lucide-react';
-import { useDocuments, useUploadDocument, useReprocessDocument, useDeleteDocument, useConnectors, useTestConnector, useDeleteConnector } from '@/hooks/queries';
+import { useDocuments, useUploadDocument, useReprocessDocument, useDeleteDocument, useConnectors, useTestConnector, useDeleteConnector, useSyncDocConnectors } from '@/hooks/queries';
 import { useToast } from '@/components/ui/Toast';
 import Button from '@/components/ui/Button';
 import Badge from '@/components/ui/Badge';
@@ -20,6 +20,8 @@ export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
   const fileRef = useRef<HTMLInputElement>(null);
   const { data: docs = [], isLoading } = useDocuments(botId);
   const { data: connectors = [] } = useConnectors(botId);
+  // Opening this tab re-syncs connected Google Docs that changed (owner-side only, throttled)
+  useSyncDocConnectors(botId, connectors.some((c) => c.type === 'google_docs'));
   const uploadDoc = useUploadDocument();
   const reprocessDoc = useReprocessDocument();
   const deleteDoc = useDeleteDocument();

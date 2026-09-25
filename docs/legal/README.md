@@ -7,21 +7,24 @@ canonical, `public/robots.txt` + `sitemap.xml`) and linked from Register, Login
 and the sidebar. The marketing site (augnovo.com) is not in this repo — link
 to these URLs from there, or copy the text.
 
-**They are drafts written by engineering to match the product. Counsel must
-review before they are relied on.** Every `[bracketed]` value renders as a
-yellow highlight on the page until replaced.
+**They are drafts written by engineering to match the product, written to UK
+law (UK GDPR / DPA 2018, English law, UK consumer rules) because customers
+are UK-based. No placeholders remain on the live pages. Counsel review is
+still recommended before relying on them in a dispute.**
 
-## Values counsel / founders must fill in
+## Values used (change here and on the pages if any is wrong)
 
-| Placeholder | Where |
+| Item | Value on the pages |
 |---|---|
-| Legal entity name, registered address, company registration number | both pages |
-| Governing law and courts (England & Wales? India? one for consumers?) | Terms §15 |
-| Liability cap for free plans (draft says £100) | Terms §11 |
-| Countries our team/providers operate from | Privacy §6 |
-| Backup/log retention window (draft says 30 days) | Privacy §7 |
-| DPO / UK-EU representative, if legally required | Privacy §13 |
-| Mailboxes `privacy@` and `legal@` must exist (or change to support@) | both |
+| Entity | "Augnovo, a business established in the United Kingdom" — add the registered company name, number and address once incorporated (Companies Act 2006 s.82 requires them on the website) |
+| Governing law / courts | England and Wales; consumers keep home-country protections |
+| Contact for privacy, legal and support | support@augnovo.com (single mailbox; add privacy@ later if wanted) |
+| Liability cap on free plans | £100 |
+| Backup / log retention | 30 days |
+| Team locations | United Kingdom and India |
+| DPO | none appointed (stated) |
+| International transfers | UK Extension to the EU-US DPF for AWS/Google/MongoDB; IDTA + SCCs otherwise |
+| Consumer cancellation | 14-day right waived on immediate start (Consumer Contracts Regulations 2013) |
 
 ## Product facts each clause rests on (verified in code, Sept 2026)
 

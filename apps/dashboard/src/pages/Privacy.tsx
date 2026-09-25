@@ -1,9 +1,9 @@
 import { Link } from 'react-router-dom';
-import { LegalPage, Section, UL, Fill } from '@/components/LegalPage';
+import { LegalPage, Section, UL } from '@/components/LegalPage';
 
 // Grounded in what the product actually does (see docs/legal/README.md for
-// the data inventory behind each clause). Bracketed <Fill> values must be
-// completed and the whole text reviewed by counsel before it is relied on.
+// the data inventory behind each clause). Written to the UK GDPR / DPA 2018;
+// counsel review still recommended before relying on it in a dispute.
 
 export default function Privacy() {
   return (
@@ -13,7 +13,7 @@ export default function Privacy() {
       updated="26 September 2026"
     >
       <p className="text-gray-600 leading-relaxed mb-8">
-        This policy explains what personal data Augnovo (<Fill>Legal entity name</Fill>, <Fill>registered address</Fill>, "Augnovo", "we") collects, why, who it is shared with, and what rights you have. It covers our website, the dashboard at app.augnovo.com, the chat widget and chat pages we host for our customers, and the client portal. Questions: <a href="mailto:privacy@augnovo.com" className="text-accent hover:underline">privacy@augnovo.com</a>.
+        This policy explains what personal data Augnovo ("Augnovo", "we", "us") collects, why, who it is shared with, and what rights you have. It covers our website, the dashboard at app.augnovo.com, the chat widget and chat pages we host for our customers, and the client portal. We are established in the United Kingdom and this policy is written to the UK GDPR and the Data Protection Act 2018. Questions: <a href="mailto:support@augnovo.com" className="text-accent hover:underline">support@augnovo.com</a>.
       </p>
 
       <Section id="roles" title="1. Who is responsible for your data">
@@ -69,13 +69,13 @@ export default function Privacy() {
           <li><b>OpenRouter</b> and the model providers it routes to (<b>Google</b>): AI processing, as described in section 4.</li>
           <li><b>Google</b>: Sheets and Docs APIs for connectors, and Google Workspace for our transactional email.</li>
           <li><b>Stripe</b> and <b>Razorpay</b>: payments and invoicing.</li>
-          <li><b>Cloudflare / Amazon CloudFront</b>: serving customer portals on custom domains and issuing their TLS certificates.</li>
+          <li><b>Amazon CloudFront</b>: serving customer portals on custom domains and issuing their TLS certificates.</li>
         </UL>
         <p>We may also disclose data when the law requires it, to protect our rights or safety, or as part of a merger or acquisition (with notice). A current list of sub-processors is available on request and customers are told 30 days before we add one.</p>
       </Section>
 
       <Section id="transfers" title="6. Where data is stored and international transfers">
-        <p>Our servers and database are in the United States. Our team and some providers operate from <Fill>India / United Kingdom / other countries</Fill>. Where data from the UK, EEA or Switzerland is transferred outside those regions, we rely on the UK International Data Transfer Addendum and the EU Standard Contractual Clauses with our providers, plus the safeguards in this policy. Customers in India: we process data in accordance with the Digital Personal Data Protection Act 2023 to the extent it applies.</p>
+        <p>Our servers and database are in the United States (AWS and MongoDB Atlas, US East). Our team operates from the United Kingdom and India. Where UK personal data leaves the UK we rely on the UK Extension to the EU-US Data Privacy Framework for providers certified under it (Amazon Web Services, Google, MongoDB), and otherwise on the UK International Data Transfer Addendum to the EU Standard Contractual Clauses, together with the safeguards in this policy. EEA data is covered by the EU-US Data Privacy Framework or the Standard Contractual Clauses on the same basis.</p>
       </Section>
 
       <Section id="retention" title="7. How long we keep it">
@@ -85,7 +85,7 @@ export default function Privacy() {
           <li><b>Conversations, sessions and leads</b>: until the customer deletes them, deletes the bot, or closes the account. Customers can delete an individual end user's data at any time (section 9).</li>
           <li><b>One-time codes and magic links</b>: minutes to hours; deleted automatically on expiry.</li>
           <li><b>Chat sessions on verified chat pages</b>: deleted automatically when they expire.</li>
-          <li><b>Backups and logs</b>: rolling backups and technical logs are kept for up to <Fill>30</Fill> days and then overwritten.</li>
+          <li><b>Backups and logs</b>: rolling backups and technical logs are kept for up to 30 days and then overwritten.</li>
         </UL>
       </Section>
 
@@ -94,9 +94,9 @@ export default function Privacy() {
       </Section>
 
       <Section id="rights" title="9. Your rights">
-        <p>Depending on where you live (including under the UK GDPR, EU GDPR, California's CCPA/CPRA and India's DPDP Act) you may have the right to access, correct, export, restrict or delete your personal data, to object to certain processing, and to complain to a supervisory authority.</p>
+        <p>Under the UK GDPR you have the right to access, correct, export, restrict or delete your personal data, to object to certain processing, and to withdraw consent where processing relies on it. If you are outside the UK, the equivalent rights under your local law (for example the EU GDPR) apply. You can complain to the Information Commissioner's Office at <a href="https://ico.org.uk" target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">ico.org.uk</a>, though we would appreciate the chance to resolve any concern first.</p>
         <UL>
-          <li><b>Customers</b>: most account data can be edited in Settings. For export or deletion of your account, email <a href="mailto:privacy@augnovo.com" className="text-accent hover:underline">privacy@augnovo.com</a>. We respond within 30 days.</li>
+          <li><b>Customers</b>: most account data can be edited in Settings. For export or deletion of your account, email <a href="mailto:support@augnovo.com" className="text-accent hover:underline">support@augnovo.com</a>. We respond within one month, as the UK GDPR requires.</li>
           <li><b>End users</b>: contact the operator of the website or portal you used; they control your data. Customers have tools in each bot's Privacy tab to look up, export and delete an end user's conversations and leads by email or session, and we will assist them with any request. If you cannot reach the operator, email us and we will forward your request.</li>
         </UL>
       </Section>
@@ -114,7 +114,7 @@ export default function Privacy() {
       </Section>
 
       <Section id="contact" title="13. Contact">
-        <p><Fill>Legal entity name</Fill>, <Fill>registered address</Fill>. Privacy questions and requests: <a href="mailto:privacy@augnovo.com" className="text-accent hover:underline">privacy@augnovo.com</a>. General support: <a href="mailto:support@augnovo.com" className="text-accent hover:underline">support@augnovo.com</a>. <Fill>If required: name and contact of Data Protection Officer / UK or EU representative.</Fill></p>
+        <p>Augnovo, United Kingdom. Privacy questions, requests and complaints: <a href="mailto:support@augnovo.com" className="text-accent hover:underline">support@augnovo.com</a>. We are not required to appoint a Data Protection Officer; privacy is handled by our founding team, who can be reached at the same address.</p>
       </Section>
     </LegalPage>
   );

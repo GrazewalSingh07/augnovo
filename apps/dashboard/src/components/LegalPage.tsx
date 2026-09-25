@@ -73,9 +73,3 @@ export function Section({ id, title, children }: { id?: string; title: string; c
 export const UL = ({ children }: { children: React.ReactNode }) => (
   <ul className="list-disc pl-5 space-y-1.5">{children}</ul>
 );
-
-// Bracketed values counsel must fill before publishing. Rendered visibly so
-// nobody ships the page with them left in.
-export const Fill = ({ children }: { children: string }) => (
-  <mark className="bg-yellow-100 text-yellow-900 px-1 rounded">[{children}]</mark>
-);

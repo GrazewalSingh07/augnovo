@@ -19,3 +19,7 @@ pyyaml>=6.0
 google-api-python-client>=2.140.0
 google-auth>=2.30.0
 google-auth-httplib2>=0.2.0  # per-call HTTP transports for concurrent sheet fetches
+# Sheet row search (app/services/sheet_search.py)
+python-dateutil>=2.9.0   # parses whatever date format a sheet cell uses
+dateparser>=1.2.0        # finds natural-language dates in a question ("5th june")
+rapidfuzz>=3.9.0         # typo-tolerant word matching

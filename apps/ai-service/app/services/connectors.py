@@ -27,6 +27,7 @@ from app.config import (
     GOOGLE_SHEETS_SHARE_EMAIL,
 )
 from app.services.prompts import wrap_untrusted
+from app.services.sheet_search import best_title, row_dates, search_rows
 
 logger = logging.getLogger(__name__)
 
@@ -194,9 +195,31 @@ def _csv_line(row: list) -> str:
     return buf.getvalue()
 
 
-def _row_matches(row: list, tokens: list) -> bool:
-    text = " ".join(str(c) for c in row).lower()
-    return all(t in text for t in tokens)
+# ── Search ──────────────────────────────────────────────────────────────────
+# Matching lives in sheet_search.py (date-aware, typo-tolerant, ranked).
+# Parsed row dates are cached next to the values so repeated searches within
+# one answer don't re-parse a thousand cells.
+
+async def get_row_dates(spreadsheet_id: str, tab_name: str, data: list) -> list:
+    return await _cached(
+        ("rowdates", spreadsheet_id, tab_name),
+        lambda rows: [row_dates(r) for r in rows],
+        data,
+    )
+
+
+def _search_note(search: str, res) -> str:
+    note = f' matching "{search}"'
+    if res.ignored:
+        note += " (ignored words not found anywhere in this tab: " + ", ".join(res.ignored) + ")"
+    if res.partial:
+        note += " (closest partial matches — not every term was found)"
+    return note
+
+
+def _sample(header: list, data: list, n: int = 3) -> str:
+    lines = [_csv_line(header)] + [_csv_line(r) for r in data[:n]]
+    return "\n".join(lines)
 
 
 def _render_rows(tab: str, header: list, rows: list, start: int, total: int, note: str = "") -> str:
@@ -232,12 +255,18 @@ async def read_tab(spreadsheet_id: str, tab: str, offset: int = 0, limit: int = 
     limit = max(1, min(int(limit or DEFAULT_LIMIT), MAX_LIMIT))
 
     if search and search.strip():
-        tokens = [t for t in search.lower().split() if t]
-        matched = [r for r in data if _row_matches(r, tokens)]
-        if not matched:
-            return f'Tab "{tab}": no rows match "{search}" (searched {len(data)} rows)'
-        page = matched[offset:offset + limit]
-        return _render_rows(tab, header, page, offset, len(matched), note=f' matching "{search}"')
+        rd = await get_row_dates(spreadsheet_id, tab, data)
+        res = search_rows(header, data, search, rd)
+        if not res.matches:
+            why = ' — that date does not exist' if res.invalid_date else ''
+            return (
+                f'Tab "{tab}": no rows match "{search}"{why} (searched {len(data)} rows). '
+                f"Sample of the tab so you can see the format used:\n{_sample(header, data)}\n"
+                f"Retry with a term in that format, or read the tab with offset/limit."
+            )
+        rows = [r for _, r in res.matches]
+        page = rows[offset:offset + limit]
+        return _render_rows(tab, header, page, offset, len(rows), note=_search_note(search, res))
 
     page = data[offset:offset + limit]
     if not page:
@@ -247,8 +276,8 @@ async def read_tab(spreadsheet_id: str, tab: str, offset: int = 0, limit: int = 
 
 async def search_all_tabs(spreadsheet_id: str, tabs: list, search: str, limit: int = DEFAULT_LIMIT) -> str:
     """Search every tab; returns matches grouped by tab, capped overall."""
-    tokens = [t for t in search.lower().split() if t]
     out, budget, total = [], limit, 0
+    any_partial = False
     # Fetch every tab concurrently — each is its own API call
     fetched = await asyncio.gather(
         *(get_values(spreadsheet_id, t["title"]) for t in tabs), return_exceptions=True
@@ -261,15 +290,26 @@ async def search_all_tabs(spreadsheet_id: str, tabs: list, search: str, limit: i
         if not values:
             continue
         header, data = values[0], values[1:]
-        matched = [r for r in data if _row_matches(r, tokens)]
-        total += len(matched)
-        if matched and budget > 0:
-            chunk = _render_rows(title, header, matched[:budget], 0, len(matched), note=f' matching "{search}"')
+        rd = await get_row_dates(spreadsheet_id, title, data)
+        res = search_rows(header, data, search, rd)
+        if res.partial:
+            any_partial = True
+        rows = [r for _, r in res.matches]
+        total += len(rows)
+        if rows and budget > 0:
+            chunk = _render_rows(title, header, rows[:budget], 0, len(rows), note=_search_note(search, res))
             out.append(chunk)
-            budget -= min(len(matched), budget)
+            budget -= min(len(rows), budget)
     if total == 0:
-        return f'No rows match "{search}" in any tab'
-    text = f'{total} matching rows across the spreadsheet\n\n' + "\n\n".join(out)
+        names = ", ".join(f'"{t["title"]}"' for t in tabs)
+        return (
+            f'No rows match "{search}" in any tab ({names}). '
+            "Call again with a specific tab and no search to see its format, then retry."
+        )
+    head = f"{total} matching rows across the spreadsheet"
+    if any_partial:
+        head += " (some tabs only had partial matches — not every term was found)"
+    text = head + "\n\n" + "\n\n".join(out)
     return text[:MAX_TOOL_CHARS * 2]
 
 
@@ -399,9 +439,9 @@ async def execute_connector_tool(connectors: list, args: dict) -> str:
     try:
         if pinned and tab != pinned:
             tab = pinned  # never let the model wander outside the owner's chosen tab
+        ov = await get_overview(spreadsheet_id)
+        tabs = ov.get("tabs", [])
         if not tab:
-            ov = await get_overview(spreadsheet_id)
-            tabs = ov.get("tabs", [])
             if len(tabs) == 1:
                 tab = tabs[0]["title"]
             elif search:
@@ -409,7 +449,18 @@ async def execute_connector_tool(connectors: list, args: dict) -> str:
                 return wrap_untrusted(text)
             else:
                 return wrap_untrusted(render_overview(ov))
-        text = await read_tab(spreadsheet_id, tab, offset=offset, limit=limit, search=search)
+        # Resolve the tab the model named: exact, then case-insensitive, then
+        # substring either way ("dev tracker" → "Development tracker").
+        titles = [t["title"] for t in tabs]
+        resolved = best_title(tab, titles)
+        if resolved is None:
+            names = ", ".join(f'"{t}"' for t in titles)
+            if search:
+                # The model guessed a tab that doesn't exist but has a term — search everything instead
+                text = await search_all_tabs(spreadsheet_id, tabs, search, limit)
+                return wrap_untrusted(f'No tab named "{tab}" (tabs: {names}); searched all tabs instead.\n' + text)
+            return json.dumps({"error": f'No tab named "{tab}". Available tabs: {names}'})
+        text = await read_tab(spreadsheet_id, resolved, offset=offset, limit=limit, search=search)
     except ConnectorFetchError as e:
         return json.dumps({"error": str(e)})
     # Sheet cells are untrusted content — fence them so a cell can't inject instructions

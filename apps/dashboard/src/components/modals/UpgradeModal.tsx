@@ -10,6 +10,7 @@ const FEATURE_LABEL: Record<string, string> = {
   customDomain: 'Custom domain',
   clientPortal: 'Client portal',
   teamEnabled: 'Team members',
+  connectors: 'Live data connectors',
   slaGuarantee: 'SLA guarantee',
 };
 

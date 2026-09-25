@@ -440,7 +440,7 @@ const streamWidgetChat = async (botId, body, res, req) => {
   const startTime = Date.now();
   try {
     const chat_model = await chatModelForUser(bot.owner);
-    const connectors = await connectorService.payloadForBot(bot._id);
+    const connectors = await connectorService.payloadForBot(bot._id, bot.owner);
     const aiRes = await aiPost(
       '/chat',
       {

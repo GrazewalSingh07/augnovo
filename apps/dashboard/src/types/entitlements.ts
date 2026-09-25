@@ -4,7 +4,8 @@ export type FeatureName =
   | 'customDomain'
   | 'clientPortal'
   | 'teamEnabled'
-  | 'slaGuarantee';
+  | 'slaGuarantee'
+  | 'connectors';
 
 export type QuotaResource = 'projects' | 'bots' | 'storageMB' | 'teamMembers' | 'pagesPerCrawl';
 
@@ -28,6 +29,7 @@ export interface Entitlements {
     customDomain: boolean;
     clientPortal: boolean;
     teamEnabled: boolean;
+    connectors: boolean;
   };
   usage: {
     projects: number;

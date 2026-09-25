@@ -23,6 +23,7 @@ const FREE_DEFAULTS = {
     customDomain: false,
     clientPortal: false,
     teamEnabled: false,
+    connectors: false,
   },
 };
 

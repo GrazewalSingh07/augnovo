@@ -51,7 +51,7 @@ const streamChat = async (bot, { question, sessionId = 'preview' }, res) => {
   const startTime = Date.now();
   try {
     const chat_model = await chatModelForUser(bot.owner);
-    const connectors = await connectorService.payloadForBot(bot._id);
+    const connectors = await connectorService.payloadForBot(bot._id, bot.owner);
     // Client-supplied history is intentionally NOT forwarded — same rule as
     // the widget path: it would be an unguarded prompt channel (only
     // `question` passes guardChatMessage) and an unbounded token-cost vector.

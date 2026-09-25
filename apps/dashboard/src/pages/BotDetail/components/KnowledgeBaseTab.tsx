@@ -2,6 +2,7 @@ import { useState, useRef } from 'react';
 import { Upload, FileText, Trash2, CheckCircle, XCircle, Loader, Eye, RefreshCw, Search, CloudUpload, AlignLeft, Globe, FileSpreadsheet, PlugZap } from 'lucide-react';
 import { useDocuments, useUploadDocument, useReprocessDocument, useDeleteDocument, useConnectors, useTestConnector, useDeleteConnector } from '@/hooks/queries';
 import { useToast } from '@/components/ui/Toast';
+import { useEntitlements } from '@/hooks/useEntitlements';
 import Button from '@/components/ui/Button';
 import Badge from '@/components/ui/Badge';
 import AddTextContentModal from '@/components/modals/AddTextContentModal';
@@ -15,6 +16,7 @@ export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
   const [showTextModal, setShowTextModal] = useState(false);
   const [showCrawlModal, setShowCrawlModal] = useState(false);
   const [showConnectorModal, setShowConnectorModal] = useState(false);
+  const { can, promptUpgrade } = useEntitlements();
   const fileRef = useRef<HTMLInputElement>(null);
   const { data: docs = [], isLoading } = useDocuments(botId);
   const { data: connectors = [] } = useConnectors(botId);
@@ -117,7 +119,7 @@ export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
               <Globe size={14} /> Crawl Website
             </Button>
             <span className="text-dim text-xs">OR</span>
-            <Button variant="outline" onClick={() => setShowConnectorModal(true)}>
+            <Button variant="outline" onClick={() => (can('connectors') ? setShowConnectorModal(true) : promptUpgrade({ feature: 'connectors' }))}>
               <FileSpreadsheet size={14} /> Connect Google Sheet
             </Button>
           </div>

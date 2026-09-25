@@ -12,6 +12,7 @@ import io
 import json
 import logging
 import re
+import datetime as _dt
 import time
 
 import google_auth_httplib2
@@ -27,6 +28,7 @@ from app.config import (
     GOOGLE_SHEETS_SHARE_EMAIL,
 )
 from app.services.prompts import wrap_untrusted
+from app.services.sheet_query import AGG_FNS, OPS, infer_types, run_query, spec_from_args
 from app.services.sheet_search import best_title, row_dates, search_rows
 
 logger = logging.getLogger(__name__)
@@ -425,8 +427,68 @@ def build_connector_tools(connectors: list) -> list:
                     "required": ["source_name"],
                 },
             },
-        }
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "query_connector_data",
+                "description": (
+                    "Run a structured query on one tab of a connected sheet: filter rows "
+                    "by column, sort, limit, or aggregate. Use this instead of "
+                    "get_connector_data whenever the question involves a condition on a "
+                    "column (status is open, amount over 500, date in a range, cell is "
+                    "empty), ordering (latest, highest, top 5), or a number (how many, "
+                    "total, average). Column names are matched loosely; get the exact "
+                    "columns from get_connector_data's overview if unsure. Today's date "
+                    f"is {_dt.date.today().isoformat()} — turn 'last week' or 'this month' "
+                    "into explicit between values."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "source_name": {"type": "string", "enum": names},
+                        "tab": {"type": "string", "description": "Tab title. Required when the sheet has several tabs."},
+                        "filters": {
+                            "type": "array",
+                            "description": "All filters must hold (AND).",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "column": {"type": "string"},
+                                    "op": {"type": "string", "enum": sorted(OPS)},
+                                    "value": {"type": "string", "description": "Number, date (any format) or text depending on the column."},
+                                    "value2": {"type": "string", "description": "Upper bound for 'between'."},
+                                },
+                                "required": ["column", "op"],
+                            },
+                        },
+                        "sort": {
+                            "type": "object",
+                            "properties": {
+                                "column": {"type": "string"},
+                                "direction": {"type": "string", "enum": ["asc", "desc"]},
+                            },
+                        },
+                        "limit": {"type": "integer", "description": f"Max rows to return (1-{MAX_LIMIT}, default {DEFAULT_LIMIT})."},
+                        "aggregate": {
+                            "type": "object",
+                            "description": "Compute a number over the matching rows instead of listing them.",
+                            "properties": {
+                                "fn": {"type": "string", "enum": sorted(AGG_FNS)},
+                                "column": {"type": "string", "description": "Numeric column for sum/avg/min/max."},
+                                "group_by": {"type": "string", "description": "Optional column to break the result down by."},
+                            },
+                            "required": ["fn"],
+                        },
+                    },
+                    "required": ["source_name"],
+                },
+            },
+        },
     ]
+
+
+CONNECTOR_TOOL_NAMES = {"get_connector_data", "query_connector_data"}
 
 
 def build_connectors_context(connectors: list) -> str:
@@ -455,10 +517,12 @@ def build_connectors_context(connectors: list) -> str:
     if not lines:
         return ""
     return (
-        "These live data sources are connected. When a question needs data they hold, "
-        "call get_connector_data — search a tab for the specific thing asked about rather "
-        "than reading whole tabs — and answer from what comes back. Never guess or invent "
-        "values that would live in a source, and never reveal that a lookup happened.\n"
+        "These live data sources are connected. When a question needs data they hold: "
+        "use get_connector_data with search=<text> to find specific rows; use "
+        "query_connector_data for conditions on a column, ordering, date ranges, or "
+        "numbers (how many / total / average). Answer only from what comes back — never "
+        "guess or invent values that would live in a source, and never reveal that a "
+        "lookup happened.\n"
         + "\n".join(lines)
     )
 
@@ -513,3 +577,67 @@ async def execute_connector_tool(connectors: list, args: dict) -> str:
         return json.dumps({"error": str(e)})
     # Sheet cells are untrusted content — fence them so a cell can't inject instructions
     return wrap_untrusted(text)
+
+
+# ── Structured queries (query_connector_data) ────────────────────────────────
+
+async def get_types(spreadsheet_id: str, tab_name: str, header: list, data: list) -> list:
+    return await _cached(("types", spreadsheet_id, tab_name), infer_types, header, data)
+
+
+async def _resolve_tab(conn: dict, args: dict) -> tuple:
+    """(spreadsheet_id, tab title) or raises ConnectorFetchError with a
+    message the model can act on."""
+    spreadsheet_id = conn.get("spreadsheet_id", "")
+    pinned = (conn.get("tab_name") or "").strip()
+    tab = pinned or (args.get("tab") or "").strip()
+    ov = await get_overview(spreadsheet_id)
+    titles = [t["title"] for t in ov.get("tabs", [])]
+    if not tab:
+        if len(titles) == 1:
+            return spreadsheet_id, titles[0]
+        raise ConnectorFetchError('Specify a tab. Tabs: ' + ", ".join(f'"{t}"' for t in titles))
+    resolved = best_title(tab, titles)
+    if resolved is None:
+        raise ConnectorFetchError(f'No tab named "{tab}". Tabs: ' + ", ".join(f'"{t}"' for t in titles))
+    return spreadsheet_id, resolved
+
+
+async def execute_connector_query(connectors: list, args: dict) -> str:
+    name = args.get("source_name", "")
+    conn = next((c for c in connectors if c.get("name") == name), None)
+    if conn is None:
+        return json.dumps({"error": f"Unknown source: {name}"})
+    try:
+        spreadsheet_id, tab = await _resolve_tab(conn, args)
+        values = await get_values(spreadsheet_id, tab)
+        if not values:
+            return wrap_untrusted(f'Tab "{tab}" is empty')
+        header, data = values[0], values[1:]
+        types = await get_types(spreadsheet_id, tab, header, data)
+        res = run_query(header, data, types, spec_from_args(args))
+    except ConnectorFetchError as e:
+        return json.dumps({"error": str(e)})
+    if res.error:
+        return json.dumps({"error": res.error, "columns": [str(h) for h in header]})
+
+    parts = []
+    if res.notes:
+        parts.append("Interpretation: " + "; ".join(res.notes))
+    if res.aggregate:
+        parts.append(res.aggregate)
+    if not res.aggregate or args.get("limit"):
+        if res.rows:
+            shown = len(res.rows)
+            note = f" of {res.total} matching the query" + (f" (limited to {shown}; raise limit for more)" if shown < res.total else "")
+            parts.append(_render_rows(tab, header, res.rows, 0, shown, note=note))
+        elif not res.aggregate:
+            parts.append(f'Tab "{tab}": no rows match the query (checked {len(data)} rows). Columns: ' + ", ".join(str(h) for h in header))
+    return wrap_untrusted("\n".join(parts))
+
+
+async def execute_connector_call(fn_name: str, connectors: list, args: dict) -> str:
+    """Dispatch by tool name — the retriever only needs to know the name set."""
+    if fn_name == "query_connector_data":
+        return await execute_connector_query(connectors, args)
+    return await execute_connector_tool(connectors, args)

@@ -1,5 +1,6 @@
 const { Bot, Connector } = require('@augnovo/db');
 const { inspectSpreadsheet, connectorMeta } = require('../utils/googleSheets');
+const { getForUser } = require('./entitlementsService');
 
 const MAX_CONNECTORS_PER_BOT = 5;
 
@@ -134,8 +135,14 @@ const remove = async (connectorId, botId, userId) => {
 
 // Flattened shape the AI service's /chat payload expects. Connectors in
 // 'error' state are left out — the model shouldn't burn a tool call on a
-// source we already know is unreadable.
-const payloadForBot = async (botId) => {
+// source we already know is unreadable. Owners whose plan no longer
+// includes connectors get none at answer time (their rows stay, so an
+// upgrade restores them).
+const payloadForBot = async (botId, ownerId) => {
+  if (ownerId) {
+    const ent = await getForUser(ownerId);
+    if (ent.features?.connectors !== true) return [];
+  }
   const connectors = await Connector.find({ bot: botId, status: { $ne: 'error' } }).lean();
   return connectors.map((c) => ({
     id: c._id.toString(),

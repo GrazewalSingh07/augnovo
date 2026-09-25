@@ -31,6 +31,8 @@ const planSchema = new mongoose.Schema({
     customDomain:           { type: Boolean, default: false },
     clientPortal:           { type: Boolean, default: false },
     teamEnabled:            { type: Boolean, default: false },
+    // Live data connectors (Google Sheets) — Business and Enterprise
+    connectors:             { type: Boolean, default: false },
   },
   // Enterprise safety: pause bots once UNBILLED overage cost reaches this
   // many GBP in the current window (null = uncapped). Bounds credit risk on

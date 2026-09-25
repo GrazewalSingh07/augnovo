@@ -13,7 +13,7 @@ const EMPTY_PLAN = {
   features: {
     model: 'flash', analytics: 'none', support: 'community',
     slaGuarantee: false, customBranding: false,
-    customDomain: false, clientPortal: false, teamEnabled: false,
+    customDomain: false, clientPortal: false, teamEnabled: false, connectors: false,
   },
   tokenRate: '',
   overageCapGBP: '',
@@ -36,7 +36,7 @@ const ENTERPRISE_DEFAULTS = {
   features: {
     model: 'flash', analytics: 'advanced', support: 'email',
     slaGuarantee: false, customBranding: true,
-    customDomain: true, clientPortal: true, teamEnabled: true,
+    customDomain: true, clientPortal: true, teamEnabled: true, connectors: true,
   },
 };
 
@@ -69,6 +69,7 @@ const BOOL_FEATURES: { key: keyof typeof EMPTY_PLAN.features; label: string }[] 
   { key: 'customDomain', label: 'Custom Domain' },
   { key: 'clientPortal', label: 'Client Portal' },
   { key: 'teamEnabled', label: 'Team Enabled' },
+  { key: 'connectors', label: 'Live Data Connectors' },
 ];
 
 export default function Plans() {

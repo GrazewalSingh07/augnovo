@@ -26,7 +26,7 @@ const PLANS = [
     features: {
       model: 'flash', analytics: 'none', support: 'community',
       slaGuarantee: false, customBranding: false,
-      customDomain: false, clientPortal: false, teamEnabled: false,
+      customDomain: false, clientPortal: false, teamEnabled: false, connectors: false,
     },
   },
   {
@@ -44,7 +44,7 @@ const PLANS = [
     features: {
       model: 'flash', analytics: 'basic', support: 'email',
       slaGuarantee: false, customBranding: false,
-      customDomain: false, clientPortal: false, teamEnabled: false,
+      customDomain: false, clientPortal: false, teamEnabled: false, connectors: false,
     },
   },
   {
@@ -63,7 +63,7 @@ const PLANS = [
       model: 'flash', analytics: 'advanced', support: 'priority',
       slaGuarantee: false, customBranding: true,
       // Team collaboration is Business/Enterprise-only
-      customDomain: false, clientPortal: false, teamEnabled: false,
+      customDomain: false, clientPortal: false, teamEnabled: false, connectors: false,
     },
   },
   {
@@ -81,7 +81,7 @@ const PLANS = [
     features: {
       model: 'flash', analytics: 'advanced', support: 'dedicated',
       slaGuarantee: true, customBranding: true,
-      customDomain: true, clientPortal: true, teamEnabled: true,
+      customDomain: true, clientPortal: true, teamEnabled: true, connectors: true,
     },
   },
   {
@@ -108,7 +108,7 @@ const PLANS = [
     features: {
       model: 'flash', analytics: 'advanced', support: 'email',
       slaGuarantee: false, customBranding: true,
-      customDomain: true, clientPortal: true, teamEnabled: true,
+      customDomain: true, clientPortal: true, teamEnabled: true, connectors: true,
     },
   },
 ];

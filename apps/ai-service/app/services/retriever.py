@@ -20,7 +20,8 @@ from app.services.prompts import build_system_prompt, wrap_untrusted
 from app.services.connectors import (
     build_connector_tools,
     build_connectors_context,
-    execute_connector_tool,
+    CONNECTOR_TOOL_NAMES,
+    execute_connector_call,
 )
 
 logger = logging.getLogger(__name__)
@@ -267,8 +268,8 @@ async def chat_stream(
                 for tool_call in choice.message.tool_calls:
                     fn_name = tool_call.function.name
                     fn_args = json.loads(tool_call.function.arguments)
-                    if fn_name == "get_connector_data":
-                        result = await execute_connector_tool(connectors, fn_args)
+                    if fn_name in CONNECTOR_TOOL_NAMES:
+                        result = await execute_connector_call(fn_name, connectors, fn_args)
                     else:
                         result = _execute_tool(client, fn_name, fn_args)
                     messages.append({

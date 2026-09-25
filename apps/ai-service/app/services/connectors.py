@@ -27,6 +27,7 @@ from app.config import (
     GOOGLE_SHEETS_API_KEY,
     GOOGLE_SHEETS_SHARE_EMAIL,
 )
+from app.services.content_guard import contains_injection, scrub_rows
 from app.services.prompts import wrap_untrusted
 from app.services.sheet_query import AGG_FNS, OPS, infer_types, run_query, spec_from_args
 from app.services.sheet_search import best_title, row_dates, search_rows
@@ -125,9 +126,15 @@ def _overview_sync(spreadsheet_id: str) -> dict:
             col_a = vrs[i * 2 + 1].get("values") if i * 2 + 1 < len(vrs) else None
             headers[t] = [str(c) for c in (head or [[]])[0]][:30]
             counts[t] = max(0, len(col_a or []) - 1)
+    def clean(text: str) -> str:
+        return "[withheld]" if contains_injection(text) else text
+
     return {
-        "title": meta.get("properties", {}).get("title", ""),
-        "tabs": [{"title": t, "row_count": counts.get(t, 0), "headers": headers.get(t, [])} for t in titles],
+        "title": clean(meta.get("properties", {}).get("title", "")),
+        "tabs": [
+            {"title": t, "row_count": counts.get(t, 0), "headers": [clean(h) for h in headers.get(t, [])]}
+            for t in titles
+        ],
     }
 
 
@@ -184,6 +191,12 @@ def _values_sync(spreadsheet_id: str, tab_name: str) -> list:
     # drop trailing blank rows (grid data includes them up to the last styled row)
     while rows and not rows[-1]:
         rows.pop()
+    # Same prompt-injection denylist documents get at indexing — applied here
+    # because connector content is never indexed. Runs before caching so every
+    # consumer (search, query, paging) only ever sees scrubbed rows.
+    rows, withheld = scrub_rows(rows)
+    if withheld:
+        logger.warning("[guard] withheld %d row(s) with instruction-like content from %s / %s", withheld, spreadsheet_id, tab_name)
     return rows
 
 

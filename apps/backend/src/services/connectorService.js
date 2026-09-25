@@ -1,6 +1,7 @@
 const { Bot, Connector } = require('@augnovo/db');
 const { inspectSpreadsheet, connectorMeta } = require('../utils/googleSheets');
 const { getForUser } = require('./entitlementsService');
+const { containsInjection } = require('../utils/guardRails');
 
 const MAX_CONNECTORS_PER_BOT = 5;
 
@@ -32,6 +33,16 @@ const parseSpreadsheetId = (input) => {
   throw badRequest('Could not read a spreadsheet ID — paste the full Google Sheets link, or the ID between /d/ and /edit in the URL');
 };
 
+// Titles and headers land in the bot's system prompt (structure snapshot),
+// so they get the same instruction-override scan as document text. Row
+// contents are scanned at fetch time by the AI service.
+const guardStructure = ({ title, tabs }) => {
+  const texts = [title, ...tabs.flatMap((t) => [t.title, ...(t.headers || [])])];
+  if (texts.some((x) => containsInjection(String(x || '')))) {
+    throw badRequest('This sheet\'s title, tab names or column headers contain instruction-like content that could alter your chatbot\'s behaviour. Rename them and try again.');
+  }
+};
+
 // Display preview from the structure snapshot. `headers`/`rowCount` describe
 // the first tab / whole sheet so older UI reads still make sense.
 const previewFromStructure = ({ title, tabs }) => ({
@@ -59,7 +70,9 @@ const list = async (botId, userId) => {
 const testConfig = async (botId, userId, { sheet, tabName }) => {
   await ensureBotOwnership(botId, userId);
   const spreadsheetId = parseSpreadsheetId(sheet);
-  return previewFromStructure(await inspectSpreadsheet(spreadsheetId, tabName));
+  const structure = await inspectSpreadsheet(spreadsheetId, tabName);
+  guardStructure(structure);
+  return previewFromStructure(structure);
 };
 
 const create = async (botId, userId, { name, sheet, tabName, description }) => {
@@ -77,6 +90,7 @@ const create = async (botId, userId, { name, sheet, tabName, description }) => {
   const spreadsheetId = parseSpreadsheetId(sheet);
   // Verify access up-front so a broken link never gets saved silently
   const structure = await inspectSpreadsheet(spreadsheetId, tabName);
+  guardStructure(structure);
 
   const connector = await Connector.create({
     bot: botId,

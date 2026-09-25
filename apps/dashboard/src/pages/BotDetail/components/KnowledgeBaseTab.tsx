@@ -1,22 +1,20 @@
 import { useState, useRef } from 'react';
-import { Upload, FileText, Trash2, CheckCircle, XCircle, Loader, Eye, RefreshCw, Search, CloudUpload, AlignLeft, Globe, FileSpreadsheet, PlugZap } from 'lucide-react';
+import { FileText, Trash2, Eye, RefreshCw, Search, FileSpreadsheet, PlugZap } from 'lucide-react';
 import { useDocuments, useUploadDocument, useReprocessDocument, useDeleteDocument, useConnectors, useTestConnector, useDeleteConnector } from '@/hooks/queries';
 import { useToast } from '@/components/ui/Toast';
-import { useEntitlements } from '@/hooks/useEntitlements';
 import Button from '@/components/ui/Button';
 import Badge from '@/components/ui/Badge';
 import AddTextContentModal from '@/components/modals/AddTextContentModal';
 import AddConnectorModal from '@/components/modals/AddConnectorModal';
 import WebsiteCrawlModal from './WebsiteCrawlModal';
+import KnowledgeSourceTiles from './KnowledgeSourceTiles';
 import type { KnowledgeBaseTabProps } from '../types';
 
 export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
-  const [dragOver, setDragOver] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [showTextModal, setShowTextModal] = useState(false);
   const [showCrawlModal, setShowCrawlModal] = useState(false);
   const [showConnectorModal, setShowConnectorModal] = useState(false);
-  const { can, promptUpgrade } = useEntitlements();
   const fileRef = useRef<HTMLInputElement>(null);
   const { data: docs = [], isLoading } = useDocuments(botId);
   const { data: connectors = [] } = useConnectors(botId);
@@ -47,8 +45,6 @@ export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
     }
   };
 
-  const totalPages = docs.reduce((sum, d) => sum + (d.pageCount || 0), 0);
-  const readyDocs = docs.filter((d) => d.status === 'ready');
 
   return (
     <div className="flex flex-col gap-8">
@@ -60,70 +56,25 @@ export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
         </p>
       </div>
 
-      {/* Stats */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 md:gap-4">
-        <div className="bg-card border border-border rounded-xl p-5 flex items-center gap-4">
-          <div className="w-10 h-10 rounded-lg bg-accent/15 flex items-center justify-center">
-            <FileText size={18} className="text-accent" />
-          </div>
+      {/* Add Knowledge — one tile per source type (see knowledgeSources.ts) */}
+      <div>
+        <div className="flex items-end justify-between gap-4 mb-4">
           <div>
-            <p className="text-muted text-xs font-medium uppercase tracking-wider">Knowledge Sources</p>
-            <p className="text-white text-2xl font-bold mt-0.5">
-              {readyDocs.length} <span className="text-muted text-sm font-normal">Files</span>
-            </p>
+            <h3 className="text-white text-base font-semibold">Add knowledge</h3>
+            <p className="text-muted text-sm mt-1">Pick where the bot should learn from. Files and websites are indexed; connected sources are read live when a question needs them.</p>
           </div>
         </div>
-        <div className="bg-card border border-border rounded-xl p-5 flex items-center gap-4">
-          <div className="w-10 h-10 rounded-lg bg-green-500/15 flex items-center justify-center">
-            <FileText size={18} className="text-green-400" />
-          </div>
-          <div>
-            <p className="text-muted text-xs font-medium uppercase tracking-wider">Total Content</p>
-            <p className="text-white text-2xl font-bold mt-0.5">
-              {totalPages} <span className="text-muted text-sm font-normal">Pages</span>
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* Add Knowledge */}
-      <div className="bg-card border border-border rounded-xl p-8">
-        <h3 className="text-white text-base font-semibold mb-1">Add Knowledge</h3>
-        <p className="text-muted text-sm mb-6">Upload files or add text content to train your chatbot.</p>
-
-        {/* Drop zone */}
-        <div
-          onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
-          onDragLeave={() => setDragOver(false)}
-          onDrop={(e) => { e.preventDefault(); setDragOver(false); handleUpload(e.dataTransfer.files[0]); }}
-          className={`border-2 border-dashed rounded-xl py-14 px-8 text-center transition-colors mb-4 ${
-            dragOver ? 'border-accent bg-accent/5' : 'border-border'
-          }`}
-        >
-          <input ref={fileRef} type="file" accept=".pdf,.docx,.txt" className="hidden" onChange={(e) => handleUpload(e.target.files?.[0])} />
-          <div className="w-14 h-14 rounded-full border border-border flex items-center justify-center mx-auto mb-4">
-            <CloudUpload size={24} className="text-muted" />
-          </div>
-          <p className="text-muted text-sm mb-1">Drag and drop files here</p>
-          <p className="text-muted text-xs mb-6">Supported formats: PDF, DOCX, TXT. Max size: 50MB per file.</p>
-          <div className="flex items-center justify-center gap-4">
-            <Button onClick={() => fileRef.current?.click()} loading={uploadDoc.isPending}>
-              <Upload size={14} /> Upload Files
-            </Button>
-            <span className="text-dim text-xs">OR</span>
-            <Button variant="outline" onClick={() => setShowTextModal(true)}>
-              <AlignLeft size={14} /> Add Text Content
-            </Button>
-            <span className="text-dim text-xs">OR</span>
-            <Button variant="outline" onClick={() => setShowCrawlModal(true)}>
-              <Globe size={14} /> Crawl Website
-            </Button>
-            <span className="text-dim text-xs">OR</span>
-            <Button variant="outline" onClick={() => (can('connectors') ? setShowConnectorModal(true) : promptUpgrade({ feature: 'connectors' }))}>
-              <FileSpreadsheet size={14} /> Connect Google Sheet
-            </Button>
-          </div>
-        </div>
+        <input ref={fileRef} type="file" accept=".pdf,.docx,.txt" className="hidden" onChange={(e) => handleUpload(e.target.files?.[0])} />
+        <KnowledgeSourceTiles
+          uploading={uploadDoc.isPending}
+          onDropFiles={(files) => handleUpload(files[0])}
+          onAction={(action) => {
+            if (action === 'upload') fileRef.current?.click();
+            else if (action === 'text') setShowTextModal(true);
+            else if (action === 'crawl') setShowCrawlModal(true);
+            else if (action === 'sheets') setShowConnectorModal(true);
+          }}
+        />
       </div>
 
       <AddTextContentModal

@@ -35,8 +35,12 @@ function LinkCard({ href, children }: { href?: string; children?: React.ReactNod
   const text = typeof children === 'string' ? children : Array.isArray(children) ? children.join('') : '';
   const isWeb = /^https?:\/\//i.test(href);
   if (!isWeb) {
-    // mailto:, tel: — plain link is the right UI
-    return <a href={href} className="underline underline-offset-2 opacity-90 hover:opacity-100">{children}</a>;
+    if (/^(mailto|tel):/i.test(href)) {
+      return <a href={href} className="underline underline-offset-2 opacity-90 hover:opacity-100">{children}</a>;
+    }
+    // Relative or malformed target (e.g. the model wrote [Link](Link)) —
+    // never navigate the host page somewhere random; show the text only.
+    return <span className="opacity-80">{children}</span>;
   }
   const label = labelFor(href, text);
   const host = hostOf(href);
@@ -46,10 +50,10 @@ function LinkCard({ href, children }: { href?: string; children?: React.ReactNod
       target="_blank"
       rel="noopener noreferrer"
       title={href}
-      className="group inline-flex max-w-full items-center gap-2 my-1 mr-1 align-middle rounded-lg border border-white/15 bg-white/10 hover:bg-white/20 px-2.5 py-1.5 text-xs no-underline transition-colors"
+      className="group flex w-fit max-w-full items-center gap-2.5 mt-2 mb-1 rounded-xl border border-white/15 bg-white/10 hover:bg-white/20 active:bg-white/25 px-3 py-2 text-xs no-underline transition-colors cursor-pointer"
     >
-      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-white/15">
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white/15">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
           <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
         </svg>

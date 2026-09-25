@@ -129,12 +129,60 @@ def _overview_sync(spreadsheet_id: str) -> dict:
     }
 
 
+# values.get() returns only a cell's DISPLAY text. A cell that shows "Link"
+# with a URL behind it (Ctrl+K link, or =HYPERLINK) comes back as just
+# "Link" — the URL never reaches the model, which then fabricates
+# "[Link](Link)". So tabs are read as grid data instead, and a linked cell
+# is rendered as 'text (url)' so the URL is right there in the row.
+_GRID_FIELDS = (
+    "sheets.data.rowData.values(formattedValue,hyperlink,"
+    "textFormatRuns(startIndex,format.link.uri))"
+)
+
+
+def _cell_text(v: dict) -> str:
+    text = str(v.get("formattedValue", "") or "")
+    urls = []
+    link = v.get("hyperlink")
+    if link:
+        urls.append(link)
+    for run in v.get("textFormatRuns") or []:
+        uri = ((run.get("format") or {}).get("link") or {}).get("uri")
+        if uri:
+            urls.append(uri)
+    seen, extra = set(), []
+    for u in urls:
+        if u not in seen and u != text and u not in text:
+            seen.add(u)
+            extra.append(u)
+    if not extra:
+        return text
+    return f"{text} ({' '.join(extra)})" if text else " ".join(extra)
+
+
 def _values_sync(spreadsheet_id: str, tab_name: str) -> list:
     service = _get_service()
-    result = service.spreadsheets().values().get(
-        spreadsheetId=spreadsheet_id, range=_tab_range(tab_name)
+    result = service.spreadsheets().get(
+        spreadsheetId=spreadsheet_id,
+        ranges=[_tab_range(tab_name)],
+        includeGridData=True,
+        fields=_GRID_FIELDS,
     ).execute(http=_http())
-    return result.get("values", [])
+    sheets = result.get("sheets") or []
+    if not sheets:
+        return []
+    rows = []
+    for data in sheets[0].get("data") or []:
+        for row in data.get("rowData") or []:
+            cells = [_cell_text(v) for v in (row.get("values") or [])]
+            # trim trailing empties like values.get() does
+            while cells and not cells[-1]:
+                cells.pop()
+            rows.append(cells)
+    # drop trailing blank rows (grid data includes them up to the last styled row)
+    while rows and not rows[-1]:
+        rows.pop()
+    return rows
 
 
 _cache: dict = {}  # key -> (expires_at, value)

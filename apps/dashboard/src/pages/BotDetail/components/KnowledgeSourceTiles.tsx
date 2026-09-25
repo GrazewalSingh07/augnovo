@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Lock, Zap } from 'lucide-react';
 import { useEntitlements } from '@/hooks/useEntitlements';
 import { KNOWLEDGE_SOURCES } from './knowledgeSources';
+import SourceIcon, { SOURCE_STYLE } from './SourceIcon';
 import type { KnowledgeSource, SourceAction } from './knowledgeSources';
 
 interface Props {
@@ -28,7 +29,7 @@ export default function KnowledgeSourceTiles({ onAction, onDropFiles, uploading 
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 md:gap-4">
       {KNOWLEDGE_SOURCES.map((src) => {
-        const Icon = src.icon;
+        const style = SOURCE_STYLE[src.id];
         const locked = !!src.feature && !can(src.feature) && !src.comingSoon;
         const isUpload = src.id === 'upload';
         const disabled = !!src.comingSoon;
@@ -46,13 +47,13 @@ export default function KnowledgeSourceTiles({ onAction, onDropFiles, uploading 
               'group relative flex flex-col text-left rounded-2xl border p-5 transition-all',
               disabled
                 ? 'border-border bg-card/60 cursor-default opacity-60'
-                : 'border-border bg-card hover:border-accent/60 hover:bg-white/[0.03] cursor-pointer',
+                : `border-border bg-card hover:bg-white/[0.03] cursor-pointer ${style.glow}`,
               isUpload && dragOver ? 'border-accent bg-accent/5 border-dashed' : '',
             ].join(' ')}
           >
             <div className="flex items-start justify-between gap-3 mb-4">
-              <div className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${src.accent}`}>
-                <Icon size={20} />
+              <div className={`w-12 h-12 rounded-xl flex items-center justify-center shrink-0 shadow-inner ${style.tile}`}>
+                <SourceIcon id={src.id} />
               </div>
               <div className="flex items-center gap-1.5">
                 {src.live && !src.comingSoon && (

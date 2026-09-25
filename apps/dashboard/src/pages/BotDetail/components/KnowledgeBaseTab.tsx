@@ -48,14 +48,6 @@ export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
 
   return (
     <div className="flex flex-col gap-8">
-      {/* Header */}
-      <div>
-        <h2 className="text-white text-xl font-bold">Knowledge Base</h2>
-        <p className="text-muted text-sm mt-1 max-w-xl">
-          Manage the content your chatbot uses to answer questions. The AI prioritizes this information to provide accurate and context-aware responses.
-        </p>
-      </div>
-
       {/* Add Knowledge — one tile per source type (see knowledgeSources.ts) */}
       <div>
         <div className="flex items-end justify-between gap-4 mb-4">

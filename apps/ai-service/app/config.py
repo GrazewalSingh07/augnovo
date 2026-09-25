@@ -45,6 +45,9 @@ CRAWLER_TOKEN = (os.getenv("CRAWLER_TOKEN") or os.getenv("AI_SERVICE_TOKEN") or 
 GOOGLE_SERVICE_ACCOUNT_JSON = os.getenv("GOOGLE_SERVICE_ACCOUNT_JSON", "")
 GOOGLE_APPLICATION_CREDENTIALS = os.getenv("GOOGLE_APPLICATION_CREDENTIALS", "")
 GOOGLE_SHEETS_API_KEY = os.getenv("GOOGLE_SHEETS_API_KEY", "")
+# Address customers share sheets with — a Google Group containing the service
+# account in prod (sheet@augnovo.com). Only used in error messages here.
+GOOGLE_SHEETS_SHARE_EMAIL = os.getenv("GOOGLE_SHEETS_SHARE_EMAIL", "").strip()
 
 os.environ["OPENROUTER_API_KEY"] = OPENROUTER_API_KEY
 # Route litellm's "unknown provider" calls through OpenRouter's OpenAI-compatible

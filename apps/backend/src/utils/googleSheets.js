@@ -8,6 +8,13 @@ const SCOPES = ['https://www.googleapis.com/auth/spreadsheets.readonly'];
 //   GOOGLE_APPLICATION_CREDENTIALS  — path to a service-account key file
 //   GOOGLE_SHEETS_API_KEY           — API key (only reads sheets shared "anyone with the link")
 // With a service account, users share their sheet with the SA email — private sheets work.
+//
+// GOOGLE_SHEETS_SHARE_EMAIL (optional) — the address customers are told to
+// share with, when it isn't the raw SA email. In prod this is a Google Group
+// (sheet@augnovo.com) that has the service account as a member: Drive
+// resolves group membership at access time, so anything shared with the
+// group is readable by the SA, and customers see a branded address.
+const SHARE_EMAIL_OVERRIDE = (process.env.GOOGLE_SHEETS_SHARE_EMAIL || '').trim();
 let cached;
 const getSheetsClient = () => {
   if (cached !== undefined) return cached;
@@ -32,20 +39,24 @@ const getSheetsClient = () => {
   return cached;
 };
 
+// The address customers must share their sheet with (group override wins)
+const shareEmail = (client) =>
+  client?.mode === 'service_account' ? (SHARE_EMAIL_OVERRIDE || client.serviceAccountEmail || null) : null;
+
 const connectorMeta = () => {
   const client = getSheetsClient();
   return {
     configured: !!client,
     mode: client?.mode || null,
-    serviceAccountEmail: client?.serviceAccountEmail || null,
+    // Kept under this name for the dashboard; it's the share-with address,
+    // which may be the group rather than the SA itself.
+    serviceAccountEmail: shareEmail(client),
   };
 };
 
 const shareHint = () => {
-  const client = getSheetsClient();
-  if (client?.mode === 'service_account' && client.serviceAccountEmail) {
-    return `share the sheet with ${client.serviceAccountEmail} (Viewer)`;
-  }
+  const email = shareEmail(getSheetsClient());
+  if (email) return `share the sheet with ${email} (Viewer)`;
   return 'share the sheet as "Anyone with the link" (Viewer)';
 };
 

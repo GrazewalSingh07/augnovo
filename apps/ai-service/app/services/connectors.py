@@ -21,6 +21,7 @@ from app.config import (
     GOOGLE_APPLICATION_CREDENTIALS,
     GOOGLE_SERVICE_ACCOUNT_JSON,
     GOOGLE_SHEETS_API_KEY,
+    GOOGLE_SHEETS_SHARE_EMAIL,
 )
 from app.services.prompts import wrap_untrusted
 
@@ -104,7 +105,8 @@ async def fetch_sheet_csv(spreadsheet_id: str, tab_name: str = "") -> str:
         status = e.resp.status if e.resp else 0
         logger.warning("Sheet fetch failed for %s: HTTP %s", spreadsheet_id, status)
         if status == 403:
-            raise ConnectorFetchError("Google denied access to the sheet — it is not shared with the service account")
+            who = GOOGLE_SHEETS_SHARE_EMAIL or "the service account"
+            raise ConnectorFetchError(f"Google denied access to the sheet — it is not shared with {who}")
         if status == 404:
             raise ConnectorFetchError("Spreadsheet not found")
         if status == 400:

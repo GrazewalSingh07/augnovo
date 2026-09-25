@@ -12,7 +12,7 @@ export default function Terms() {
       updated="26 September 2026"
     >
       <p className="text-gray-600 leading-relaxed mb-8">
-        These Terms of Service ("Terms") are a contract between you and Augnovo, a business established in the United Kingdom ("Augnovo", "we", "us"). They govern your use of the Augnovo platform: the dashboard, the chat widget and hosted chat pages, client portals, connectors and APIs (together, the "Service"). By creating an account or using the Service you agree to these Terms and to our <Link to="/privacy" className="text-accent hover:underline">Privacy Policy</Link>. If you are using the Service for an organisation, you confirm you are authorised to bind it.
+        These Terms of Service ("Terms") are a contract between you and Augnovo, a business established in the United Kingdom and operating in India ("Augnovo", "we", "us"). They govern your use of the Augnovo platform: the dashboard, the chat widget and hosted chat pages, client portals, connectors and APIs (together, the "Service"). By creating an account or using the Service you agree to these Terms and to our <Link to="/privacy" className="text-accent hover:underline">Privacy Policy</Link>. If you are using the Service for an organisation, you confirm you are authorised to bind it.
       </p>
 
       <Section id="definitions" title="1. Definitions">
@@ -69,10 +69,10 @@ export default function Terms() {
 
       <Section id="billing" title="7. Plans, credits and payment">
         <UL>
-          <li><b>Plans</b> renew automatically each month or year until cancelled. Prices are in pounds sterling, shown at checkout, and exclude VAT, which we add where required. Payments are processed by Stripe or Razorpay under their terms.</li>
+          <li><b>Plans</b> renew automatically each month or year until cancelled. Prices are shown at checkout in pounds sterling or, for customers in India, Indian rupees, and exclude VAT or GST, which we add where required. Payments are processed by Stripe (international) or Razorpay (India) under their terms.</li>
           <li><b>Credits</b> included in a plan reset at each billing period and do not roll over. Usage beyond your plan may be blocked, or on plans that allow overage, billed at the overage rate shown for your plan. Enterprise plans are invoiced per their order form and may pause bots when an unbilled overage cap is reached.</li>
           <li><b>Free plan</b> features and limits may change or be withdrawn at any time.</li>
-          <li><b>Cancelling</b> takes effect at the end of the current period; you keep access until then. <b>Fees are non-refundable</b> except where the law requires otherwise or we have failed to provide the Service and cannot fix it within a reasonable time. If you are a consumer, you agree that the Service starts immediately on purchase and acknowledge that you lose the 14-day cancellation right under the Consumer Contracts Regulations 2013 once it has started.</li>
+          <li><b>Cancelling</b> takes effect at the end of the current period; you keep access until then. <b>Fees are non-refundable</b> except where the law requires otherwise or we have failed to provide the Service and cannot fix it within a reasonable time. If you are a consumer in the UK, you agree that the Service starts immediately on purchase and acknowledge that you lose the 14-day cancellation right under the Consumer Contracts Regulations 2013 once it has started. Consumers in India keep their rights under the Consumer Protection Act 2019.</li>
           <li><b>Price changes</b> apply from your next renewal after at least 30 days' notice by email.</li>
           <li><b>Late or failed payment</b> may lead to suspension after notice. You are responsible for chargeback fees caused by disputes we win.</li>
           <li>Coupons and offers are one per account, non-transferable, and may be withdrawn.</li>
@@ -108,11 +108,11 @@ export default function Terms() {
       </Section>
 
       <Section id="law" title="15. Governing law and disputes">
-        <p>These Terms are governed by the laws of England and Wales, and the courts of England and Wales have exclusive jurisdiction, except that if you are a consumer you keep any mandatory protections of the country you live in and may bring a claim there. Nothing in these Terms affects your statutory rights under the Consumer Rights Act 2015 where you are a consumer. Before going to court, both sides will try in good faith to resolve a dispute through discussion for 30 days.</p>
+        <p>These Terms are governed by the laws of England and Wales, and the courts of England and Wales have exclusive jurisdiction, except that if you are a consumer you keep any mandatory protections of the country you live in and may bring a claim there: in the UK under the Consumer Rights Act 2015, in India under the Consumer Protection Act 2019 before the consumer commission for your district. Before going to court, both sides will try in good faith to resolve a dispute through discussion for 30 days. Complaints from users in India can also be raised with our Grievance Officer at <a href="mailto:support@augnovo.com" className="text-accent hover:underline">support@augnovo.com</a>, who will acknowledge within 48 hours and respond within one month.</p>
       </Section>
 
       <Section id="general" title="16. General">
-        <p>These Terms plus any order form and the Privacy Policy are the whole agreement. If a clause is unenforceable the rest stands. Neither side is liable for failures caused by events beyond its reasonable control. You may not assign these Terms without our consent; we may assign them as part of a business transfer. Notices to us: <a href="mailto:support@augnovo.com" className="text-accent hover:underline">support@augnovo.com</a>; notices to you: your account email. Augnovo, United Kingdom.</p>
+        <p>These Terms plus any order form and the Privacy Policy are the whole agreement. If a clause is unenforceable the rest stands. Neither side is liable for failures caused by events beyond its reasonable control. You may not assign these Terms without our consent; we may assign them as part of a business transfer. Notices to us: <a href="mailto:support@augnovo.com" className="text-accent hover:underline">support@augnovo.com</a>; notices to you: your account email. Augnovo, United Kingdom and India.</p>
       </Section>
     </LegalPage>
   );

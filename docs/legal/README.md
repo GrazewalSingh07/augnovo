@@ -17,11 +17,13 @@ still recommended before relying on them in a dispute.**
 | Item | Value on the pages |
 |---|---|
 | Entity | "Augnovo, a business established in the United Kingdom" — add the registered company name, number and address once incorporated (Companies Act 2006 s.82 requires them on the website) |
-| Governing law / courts | England and Wales; consumers keep home-country protections |
+| Governing law / courts | England and Wales; UK consumers: CRA 2015; Indian consumers: Consumer Protection Act 2019 and district consumer commissions |
+| India privacy | DPDP Act 2023 + IT Rules 2011: Data Principal rights, Grievance Officer = founding team at support@ (48 h acknowledge, 1 month resolve), Data Protection Board of India. **DPDP/IT Rules expect a named Grievance Officer — add a person's name when ready.** |
+| Currency / tax | GBP + VAT (Stripe), INR + GST (Razorpay) |
 | Contact for privacy, legal and support | support@augnovo.com (single mailbox; add privacy@ later if wanted) |
 | Liability cap on free plans | £100 |
 | Backup / log retention | 30 days |
-| Team locations | United Kingdom and India |
+| Operating countries | United Kingdom and India |
 | DPO | none appointed (stated) |
 | International transfers | UK Extension to the EU-US DPF for AWS/Google/MongoDB; IDTA + SCCs otherwise |
 | Consumer cancellation | 14-day right waived on immediate start (Consumer Contracts Regulations 2013) |

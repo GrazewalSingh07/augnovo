@@ -13,7 +13,7 @@ export default function Privacy() {
       updated="26 September 2026"
     >
       <p className="text-gray-600 leading-relaxed mb-8">
-        This policy explains what personal data Augnovo ("Augnovo", "we", "us") collects, why, who it is shared with, and what rights you have. It covers our website, the dashboard at app.augnovo.com, the chat widget and chat pages we host for our customers, and the client portal. We are established in the United Kingdom and this policy is written to the UK GDPR and the Data Protection Act 2018. Questions: <a href="mailto:support@augnovo.com" className="text-accent hover:underline">support@augnovo.com</a>.
+        This policy explains what personal data Augnovo ("Augnovo", "we", "us") collects, why, who it is shared with, and what rights you have. It covers our website, the dashboard at app.augnovo.com, the chat widget and chat pages we host for our customers, and the client portal. We operate in the United Kingdom and India. This policy is written to the UK GDPR and Data Protection Act 2018 and, for people in India, to the Digital Personal Data Protection Act 2023 and the Information Technology (Reasonable Security Practices and Procedures and Sensitive Personal Data or Information) Rules 2011. Where those laws differ, you get whichever protection applies to you. Questions: <a href="mailto:support@augnovo.com" className="text-accent hover:underline">support@augnovo.com</a>.
       </p>
 
       <Section id="roles" title="1. Who is responsible for your data">
@@ -30,7 +30,7 @@ export default function Privacy() {
           <li><b>Account</b>: name, email address, optional phone number, organisation name and website, a hashed password, and whether your email and phone are verified.</li>
           <li><b>Content you give the bot</b>: files you upload (PDF, DOCX, TXT, Markdown), text you paste, pages we crawl from websites you point us at, and the contents of Google Sheets and Google Docs you connect (see section 4).</li>
           <li><b>Configuration</b>: bot names, instructions, branding, lead-form fields, custom domains, team members you invite, and portal links you create.</li>
-          <li><b>Billing</b>: plan, subscription status, invoices and payment history. Card and bank details are collected by our payment providers (Stripe, Razorpay) and never reach our servers.</li>
+          <li><b>Billing</b>: plan, subscription status, invoices, GST or VAT details you give us, and payment history. Card, UPI and bank details are collected by our payment providers (Stripe internationally, Razorpay in India) and never reach our servers.</li>
           <li><b>Usage</b>: token counts, credits consumed, feature usage, and technical logs (timestamps, request paths, IP address, browser type) needed to run and secure the service.</li>
         </UL>
         <p><b>From end users, on behalf of customers</b></p>
@@ -75,7 +75,7 @@ export default function Privacy() {
       </Section>
 
       <Section id="transfers" title="6. Where data is stored and international transfers">
-        <p>Our servers and database are in the United States (AWS and MongoDB Atlas, US East). Our team operates from the United Kingdom and India. Where UK personal data leaves the UK we rely on the UK Extension to the EU-US Data Privacy Framework for providers certified under it (Amazon Web Services, Google, MongoDB), and otherwise on the UK International Data Transfer Addendum to the EU Standard Contractual Clauses, together with the safeguards in this policy. EEA data is covered by the EU-US Data Privacy Framework or the Standard Contractual Clauses on the same basis.</p>
+        <p>Our servers and database are in the United States (AWS and MongoDB Atlas, US East). Our team operates from the United Kingdom and India. Where UK personal data leaves the UK we rely on the UK Extension to the EU-US Data Privacy Framework for providers certified under it (Amazon Web Services, Google, MongoDB), and otherwise on the UK International Data Transfer Addendum to the EU Standard Contractual Clauses, together with the safeguards in this policy. EEA data is covered by the EU-US Data Privacy Framework or the Standard Contractual Clauses on the same basis. Personal data of people in India is likewise stored in the United States; the DPDP Act permits this transfer, and we will honour any restriction the Indian government notifies.</p>
       </Section>
 
       <Section id="retention" title="7. How long we keep it">
@@ -95,6 +95,7 @@ export default function Privacy() {
 
       <Section id="rights" title="9. Your rights">
         <p>Under the UK GDPR you have the right to access, correct, export, restrict or delete your personal data, to object to certain processing, and to withdraw consent where processing relies on it. If you are outside the UK, the equivalent rights under your local law (for example the EU GDPR) apply. You can complain to the Information Commissioner's Office at <a href="https://ico.org.uk" target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">ico.org.uk</a>, though we would appreciate the chance to resolve any concern first.</p>
+        <p><b>If you are in India</b>, you have the rights the DPDP Act gives you as a Data Principal: to access a summary of your personal data and how it is processed, to correct or erase it, to withdraw consent, to nominate someone to exercise your rights if you are unable to, and to grievance redressal. Our Grievance Officer under the DPDP Act and the IT Rules 2011 can be reached at <a href="mailto:support@augnovo.com" className="text-accent hover:underline">support@augnovo.com</a> (subject line "Grievance"); we acknowledge within 48 hours and resolve within one month. If you are not satisfied you may complain to the Data Protection Board of India.</p>
         <UL>
           <li><b>Customers</b>: most account data can be edited in Settings. For export or deletion of your account, email <a href="mailto:support@augnovo.com" className="text-accent hover:underline">support@augnovo.com</a>. We respond within one month, as the UK GDPR requires.</li>
           <li><b>End users</b>: contact the operator of the website or portal you used; they control your data. Customers have tools in each bot's Privacy tab to look up, export and delete an end user's conversations and leads by email or session, and we will assist them with any request. If you cannot reach the operator, email us and we will forward your request.</li>
@@ -114,7 +115,7 @@ export default function Privacy() {
       </Section>
 
       <Section id="contact" title="13. Contact">
-        <p>Augnovo, United Kingdom. Privacy questions, requests and complaints: <a href="mailto:support@augnovo.com" className="text-accent hover:underline">support@augnovo.com</a>. We are not required to appoint a Data Protection Officer; privacy is handled by our founding team, who can be reached at the same address.</p>
+        <p>Augnovo, United Kingdom and India. Privacy questions, requests, complaints and DPDP grievances: <a href="mailto:support@augnovo.com" className="text-accent hover:underline">support@augnovo.com</a>. Under UK law we are not required to appoint a Data Protection Officer; under Indian law our founding team acts as Grievance Officer. Both can be reached at the same address.</p>
       </Section>
     </LegalPage>
   );

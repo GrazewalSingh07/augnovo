@@ -49,22 +49,4 @@ export const KNOWLEDGE_SOURCES: KnowledgeSource[] = [
     feature: 'connectors',
     live: true,
   },
-  {
-    id: 'docs',
-    title: 'Google Docs',
-    description: 'Connect a Doc. It is indexed like a file; press Sync after you edit it.',
-    hint: 'Manual sync · Business and Enterprise',
-    cta: 'Connect doc',
-    feature: 'connectors',
-  },
-  {
-    id: 'notion',
-    title: 'Notion',
-    description: 'Sync pages and databases from a Notion workspace.',
-    hint: 'Coming soon',
-    cta: 'Coming soon',
-    feature: 'connectors',
-    live: true,
-    comingSoon: true,
-  },
 ];

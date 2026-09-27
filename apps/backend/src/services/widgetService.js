@@ -10,6 +10,7 @@ const { User } = require('@augnovo/db');
 const { estimateCost } = require('../utils/tokenCost');
 const { tokensToCredits } = require('../utils/credits');
 const { monthlyWindowStart } = require('../utils/billingPeriod');
+const { maybeSendCreditAlerts } = require('./creditAlerts');
 const { JWT_SECRET } = require('../config');
 const { guardChatMessage } = require('../utils/guardRails');
 const connectorService = require('./connectorService');
@@ -413,6 +414,7 @@ const streamWidgetChat = async (botId, body, res, req) => {
   const tokenCheck = await checkTokenLimit(bot.owner);
   const projectCheck = tokenCheck.allowed ? await checkProjectCreditLimit(bot) : { allowed: true };
   if (!tokenCheck.allowed || !projectCheck.allowed) {
+    maybeSendCreditAlerts(bot); // make sure the 100% email went out even if usage jumped past it
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache');
     res.setHeader('Connection', 'keep-alive');
@@ -508,6 +510,7 @@ const streamWidgetChat = async (botId, body, res, req) => {
             estimatedCostUsd: estimateCost(inputTokens, outputTokens, model),
             latencyMs,
           });
+          maybeSendCreditAlerts(bot); // 90% / 100% emails, once per window
         }
 
         await Message.create([

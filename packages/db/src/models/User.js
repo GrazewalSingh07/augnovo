@@ -28,6 +28,12 @@ const userSchema = new mongoose.Schema({
   // Tokens issued before this moment are rejected — set on every password
   // change/reset so a stolen 30-90 day JWT dies with the old password.
   passwordChangedAt: { type: Date, default: null },
+  // 90% / 100% account-credit alerts already sent this window (see creditAlerts.js)
+  creditAlerts: {
+    window:  { type: String, default: '' },
+    sent90:  { type: Boolean, default: false },
+    sent100: { type: Boolean, default: false },
+  },
 }, { timestamps: true });
 
 userSchema.pre('save', async function (next) {

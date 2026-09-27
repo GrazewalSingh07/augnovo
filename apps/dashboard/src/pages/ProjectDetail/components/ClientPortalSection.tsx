@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Link2, Plus, Copy, Trash2, Check, ExternalLink, Lock, UserPlus, AlertCircle, Globe } from 'lucide-react';
+import { Link2, Plus, Copy, Trash2, Check, ExternalLink, Lock, UserPlus, AlertCircle, Globe, Users, Send } from 'lucide-react';
 import PortalCustomDomainModal from '@/components/modals/PortalCustomDomainModal';
 import type { PortalCustomDomain } from '@/components/modals/PortalCustomDomainModal';
 import api from '@/services/client';
@@ -38,7 +38,6 @@ export default function ClientPortalSection({ projectId }: Props) {
   const { can, promptUpgrade } = useEntitlements();
   const [showCreate, setShowCreate] = useState(false);
   const [linkName, setLinkName] = useState('');
-  const [expiresAt, setExpiresAt] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   if (!can('clientPortal')) {
@@ -66,6 +65,8 @@ export default function ClientPortalSection({ projectId }: Props) {
   const [inviteLoading, setInviteLoading] = useState(false);
   const [activeTab, setActiveTab] = useState<'links' | 'issues'>('links');
   const [domainLink, setDomainLink] = useState<PortalLink | null>(null);
+  const [showSharedWith, setShowSharedWith] = useState(false);
+  const [resending, setResending] = useState<string | null>(null);
 
   const queryClient = useQueryClient();
   const { toast, confirm } = useToast();
@@ -83,6 +84,7 @@ export default function ClientPortalSection({ projectId }: Props) {
       } else {
         toast('Invite sent — client will receive an email with access link', 'success');
       }
+      queryClient.invalidateQueries({ queryKey: ['portal-invites', projectId] });
       setShowInvite(false); setInviteEmail(''); setInviteName('');
     } catch (e: any) {
       toast(e.response?.data?.message || 'Failed to send invite', 'error');
@@ -103,6 +105,34 @@ export default function ClientPortalSection({ projectId }: Props) {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['project-issues', projectId] }),
   });
 
+  interface SharedWith {
+    email: string; name: string; invitedAt: string; inviteExpiresAt: string;
+    inviteUsed: boolean; inviteExpired: boolean; lastLoginAt: string | null; hasAccess: boolean;
+  }
+  const { data: sharedWith = [], isLoading: sharedLoading } = useQuery<SharedWith[]>({
+    queryKey: ['portal-invites', projectId],
+    queryFn: () => api.get('/client-auth/invites', { params: { projectId } }).then(r => r.data),
+    enabled: !!projectId && showSharedWith,
+  });
+
+  const resendInvite = async (email: string, name: string) => {
+    setResending(email);
+    try {
+      const res = await api.post('/client-auth/invite', { projectId, email, name });
+      if (res.data?.emailSent === false && res.data?.joinUrl) {
+        navigator.clipboard.writeText(res.data.joinUrl);
+        toast('Email delivery failed — invite link copied to clipboard', 'error');
+      } else {
+        toast(`Invite re-sent to ${email}`, 'success');
+      }
+      queryClient.invalidateQueries({ queryKey: ['portal-invites', projectId] });
+    } catch (e: any) {
+      toast(e.response?.data?.message || 'Failed to resend', 'error');
+    } finally {
+      setResending(null);
+    }
+  };
+
   const { data: links = [], isLoading } = useQuery<PortalLink[]>({
     queryKey: ['portal-links', projectId],
     queryFn: () => api.get(`/portal/links/${projectId}`).then(r => r.data),
@@ -110,13 +140,12 @@ export default function ClientPortalSection({ projectId }: Props) {
   });
 
   const createMutation = useMutation({
-    mutationFn: (data: { projectId: string; name: string; expiresAt?: string }) =>
+    mutationFn: (data: { projectId: string; name: string }) =>
       api.post('/portal/links', data).then(r => r.data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['portal-links', projectId] });
       setShowCreate(false);
       setLinkName('');
-      setExpiresAt('');
       toast('Portal link created', 'success');
     },
     onError: () => toast('Failed to create portal link', 'error'),
@@ -143,11 +172,7 @@ export default function ClientPortalSection({ projectId }: Props) {
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
     if (!linkName.trim()) return;
-    createMutation.mutate({
-      projectId,
-      name: linkName.trim(),
-      ...(expiresAt ? { expiresAt } : {}),
-    });
+    createMutation.mutate({ projectId, name: linkName.trim() });
   };
 
   const handleDelete = async (link: PortalLink) => {
@@ -180,11 +205,15 @@ export default function ClientPortalSection({ projectId }: Props) {
       <div className="flex items-center justify-between mb-5">
         <div className="flex items-center gap-3">
           <h2 className="text-white text-lg font-bold">Client Portal</h2>
-          <div className="w-8 h-0.5 bg-accent rounded-full" />
         </div>
-        <Button size="sm" variant="outline" onClick={() => setShowInvite(true)}>
-          <UserPlus size={14} /> Invite Client
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button size="sm" variant="outline" onClick={() => setShowSharedWith(true)}>
+            <Users size={14} /> Shared with
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => setShowInvite(true)}>
+            <UserPlus size={14} /> Invite Client
+          </Button>
+        </div>
       </div>
 
       {/* Tab switcher */}
@@ -365,6 +394,55 @@ export default function ClientPortalSection({ projectId }: Props) {
         );
       })()}
 
+      {/* Shared-with modal — every email this project's portal was sent to */}
+      <Modal open={showSharedWith} onClose={() => setShowSharedWith(false)}
+        title="Shared with" subtitle={links[0] ? getPortalUrl(links[0]) : 'Everyone who has been sent this project\'s portal link.'}>
+        <div className="mt-2">
+          {sharedLoading ? (
+            <p className="text-muted text-sm py-6 text-center">Loading…</p>
+          ) : sharedWith.length === 0 ? (
+            <div className="text-center py-8 border border-dashed border-border rounded-xl">
+              <Users size={22} className="mx-auto text-dim mb-2" />
+              <p className="text-muted text-sm">Nobody has been invited yet</p>
+              <button onClick={() => { setShowSharedWith(false); setShowInvite(true); }} className="text-accent text-xs hover:underline mt-1">Invite a client</button>
+            </div>
+          ) : (
+            <div className="bg-card border border-border rounded-xl overflow-hidden">
+              {sharedWith.map((p) => (
+                <div key={p.email} className="flex items-center justify-between gap-3 px-4 py-3 border-b border-border last:border-0">
+                  <div className="min-w-0">
+                    <p className="text-white text-sm font-medium truncate">{p.email}</p>
+                    <p className="text-dim text-xs truncate">
+                      {p.name ? `${p.name} · ` : ''}invited {formatDate(p.invitedAt)}
+                      {p.lastLoginAt ? ` · last opened ${formatDate(p.lastLoginAt)}` : ''}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {p.hasAccess
+                      ? <Badge variant="green" dot>Has access</Badge>
+                      : p.inviteExpired
+                        ? <Badge variant="red">Invite expired</Badge>
+                        : <Badge variant="yellow">Invite sent</Badge>}
+                    <button
+                      onClick={() => resendInvite(p.email, p.name)}
+                      disabled={resending === p.email}
+                      className="p-2 rounded-lg text-muted hover:text-white hover:bg-white/5 transition-colors disabled:opacity-40"
+                      title="Resend invite"
+                    >
+                      <Send size={14} />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="flex justify-end gap-3 mt-5">
+            <Button variant="outline" onClick={() => setShowSharedWith(false)}>Close</Button>
+            <Button onClick={() => { setShowSharedWith(false); setShowInvite(true); }}><UserPlus size={14} /> Invite another</Button>
+          </div>
+        </div>
+      </Modal>
+
       {/* Invite Client Modal */}
       <Modal open={showInvite} onClose={() => { setShowInvite(false); setInviteEmail(''); setInviteName(''); }}
         title="Invite Client" subtitle="Send your client a magic link to set up their portal access.">
@@ -384,7 +462,7 @@ export default function ClientPortalSection({ projectId }: Props) {
       {/* Create Portal Link Modal */}
       <Modal
         open={showCreate}
-        onClose={() => { setShowCreate(false); setLinkName(''); setExpiresAt(''); }}
+        onClose={() => { setShowCreate(false); setLinkName('');  }}
         title="Create Portal Link"
         subtitle="Generate a shareable read-only dashboard link for your client."
       >
@@ -396,21 +474,11 @@ export default function ClientPortalSection({ projectId }: Props) {
             onChange={e => setLinkName(e.target.value)}
             required
           />
-          <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-medium text-muted">Expiration Date (optional)</label>
-            <input
-              type="date"
-              value={expiresAt}
-              onChange={e => setExpiresAt(e.target.value)}
-              className="w-full bg-input-bg border border-input-border rounded-xl text-[13px] text-white placeholder:text-dim outline-none transition-colors duration-150 focus:border-accent/60 py-3 px-4"
-            />
-            <p className="text-dim text-xs">Leave empty for a link that never expires.</p>
-          </div>
           <div className="flex justify-end gap-3 mt-2">
             <Button
               type="button"
               variant="outline"
-              onClick={() => { setShowCreate(false); setLinkName(''); setExpiresAt(''); }}
+              onClick={() => { setShowCreate(false); setLinkName('');  }}
             >
               Cancel
             </Button>

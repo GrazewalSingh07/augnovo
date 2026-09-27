@@ -103,6 +103,38 @@ router.post('/invite', protect, requireFeature('clientPortal'), async (req, res)
   });
 });
 
+// ── Who has this project's portal been shared with ───────────────────────────
+// One row per invited email (latest invite wins), with whether they ever
+// signed in — so the owner can see, from the portal link, exactly who got it.
+router.get('/invites', protect, async (req, res) => {
+  const { projectId } = req.query;
+  if (!projectId) return res.status(400).json({ message: 'projectId is required' });
+  const project = await Project.findOne({ _id: projectId, owner: req.user._id }).select('_id').lean();
+  if (!project) return res.status(404).json({ message: 'Project not found' });
+
+  const invites = await ClientInvite.find({ project: projectId })
+    .sort({ createdAt: -1 })
+    .populate('clientAccount', 'email name lastLoginAt firstLoginAt linkedUser')
+    .lean();
+
+  const byEmail = new Map();
+  for (const inv of invites) {
+    const acc = inv.clientAccount;
+    if (!acc?.email || byEmail.has(acc.email)) continue; // newest invite per email
+    byEmail.set(acc.email, {
+      email: acc.email,
+      name: acc.name || '',
+      invitedAt: inv.createdAt,
+      inviteExpiresAt: inv.expiresAt,
+      inviteUsed: !!inv.used,
+      inviteExpired: !inv.used && new Date(inv.expiresAt) < new Date(),
+      lastLoginAt: acc.lastLoginAt || null,
+      hasAccess: !!(acc.firstLoginAt || acc.linkedUser),
+    });
+  }
+  res.json([...byEmail.values()]);
+});
+
 // ── Client sets password from invite link ─────────────────────────────────────
 // Credential endpoints for portal clients — same brute-force protection as
 // the main dashboard login (this was previously unlimited).

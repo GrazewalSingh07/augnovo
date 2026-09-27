@@ -24,6 +24,12 @@ const projectSchema = new mongoose.Schema({
   // total), and the project's bots pause when it's exhausted. 0 = no
   // per-project cap (bots fall back to the account-level limit only).
   monthlyCreditLimit: { type: Number, default: 0, min: 0 },
+  // 90% / 100% allocation alerts already sent this window (see creditAlerts.js)
+  creditAlerts: {
+    window:  { type: String, default: '' },  // monthly window start, YYYY-MM-DD
+    sent90:  { type: Boolean, default: false },
+    sent100: { type: Boolean, default: false },
+  },
 }, { timestamps: true });
 
 module.exports = mongoose.models.Project || mongoose.model('Project', projectSchema);

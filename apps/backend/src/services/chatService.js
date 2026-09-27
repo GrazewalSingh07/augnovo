@@ -4,6 +4,7 @@ const { estimateCost } = require('../utils/tokenCost');
 const { tokensToCredits } = require('../utils/credits');
 const { chatModelForUser } = require('../utils/planModel');
 const connectorService = require('./connectorService');
+const { maybeSendCreditAlerts } = require('./creditAlerts');
 const { makeStreamProcessor } = require('../utils/chatStreamParser');
 const { guardChatMessage } = require('../utils/guardRails');
 
@@ -114,6 +115,7 @@ const streamChat = async (bot, { question, sessionId = 'preview' }, res) => {
               estimatedCostUsd: estimateCost(inputTokens, outputTokens, model),
               latencyMs,
             });
+            maybeSendCreditAlerts(bot); // 90% / 100% emails, once per window
           }
           await Message.create([
             { bot: bot._id, sessionId, role: 'user', content: question },

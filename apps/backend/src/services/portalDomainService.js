@@ -177,9 +177,69 @@ const setCustomDomain = async (linkId, userId, domainInput) => {
   return link;
 };
 
-const dnsMessage = (cd) => cd.cnameTarget
-  ? `CNAME not detected yet — point ${cd.domain} to ${cd.cnameTarget} and allow time for DNS to propagate`
-  : 'Domain routing is not configured on the server yet — contact support';
+// ── Authoritative DNS diagnosis ──────────────────────────────────────────────
+// "CNAME not detected" on its own sends customers in circles (editing the
+// wrong provider's panel, a typo'd host, an A record instead of a CNAME…).
+// Ask the domain's OWN nameservers what they serve so the message says
+// precisely what's wrong. Never throws — falls back to a generic message.
+
+const stripDot = (s) => String(s || '').replace(/\.$/, '').toLowerCase();
+
+// Walk up the labels until we find the zone's NS records (test2.example.com →
+// example.com). Starts at the PARENT: an NS query on the host itself would
+// follow an existing CNAME into the target's zone (cloudfront.net's servers)
+// and we'd inspect the wrong zone. Returns { zone, ns: [hostnames] } or null.
+const findAuthoritativeNs = async (domain) => {
+  const labels = domain.split('.');
+  for (let i = 1; i < labels.length - 1; i += 1) {
+    const zone = labels.slice(i).join('.');
+    try {
+      const ns = await dns.resolveNs(zone);
+      if (ns?.length) return { zone, ns: ns.map(stripDot) };
+    } catch { /* not a zone cut — keep walking */ }
+  }
+  return null;
+};
+
+const diagnoseDns = async (domain, target) => {
+  const auth = await findAuthoritativeNs(domain);
+  if (!auth) return `CNAME not detected yet — point ${domain} to ${target} and allow time for DNS to propagate`;
+
+  // Query the authoritative servers directly (bypasses recursive caches)
+  let servers = [];
+  for (const host of auth.ns.slice(0, 2)) {
+    try { servers.push(...(await dns.resolve4(host))); } catch { /* skip */ }
+  }
+  const nsLabel = auth.ns.slice(0, 2).join(', ');
+  if (!servers.length) return `CNAME not detected yet — point ${domain} to ${target} and allow time for DNS to propagate`;
+
+  const resolver = new dns.Resolver({ timeout: 3000, tries: 1 });
+  resolver.setServers(servers);
+  const want = stripDot(target);
+
+  let cname = null;
+  try { cname = (await resolver.resolveCname(domain)).map(stripDot)[0] || null; } catch { /* none */ }
+  if (cname === want) {
+    return 'CNAME is live at your nameservers — CloudFront hasn\'t picked it up yet, check again in a few minutes';
+  }
+  if (cname) return `${domain} currently points to ${cname} — change the CNAME value to ${target}`;
+
+  let a = [];
+  try { a = await resolver.resolve4(domain); } catch { /* none */ }
+  if (a.length) return `${domain} has an A record (${a[0]}) instead of a CNAME — remove it and add a CNAME to ${target}`;
+
+  return `No DNS record for ${domain} at its nameservers (${nsLabel}). Add the CNAME in the DNS panel of the provider that runs those nameservers — records added anywhere else won't take effect.`;
+};
+
+const dnsMessage = async (cd) => {
+  if (!cd.cnameTarget) return 'Domain routing is not configured on the server yet — contact support';
+  try {
+    return await diagnoseDns(cd.domain, cd.cnameTarget);
+  } catch (e) {
+    console.error(`[portal-domain] dns diagnosis failed for ${cd.domain}:`, e.message);
+    return `CNAME not detected yet — point ${cd.domain} to ${cd.cnameTarget} and allow time for DNS to propagate`;
+  }
+};
 
 // Try to create the CloudFront tenant for link.customDomain. Mutates the
 // customDomain subdoc (status / cfTenantId / lastError); caller saves.
@@ -194,7 +254,7 @@ const provisionTenant = async (link) => {
   } catch (e) {
     if (isDnsNotReadyError(e)) {
       cd.status = 'pending_dns';
-      cd.lastError = dnsMessage(cd);
+      cd.lastError = await dnsMessage(cd);
     } else {
       console.error(`[portal-domain] tenant creation failed for ${cd.domain}:`, e.message);
       cd.status = 'error';
@@ -217,7 +277,7 @@ const verifyCustomDomain = async (linkId, userId) => {
       serving = !!cd.cnameTarget && cnames.some((c) => c.replace(/\.$/, '') === cd.cnameTarget.replace(/\.$/, ''));
     } catch { /* NXDOMAIN / no CNAME */ }
     cd.status = serving ? 'active' : 'pending_dns';
-    cd.lastError = serving ? undefined : dnsMessage(cd);
+    cd.lastError = serving ? undefined : await dnsMessage(cd);
     if (serving) cd.verifiedAt = cd.verifiedAt || new Date();
   } else if (!cd.cfTenantId) {
     // No tenant yet — CloudFront only lets us create one once DNS points at
@@ -284,6 +344,7 @@ const isPortalCustomOrigin = async (origin) => {
 
 module.exports = {
   normalizeDomain,
+  diagnoseDns,
   setCustomDomain,
   verifyCustomDomain,
   removeCustomDomain,

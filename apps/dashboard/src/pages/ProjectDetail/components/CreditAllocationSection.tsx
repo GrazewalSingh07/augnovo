@@ -65,11 +65,13 @@ export default function CreditAllocationSection({ projectId, monthlyCreditLimit 
         <div className="flex-1 max-w-[240px]">
           <label className="text-muted text-xs block mb-1.5">Monthly credits (0 = no cap)</label>
           <input
-            type="number"
-            min={0}
-            step={1000}
+            type="text"
+            inputMode="numeric"
+            pattern="[0-9]*"
+            maxLength={6}
             value={value}
-            onChange={(e) => setValue(e.target.value)}
+            // digits only, at most 6 (999,999 credits) — type="number" ignores maxLength
+            onChange={(e) => setValue(e.target.value.replace(/\D/g, '').slice(0, 6))}
             placeholder="e.g. 30000"
             className="w-full bg-surface border border-border rounded-xl px-4 py-2.5 text-white text-sm outline-none focus:border-accent/50"
           />

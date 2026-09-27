@@ -22,6 +22,11 @@ const addonSchema = new mongoose.Schema({
     productId:      { type: String, default: null },
     monthlyPriceId: { type: String, default: null },
     yearlyPriceId:  { type: String, default: null }, // 12× monthly — Stripe needs one interval per subscription
+    // Stripe also needs every item on a subscription to share a currency.
+    // Plans are GBP today; a few legacy subscriptions are USD, so the same
+    // numbers exist in USD and the provider picks by the subscription's currency.
+    usdMonthlyPriceId: { type: String, default: null },
+    usdYearlyPriceId:  { type: String, default: null },
   },
 }, { timestamps: true });
 

@@ -34,9 +34,13 @@ export default function ProjectCard({ project, onEdit, onDelete, onShare }: Proj
   return (
     <div
       onClick={() => navigate(`/projects/${project._id}`)}
-      className="bg-card border border-border rounded-xl p-6 cursor-pointer hover:border-accent/30 transition-colors flex flex-col relative"
+      className="group relative overflow-hidden rounded-2xl p-6 cursor-pointer flex flex-col transition-all
+        border border-[#7B6FFF]/25 bg-gradient-to-br from-[#635EF2]/[0.14] via-[#2A2A2A]/80 to-[#221574]/[0.28]
+        backdrop-blur-xl shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_12px_40px_-18px_rgba(99,94,242,0.55)]
+        hover:border-[#7B6FFF]/60 hover:-translate-y-0.5 hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_24px_60px_-20px_rgba(99,94,242,0.7)]"
     >
       {/* Header */}
+      <div aria-hidden className="pointer-events-none absolute -top-16 -right-16 w-48 h-48 rounded-full bg-[#7B6FFF]/25 blur-3xl group-hover:bg-[#7B6FFF]/35 transition-colors" />
       <div className="flex items-start justify-between mb-4">
         <div className="flex items-center gap-3">
           <Avatar name={project.name} size="lg" />

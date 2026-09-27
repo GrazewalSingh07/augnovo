@@ -26,12 +26,16 @@ export default function Gate({ feature, quota, quotaDelta = 1, mode = 'lock', ch
   if (mode === 'hide') return null;
   if (mode === 'children') return <>{children}</>;
 
+  // The overlay is absolutely positioned over the child, so the wrapper
+  // needs a floor height and its own card: a gated child that renders
+  // little or nothing (e.g. analytics with no bots yet) would otherwise
+  // collapse and leave the lock floating loose between sections.
   return (
-    <div className="relative">
+    <div className="relative min-h-[240px] rounded-2xl border border-border bg-card overflow-hidden">
       <div className="pointer-events-none opacity-40 blur-[1px] select-none">
         {children}
       </div>
-      <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-card/60 backdrop-blur-sm rounded-xl">
+      <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-card/60 backdrop-blur-sm rounded-2xl">
         <div className="w-12 h-12 rounded-full bg-accent/10 border border-accent/30 flex items-center justify-center">
           <Lock size={20} className="text-accent" />
         </div>

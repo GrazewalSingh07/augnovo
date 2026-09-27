@@ -37,7 +37,7 @@ export default function GradientStatCard({
     </>
   );
 
-  const cls = 'group relative overflow-hidden rounded-2xl border border-white/10 bg-white/[0.04] p-5 flex flex-col justify-end min-h-[190px] transition-all hover:border-white/25 hover:-translate-y-0.5 hover:shadow-[0_20px_50px_-20px_rgba(123,111,255,0.45)] cursor-pointer';
+  const cls = 'group relative overflow-hidden rounded-2xl border border-white/10 bg-card p-5 flex flex-col justify-end min-h-[190px] transition-all hover:border-white/25 hover:-translate-y-0.5 hover:shadow-[0_20px_50px_-20px_rgba(123,111,255,0.45)] cursor-pointer';
 
   if (href) {
     return <Link to={href} className={cls}>{inner}</Link>;

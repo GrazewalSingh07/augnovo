@@ -504,6 +504,14 @@ class StripeProvider extends PaymentProvider {
     if (sub.status === 'past_due') {
       throw Object.assign(new Error('Settle the outstanding invoice before adding add-ons.'), { status: 402, code: 'PAYMENT_PAST_DUE' });
     }
+    // A custom domain only exists on a client portal, which Business and
+    // Enterprise include — the add-on can't be bought below that.
+    if (addon.key === 'customDomain') {
+      const planDoc = await Plan.findById(sub.plan).select('features slug').lean();
+      if (!planDoc?.features?.clientPortal) {
+        throw Object.assign(new Error('The Custom domain add-on needs the Business or Enterprise plan (it runs on the client portal).'), { status: 402, code: 'PLAN_REQUIRED', requiredPlan: 'business' });
+      }
+    }
     const priceId = sub.interval === 'yearly' ? addon.stripe?.yearlyPriceId : addon.stripe?.monthlyPriceId;
     if (!priceId) throw Object.assign(new Error('Add-on price not configured'), { status: 500 });
     const stripeSub = await stripe.subscriptions.retrieve(sub.stripe.subscriptionId);
@@ -526,7 +534,10 @@ class StripeProvider extends PaymentProvider {
         .select('name clientName customDomainAddon').lean(),
     ]);
     const interval = sub?.interval || 'monthly';
+    const planDoc = sub ? await Plan.findById(sub.plan).select('features slug').lean() : null;
+    const hasPortal = !!planDoc?.features?.clientPortal;
     return {
+      planSlug: planDoc?.slug || 'free',
       eligible: !!sub?.stripe?.subscriptionId,
       pastDue: sub?.status === 'past_due',
       interval,
@@ -535,6 +546,9 @@ class StripeProvider extends PaymentProvider {
         const state = (sub?.addons || []).find((x) => x.key === a.key) || null;
         return {
           key: a.key, name: a.name, description: a.description, scope: a.scope,
+          // customDomain rides on the client portal → Business/Enterprise only
+          requiresPlan: a.key === 'customDomain' ? 'business' : null,
+          available: a.key === 'customDomain' ? hasPortal : true,
           price: a.price, pricePerInterval: interval === 'yearly' ? a.price * 12 : a.price,
           status: state ? state.status : 'none',
           quantity: state?.quantity || 0,

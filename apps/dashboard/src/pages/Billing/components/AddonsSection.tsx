@@ -4,6 +4,7 @@ import Badge from '@/components/ui/Badge';
 import { useToast } from '@/components/ui/Toast';
 import { useAddons, useRemoveAddon } from '@/hooks/queries/useBilling';
 import { useAddonModal } from '@/store/addonModalStore';
+import { useNavigate } from 'react-router-dom';
 import { formatDate } from '@/utils/formatters';
 
 // Paid add-ons on top of the plan. Both are visible on every plan; on Free
@@ -13,6 +14,7 @@ export default function AddonsSection() {
   const remove = useRemoveAddon();
   const openAddon = useAddonModal((s) => s.openAddon);
   const { toast } = useToast();
+  const navigate = useNavigate();
 
   const connectors = data?.addons.find((a) => a.key === 'connectors');
   const domain = data?.addons.find((a) => a.key === 'customDomain');
@@ -80,11 +82,16 @@ export default function AddonsSection() {
               </div>
               <div className="text-right shrink-0">
                 <p className="text-white font-bold">£{domain?.price ?? 20}<span className="text-muted text-xs font-normal">/month</span></p>
-                <p className="text-dim text-[11px]">per project</p>
+                <p className="text-dim text-[11px]">per project · Business &amp; Enterprise</p>
               </div>
             </div>
             <div className="pt-1 border-t border-white/[0.06]">
-              {projects.length === 0 ? (
+              {domain && domain.available === false ? (
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-dim text-xs">Custom domains run on the client portal, which Business and Enterprise include.</span>
+                  <Button size="sm" onClick={() => navigate('/billing?scrollToPlans=1')}>Upgrade now</Button>
+                </div>
+              ) : projects.length === 0 ? (
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-dim text-xs">No projects yet. Add it from a project's Client Portal section.</span>
                   <Button size="sm" variant="outline" onClick={() => openAddon({ key: 'customDomain' })}><Plus size={13} /> How it works</Button>

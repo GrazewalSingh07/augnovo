@@ -113,6 +113,8 @@ export interface AddonState {
   name: string;
   description: string;
   scope: 'account' | 'project';
+  requiresPlan: 'business' | null; // custom domain rides on the client portal
+  available: boolean;              // false when the current plan is below requiresPlan
   price: number;            // GBP per month (per project for project scope)
   pricePerInterval: number; // price × 12 on yearly subscriptions
   status: 'none' | 'active' | 'cancelling';
@@ -125,6 +127,7 @@ export interface AddonProject {
   status: 'active' | 'cancelling'; endsAt: string | null; startedAt: string | null;
 }
 export interface AddonsResponse {
+  planSlug: string;
   eligible: boolean;   // has a paid Stripe subscription
   pastDue: boolean;
   interval: 'monthly' | 'yearly';

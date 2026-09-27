@@ -42,7 +42,8 @@ export default function AddonModal() {
   const project = projectId ? projects.find((p) => p._id === projectId) : null;
 
   useEffect(() => {
-    if (open && addonKey && eligible) preview.mutate({ key: addonKey, projectId });
+    const blocked = addons?.addons.find((a) => a.key === addonKey)?.available === false;
+    if (open && addonKey && eligible && !blocked) preview.mutate({ key: addonKey, projectId });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, addonKey, projectId, eligible]);
 
@@ -50,6 +51,7 @@ export default function AddonModal() {
   const copy = COPY[addonKey];
   const Icon = copy.icon;
   const needsProject = addonKey === 'customDomain' && !projectId;
+  const needsPlan = !!addon && addon.available === false; // e.g. custom domain below Business
   const quote = preview.data;
   const perMonth = addon?.price ?? 20;
 
@@ -86,8 +88,13 @@ export default function AddonModal() {
 
         {!eligible ? (
           <div className="rounded-xl border border-yellow-500/20 bg-yellow-500/5 px-4 py-3">
-            <p className="text-yellow-300 text-sm font-medium">Add-ons need a paid plan</p>
-            <p className="text-muted text-xs mt-1">Upgrade to Starter or above, then add this from Billing or straight from this button.</p>
+            <p className="text-yellow-300 text-sm font-medium">{addonKey === 'customDomain' ? 'Available on Business and Enterprise' : 'Add-ons need a paid plan'}</p>
+            <p className="text-muted text-xs mt-1">{addonKey === 'customDomain' ? 'Custom domains run on the client portal, which Business and Enterprise include. Upgrade, then add a domain per project.' : 'Upgrade to Starter or above, then add this from Billing or straight from this button.'}</p>
+          </div>
+        ) : needsPlan ? (
+          <div className="rounded-xl border border-yellow-500/20 bg-yellow-500/5 px-4 py-3">
+            <p className="text-yellow-300 text-sm font-medium">Available on Business and Enterprise</p>
+            <p className="text-muted text-xs mt-1">Custom domains run on the client portal, which your current plan doesn't include. Upgrade to Business, then add a domain per project for £{perMonth}/month.</p>
           </div>
         ) : addons?.pastDue ? (
           <div className="rounded-xl border border-red-500/20 bg-red-500/5 px-4 py-3">
@@ -115,8 +122,8 @@ export default function AddonModal() {
 
         <div className="flex justify-end gap-2 pt-1">
           <Button variant="outline" onClick={closeAddon}>Not now</Button>
-          {!eligible ? (
-            <Button onClick={() => { closeAddon(); navigate('/billing'); }}>See plans <ArrowRight size={14} /></Button>
+          {!eligible || needsPlan ? (
+            <Button onClick={() => { closeAddon(); navigate('/billing?scrollToPlans=1'); }}>Upgrade now <ArrowRight size={14} /></Button>
           ) : (
             <Button onClick={confirm} disabled={add.isPending || preview.isPending || preview.isError || needsProject || !!addons?.pastDue}>
               {add.isPending ? 'Adding…' : `Add for £${perMonth}/month`}

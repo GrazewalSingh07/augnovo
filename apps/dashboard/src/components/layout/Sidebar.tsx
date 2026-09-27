@@ -74,6 +74,7 @@ export default function Sidebar() {
   const navigate = useNavigate();
   const location = useLocation();
   const [expanded, setExpanded] = useState<string | null>(() => {
+    if (/^\/(projects|bots)\//.test(location.pathname)) return 'projects';
     const match = SIDEBAR_NAV.find(item => item.children && location.pathname.startsWith(item.path));
     return match?.id || null;
   });
@@ -81,6 +82,9 @@ export default function Sidebar() {
   // Any route change closes the mobile drawer — tapping a link shouldn't
   // leave the drawer covering the destination page.
   useEffect(() => { close(); }, [location.pathname, close]);
+  useEffect(() => {
+    if (/^\/(projects|bots)\//.test(location.pathname)) setExpanded('projects');
+  }, [location.pathname]);
 
   const handleLogout = () => { logout(); navigate('/login'); };
 
@@ -167,21 +171,41 @@ export default function Sidebar() {
             );
           }
 
-          const forceActive = item.id === 'projects' && !!activeBotId;
+          if (item.id === 'projects') {
+            const projectsActive = isActive || !!activeBotId;
+            const open = expanded === 'projects';
+            return (
+              <div key={item.id}>
+                <div className={`${navBase} !px-0 !py-0 overflow-hidden ${projectsActive ? 'bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574] text-white shadow-[0_6px_20px_-8px_rgba(99,94,242,0.6)]' : 'text-muted hover:text-white hover:bg-white/5'}`}>
+                  <NavLink to={item.path} end className="flex items-center gap-3 px-4 py-2.5 flex-1 min-w-0">
+                    <item.icon size={16} />
+                    {item.label}
+                  </NavLink>
+                  <button
+                    onClick={() => toggleExpand('projects')}
+                    className="px-3 py-2.5 shrink-0 opacity-80 hover:opacity-100"
+                    aria-label={open ? 'Collapse projects' : 'Expand projects'}
+                  >
+                    {open ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                  </button>
+                </div>
+                {open && <ProjectTree activeProjectId={treeProjectId} activeBotId={activeBotId} />}
+              </div>
+            );
+          }
+
           return (
-            <div key={item.id}>
-              <NavLink
-                to={item.path}
-                end={item.path === '/'}
-                className={({ isActive: active }) =>
-                  `${navBase} ${active || forceActive ? 'bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574] text-white shadow-[0_6px_20px_-8px_rgba(99,94,242,0.6)]' : 'text-muted hover:text-white hover:bg-white/5'}`
-                }
-              >
-                <item.icon size={16} />
-                {item.label}
-              </NavLink>
-              {item.id === 'projects' && <ProjectTree activeProjectId={treeProjectId} activeBotId={activeBotId} />}
-            </div>
+            <NavLink
+              key={item.id}
+              to={item.path}
+              end={item.path === '/'}
+              className={({ isActive: active }) =>
+                `${navBase} ${active ? 'bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574] text-white shadow-[0_6px_20px_-8px_rgba(99,94,242,0.6)]' : 'text-muted hover:text-white hover:bg-white/5'}`
+              }
+            >
+              <item.icon size={16} />
+              {item.label}
+            </NavLink>
           );
         })}
       </nav>

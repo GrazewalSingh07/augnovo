@@ -1,11 +1,10 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState } from 'react';
 import {
   AreaChart, Area, BarChart, Bar, PieChart, Pie, Cell,
   XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
 } from 'recharts';
 import {
   Zap, MessageSquare, Users, ThumbsUp, TrendingUp, HelpCircle,
-  Download, ChevronDown,
 } from 'lucide-react';
 import {
   useBotAnalyticsOverview,
@@ -16,8 +15,6 @@ import {
 } from '@/hooks/queries';
 import { fmtTokens, fmtCredits } from '@/utils/formatters';
 import { CHART_COLORS, RANGE_OPTIONS } from '@/constants/analytics';
-import { useAuthStore } from '@/store/authStore';
-import api from '@/services/client';
 
 function StatCard({ label, value, sub, icon: Icon, color }: {
   label: string; value: string; sub?: string; icon: any; color: string;
@@ -43,68 +40,6 @@ function ChartCard({ title, children, className = '' }: { title: string; childre
   );
 }
 
-function downloadFile(url: string, filename: string) {
-  const token = useAuthStore.getState().token;
-  fetch(`${api.defaults.baseURL}${url}`, {
-    headers: { Authorization: `Bearer ${token}` },
-  })
-    .then(r => r.blob())
-    .then(blob => {
-      const blobUrl = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = blobUrl;
-      a.download = filename;
-      a.click();
-      URL.revokeObjectURL(blobUrl);
-    });
-}
-
-function ExportDropdown({ botId, days }: { botId: string; days: number }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const handler = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
-  }, []);
-
-  const items = [
-    { label: 'Download Sessions CSV', action: () => downloadFile(`/exports/bots/${botId}/sessions.csv?days=${days}`, `sessions-${botId}.csv`) },
-    { label: 'Download Leads CSV', action: () => downloadFile(`/exports/bots/${botId}/leads.csv`, `leads-${botId}.csv`) },
-    { label: 'Download Analytics CSV', action: () => downloadFile(`/exports/bots/${botId}/analytics.csv?days=${days}`, `analytics-${botId}.csv`) },
-    { label: 'Download Report JSON', action: () => downloadFile(`/exports/bots/${botId}/report.json?days=${days}`, `report-${botId}.json`) },
-  ];
-
-  return (
-    <div className="relative" ref={ref}>
-      <button
-        onClick={() => setOpen(!open)}
-        className="flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium bg-card border border-border text-muted hover:text-white transition-colors"
-      >
-        <Download size={13} />
-        Export
-        <ChevronDown size={12} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
-      </button>
-      {open && (
-        <div className="absolute right-0 top-full mt-1 z-50 bg-card border border-border rounded-lg shadow-xl py-1 min-w-[200px]">
-          {items.map((item, i) => (
-            <button
-              key={i}
-              onClick={() => { item.action(); setOpen(false); }}
-              className="w-full text-left px-3 py-2 text-xs text-muted hover:text-white hover:bg-white/5 transition-colors"
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
 export default function AnalyticsTab({ botId }: { botId: string }) {
   const [days, setDays] = useState(30);
 
@@ -117,7 +52,7 @@ export default function AnalyticsTab({ botId }: { botId: string }) {
   if (overviewLoading) {
     return (
       <div className="space-y-4">
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           {[...Array(8)].map((_, i) => (
             <div key={i} className="h-24 bg-card border border-border rounded-xl animate-pulse" />
           ))}
@@ -186,7 +121,7 @@ export default function AnalyticsTab({ botId }: { botId: string }) {
 
   return (
     <div className={`space-y-6 transition-opacity duration-150 ${isFetching && !overviewLoading ? 'opacity-60' : 'opacity-100'}`}>
-      {/* Date range selector + export */}
+      {/* Date range selector */}
       <div className="flex items-center gap-2">
         <span className="text-muted text-xs">Period:</span>
         {RANGE_OPTIONS.map(opt => (
@@ -202,13 +137,10 @@ export default function AnalyticsTab({ botId }: { botId: string }) {
             {opt.label}
           </button>
         ))}
-        <div className="ml-auto">
-          <ExportDropdown botId={botId} days={days} />
-        </div>
       </div>
 
       {/* Top-level stat cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <StatCard
           label="Total Sessions"
           value={String(overview?.sessions?.total || 0)}

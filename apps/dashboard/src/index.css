@@ -5,6 +5,14 @@
 * { font-family: 'Elms Sans', sans-serif; }
 body { background-color: #212121; color: #F1F5F9; }
 
+/* Laptop density. Windows laptops at 125–150% OS scaling present a CSS
+   viewport of only ~900–1280px, where the 16px rem base designed for large
+   Mac displays makes every card, heading and gap look oversized. Tailwind
+   spacing and type are rem-based, so stepping the root size down scales the
+   whole UI proportionally on those screens. Phones keep 16px. */
+@media (min-width: 768px) and (max-width: 1279px) { html { font-size: 14px; } }
+@media (min-width: 1280px) and (max-width: 1535px) { html { font-size: 15px; } }
+
 /* Scrollbar */
 ::-webkit-scrollbar { width: 5px; }
 ::-webkit-scrollbar-track { background: transparent; }

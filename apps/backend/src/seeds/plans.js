@@ -108,7 +108,31 @@ const PLANS = [
     features: {
       model: 'flash', analytics: 'advanced', support: 'email',
       slaGuarantee: false, customBranding: true,
-      customDomain: true, clientPortal: true, teamEnabled: true, connectors: true,
+      customDomain: false, clientPortal: true, teamEnabled: true, connectors: false,
+    },
+  },
+  {
+    name: 'Enterprise',
+    slug: 'enterprise',
+    price: 900,
+    isFree: false,
+    isEnterprise: true,
+    sortOrder: 4,
+    limits: {
+      projects: 999999, bots: 36,
+      tokensPerMonth: 5000000000, creditsPerMonth: 5000000,
+      knowledgeSources: 999999, storageMB: 51200,
+      pagesPerCrawl: 5000, teamMembers: 999999,
+    },
+    features: {
+      model: 'sonnet', analytics: 'custom', support: 'dedicated',
+      slaGuarantee: true, customBranding: true,
+      customDomain: false, clientPortal: true, teamEnabled: true, connectors: false,
+    },
+    overage: {
+      tokenRatePer1KCredits: 0.01,
+      storageRatePerGB: 0.50,
+      botRatePerBot: 15.00,
     },
   },
 ];
@@ -149,22 +173,75 @@ async function ensureStripeProduct(plan) {
     console.log(`  ↷ Stripe monthly price exists: ${plan.stripe.monthlyPriceId}`);
   }
 
-  // Yearly price (20% off — billed annually)
-  if (!plan.stripe?.yearlyPriceId) {
-    const yearlyAmount = Math.round(plan.price * 12 * 0.8 * 100);
-    const price = await stripe.prices.create({
-      product: productId,
-      unit_amount: yearlyAmount,
-      currency: 'gbp',
-      recurring: { interval: 'year' },
-      nickname: `${plan.name} Yearly`,
-      metadata: { slug: plan.slug, interval: 'yearly' },
-    });
-    ids.yearlyPriceId = price.id;
-    console.log(`  ✓ Stripe yearly price: ${price.id}`);
-  } else {
-    ids.yearlyPriceId = plan.stripe.yearlyPriceId;
-    console.log(`  ↷ Stripe yearly price exists: ${plan.stripe.yearlyPriceId}`);
+  // Yearly price (20% off — billed annually) — not created for Enterprise (custom deals only)
+  if (!plan.isEnterprise) {
+    if (!plan.stripe?.yearlyPriceId) {
+      const yearlyAmount = Math.round(plan.price * 12 * 0.8 * 100);
+      const price = await stripe.prices.create({
+        product: productId,
+        unit_amount: yearlyAmount,
+        currency: 'gbp',
+        recurring: { interval: 'year' },
+        nickname: `${plan.name} Yearly`,
+        metadata: { slug: plan.slug, interval: 'yearly' },
+      });
+      ids.yearlyPriceId = price.id;
+      console.log(`  ✓ Stripe yearly price: ${price.id}`);
+    } else {
+      ids.yearlyPriceId = plan.stripe.yearlyPriceId;
+      console.log(`  ↷ Stripe yearly price exists: ${plan.stripe.yearlyPriceId}`);
+    }
+  }
+
+  // Enterprise metered overage prices
+  if (plan.isEnterprise && plan.overage) {
+    // Token overage — per 1K credits (metered, reported at period end)
+    if (!plan.stripe?.tokenOveragePriceId) {
+      const p = await stripe.prices.create({
+        product: productId,
+        currency: 'gbp',
+        unit_amount: Math.round(plan.overage.tokenRatePer1KCredits * 100), // pence per 1K credits
+        recurring: { interval: 'month', usage_type: 'metered', aggregate_usage: 'last_ever' },
+        nickname: 'Enterprise Token Overage (per 1K credits)',
+        metadata: { slug: plan.slug, type: 'token_overage' },
+      });
+      ids.tokenOveragePriceId = p.id;
+      console.log(`  ✓ Stripe token overage price: ${p.id}`);
+    } else {
+      ids.tokenOveragePriceId = plan.stripe.tokenOveragePriceId;
+    }
+
+    // Storage overage — per GB/mo
+    if (!plan.stripe?.storageOveragePriceId) {
+      const p = await stripe.prices.create({
+        product: productId,
+        currency: 'gbp',
+        unit_amount: Math.round(plan.overage.storageRatePerGB * 100),
+        recurring: { interval: 'month', usage_type: 'metered', aggregate_usage: 'last_ever' },
+        nickname: 'Enterprise Storage Overage (per GB/mo)',
+        metadata: { slug: plan.slug, type: 'storage_overage' },
+      });
+      ids.storageOveragePriceId = p.id;
+      console.log(`  ✓ Stripe storage overage price: ${p.id}`);
+    } else {
+      ids.storageOveragePriceId = plan.stripe.storageOveragePriceId;
+    }
+
+    // Bot overage — per extra bot/mo
+    if (!plan.stripe?.botOveragePriceId) {
+      const p = await stripe.prices.create({
+        product: productId,
+        currency: 'gbp',
+        unit_amount: Math.round(plan.overage.botRatePerBot * 100),
+        recurring: { interval: 'month', usage_type: 'metered', aggregate_usage: 'last_ever' },
+        nickname: 'Enterprise Extra Bot (per bot/mo)',
+        metadata: { slug: plan.slug, type: 'bot_overage' },
+      });
+      ids.botOveragePriceId = p.id;
+      console.log(`  ✓ Stripe bot overage price: ${p.id}`);
+    } else {
+      ids.botOveragePriceId = plan.stripe.botOveragePriceId;
+    }
   }
 
   return ids;

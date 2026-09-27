@@ -39,6 +39,7 @@ app.use('/api/overview', require('./routes/overview'));
 app.use('/api/sales-leads', require('./routes/salesLeads'));
 app.use('/api/coupons', require('./routes/coupons'));
 app.use('/api/offers', require('./routes/offers'));
+app.use('/api/enterprise', require('./routes/enterprise'));
 app.use('/api/broadcast', require('./routes/broadcast'));
 
 app.use(errorHandler);

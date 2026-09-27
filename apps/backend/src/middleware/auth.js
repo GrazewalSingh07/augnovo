@@ -9,7 +9,7 @@ const protect = async (req, res, next) => {
     const token = header.split(' ')[1];
     const decoded = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] });
     req.user = await User.findById(decoded.id).select('-password');
-    if (!req.user) return res.status(401).json({ message: 'User not found' });
+    if (!req.user || req.user.deletedAt) return res.status(401).json({ message: 'User not found' });
     // Tokens issued before the last password change are revoked
     if (req.user.passwordChangedAt && decoded.iat
         && decoded.iat * 1000 < new Date(req.user.passwordChangedAt).getTime()) {

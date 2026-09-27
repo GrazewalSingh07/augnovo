@@ -6,8 +6,25 @@
 #   ./deploy.sh internal         — build + push internal backend, restart on EC2
 #   ./deploy.sh dashboard        — build dashboard, push to S3/CloudFront
 #   ./deploy.sh all              — deploy everything
+#
+# ⚠  PRODUCTION ONLY — always test locally first with: make dev-backend
 
 set -e
+
+# ── Production gate ────────────────────────────────────────────────────────────
+# Require explicit confirmation before touching prod. Skip with SKIP_CONFIRM=1.
+if [[ "${SKIP_CONFIRM}" != "1" ]]; then
+  echo ""
+  echo "  ⚠️  PRODUCTION DEPLOYMENT"
+  echo "  Target: EC2 ${EC2_IP:-44.205.231.170} (live)"
+  echo ""
+  read -r -p "  Type 'deploy' to confirm: " confirm
+  if [[ "${confirm}" != "deploy" ]]; then
+    echo "  Aborted."
+    exit 0
+  fi
+  echo ""
+fi
 
 EC2_ID="i-09db3417686c9c6dc"
 EC2_AZ="us-east-1a"

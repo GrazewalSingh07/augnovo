@@ -40,9 +40,19 @@ const planSchema = new mongoose.Schema({
   overageCapGBP: { type: Number, default: null },
   tokenRate:   { type: Number, default: null }, // $/1M tokens for enterprise pay-per-use
   stripe: {
-    productId:      { type: String, default: null },
-    monthlyPriceId: { type: String, default: null },
-    yearlyPriceId:  { type: String, default: null },
+    productId:            { type: String, default: null },
+    monthlyPriceId:       { type: String, default: null },
+    yearlyPriceId:        { type: String, default: null },
+    // Enterprise metered overage prices (reported at period end, auto-invoiced by Stripe)
+    tokenOveragePriceId:   { type: String, default: null }, // per 1K credits above bundle
+    storageOveragePriceId: { type: String, default: null }, // per GB/mo above bundle
+    botOveragePriceId:     { type: String, default: null }, // per extra bot/mo above bundle
+  },
+  // Overage unit rates stored on the plan (GBP)
+  overage: {
+    tokenRatePer1KCredits: { type: Number, default: null }, // £ per 1K credits
+    storageRatePerGB:      { type: Number, default: null }, // £ per GB/mo
+    botRatePerBot:         { type: Number, default: null }, // £ per extra bot/mo
   },
   razorpay: {
     monthlyPlanId: { type: String, default: null },

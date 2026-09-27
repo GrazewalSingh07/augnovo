@@ -43,7 +43,7 @@ router.post('/invite', protect, requireFeature('clientPortal'), async (req, res)
   // If this email already belongs to an Augnovo dashboard user, link the two
   // — they sign in to portals with their existing Augnovo password instead of
   // creating a second one. Guarded update: never overwrite an existing link.
-  const existingUser = await User.findOne({ email: email.toLowerCase() }).select('_id').lean();
+  const existingUser = await User.findOne({ email: email.toLowerCase(), deletedAt: null }).select('_id').lean();
   if (existingUser && !client.linkedUser) {
     client = await ClientAccount.findOneAndUpdate(
       { _id: client._id, linkedUser: null },
@@ -297,8 +297,8 @@ router.post('/login', clientLoginLimiter, async (req, res) => {
   // their existing Augnovo password instead of maintaining a second one.
   let match = await client.matchPassword(password);
   if (!match && client.linkedUser) {
-    const linked = await User.findById(client.linkedUser).select('+password');
-    if (linked && await linked.matchPassword(password)) match = true;
+    const linked = await User.findById(client.linkedUser).select('+password deletedAt');
+    if (linked && !linked.deletedAt && await linked.matchPassword(password)) match = true;
   }
   if (!match && !client.password && !client.linkedUser) {
     return res.status(401).json({ message: 'Password not set — check your invite email to set up access first' });

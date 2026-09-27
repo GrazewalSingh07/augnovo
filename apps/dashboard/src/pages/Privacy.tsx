@@ -9,11 +9,11 @@ export default function Privacy() {
   return (
     <LegalPage
       title="Privacy Policy"
-      description="How Augnovo collects, uses, shares and protects personal data — for account holders, for the visitors who chat with bots built on Augnovo, and for content connected from Google Sheets and Google Docs."
-      updated="26 September 2026"
+      description="How Augnovo collects, uses, shares and protects personal data — for account holders, for the visitors who chat with bots built on Augnovo, and for content connected from Google Sheets."
+      updated="27 September 2026"
     >
       <p className="text-gray-600 leading-relaxed mb-8">
-        This policy explains what personal data Augnovo ("Augnovo", "we", "us") collects, why, who it is shared with, and what rights you have. It covers our website, the dashboard at app.augnovo.com, the chat widget and chat pages we host for our customers, and the client portal. We operate in the United Kingdom and India. This policy is written to the UK GDPR and Data Protection Act 2018 and, for people in India, to the Digital Personal Data Protection Act 2023 and the Information Technology (Reasonable Security Practices and Procedures and Sensitive Personal Data or Information) Rules 2011. Where those laws differ, you get whichever protection applies to you. Questions: <a href="mailto:support@augnovo.com" className="text-accent hover:underline">support@augnovo.com</a>.
+        This policy explains what personal data Augnovo ("Augnovo", "we", "us") collects, why, who it is shared with, and what rights you have. It covers our website, the dashboard at app.augnovo.com, the chat widget and chat pages we host for our customers, and the client portal. Augnovo is registered in the United Kingdom and this policy is written to the UK GDPR and the Data Protection Act 2018. If you are elsewhere, you keep whatever additional protections your local law gives you. Questions: <a href="mailto:support@augnovo.com" className="text-accent hover:underline">support@augnovo.com</a>.
       </p>
 
       <Section id="roles" title="1. Who is responsible for your data">
@@ -28,9 +28,9 @@ export default function Privacy() {
         <p><b>From customers</b></p>
         <UL>
           <li><b>Account</b>: name, email address, optional phone number, organisation name and website, a hashed password, and whether your email and phone are verified.</li>
-          <li><b>Content you give the bot</b>: files you upload (PDF, DOCX, TXT, Markdown), text you paste, pages we crawl from websites you point us at, and the contents of Google Sheets and Google Docs you connect (see section 4).</li>
+          <li><b>Content you give the bot</b>: files you upload (PDF, DOCX, TXT, Markdown), text you paste, pages we crawl from websites you point us at, and the contents of Google Sheets you connect (see section 4).</li>
           <li><b>Configuration</b>: bot names, instructions, branding, lead-form fields, custom domains, team members you invite, and portal links you create.</li>
-          <li><b>Billing</b>: plan, subscription status, invoices, GST or VAT details you give us, and payment history. Card, UPI and bank details are collected by our payment providers (Stripe internationally, Razorpay in India) and never reach our servers.</li>
+          <li><b>Billing</b>: plan, subscription status, invoices and payment history. Payment details are collected by our payment providers and never reach our servers.</li>
           <li><b>Usage</b>: token counts, credits consumed, feature usage, and technical logs (timestamps, request paths, IP address, browser type) needed to run and secure the service.</li>
         </UL>
         <p><b>From end users, on behalf of customers</b></p>
@@ -62,25 +62,17 @@ export default function Privacy() {
       </Section>
 
       <Section id="sharing" title="5. Who we share data with">
-        <p>We share personal data only with providers who process it for us under contract, and only as needed:</p>
-        <UL>
-          <li><b>Amazon Web Services</b> (US East): hosting, file storage and content delivery.</li>
-          <li><b>MongoDB Atlas</b>: primary database.</li>
-          <li><b>OpenRouter</b> and the model providers it routes to (<b>Google</b>): AI processing, as described in section 4.</li>
-          <li><b>Google</b>: Sheets and Docs APIs for connectors, and Google Workspace for our transactional email.</li>
-          <li><b>Stripe</b> and <b>Razorpay</b>: payments and invoicing.</li>
-          <li><b>Amazon CloudFront</b>: serving customer portals on custom domains and issuing their TLS certificates.</li>
-        </UL>
+        <p>We share personal data only with service providers who process it for us under contract, and only as needed to run the Service: hosting and storage, our database, AI processing (section 4), transactional email, payments and invoicing, and serving customer portals on custom domains. Each provider is bound to use the data only on our instructions and to protect it.</p>
         <p>We may also disclose data when the law requires it, to protect our rights or safety, or as part of a merger or acquisition (with notice). A current list of sub-processors is available on request and customers are told 30 days before we add one.</p>
       </Section>
 
       <Section id="transfers" title="6. Where data is stored and international transfers">
-        <p>Our servers and database are in the United States (AWS and MongoDB Atlas, US East). Our team operates from the United Kingdom and India. Where UK personal data leaves the UK we rely on the UK Extension to the EU-US Data Privacy Framework for providers certified under it (Amazon Web Services, Google, MongoDB), and otherwise on the UK International Data Transfer Addendum to the EU Standard Contractual Clauses, together with the safeguards in this policy. EEA data is covered by the EU-US Data Privacy Framework or the Standard Contractual Clauses on the same basis. Personal data of people in India is likewise stored in the United States; the DPDP Act permits this transfer, and we will honour any restriction the Indian government notifies.</p>
+        <p>Our service providers may store and process personal data outside the United Kingdom. Where personal data leaves the UK we use lawful transfer mechanisms recognised under the UK GDPR, such as the UK Extension to the EU-US Data Privacy Framework for certified providers or the UK International Data Transfer Addendum to the EU Standard Contractual Clauses, together with the safeguards described in this policy. Details of the mechanism used for a particular provider are available on request.</p>
       </Section>
 
       <Section id="retention" title="7. How long we keep it">
         <UL>
-          <li><b>Account data</b>: for as long as your account exists, then deleted within 30 days of a deletion request or account closure, except records we must keep for tax and accounting (invoices, typically 7 years).</li>
+          <li><b>Account data</b>: for as long as your account exists, then deleted within 30 days of a deletion request or account closure. After deletion we keep your billing and subscription records for accounting and revenue reporting (typically 7 years) and a record of your email address so we can confirm the account was deleted and prevent it being reused to open a new account.</li>
           <li><b>Customer content and indexes</b>: until you delete the file, page or connector, or close your account.</li>
           <li><b>Conversations, sessions and leads</b>: until the customer deletes them, deletes the bot, or closes the account. Customers can delete an individual end user's data at any time (section 9).</li>
           <li><b>One-time codes and magic links</b>: minutes to hours; deleted automatically on expiry.</li>
@@ -95,9 +87,8 @@ export default function Privacy() {
 
       <Section id="rights" title="9. Your rights">
         <p>Under the UK GDPR you have the right to access, correct, export, restrict or delete your personal data, to object to certain processing, and to withdraw consent where processing relies on it. If you are outside the UK, the equivalent rights under your local law (for example the EU GDPR) apply. You can complain to the Information Commissioner's Office at <a href="https://ico.org.uk" target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">ico.org.uk</a>, though we would appreciate the chance to resolve any concern first.</p>
-        <p><b>If you are in India</b>, you have the rights the DPDP Act gives you as a Data Principal: to access a summary of your personal data and how it is processed, to correct or erase it, to withdraw consent, to nominate someone to exercise your rights if you are unable to, and to grievance redressal. Our Grievance Officer under the DPDP Act and the IT Rules 2011 can be reached at <a href="mailto:support@augnovo.com" className="text-accent hover:underline">support@augnovo.com</a> (subject line "Grievance"); we acknowledge within 48 hours and resolve within one month. If you are not satisfied you may complain to the Data Protection Board of India.</p>
         <UL>
-          <li><b>Customers</b>: most account data can be edited in Settings. For export or deletion of your account, email <a href="mailto:support@augnovo.com" className="text-accent hover:underline">support@augnovo.com</a>. We respond within one month, as the UK GDPR requires.</li>
+          <li><b>Customers</b>: most account data can be edited in Settings, and you can delete your account from Settings. For a copy of your data, email <a href="mailto:support@augnovo.com" className="text-accent hover:underline">support@augnovo.com</a>. We acknowledge requests within 72 hours and respond within one month, as the UK GDPR requires.</li>
           <li><b>End users</b>: contact the operator of the website or portal you used; they control your data. Customers have tools in each bot's Privacy tab to look up, export and delete an end user's conversations and leads by email or session, and we will assist them with any request. If you cannot reach the operator, email us and we will forward your request.</li>
         </UL>
       </Section>
@@ -111,11 +102,11 @@ export default function Privacy() {
       </Section>
 
       <Section id="changes" title="12. Changes to this policy">
-        <p>We will post any changes here and update the date above. For material changes we will email customers at least 14 days before they take effect.</p>
+        <p>We will post any changes here and update the date above. For material changes we will email customers at least 7 days before they take effect.</p>
       </Section>
 
       <Section id="contact" title="13. Contact">
-        <p>Augnovo, United Kingdom and India. Privacy questions, requests, complaints and DPDP grievances: <a href="mailto:support@augnovo.com" className="text-accent hover:underline">support@augnovo.com</a>. Under UK law we are not required to appoint a Data Protection Officer; under Indian law our founding team acts as Grievance Officer. Both can be reached at the same address.</p>
+        <p>Augnovo is registered in the United Kingdom. Privacy questions, requests and complaints: <a href="mailto:support@augnovo.com" className="text-accent hover:underline">support@augnovo.com</a>. We acknowledge within 72 hours. Under UK law we are not required to appoint a Data Protection Officer; our founding team handles privacy matters at the same address.</p>
       </Section>
     </LegalPage>
   );

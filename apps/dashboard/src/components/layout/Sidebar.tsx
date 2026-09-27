@@ -112,7 +112,7 @@ export default function Sidebar() {
       )}
 
       <aside
-        className={`fixed md:static top-0 left-0 z-40 h-full md:h-screen max-h-screen w-[240px] md:w-[216px] flex-shrink-0 flex flex-col p-2.5 gap-1.5 bg-surface border-r border-border md:border-0 transition-transform duration-200 ${
+        className={`fixed md:static top-0 left-0 z-40 h-full md:h-screen max-h-screen w-[240px] md:w-[200px] xl:w-[216px] flex-shrink-0 flex flex-col p-2.5 gap-1.5 bg-surface border-r border-border md:border-0 transition-transform duration-200 ${
           isOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
         }`}
       >

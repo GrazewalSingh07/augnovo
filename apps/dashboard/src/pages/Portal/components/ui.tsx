@@ -257,3 +257,6 @@ export const fmtDate = (d: string | Date) =>
 
 export const fmtDateTime = (d: string | Date) =>
   new Date(d).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+export const fmtTime = (d: string | Date) =>
+  new Date(d).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });

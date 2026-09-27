@@ -19,7 +19,7 @@ export default function Dashboard() {
         onNewProject={() => setShowCreateProject(true)}
       />
 
-      <div className="mt-6 md:mt-10">
+      <div className="mt-6 xl:mt-10">
         <StatsGrid stats={stats} isLoading={isLoading} />
       </div>
 

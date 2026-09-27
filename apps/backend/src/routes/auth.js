@@ -3,7 +3,8 @@ const rateLimit = require('express-rate-limit');
 const { protect } = require('../middleware/auth');
 const authController = require('../controllers/authController');
 const otpService = require('../services/otpService');
-const { User, Bot, Project, Message, Session, Lead, Document, Subscription, TokenUsage, TeamMember, TeamInvite } = require('@augnovo/db');
+const { User } = require('@augnovo/db');
+const { deleteAccount, DELETED_EMAIL_MESSAGE } = require('../services/accountDeletionService');
 const { wrapController } = require('../utils/controllerWrapper');
 
 const router = express.Router();
@@ -79,9 +80,8 @@ const accountProbeLimiter = rateLimit({
 router.post('/check-email', accountProbeLimiter, wrapController('auth', async (req, res) => {
   const { email } = req.body;
   if (!email) return res.status(400).json({ message: 'Email is required' });
-  const { User } = require('@augnovo/db');
-  const exists = await User.exists({ email: email.trim().toLowerCase() });
-  if (exists) return res.status(409).json({ message: 'An account with this email already exists.' });
+  const existing = await User.findOne({ email: email.trim().toLowerCase() }).select('deletedAt').lean();
+  if (existing) return res.status(409).json({ message: existing.deletedAt ? DELETED_EMAIL_MESSAGE : 'An account with this email already exists.' });
   res.json({ available: true });
 }));
 
@@ -106,28 +106,10 @@ router.post('/profile-setup', protect, wrapController('auth', async (req, res) =
   res.json({ profileSetupCompleted: true, accountType: user.accountType, orgName: user.orgName });
 }));
 
-// DELETE /auth/account — permanently wipes the user and all their data
+// DELETE /auth/account — deletes everything the user built and soft-deletes
+// the user (email + billing records retained; see accountDeletionService).
 router.delete('/account', protect, wrapController('auth', async (req, res) => {
-  const userId = req.user._id;
-
-  // Collect all bots owned by this user
-  const botIds = await Bot.distinct('_id', { owner: userId });
-
-  // Cascade delete all user data in parallel
-  await Promise.all([
-    Message.deleteMany({ bot: { $in: botIds } }),
-    Session.deleteMany({ bot: { $in: botIds } }),
-    Lead.deleteMany({ bot: { $in: botIds } }),
-    Document.deleteMany({ bot: { $in: botIds } }),
-    TeamMember.deleteMany({ user: userId }),
-    TeamInvite.deleteMany({ invitedBy: userId }),
-    TokenUsage.deleteMany({ user: userId }),
-    Subscription.deleteMany({ user: userId }),
-    Bot.deleteMany({ owner: userId }),
-    Project.deleteMany({ owner: userId }),
-  ]);
-
-  await User.deleteOne({ _id: userId });
+  await deleteAccount(req.user._id);
   res.json({ message: 'Account deleted' });
 }));
 
@@ -139,8 +121,8 @@ router.post('/send-otp', otpLimiter, wrapController('auth', async (req, res) => 
   // For registration, block OTP if email is already taken — no point sending a code
   // that will fail at the register step anyway.
   if (purpose === 'register' && type === 'email') {
-    const existing = await User.findOne({ email: target.toLowerCase() }).lean();
-    if (existing) return res.status(409).json({ message: 'An account with this email already exists. Log in instead.' });
+    const existing = await User.findOne({ email: target.toLowerCase() }).select('deletedAt').lean();
+    if (existing) return res.status(409).json({ message: existing.deletedAt ? DELETED_EMAIL_MESSAGE : 'An account with this email already exists. Log in instead.' });
   }
 
   const result = await otpService.sendOtp(target, type, purpose);
@@ -161,7 +143,7 @@ router.post('/forgot-password', otpLimiter, wrapController('auth', async (req, r
   const { email } = req.body;
   if (!email || typeof email !== 'string') return res.status(400).json({ message: 'Email is required' });
   // Neutral response either way — no account-existence oracle
-  const user = await User.findOne({ email: email.toLowerCase() });
+  const user = await User.findOne({ email: email.toLowerCase(), deletedAt: null });
   if (user) {
     await otpService.sendOtp(email.toLowerCase(), 'email', 'reset-password');
   }
@@ -174,7 +156,7 @@ router.post('/reset-password', otpConsumeLimiter, wrapController('auth', async (
   if (!email || !code || !newPassword) return res.status(400).json({ message: 'email, code, and newPassword are required' });
   if (String(newPassword).length < 8) return res.status(400).json({ message: 'Password must be at least 8 characters' });
   await otpService.verifyOtp(email.toLowerCase(), code, 'reset-password');
-  const user = await User.findOne({ email: email.toLowerCase() });
+  const user = await User.findOne({ email: email.toLowerCase(), deletedAt: null });
   if (!user) return res.status(404).json({ message: 'User not found' });
   user.password = newPassword;
   await user.save();

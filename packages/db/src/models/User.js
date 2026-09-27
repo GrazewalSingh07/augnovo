@@ -28,6 +28,10 @@ const userSchema = new mongoose.Schema({
   // Tokens issued before this moment are rejected — set on every password
   // change/reset so a stolen 30-90 day JWT dies with the old password.
   passwordChangedAt: { type: Date, default: null },
+  // Set when the account is deleted from Settings. The row is kept (email
+  // included) so the address can never register again and deletion can be
+  // proven; all personal fields are scrubbed by accountDeletionService.
+  deletedAt: { type: Date, default: null, index: true },
   // 90% / 100% account-credit alerts already sent this window (see creditAlerts.js)
   creditAlerts: {
     window:  { type: String, default: '' },

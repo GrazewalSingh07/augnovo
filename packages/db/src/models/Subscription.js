@@ -23,6 +23,31 @@ const subscriptionSchema = new mongoose.Schema({
   couponUsed: { type: mongoose.Schema.Types.ObjectId, ref: 'Coupon', default: null },
   offerUsed:  { type: mongoose.Schema.Types.ObjectId, ref: 'Offer',  default: null },
 
+  // ── Enterprise ────────────────────────────────────────────────────────────
+  enterprise: {
+    // Stripe subscription item IDs for each metered component
+    platformItemId:     { type: String, default: null },
+    tokenItemId:        { type: String, default: null },
+    storageItemId:      { type: String, default: null },
+    botItemId:          { type: String, default: null },
+
+    // Custom limits that override plan defaults (null = use plan limit)
+    customBotLimit:      { type: Number, default: null },
+    customCreditLimit:   { type: Number, default: null },
+    customStorageMBLimit:{ type: Number, default: null },
+    customTeamLimit:     { type: Number, default: null },
+
+    // Custom overage rates in GBP (null = use plan rates)
+    tokenRatePer1KCredits: { type: Number, default: null },
+    storageRatePerGB:      { type: Number, default: null },
+    botRatePerBot:         { type: Number, default: null },
+
+    // Billing notes visible on internal dashboard
+    notes:       { type: String, default: '' },
+    assignedBy:  { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    assignedAt:  { type: Date, default: null },
+  },
+
   interval:            { type: String, enum: ['monthly', 'yearly'], default: 'monthly' },
   currentPeriodStart:  { type: Date, default: Date.now },
   currentPeriodEnd:    { type: Date, default: null },

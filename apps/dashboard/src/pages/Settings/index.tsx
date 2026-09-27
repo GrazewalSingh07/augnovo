@@ -18,6 +18,7 @@ export default function Settings() {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState('');
   const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
   const resumeSub = useResumeSubscription();
 
   const { profile, profileSaving, updateProfile, handleSaveProfile } = useProfileEdit(user);
@@ -32,11 +33,14 @@ export default function Settings() {
 
   const handleDeleteAccount = async () => {
     setDeleting(true);
+    setDeleteError('');
     try {
       await api.delete('/auth/account');
       logout();
       navigate('/login', { replace: true });
-    } catch {
+    } catch (err: any) {
+      // Surface the real reason instead of silently re-enabling the button.
+      setDeleteError(err?.response?.data?.message || err?.message || 'Could not delete your account. Please try again or email support@augnovo.com.');
       setDeleting(false);
     }
   };
@@ -145,7 +149,7 @@ export default function Settings() {
         <h2 className="text-red-400 text-lg font-bold mb-2">Danger Zone</h2>
         <p className="text-muted text-sm mb-4">Permanently delete your account and all associated data. This action cannot be undone.</p>
         <button
-          onClick={() => { setShowDeleteModal(true); setDeleteConfirm(''); }}
+          onClick={() => { setShowDeleteModal(true); setDeleteConfirm(''); setDeleteError(''); }}
           className="bg-red-500/10 text-red-400 hover:bg-red-500/20 px-4 py-2.5 rounded-xl text-sm font-medium transition-colors"
         >
           Delete Account
@@ -162,8 +166,9 @@ export default function Settings() {
             </div>
             <div className="bg-red-500/10 border border-red-500/20 rounded-xl px-4 py-3 mb-5 flex items-start gap-3">
               <AlertTriangle size={16} className="text-red-400 shrink-0 mt-0.5" />
-              <p className="text-red-400 text-sm">This permanently deletes your account, all bots, projects, conversations, and data. This cannot be undone.</p>
+              <p className="text-red-400 text-sm">This permanently deletes your account, all bots, projects, conversations, and data. This cannot be undone, and this email address cannot be used to open a new account afterwards.</p>
             </div>
+            <p className="text-muted text-xs mb-4">We keep your billing and subscription records for accounting, and a record of your email so we can confirm the account was deleted.</p>
             <p className="text-muted text-sm mb-2">Type <span className="text-white font-mono">DELETE</span> to confirm:</p>
             <input
               type="text"
@@ -172,6 +177,9 @@ export default function Settings() {
               placeholder="DELETE"
               className="w-full bg-surface border border-border rounded-xl px-4 py-2.5 text-white text-sm outline-none focus:border-red-500/50 mb-4"
             />
+            {deleteError && (
+              <p className="text-red-400 text-xs bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2 mb-4">{deleteError}</p>
+            )}
             <div className="flex justify-end gap-3">
               <Button variant="outline" onClick={() => setShowDeleteModal(false)}>Cancel</Button>
               <button

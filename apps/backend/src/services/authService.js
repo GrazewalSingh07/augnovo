@@ -2,6 +2,7 @@ const jwt = require('jsonwebtoken');
 const { User, Plan, Subscription } = require('@augnovo/db');
 const { JWT_SECRET } = require('../config');
 const otpService = require('./otpService');
+const { DELETED_EMAIL_MESSAGE } = require('./accountDeletionService');
 const { sendBrandedEmail, escapeHtml } = require('../utils/email');
 
 const ADMIN_EMAIL = 'augnovo.com@gmail.com';
@@ -38,9 +39,11 @@ const register = async ({ name, email, phone, password, otp }) => {
     err.status = 400;
     throw err;
   }
-  if (await User.findOne({ email: normalizedEmail })) {
-    const err = new Error('Email already registered');
-    err.status = 400;
+  const existing = await User.findOne({ email: normalizedEmail }).select('deletedAt').lean();
+  if (existing) {
+    // A deleted account keeps its email on purpose — the address is retired for good.
+    const err = new Error(existing.deletedAt ? DELETED_EMAIL_MESSAGE : 'Email already registered');
+    err.status = existing.deletedAt ? 409 : 400;
     throw err;
   }
 
@@ -49,7 +52,7 @@ const register = async ({ name, email, phone, password, otp }) => {
   const domain = normalizedEmail.split('@')[1];
   if (domain && !PUBLIC_EMAIL_DOMAINS.has(domain)) {
     const escapedDomain = domain.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); // full regex escape — the domain is attacker-typed
-    const domainTaken = await User.exists({ email: { $regex: `@${escapedDomain}$`, $options: 'i' } });
+    const domainTaken = await User.exists({ email: { $regex: `@${escapedDomain}$`, $options: 'i' }, deletedAt: null });
     if (domainTaken) {
       const err = new Error(
         `An account already exists for ${domain}. Ask your team admin to invite you to the existing account instead of creating a new one.`
@@ -97,6 +100,11 @@ const register = async ({ name, email, phone, password, otp }) => {
 
 const login = async ({ email, password, rememberMe }) => {
   const user = await User.findOne({ email: (email || '').toLowerCase() });
+  if (user?.deletedAt) {
+    const err = new Error('This account has been deleted and can no longer be used.');
+    err.status = 401;
+    throw err;
+  }
   if (!user || !(await user.matchPassword(password))) {
     const err = new Error('Invalid credentials');
     err.status = 401;

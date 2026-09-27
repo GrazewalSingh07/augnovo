@@ -9,10 +9,10 @@ export default function Terms() {
     <LegalPage
       title="Terms of Service"
       description="The terms that govern use of Augnovo: accounts, acceptable use, AI-generated answers, connected Google Sheets and Docs, plans and credits, liability and termination."
-      updated="26 September 2026"
+      updated="27 September 2026"
     >
       <p className="text-gray-600 leading-relaxed mb-8">
-        These Terms of Service ("Terms") are a contract between you and Augnovo, a business established in the United Kingdom and operating in India ("Augnovo", "we", "us"). They govern your use of the Augnovo platform: the dashboard, the chat widget and hosted chat pages, client portals, connectors and APIs (together, the "Service"). By creating an account or using the Service you agree to these Terms and to our <Link to="/privacy" className="text-accent hover:underline">Privacy Policy</Link>. If you are using the Service for an organisation, you confirm you are authorised to bind it.
+        These Terms of Service ("Terms") are a contract between you and Augnovo, a business registered in the United Kingdom ("Augnovo", "we", "us"). The Service can be used from anywhere in the world. They govern your use of the Augnovo platform: the dashboard, the chat widget and hosted chat pages, client portals, connectors and APIs (together, the "Service"). By creating an account or using the Service you agree to these Terms and to our <Link to="/privacy" className="text-accent hover:underline">Privacy Policy</Link>. If you are using the Service for an organisation, you confirm you are authorised to bind it.
       </p>
 
       <Section id="definitions" title="1. Definitions">
@@ -69,10 +69,10 @@ export default function Terms() {
 
       <Section id="billing" title="7. Plans, credits and payment">
         <UL>
-          <li><b>Plans</b> renew automatically each month or year until cancelled. Prices are shown at checkout in pounds sterling or, for customers in India, Indian rupees, and exclude VAT or GST, which we add where required. Payments are processed by Stripe (international) or Razorpay (India) under their terms.</li>
+          <li><b>Plans</b> renew automatically each month or year until cancelled. The price you pay is the one shown at checkout. Payments are processed by our payment providers under their terms.</li>
           <li><b>Credits</b> included in a plan reset at each billing period and do not roll over. Usage beyond your plan may be blocked, or on plans that allow overage, billed at the overage rate shown for your plan. Enterprise plans are invoiced per their order form and may pause bots when an unbilled overage cap is reached.</li>
           <li><b>Free plan</b> features and limits may change or be withdrawn at any time.</li>
-          <li><b>Cancelling</b> takes effect at the end of the current period; you keep access until then. <b>Fees are non-refundable</b> except where the law requires otherwise or we have failed to provide the Service and cannot fix it within a reasonable time. If you are a consumer in the UK, you agree that the Service starts immediately on purchase and acknowledge that you lose the 14-day cancellation right under the Consumer Contracts Regulations 2013 once it has started. Consumers in India keep their rights under the Consumer Protection Act 2019.</li>
+          <li><b>Cancelling</b> takes effect at the end of the current period; you keep access until then. <b>Fees are non-refundable</b> except where the law requires otherwise or we have failed to provide the Service and cannot fix it within a reasonable time. If you are a consumer, you agree that the Service starts immediately on purchase and acknowledge that any statutory cooling-off right ends once it has started, to the extent the law allows. Nothing in this section removes rights that consumer law gives you and that cannot be excluded.</li>
           <li><b>Price changes</b> apply from your next renewal after at least 30 days' notice by email.</li>
           <li><b>Late or failed payment</b> may lead to suspension after notice. You are responsible for chargeback fees caused by disputes we win.</li>
           <li>Coupons and offers are one per account, non-transferable, and may be withdrawn.</li>
@@ -100,19 +100,19 @@ export default function Terms() {
       </Section>
 
       <Section id="termination" title="13. Suspension and termination">
-        <p>You can close your account at any time from Settings or by emailing support. We may suspend or terminate access immediately for material breach, unlawful use, non-payment, or a security risk, and otherwise on 30 days' notice. Sections 3, 5, 8 to 12 and 15 survive termination.</p>
+        <p>You can close your account at any time from Settings or by emailing support. Deleting your account is permanent: your bots, content, conversations and leads are removed as described in the Privacy Policy, and <b>the email address on a deleted account cannot be used to create a new account</b>. We keep your billing and subscription records for accounting and revenue reporting, and a record of the email address so we can confirm the account was deleted. We may suspend or terminate access immediately for material breach, unlawful use, non-payment, or a security risk, and otherwise on 30 days' notice. Sections 3, 5, 8 to 12 and 15 survive termination.</p>
       </Section>
 
       <Section id="changes" title="14. Changes to the Service or these Terms">
-        <p>We may change or discontinue features. We may update these Terms; material changes will be emailed at least 14 days before they take effect, and continuing to use the Service after that is acceptance. If you do not agree, cancel before the changes apply.</p>
+        <p>We may change or discontinue features. We may update these Terms; material changes will be emailed at least 7 days before they take effect, and continuing to use the Service after that is acceptance. If you do not agree, cancel before the changes apply.</p>
       </Section>
 
       <Section id="law" title="15. Governing law and disputes">
-        <p>These Terms are governed by the laws of England and Wales, and the courts of England and Wales have exclusive jurisdiction, except that if you are a consumer you keep any mandatory protections of the country you live in and may bring a claim there: in the UK under the Consumer Rights Act 2015, in India under the Consumer Protection Act 2019 before the consumer commission for your district. Before going to court, both sides will try in good faith to resolve a dispute through discussion for 30 days. Complaints from users in India can also be raised with our Grievance Officer at <a href="mailto:support@augnovo.com" className="text-accent hover:underline">support@augnovo.com</a>, who will acknowledge within 48 hours and respond within one month.</p>
+        <p>These Terms are governed by the laws of England and Wales, and the courts of England and Wales have exclusive jurisdiction, except that if you are a consumer you keep any mandatory protections of the law where you live and may bring a claim there. Before going to court, both sides will try in good faith to resolve a dispute through discussion for 30 days. Complaints can be raised with us at <a href="mailto:support@augnovo.com" className="text-accent hover:underline">support@augnovo.com</a>; we will acknowledge within 72 hours and respond within one month.</p>
       </Section>
 
       <Section id="general" title="16. General">
-        <p>These Terms plus any order form and the Privacy Policy are the whole agreement. If a clause is unenforceable the rest stands. Neither side is liable for failures caused by events beyond its reasonable control. You may not assign these Terms without our consent; we may assign them as part of a business transfer. Notices to us: <a href="mailto:support@augnovo.com" className="text-accent hover:underline">support@augnovo.com</a>; notices to you: your account email. Augnovo, United Kingdom and India.</p>
+        <p>These Terms plus any order form and the Privacy Policy are the whole agreement. If a clause is unenforceable the rest stands. Neither side is liable for failures caused by events beyond its reasonable control. You may not assign these Terms without our consent; we may assign them as part of a business transfer. Notices to us: <a href="mailto:support@augnovo.com" className="text-accent hover:underline">support@augnovo.com</a>; notices to you: your account email.</p>
       </Section>
     </LegalPage>
   );

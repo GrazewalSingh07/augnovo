@@ -15,6 +15,7 @@ import SalesLeads from '@/pages/SalesLeads';
 import Coupons from '@/pages/Coupons';
 import Offers from '@/pages/Offers';
 import BotDetail from '@/pages/BotDetail';
+import Enterprise from '@/pages/Enterprise';
 import Broadcast from '@/pages/Broadcast';
 import './index.css';
 
@@ -42,6 +43,7 @@ function App() {
             <Route path="sales-leads" element={<SalesLeads />} />
             <Route path="coupons" element={<Coupons />} />
             <Route path="offers" element={<Offers />} />
+            <Route path="enterprise" element={<Enterprise />} />
             <Route path="broadcast" element={<Broadcast />} />
           </Route>
         </Routes>

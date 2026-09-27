@@ -9,15 +9,16 @@ import {
 import { useClientAuthStore } from './store';
 import {
   fetchPortalMeta, fetchPortalAnalytics, fetchPortalUsage,
-  fetchPortalBotSessions, fetchPortalBotMessages, fetchPortalBotLeads, fetchPortalBotDocuments,
+  fetchPortalBotLeads, fetchPortalBotDocuments,
   fetchPortalBotAppUsers,
 } from './api';
 import PortalIssues from './components/PortalIssues';
+import ConversationsPanel from './components/ConversationsPanel';
 import {
-  GRADIENT, GRADIENT_BR, GRADIENT_SHADOW, SURFACE, SURFACE_HOVER, LABEL,
+  GRADIENT, GRADIENT_SHADOW, SURFACE, SURFACE_HOVER, LABEL,
   Card, Hairline, GradientIcon, Monogram, PageHeader, SectionTitle, KpiTile, StatusPill, Pill,
-  SegmentedTabs, TableShell, TH, TD, EmptyRow, EmptyState, PortalModal,
-  BTN_PRIMARY, BTN_SECONDARY, fmtDate, fmtDateTime,
+  SegmentedTabs, TableShell, TH, TD, EmptyRow, EmptyState,
+  BTN_PRIMARY, BTN_SECONDARY, fmtDate,
 } from './components/ui';
 import { usePortalToken } from './host';
 
@@ -114,56 +115,6 @@ function CreditsCard({ usage, contact, contactHref }: { usage?: any; contact: { 
   );
 }
 
-// ── Transcript modal ─────────────────────────────────────────────────────────
-
-function TranscriptModal({ token, botId, botName, session, onClose }: {
-  token: string; botId: string; botName: string; session: any; onClose: () => void;
-}) {
-  const { data: messagesData, isLoading } = useQuery({
-    queryKey: ['portal-transcript', token, botId, session.sessionId],
-    queryFn: () => fetchPortalBotMessages(token, botId, session.sessionId),
-  });
-  const messages: any[] = Array.isArray(messagesData) ? messagesData : [];
-
-  return (
-    <PortalModal
-      open
-      onClose={onClose}
-      size="lg"
-      title={session.summary || 'Conversation'}
-      subtitle={`${fmtDateTime(session.createdAt)} · ${session.messageCount} messages${session.outcome ? ` · ${String(session.outcome).replace('_', ' ')}` : ''}`}
-    >
-      {isLoading ? (
-        <div className="flex items-center justify-center py-12 text-silver text-sm gap-2">
-          <Loader2 size={16} className="animate-spin text-accent" /> Loading transcript…
-        </div>
-      ) : messages.length === 0 ? (
-        <p className="text-silver text-sm text-center py-10">No messages recorded for this conversation.</p>
-      ) : (
-        <div className="space-y-3">
-          {messages.map((m: any) => {
-            const isUser = m.role === 'user';
-            return (
-              <div key={m._id} className={`flex items-end gap-2 ${isUser ? 'justify-end' : 'justify-start'}`}>
-                {!isUser && (
-                  <div className={`w-6 h-6 rounded-md ${GRADIENT_BR} flex items-center justify-center shrink-0 mb-0.5`} title={botName}>
-                    <BotIcon size={12} className="text-white" />
-                  </div>
-                )}
-                <div className={`max-w-[80%] rounded-2xl px-4 py-2.5 text-sm whitespace-pre-wrap leading-relaxed ${
-                  isUser ? `${GRADIENT} text-white rounded-br-md` : 'bg-white/[0.04] border border-white/[0.08] text-gray-200 rounded-bl-md'
-                }`}>
-                  {m.content}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-    </PortalModal>
-  );
-}
-
 // ── Bot detail (conversations / leads / knowledge / app users) ───────────────
 
 type BotTab = 'conversations' | 'leads' | 'knowledge' | 'app-users';
@@ -182,17 +133,11 @@ function BotDetail({ token, bot, onBack, botUsage, usage }: {
   ];
 
   const [tab, setTab] = useState<BotTab>('conversations');
-  const [openSession, setOpenSession] = useState<any>(null);
   const settings = bot.settings || {};
 
   // Switching bots from the sidebar keeps this component mounted — reset the tab.
-  useEffect(() => { setTab('conversations'); setOpenSession(null); }, [bot._id]);
+  useEffect(() => { setTab('conversations'); }, [bot._id]);
 
-  const { data: sessionsData, isLoading: sessionsLoading } = useQuery({
-    queryKey: ['portal-bot-sessions', token, bot._id],
-    queryFn: () => fetchPortalBotSessions(token, bot._id),
-    enabled: tab === 'conversations',
-  });
   const { data: leadsData, isLoading: leadsLoading } = useQuery({
     queryKey: ['portal-bot-leads', token, bot._id],
     queryFn: () => fetchPortalBotLeads(token, bot._id),
@@ -211,7 +156,7 @@ function BotDetail({ token, bot, onBack, botUsage, usage }: {
   // Every list endpoint returns a plain array; guard so an object body
   // (error payload, proxy page) can't make .length/.map throw mid-render.
   const asList = (v: unknown): any[] => (Array.isArray(v) ? v : []);
-  const sessions = asList(sessionsData), leads = asList(leadsData), documents = asList(documentsData), appUsers = asList(appUsersData);
+  const leads = asList(leadsData), documents = asList(documentsData), appUsers = asList(appUsersData);
 
   const loadingRow = (cols: number) => (
     <tr>
@@ -309,37 +254,7 @@ function BotDetail({ token, bot, onBack, botUsage, usage }: {
         <SegmentedTabs tabs={BOT_TABS} active={tab} onChange={setTab} />
       </div>
 
-      {tab === 'conversations' && (
-        <TableShell minWidth={560}>
-          <thead className="bg-white/[0.02] border-b border-white/[0.06]">
-            <tr>
-              <th className={TH}>Summary</th>
-              <th className={TH}>Messages</th>
-              <th className={TH}>Outcome</th>
-              <th className={TH}>Date</th>
-              <th className={`${TH} w-10`} aria-label="Open" />
-            </tr>
-          </thead>
-          <tbody>
-            {sessionsLoading ? loadingRow(5)
-              : sessions.length === 0
-                ? <EmptyRow cols={5} icon={MessageSquare} title="No conversations yet" hint="Conversations appear here as soon as visitors start chatting." />
-                : sessions.map((s: any) => (
-              <tr
-                key={s._id}
-                onClick={() => setOpenSession(s)}
-                className="group last:[&>td]:border-b-0 cursor-pointer hover:bg-white/[0.03] transition-colors"
-              >
-                <td className={`${TD} text-white font-medium max-w-[320px] truncate`}>{s.summary || 'Conversation'}</td>
-                <td className={`${TD} text-silver tabular-nums`}>{fmtNum(s.messageCount)}</td>
-                <td className={`${TD} text-silver capitalize`}>{s.outcome?.replace('_', ' ') || '—'}</td>
-                <td className={`${TD} text-steel whitespace-nowrap tabular-nums`}>{fmtDate(s.createdAt)}</td>
-                <td className={`${TD} text-steel`}><ChevronRight size={14} className="group-hover:text-white group-hover:translate-x-0.5 transition-all" /></td>
-              </tr>
-            ))}
-          </tbody>
-        </TableShell>
-      )}
+      {tab === 'conversations' && <ConversationsPanel token={token} bot={bot} />}
 
       {tab === 'leads' && (
         <TableShell minWidth={480}>
@@ -437,9 +352,6 @@ function BotDetail({ token, bot, onBack, botUsage, usage }: {
         </TableShell>
       )}
 
-      {openSession && (
-        <TranscriptModal token={token} botId={bot._id} botName={bot.name} session={openSession} onClose={() => setOpenSession(null)} />
-      )}
     </div>
   );
 }
@@ -692,7 +604,7 @@ export default function PortalDashboard() {
         </header>
 
         <main className="flex-1 overflow-y-auto bg-main-bg">
-          <div className="px-4 md:px-8 py-6 md:py-8 max-w-6xl mx-auto w-full">
+          <div className="px-4 md:px-8 py-6 md:py-8 w-full max-w-[1800px] mx-auto">
 
             {/* Overview */}
             {view.kind === 'overview' && (

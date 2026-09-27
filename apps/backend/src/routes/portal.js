@@ -52,6 +52,13 @@ router.post('/links', portalGate, async (req, res) => {
   const project = await Project.findOne({ _id: projectId, owner: req.user._id });
   if (!project) return res.status(404).json({ message: 'Project not found' });
 
+  // One portal per project — it is generated from the project name and is
+  // what invites, custom domains and the Client Portals page all key on.
+  const existing = await PortalLink.findOne({ project: projectId }).lean();
+  if (existing) {
+    return res.status(409).json({ message: 'This project already has a portal', link: existing });
+  }
+
   const link = await PortalLink.create({
     project: projectId,
     name,

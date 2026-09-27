@@ -7,9 +7,9 @@ const FEATURES = [
   'Pay-as-you-go beyond the allowance',
   '25 bots & 25 projects',
   '2.5 GB knowledge storage',
-  '100 knowledge sources',
   'Client portal & custom domain',
-  '15 team members',
+  'Live data connectors (Google Sheets)',
+  'No "Powered by Augnovo" badge',
   'Advanced analytics',
 ];
 

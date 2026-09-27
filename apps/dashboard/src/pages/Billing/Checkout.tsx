@@ -273,11 +273,11 @@ export default function CheckoutPage() {
   const features = plan ? [
     { icon: Zap, text: `${(plan.limits.tokensPerMonth || 0).toLocaleString()} tokens/mo` },
     { icon: BarChart3, text: `${plan.limits.bots} bot${plan.limits.bots === 1 ? '' : 's'}` },
-    { icon: Shield, text: `${Math.min(plan.limits.knowledgeSources, 1000)} knowledge sources` },
+    { icon: Shield, text: `${plan.limits.storageMB >= 1024 ? `${(plan.limits.storageMB / 1024).toFixed(plan.limits.storageMB % 1024 ? 1 : 0)} GB` : `${plan.limits.storageMB} MB`} knowledge storage` },
     { icon: BarChart3, text: `${plan.features.analytics === 'advanced' ? 'Advanced' : 'Basic'} analytics` },
-    ...(plan.features.prioritySupport ? [{ icon: Headphones, text: 'Priority support' }] : []),
-    ...(plan.features.customBranding ? [{ icon: Check, text: 'Custom branding' }] : []),
-    ...(plan.features.slaGuarantee ? [{ icon: Shield, text: 'SLA guarantee' }] : []),
+    { icon: Check, text: 'Custom branding' },
+    ...(plan.features.customBranding ? [{ icon: Check, text: 'No "Powered by Augnovo" badge' }] : []),
+    ...(plan.features.clientPortal ? [{ icon: Check, text: 'Client portal & custom domain' }] : []),
   ] : [];
 
   return (

@@ -142,13 +142,14 @@ export default function AvailablePlans() {
               features={[
                 `${fmtCreditCount(plan.limits?.creditsPerMonth)} credits/mo`,
                 `${plan.limits?.bots > 99999 ? 'Unlimited' : plan.limits?.bots} bot${plan.limits?.bots === 1 ? '' : 's'}`,
-                `${plan.limits?.knowledgeSources > 99999 ? 'Unlimited' : plan.limits?.knowledgeSources} knowledge sources`,
-                `${fmtStorage(plan.limits?.storageMB)} storage`,
-                `${plan.limits?.teamMembers > 99999 ? 'Unlimited' : plan.limits?.teamMembers} team member${plan.limits?.teamMembers === 1 ? '' : 's'}`,
+                `${fmtStorage(plan.limits?.storageMB)} knowledge storage`,
                 ...(plan.features?.analytics !== 'none' ? [`${plan.features.analytics.charAt(0).toUpperCase() + plan.features.analytics.slice(1)} analytics`] : []),
-                ...(plan.features?.support !== 'community' ? [`${plan.features.support.charAt(0).toUpperCase() + plan.features.support.slice(1)} support`] : []),
-                ...(plan.features?.customBranding ? ['Custom branding'] : []),
-                ...(plan.features?.slaGuarantee ? ['SLA guarantee'] : []),
+                // Every plan can brand the widget (colours, name, avatar); only
+                // customBranding-tier plans drop the "Powered by Augnovo" badge.
+                'Custom branding',
+                plan.features?.customBranding ? 'No "Powered by Augnovo" badge' : '"Powered by Augnovo" badge',
+                ...(plan.features?.clientPortal ? ['Client portal & custom domain'] : []),
+                ...(plan.features?.connectors ? ['Live data connectors (Google Sheets)'] : []),
               ]}
               interval={billing === 'annually' ? 'yearly' : 'monthly'}
               offerLabel={offer?.couponCode && discountPct > 0 ? `${offer.couponCode} — ${discountPct}% off` : undefined}

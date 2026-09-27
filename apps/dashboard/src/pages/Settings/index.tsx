@@ -47,7 +47,7 @@ export default function Settings() {
     : null;
 
   return (
-    <div className="px-7 py-5 flex flex-col gap-8">
+    <div className="px-4 md:px-7 py-5 flex flex-col gap-8">
       {/* Header */}
       <div>
         <h1 className="text-2xl font-bold text-white">Account & Settings</h1>
@@ -83,7 +83,7 @@ export default function Settings() {
       {/* Change Password */}
       <div className="bg-card border border-border rounded-xl p-8">
         <h2 className="text-white text-lg font-bold mb-6">Change Password</h2>
-        <div className="flex items-end gap-4">
+        <div className="flex flex-col md:flex-row md:items-end gap-4">
           {PASSWORD_FIELDS.map((field) => (
             <div key={field.key} className="flex-1 flex flex-col gap-2">
               <label className="text-muted text-xs font-medium">{field.label}</label>

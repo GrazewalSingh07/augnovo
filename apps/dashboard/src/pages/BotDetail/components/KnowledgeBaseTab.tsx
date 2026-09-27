@@ -1,4 +1,5 @@
 import { useState, useRef } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { FileText, Trash2, Eye, RefreshCw, Search, FileSpreadsheet, PlugZap } from 'lucide-react';
 import { useDocuments, useUploadDocument, useReprocessDocument, useDeleteDocument, useConnectors, useTestConnector, useDeleteConnector, useSyncDocConnectors } from '@/hooks/queries';
 import { useToast } from '@/components/ui/Toast';
@@ -28,6 +29,7 @@ export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
   const testConnector = useTestConnector();
   const deleteConnector = useDeleteConnector();
   const { toast, confirm } = useToast();
+  const queryClient = useQueryClient();
 
   const handleUpload = async (file: File | null | undefined) => {
     if (!file) return;
@@ -97,8 +99,8 @@ export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
         onClose={() => setShowCrawlModal(false)}
         botId={botId}
         onComplete={() => {
-          // Refetch documents after crawl indexing
-          window.location.reload();
+          queryClient.invalidateQueries({ queryKey: ['bots', botId, 'documents'] });
+          queryClient.invalidateQueries({ queryKey: ['bots', botId] });
         }}
       />
 

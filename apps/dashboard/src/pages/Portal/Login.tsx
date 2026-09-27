@@ -134,7 +134,8 @@ export default function PortalLogin() {
         {mode === 'reset' && (
           <>
             <h1 className="text-[30px] text-gray-900 mb-1"><span className="font-light">Reset</span> <span className="font-semibold">password</span></h1>
-            <p className="text-gray-500 text-sm mb-8">Enter the 6-digit code we emailed to <span className="font-semibold text-gray-700">{email}</span> and choose a new password.</p>
+            <p className="text-gray-500 text-sm mb-2">Enter the 6-digit code we emailed to <span className="font-semibold text-gray-700">{email}</span> and choose a new password.</p>
+            <p className="text-gray-400 text-xs mb-8">No code after a minute? Check spam — and if you normally sign in to this portal with your Augnovo account password, reset that at <a href="https://app.augnovo.com/forgot-password" target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">app.augnovo.com</a> instead.</p>
 
             {notice && <div className="bg-green-50 border border-green-200 text-green-700 text-sm px-4 py-3 rounded-xl mb-5">{notice}</div>}
             {error && <div className="bg-red-50 border border-red-200 text-red-600 text-sm px-4 py-3 rounded-xl mb-5">{error}</div>}

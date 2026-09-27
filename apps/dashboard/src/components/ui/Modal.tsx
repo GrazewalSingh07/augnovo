@@ -36,7 +36,7 @@ export default function Modal({ open, onClose, title, subtitle, children, size =
             {subtitle && <p className="text-muted text-sm mt-0.5">{subtitle}</p>}
           </div>
           <button
-            onClick={onClose}
+            onClick={onClose} aria-label="Close"
             className="text-muted hover:text-white transition-colors p-1 rounded-lg hover:bg-white/5 -mt-1 shrink-0 ml-2"
           >
             <X size={18} />

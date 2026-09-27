@@ -79,7 +79,9 @@ const verifyOtp = async (target, code, purpose) => {
 
 const sendEmailOtp = async (email, code, purpose) => {
   const isRegister = purpose === 'register';
-  const subject = isRegister ? 'Verify your Augnovo account' : 'Reset your Augnovo password';
+  // Portal clients reset from their client portal, not the Augnovo dashboard
+  const isClient = purpose === 'client-reset';
+  const subject = isRegister ? 'Verify your Augnovo account' : isClient ? 'Reset your client portal password' : 'Reset your Augnovo password';
 
   try {
     await sendBrandedEmail({
@@ -89,7 +91,9 @@ const sendEmailOtp = async (email, code, purpose) => {
       heading: isRegister ? 'Confirm your email address' : 'Reset your password',
       intro: isRegister
         ? 'Enter this code in the Augnovo sign-up window to finish creating your account.'
-        : 'Enter this code in the Augnovo app to reset your password.',
+        : isClient
+          ? 'Enter this code on the client portal login page to set a new password.'
+          : 'Enter this code in the Augnovo app to reset your password.',
       code,
       codeNote: `Valid for ${OTP_EXPIRY_MINUTES} minutes`,
       footerNote: 'You received this email because a verification code was requested for this address on Augnovo. If you didn\'t request it, you can safely ignore this email.',

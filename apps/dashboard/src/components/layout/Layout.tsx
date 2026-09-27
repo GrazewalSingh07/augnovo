@@ -22,8 +22,14 @@ export default function Layout() {
             <p className="text-red-400 text-sm">Something went wrong. Please check back in a moment.</p>
           </div>
         )}
-        <main className="flex-1 overflow-y-auto bg-main-bg">
-          <Outlet />
+        <main className="relative flex-1 overflow-y-auto bg-main-bg">
+          {/* Ambient light — gives the frosted panels something to blur */}
+          <div aria-hidden className="pointer-events-none absolute -top-40 -left-32 w-[560px] h-[560px] rounded-full bg-[#635EF2]/20 blur-[140px]" />
+          <div aria-hidden className="pointer-events-none absolute top-1/3 -right-40 w-[520px] h-[520px] rounded-full bg-[#221574]/40 blur-[140px]" />
+          <div aria-hidden className="pointer-events-none absolute bottom-0 left-1/3 w-[420px] h-[420px] rounded-full bg-emerald-500/10 blur-[140px]" />
+          <div className="relative">
+            <Outlet />
+          </div>
         </main>
       </div>
       <UpgradeModal />

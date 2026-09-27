@@ -20,7 +20,11 @@ export default function GradientStatCard({
 }: GradientStatCardProps) {
   const inner = (
     <>
-      <div className={`absolute inset-x-0 top-0 h-28 ${gradient}`} />
+      <div className={`absolute inset-x-0 top-0 h-28 ${gradient} opacity-90`} />
+      {/* glass: frosted layer + top highlight + soft inner glow */}
+      <div className="absolute inset-0 bg-white/[0.03] backdrop-blur-md" />
+      <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/40 to-transparent" />
+      <div className="absolute -top-10 -right-10 w-40 h-40 rounded-full bg-white/10 blur-3xl" />
       <div className="relative z-10 mb-auto pt-2">
         <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${iconColor}`}>
           <Icon size={24} />
@@ -33,7 +37,7 @@ export default function GradientStatCard({
     </>
   );
 
-  const cls = 'relative overflow-hidden rounded-xl border border-border bg-card p-5 flex flex-col justify-end min-h-[190px] transition-colors hover:border-white/20 cursor-pointer';
+  const cls = 'group relative overflow-hidden rounded-2xl border border-white/10 bg-white/[0.04] p-5 flex flex-col justify-end min-h-[190px] transition-all hover:border-white/25 hover:-translate-y-0.5 hover:shadow-[0_20px_50px_-20px_rgba(123,111,255,0.45)] cursor-pointer';
 
   if (href) {
     return <Link to={href} className={cls}>{inner}</Link>;

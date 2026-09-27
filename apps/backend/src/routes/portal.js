@@ -1,6 +1,6 @@
 const express = require('express');
 const rateLimit = require('express-rate-limit');
-const { PortalLink, Project, Bot, BotAnalyticsSnapshot, Session, Lead, PortalIssue, ClientAccount, ChatSession } = require('@augnovo/db');
+const { PortalLink, Project, Bot, BotAnalyticsSnapshot, Session, Lead, PortalIssue, ClientAccount, ChatSession, User } = require('@augnovo/db');
 const { protect } = require('../middleware/auth');
 const { clientProtect, tryClientAuth } = require('../middleware/clientAuth');
 const { requireFeature } = require('../middleware/entitlements');
@@ -225,6 +225,14 @@ router.get('/:token', async (req, res) => {
     });
   }
 
+  // Who the client turns to (credits, access, issues): the project's named
+  // contact, else the account owner. The client pays the agency, not us.
+  const owner = await User.findById(project.owner).select('name email orgName').lean();
+  const contact = {
+    name: project.contactName || owner?.orgName || owner?.name || '',
+    email: project.contactEmail || owner?.email || '',
+  };
+
   res.json({
     project: {
       _id: project._id,
@@ -234,6 +242,7 @@ router.get('/:token', async (req, res) => {
       industry: project.industry,
       logoUrl: project.logoUrl || null,
     },
+    contact,
     bots: bots.map(b => ({
       _id: b._id,
       name: b.name,

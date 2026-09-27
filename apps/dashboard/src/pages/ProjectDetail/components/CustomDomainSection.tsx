@@ -67,7 +67,7 @@ export default function CustomDomainSection({ project }: CustomDomainSectionProp
     <div>
       <div className="flex items-center gap-3 mb-5">
         <h2 className="text-white text-lg font-bold">Custom Domain</h2>
-        <div className="w-8 h-0.5 bg-accent rounded-full" />
+        
       </div>
 
       <div className="bg-card border border-border rounded-2xl p-5">

@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import {
   Bot as BotIcon, MessageSquare, Users, AlertCircle, LogOut, FolderKanban,
   ArrowLeft, BookOpen, FileText, X, Smartphone,
+  Loader2, Mail,
 } from 'lucide-react';
 import { useClientAuthStore } from './store';
 import {
@@ -374,7 +375,7 @@ export default function PortalDashboard() {
     if (!clientToken) navigate(to('/login'));
   }, [clientToken, token]);
 
-  const { data: meta } = useQuery({
+  const { data: meta, isLoading: metaLoading, isError: metaError, refetch: refetchMeta } = useQuery({
     queryKey: ['portal-meta', token],
     queryFn: () => fetchPortalMeta(token!),
     enabled: !!token,
@@ -406,11 +407,32 @@ export default function PortalDashboard() {
   const project = meta?.project;
   const bots = meta?.bots || [];
   const logoUrl = project?.logoUrl;
+  const contact: { name?: string; email?: string } = meta?.contact || {};
+  const contactHref = contact.email ? `mailto:${contact.email}?subject=${encodeURIComponent(`${project?.name || 'Portal'} — question`)}` : '';
 
   const handleLogout = () => { logout(); navigate(to('/login')); };
   const goProject = () => { setNav('project'); setSelectedBot(null); };
 
   const analyticsByBot = Object.fromEntries((analytics?.perBot || []).map((b: any) => [b.botId, b]));
+
+  if (metaLoading) {
+    return (
+      <div className="min-h-screen bg-surface flex items-center justify-center">
+        <Loader2 size={28} className="text-accent animate-spin" />
+      </div>
+    );
+  }
+  if (metaError) {
+    return (
+      <div className="min-h-screen bg-surface flex items-center justify-center px-6">
+        <div className="text-center max-w-sm">
+          <p className="text-white font-medium mb-1">Couldn't load your portal</p>
+          <p className="text-muted text-sm mb-5">Please check your connection and try again. If it keeps happening, contact whoever shared this portal with you.</p>
+          <button onClick={() => refetchMeta()} className="px-4 py-2 rounded-lg bg-accent text-white text-sm font-medium hover:opacity-90">Try again</button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex h-screen overflow-hidden bg-surface text-white">
@@ -440,6 +462,14 @@ export default function PortalDashboard() {
           </button>
         </nav>
 
+        {contact.email && (
+          <a href={contactHref} className="rounded-xl border border-border bg-card p-3 block hover:border-accent/50 transition-colors">
+            <p className="text-dim text-[10px] uppercase tracking-wider mb-0.5">Need help?</p>
+            <p className="text-white text-xs font-medium truncate">{contact.name || 'Contact your provider'}</p>
+            <p className="text-accent text-[11px] truncate">{contact.email}</p>
+          </a>
+        )}
+
         <div className="rounded-xl border border-border bg-card p-3">
           <p className="text-white text-xs font-medium truncate">{client?.name || 'Client'}</p>
           <p className="text-muted text-[11px] truncate mb-2">{client?.email}</p>
@@ -457,7 +487,14 @@ export default function PortalDashboard() {
 
         {/* Top bar (mobile shows nav here) */}
         <header className="h-[58px] flex items-center justify-between px-4 md:px-6 border-b border-border bg-surface/50 shrink-0">
-          <div className="flex items-center gap-2 md:hidden">
+          <div className="flex items-center gap-2 md:hidden min-w-0">
+            {logoUrl ? (
+              <img src={logoUrl} alt={project?.name} className="h-6 object-contain shrink-0" />
+            ) : (
+              <span className="w-7 h-7 rounded-lg bg-accent/10 border border-accent/20 flex items-center justify-center text-accent text-xs font-bold shrink-0">{project?.name?.[0]?.toUpperCase() || 'P'}</span>
+            )}
+            <span className="text-white text-sm font-semibold truncate max-w-[110px]">{project?.name}</span>
+            <span className="w-px h-5 bg-border mx-1" />
             <button onClick={goProject} className={`px-3 py-1.5 rounded-lg text-xs font-medium ${nav === 'project' ? 'bg-accent text-white' : 'text-muted'}`}>
               Project
             </button>
@@ -470,7 +507,8 @@ export default function PortalDashboard() {
           </p>
           <div className="flex items-center gap-3">
             <span className="text-muted text-xs hidden sm:block">{client?.name || client?.email}</span>
-            <button onClick={handleLogout} className="md:hidden text-muted hover:text-white"><LogOut size={15} /></button>
+            {contact.email && <a href={contactHref} className="md:hidden text-muted hover:text-white" aria-label="Contact your provider" title={contact.email}><Mail size={15} /></a>}
+            <button onClick={handleLogout} className="md:hidden text-muted hover:text-white" aria-label="Sign out" title="Sign out"><LogOut size={15} /></button>
           </div>
         </header>
 
@@ -511,8 +549,14 @@ export default function PortalDashboard() {
                         />
                       </div>
                       <p className="text-dim text-[11px] mt-2">
-                        {fmtCredits(usage.creditsUsed || 0)} of {fmtCredits(usage.creditsLimit || 0)} credits allocated to this project
+                        {fmtCredits(usage.creditsUsed || 0)} of {fmtCredits(usage.creditsLimit || 0)} credits used this month. Every AI answer uses credits; when they run out the assistants pause until more are added.
                       </p>
+                      {usage.percentUsed >= 90 && contact.email && (
+                        <a href={contactHref} className={`mt-3 inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium border transition-colors ${usage.percentUsed >= 100 ? 'bg-red-500/10 border-red-500/30 text-red-300 hover:bg-red-500/20' : 'bg-yellow-500/10 border-yellow-500/30 text-yellow-200 hover:bg-yellow-500/20'}`}>
+                          <Mail size={12} />
+                          {usage.percentUsed >= 100 ? `Assistants are paused — contact ${contact.name || 'your provider'} to add credits` : `Running low — contact ${contact.name || 'your provider'} to add credits`}
+                        </a>
+                      )}
                     </>
                   ) : (
                     <p className="text-dim text-[11px] mt-1">No monthly allowance has been set for this project yet.</p>

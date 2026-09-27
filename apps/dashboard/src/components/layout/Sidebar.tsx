@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Link, NavLink, useNavigate, useLocation } from 'react-router-dom';
-import { ChevronUp, ChevronDown, LogOut, X } from 'lucide-react';
+import { ChevronUp, ChevronDown, ChevronRight, LogOut, X, Bot as BotIcon, FolderKanban } from 'lucide-react';
+import { useProjects, useBots } from '@/hooks/queries';
 import { useAuthStore } from '@/store/authStore';
 import { useEntitlements } from '@/hooks/useEntitlements';
 import { useSidebar } from '@/store/sidebarStore';
@@ -9,12 +10,66 @@ import Avatar from '@/components/ui/Avatar';
 import ProgressBar from '@/components/ui/ProgressBar';
 import Logo from '@/components/ui/Logo';
 
+// Projects → bots tree under the Projects nav item. Expanded state follows
+// the URL (the project of the open bot/project auto-expands) and remembers
+// what the user opened by hand.
+function ProjectTree({ activeProjectId, activeBotId }: { activeProjectId?: string; activeBotId?: string }) {
+  const { data: projects = [] } = useProjects();
+  const { data: bots = [] } = useBots();
+  const [open, setOpen] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    if (activeProjectId) setOpen((o) => (o[activeProjectId] ? o : { ...o, [activeProjectId]: true }));
+  }, [activeProjectId]);
+  if (!projects.length) return null;
+  const botsOf = (pid: string) => bots.filter((b) => b.project === pid);
+  return (
+    <div className="ml-3 mt-1 mb-1 flex flex-col gap-0.5 border-l border-white/10 pl-2">
+      {projects.map((p) => {
+        const isOpen = !!open[p._id];
+        const pActive = activeProjectId === p._id && !activeBotId;
+        const pBots = botsOf(p._id);
+        return (
+          <div key={p._id}>
+            <div className={`flex items-center rounded-lg text-[13px] transition-colors ${pActive ? 'bg-white/10 text-white' : 'text-muted hover:text-white hover:bg-white/5'}`}>
+              <button
+                onClick={() => setOpen((o) => ({ ...o, [p._id]: !isOpen }))}
+                className="p-1.5 pl-2 text-dim hover:text-white shrink-0"
+                aria-label={isOpen ? 'Collapse' : 'Expand'}
+              >
+                {pBots.length ? (isOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />) : <span className="inline-block w-3" />}
+              </button>
+              <NavLink to={`/projects/${p._id}`} className="flex items-center gap-2 py-1.5 pr-2 min-w-0 flex-1">
+                <FolderKanban size={13} className="shrink-0 opacity-80" />
+                <span className="truncate">{p.name}</span>
+                {!!pBots.length && <span className="ml-auto text-[10px] text-dim">{pBots.length}</span>}
+              </NavLink>
+            </div>
+            {isOpen && pBots.length > 0 && (
+              <div className="ml-5 flex flex-col gap-0.5 border-l border-white/10 pl-2 my-0.5">
+                {pBots.map((b) => (
+                  <NavLink
+                    key={b._id}
+                    to={`/bots/${b._id}`}
+                    className={({ isActive }) => `flex items-center gap-2 px-2 py-1.5 rounded-lg text-[13px] min-w-0 transition-colors ${isActive ? 'bg-white/10 text-white' : 'text-muted hover:text-white hover:bg-white/5'}`}
+                  >
+                    <BotIcon size={12} className="shrink-0 opacity-80" />
+                    <span className="truncate">{b.name}</span>
+                  </NavLink>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 const navBase = 'flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium transition-colors w-full';
 
 export default function Sidebar() {
   const { user, logout } = useAuthStore();
   const { plan, usage, limits } = useEntitlements();
-  console.log('plan', plan);
   const { isOpen, close } = useSidebar();
   const navigate = useNavigate();
   const location = useLocation();
@@ -28,6 +83,12 @@ export default function Sidebar() {
   useEffect(() => { close(); }, [location.pathname, close]);
 
   const handleLogout = () => { logout(); navigate('/login'); };
+
+  const activeProjectId = location.pathname.match(/^\/projects\/([a-f0-9]{24})/)?.[1];
+  const activeBotId = location.pathname.match(/^\/bots\/([a-f0-9]{24})/)?.[1];
+  const { data: allBots = [] } = useBots();
+  const botProjectId = activeBotId ? allBots.find((b) => b._id === activeBotId)?.project : undefined;
+  const treeProjectId = activeProjectId || botProjectId;
 
   const toggleExpand = (id: string) => {
     setExpanded(prev => prev === id ? null : id);
@@ -76,7 +137,7 @@ export default function Sidebar() {
               <div key={item.id}>
                 <button
                   onClick={() => toggleExpand(item.id)}
-                  className={`${navBase} ${isActive ? 'bg-accent text-white' : 'text-muted hover:text-white hover:bg-white/5'}`}
+                  className={`${navBase} ${isActive ? 'bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574] text-white shadow-[0_6px_20px_-8px_rgba(99,94,242,0.6)]' : 'text-muted hover:text-white hover:bg-white/5'}`}
                 >
                   <item.icon size={16} />
                   {item.label}
@@ -106,18 +167,21 @@ export default function Sidebar() {
             );
           }
 
+          const forceActive = item.id === 'projects' && !!activeBotId;
           return (
-            <NavLink
-              key={item.id}
-              to={item.path}
-              end={item.path === '/'}
-              className={({ isActive: active }) =>
-                `${navBase} ${active ? 'bg-accent text-white' : 'text-muted hover:text-white hover:bg-white/5'}`
-              }
-            >
-              <item.icon size={16} />
-              {item.label}
-            </NavLink>
+            <div key={item.id}>
+              <NavLink
+                to={item.path}
+                end={item.path === '/'}
+                className={({ isActive: active }) =>
+                  `${navBase} ${active || forceActive ? 'bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574] text-white shadow-[0_6px_20px_-8px_rgba(99,94,242,0.6)]' : 'text-muted hover:text-white hover:bg-white/5'}`
+                }
+              >
+                <item.icon size={16} />
+                {item.label}
+              </NavLink>
+              {item.id === 'projects' && <ProjectTree activeProjectId={treeProjectId} activeBotId={activeBotId} />}
+            </div>
           );
         })}
       </nav>
@@ -159,6 +223,7 @@ export default function Sidebar() {
           onClick={handleLogout}
           className="text-muted hover:text-white transition-colors"
           title="Logout"
+          aria-label="Log out"
         >
           <LogOut size={14} />
         </button>

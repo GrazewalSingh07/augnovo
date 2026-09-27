@@ -1,4 +1,4 @@
-import { LayoutDashboard, FolderKanban, CreditCard, Settings, Users } from 'lucide-react';
+import { LayoutDashboard, FolderKanban, CreditCard, Settings, Users, Globe } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
 export interface SubNavItem {
@@ -18,6 +18,7 @@ export interface NavItem {
 export const SIDEBAR_NAV: NavItem[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, path: '/' },
   { id: 'projects',  label: 'Projects',  icon: FolderKanban,   path: '/projects' },
+  { id: 'portals',   label: 'Client Portals', icon: Globe,     path: '/portals' },
   { id: 'leads',     label: 'Leads',     icon: Users,          path: '/leads' },
   {
     id: 'billing',

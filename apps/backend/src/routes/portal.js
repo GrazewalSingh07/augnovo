@@ -68,8 +68,16 @@ router.get('/links/:projectId', portalGate, async (req, res) => {
   const project = await Project.findOne({ _id: req.params.projectId, owner: req.user._id });
   if (!project) return res.status(404).json({ message: 'Project not found' });
 
-  const links = await PortalLink.find({ project: req.params.projectId })
+  let links = await PortalLink.find({ project: req.params.projectId })
     .sort({ createdAt: -1 });
+
+  // A project has ONE portal, generated from its name. Create it on first
+  // view so the project page always has a link to show and share.
+  if (!links.length) {
+    const link = await PortalLink.create({ project: project._id, name: `${project.name} Portal` });
+    await ensureSubdomain(link, project.name);
+    links = [link];
+  }
 
   // Lazy backfill: links created before subdomains existed get one now
   for (const link of links) {
@@ -77,6 +85,28 @@ router.get('/links/:projectId', portalGate, async (req, res) => {
   }
 
   res.json(links.map((l) => l.toObject()));
+});
+
+// GET /api/portal/links — every portal across the owner's projects (the
+// "Client Portals" page). Declared after /links/:projectId is fine: the
+// literal path has no param to be confused with.
+router.get('/links', portalGate, async (req, res) => {
+  const projects = await Project.find({ owner: req.user._id }).select('_id name clientName').lean();
+  const byId = Object.fromEntries(projects.map((p) => [String(p._id), p]));
+  const links = await PortalLink.find({ project: { $in: projects.map((p) => p._id) } })
+    .sort({ createdAt: -1 })
+    .lean();
+  const clients = await ClientAccount.aggregate([
+    { $match: { projects: { $in: projects.map((p) => p._id) } } },
+    { $unwind: '$projects' },
+    { $group: { _id: '$projects', count: { $sum: 1 } } },
+  ]);
+  const clientCount = Object.fromEntries(clients.map((c) => [String(c._id), c.count]));
+  res.json(links.map((l) => ({
+    ...l,
+    project: byId[String(l.project)] || { _id: l.project, name: 'Unknown project' },
+    clientCount: clientCount[String(l.project)] || 0,
+  })));
 });
 
 // PATCH /api/portal/links/:linkId — toggle active status

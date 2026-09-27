@@ -18,6 +18,7 @@ import Checkout from '@/pages/Billing/Checkout';
 import Settings from '@/pages/Settings';
 import BotDetail from '@/pages/BotDetail';
 import Leads from '@/pages/Leads';
+import ClientPortals from '@/pages/ClientPortals';
 import InviteAccept from '@/pages/InviteAccept';
 import Layout from '@/components/layout/Layout';
 import ErrorBoundary from '@/components/ErrorBoundary';
@@ -59,6 +60,7 @@ export default function App() {
           <Route path="settings"              element={<Wrap><Settings /></Wrap>} />
           <Route path="bots/:id"              element={<Wrap><BotDetail /></Wrap>} />
           <Route path="leads"                 element={<Wrap><Leads /></Wrap>} />
+          <Route path="portals"               element={<Wrap><ClientPortals /></Wrap>} />
         </Route>
         {/* Client portal lives ONLY on its subdomains (<sub>.portal.augnovo.com)
             — see PortalHostApp. No path-based /portal routes. */}

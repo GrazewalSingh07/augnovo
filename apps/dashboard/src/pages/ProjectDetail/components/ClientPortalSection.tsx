@@ -36,8 +36,6 @@ interface Props {
 
 export default function ClientPortalSection({ projectId }: Props) {
   const { can, promptUpgrade } = useEntitlements();
-  const [showCreate, setShowCreate] = useState(false);
-  const [linkName, setLinkName] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   if (!can('clientPortal')) {
@@ -133,22 +131,12 @@ export default function ClientPortalSection({ projectId }: Props) {
     }
   };
 
+  // One portal per project. Older projects may still carry extra links —
+  // the live one wins so copy/share/custom-domain all point at the same URL.
   const { data: links = [], isLoading } = useQuery<PortalLink[]>({
     queryKey: ['portal-links', projectId],
     queryFn: () => api.get(`/portal/links/${projectId}`).then(r => r.data),
     enabled: !!projectId,
-  });
-
-  const createMutation = useMutation({
-    mutationFn: (data: { projectId: string; name: string }) =>
-      api.post('/portal/links', data).then(r => r.data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['portal-links', projectId] });
-      setShowCreate(false);
-      setLinkName('');
-      toast('Portal link created', 'success');
-    },
-    onError: () => toast('Failed to create portal link', 'error'),
   });
 
   const toggleMutation = useMutation({
@@ -160,25 +148,7 @@ export default function ClientPortalSection({ projectId }: Props) {
     onError: () => toast('Failed to update link', 'error'),
   });
 
-  const deleteMutation = useMutation({
-    mutationFn: (id: string) => api.delete(`/portal/links/${id}`).then(r => r.data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['portal-links', projectId] });
-      toast('Portal link deleted', 'success');
-    },
-    onError: () => toast('Failed to delete link', 'error'),
-  });
-
-  const handleCreate = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!linkName.trim()) return;
-    createMutation.mutate({ projectId, name: linkName.trim() });
-  };
-
-  const handleDelete = async (link: PortalLink) => {
-    if (!(await confirm(`Delete portal link "${link.name}"? This will revoke client access.`))) return;
-    deleteMutation.mutate(link._id);
-  };
+  const portal = links.find((l) => l.isActive) || links[0];
 
   // Portals live only on their branded subdomains — path URLs no longer exist.
   // ensureSubdomain backfills on list, so subdomain is always present here.
@@ -193,11 +163,6 @@ export default function ClientPortalSection({ projectId }: Props) {
     setCopiedId(link._id);
     toast('Link copied to clipboard', 'success');
     setTimeout(() => setCopiedId(null), 2000);
-  };
-
-  const isExpired = (link: PortalLink) => {
-    if (!link.expiresAt) return false;
-    return new Date(link.expiresAt) < new Date();
   };
 
   return (
@@ -246,7 +211,7 @@ export default function ClientPortalSection({ projectId }: Props) {
               </div>
               <select
                 value={issue.status}
-                onChange={e => updateIssue.mutate({ issueId: issue._id, status: e.target.value, token: links[0]?.token || '' })}
+                onChange={e => updateIssue.mutate({ issueId: issue._id, status: e.target.value, token: portal?.token || '' })}
                 className="bg-surface border border-border rounded-lg text-white text-xs px-2 py-1.5 outline-none shrink-0"
               >
                 <option value="open">Open</option>
@@ -258,126 +223,70 @@ export default function ClientPortalSection({ projectId }: Props) {
         </div>
       )}
 
-      {activeTab === 'links' && <div className="rounded-xl border border-border bg-card p-6">
-        <div className="flex items-start justify-between mb-5">
-          <div>
-            <div className="flex items-center gap-2 mb-1">
-              <Link2 size={16} className="text-accent" />
-              <h3 className="text-white font-semibold text-sm">Shareable Portal Links</h3>
-            </div>
-            <p className="text-muted text-xs">
-              Generate read-only dashboard links to share analytics, sessions, and leads with your clients.
-            </p>
-          </div>
-          <Button size="sm" onClick={() => setShowCreate(true)}>
-            <Plus size={14} />
-            New Link
-          </Button>
-        </div>
-
-        {isLoading ? (
-          <div className="space-y-3">
-            {[1, 2].map(i => (
-              <div key={i} className="h-16 bg-white/5 rounded-lg animate-pulse" />
-            ))}
-          </div>
-        ) : links.length === 0 ? (
-          <div className="text-center py-10 border border-dashed border-border rounded-lg">
+      {activeTab === 'links' && (
+        isLoading ? (
+          <div className="h-24 bg-white/5 rounded-xl animate-pulse" />
+        ) : !portal ? (
+          <div className="text-center py-10 border border-dashed border-border rounded-xl">
             <Link2 size={24} className="mx-auto text-dim mb-2" />
-            <p className="text-muted text-sm">No portal links yet</p>
-            <p className="text-dim text-xs mt-1">Create a link to share a read-only dashboard with your client.</p>
+            <p className="text-muted text-sm">Preparing this project's portal…</p>
           </div>
         ) : (
-          <div className="space-y-2">
-            {links.map(link => (
-              <div
-                key={link._id}
-                className="flex items-center justify-between gap-4 px-4 py-3 rounded-lg border border-border bg-white/[0.02] hover:bg-white/[0.04] transition-colors"
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <span className="text-white text-sm font-medium truncate">{link.name}</span>
-                    {isExpired(link) ? (
-                      <Badge variant="red">Expired</Badge>
-                    ) : link.isActive ? (
-                      <Badge variant="green" dot>Active</Badge>
-                    ) : (
-                      <Badge variant="gray">Inactive</Badge>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-3 mt-1">
-                    {link.customDomain?.domain && (
-                      <span className={`text-xs flex items-center gap-1 ${link.customDomain.status === 'active' ? 'text-green-400' : 'text-yellow-400'}`}>
-                        <Globe size={10} /> {link.customDomain.domain}
-                        {link.customDomain.status !== 'active' && ' (pending)'}
-                      </span>
-                    )}
-                    <span className="text-dim text-xs">Created {formatDate(link.createdAt)}</span>
-                    {link.expiresAt && (
-                      <span className="text-dim text-xs">
-                        Expires {formatDate(link.expiresAt)}
-                      </span>
-                    )}
-                    {link.lastAccessedAt && (
-                      <span className="text-dim text-xs">
-                        Last accessed {formatDate(link.lastAccessedAt)}
-                      </span>
-                    )}
-                  </div>
+          <div className="rounded-xl border border-border bg-card p-5">
+            {/* One portal per project, named after it. The URL is what you share and what a custom domain points at. */}
+            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 mb-1">
+                  <Link2 size={15} className="text-accent shrink-0" />
+                  <span className="text-white text-sm font-semibold truncate">{portal.name}</span>
+                  {portal.isActive ? <Badge variant="green" dot>Live</Badge> : <Badge variant="gray">Off</Badge>}
                 </div>
-
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    onClick={() => {
-                      // Attaching a domain is a paid feature; managing an existing one isn't gated
-                      if (!link.customDomain?.domain && !can('customDomain')) return promptUpgrade({ feature: 'customDomain' });
-                      setDomainLink(link);
-                    }}
-                    className={`p-2 rounded-lg transition-colors hover:bg-white/5 ${link.customDomain?.status === 'active' ? 'text-green-400' : 'text-muted hover:text-white'}`}
-                    title={link.customDomain?.domain ? `Custom domain: ${link.customDomain.domain}` : 'Connect custom domain'}
-                  >
-                    <Globe size={14} />
-                  </button>
-                  <button
-                    onClick={() => copyToClipboard(link)}
-                    className="p-2 rounded-lg text-muted hover:text-white hover:bg-white/5 transition-colors"
-                    title="Copy link"
-                  >
-                    {copiedId === link._id ? <Check size={14} className="text-green-400" /> : <Copy size={14} />}
-                  </button>
-                  <a
-                    href={getPortalUrl(link)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="p-2 rounded-lg text-muted hover:text-white hover:bg-white/5 transition-colors"
-                    title="Open portal"
-                  >
-                    <ExternalLink size={14} />
-                  </a>
-                  <button
-                    onClick={() => toggleMutation.mutate({ id: link._id, isActive: !link.isActive })}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
-                      link.isActive
-                        ? 'bg-green-500/10 text-green-400 hover:bg-green-500/20'
-                        : 'bg-white/5 text-muted hover:bg-white/10'
-                    }`}
-                    title={link.isActive ? 'Deactivate' : 'Activate'}
-                  >
-                    {link.isActive ? 'On' : 'Off'}
-                  </button>
-                  <button
-                    onClick={() => handleDelete(link)}
-                    className="p-2 rounded-lg text-muted hover:text-red-400 hover:bg-red-500/10 transition-colors"
-                    title="Delete link"
-                  >
-                    <Trash2 size={14} />
-                  </button>
+                <a href={getPortalUrl(portal)} target="_blank" rel="noopener noreferrer" className="text-accent text-sm hover:underline break-all">
+                  {getPortalUrl(portal)}
+                </a>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5 text-xs text-dim">
+                  {portal.customDomain?.domain && (
+                    <span className={`flex items-center gap-1 ${portal.customDomain.status === 'active' ? 'text-green-400' : 'text-yellow-400'}`}>
+                      <Globe size={10} /> {portal.customDomain.domain}{portal.customDomain.status !== 'active' && ' (pending)'}
+                    </span>
+                  )}
+                  <span>Created {formatDate(portal.createdAt)}</span>
+                  {portal.lastAccessedAt && <span>Last opened {formatDate(portal.lastAccessedAt)}</span>}
                 </div>
               </div>
-            ))}
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  onClick={() => copyToClipboard(portal)}
+                  className="p-2 rounded-lg text-muted hover:text-white hover:bg-white/5 transition-colors"
+                  title="Copy link" aria-label="Copy portal link"
+                >
+                  {copiedId === portal._id ? <Check size={15} className="text-green-400" /> : <Copy size={15} />}
+                </button>
+                <a href={getPortalUrl(portal)} target="_blank" rel="noopener noreferrer"
+                  className="p-2 rounded-lg text-muted hover:text-white hover:bg-white/5 transition-colors" title="Open portal" aria-label="Open portal">
+                  <ExternalLink size={15} />
+                </a>
+                <Button size="sm" variant="outline" onClick={() => {
+                  if (!portal.customDomain?.domain && !can('customDomain')) return promptUpgrade({ feature: 'customDomain' });
+                  setDomainLink(portal);
+                }}>
+                  <Globe size={13} className={portal.customDomain?.status === 'active' ? 'text-green-400' : ''} />
+                  {portal.customDomain?.domain ? 'Custom domain' : 'Add custom domain'}
+                </Button>
+                <button
+                  onClick={() => toggleMutation.mutate({ id: portal._id, isActive: !portal.isActive })}
+                  className={`px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                    portal.isActive ? 'bg-green-500/10 text-green-400 hover:bg-green-500/20' : 'bg-white/5 text-muted hover:bg-white/10'
+                  }`}
+                  title={portal.isActive ? 'Turn the portal off' : 'Turn the portal on'}
+                >
+                  {portal.isActive ? 'On' : 'Off'}
+                </button>
+              </div>
+            </div>
           </div>
-        )}
-      </div>}
+        )
+      )}
 
       {domainLink && (() => {
         // Re-read from the live query so verify/save results show without reopening
@@ -396,7 +305,7 @@ export default function ClientPortalSection({ projectId }: Props) {
 
       {/* Shared-with modal — every email this project's portal was sent to */}
       <Modal open={showSharedWith} onClose={() => setShowSharedWith(false)}
-        title="Shared with" subtitle={links[0] ? getPortalUrl(links[0]) : 'Everyone who has been sent this project\'s portal link.'}>
+        title="Shared with" subtitle={portal ? getPortalUrl(portal) : 'Everyone who has been sent this project\'s portal link.'}>
         <div className="mt-2">
           {sharedLoading ? (
             <p className="text-muted text-sm py-6 text-center">Loading…</p>
@@ -459,35 +368,6 @@ export default function ClientPortalSection({ projectId }: Props) {
         </form>
       </Modal>
 
-      {/* Create Portal Link Modal */}
-      <Modal
-        open={showCreate}
-        onClose={() => { setShowCreate(false); setLinkName('');  }}
-        title="Create Portal Link"
-        subtitle="Generate a shareable read-only dashboard link for your client."
-      >
-        <form onSubmit={handleCreate} className="flex flex-col gap-4">
-          <Input
-            label="Link Name"
-            placeholder='e.g. "Client Dashboard for Acme Corp"'
-            value={linkName}
-            onChange={e => setLinkName(e.target.value)}
-            required
-          />
-          <div className="flex justify-end gap-3 mt-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => { setShowCreate(false); setLinkName('');  }}
-            >
-              Cancel
-            </Button>
-            <Button type="submit" loading={createMutation.isPending}>
-              Create Link
-            </Button>
-          </div>
-        </form>
-      </Modal>
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Globe, Copy, Check, ExternalLink, Users, FolderKanban, Search, Lock } from 'lucide-react';
 import api from '@/services/client';
@@ -34,7 +34,8 @@ const urlOf = (p: PortalRow) =>
 export default function ClientPortals() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
-  const { can, promptUpgrade, promptAddon, hasProjectAddon } = useEntitlements();
+  const { can, promptAddon, hasProjectAddon } = useEntitlements();
+  const navigate = useNavigate();
   const [q, setQ] = useState('');
   const [copied, setCopied] = useState<string | null>(null);
   const [domainFor, setDomainFor] = useState<PortalRow | null>(null);
@@ -105,7 +106,8 @@ export default function ClientPortals() {
               <li key={t} className="flex items-center gap-2"><Check size={14} className="text-accent shrink-0" /> {t}</li>
             ))}
           </ul>
-          <Button onClick={() => promptUpgrade({ feature: 'clientPortal' })}>Upgrade to Business</Button>
+          {/* Straight to the plans — no second modal in between */}
+          <Button onClick={() => navigate('/billing?scrollToPlans=1')}>Upgrade now</Button>
         </div>
       ) : (
       <div className="rounded-2xl border border-border bg-card overflow-hidden">

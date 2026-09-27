@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link2, Copy, Trash2, Check, ExternalLink, Lock, UserPlus, AlertCircle, Globe, Users, Send, Loader2 } from 'lucide-react';
@@ -48,12 +49,9 @@ export default function ClientPortalSection({ projectId }: Props) {
           <p className="text-white font-medium text-sm">Client Portal</p>
           <p className="text-muted text-xs mt-1">Available on Business and Enterprise plans</p>
         </div>
-        <button
-          onClick={() => promptUpgrade({ feature: 'clientPortal' })}
-          className="text-xs text-accent hover:underline mt-1"
-        >
-          Upgrade to unlock →
-        </button>
+        <Link to="/billing?scrollToPlans=1" className="text-xs text-accent hover:underline mt-1">
+          Upgrade now →
+        </Link>
       </div>
     );
   }

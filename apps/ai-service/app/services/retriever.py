@@ -5,6 +5,8 @@ import litellm
 from app.config import NAVIGATION_MODEL, CHAT_MODEL_DEFAULT
 from app.constants import (
     AGENTIC_MAX_ITERATIONS,
+    ANSWER_MAX_TOKENS,
+    BUDGET_MIN_COMPLETION_TOKENS,
     CONDB_CONTEXT_MAX_CHARS,
     DOC_LIST_MAX,
     HISTORY_MAX_MESSAGES,
@@ -107,6 +109,40 @@ def _execute_tool(client, tool_name: str, args: dict) -> str:
         return json.dumps({"error": str(e)})
 
 
+BUDGET_EXHAUSTED_MESSAGE = (
+    "I'm sorry, our chat is temporarily unavailable. Please contact us directly for assistance."
+)
+
+
+def _estimate_prompt_tokens(model: str, messages: list) -> int:
+    """Count the prompt BEFORE sending it. litellm's counter uses the model's
+    tokenizer where it has one; otherwise fall back to a chars/4 estimate
+    over every message part (tool results included)."""
+    try:
+        return int(litellm.token_counter(model=model, messages=messages))
+    except Exception:
+        total = 0
+        for m in messages:
+            c = m.get("content")
+            if isinstance(c, str):
+                total += len(c)
+            elif isinstance(c, list):
+                total += sum(len(part.get("text", "")) for part in c if isinstance(part, dict))
+            for tc in m.get("tool_calls") or []:
+                fn = tc.get("function") if isinstance(tc, dict) else None
+                if fn:
+                    total += len(fn.get("arguments", "")) + len(fn.get("name", ""))
+        return total // 4 + 8 * len(messages)
+
+
+def _completion_room(token_budget, spent: int, prompt_tokens: int):
+    """Tokens left for the model's completion under the budget, or None when
+    the caller set no budget."""
+    if token_budget is None:
+        return None
+    return int(token_budget) - spent - prompt_tokens
+
+
 async def chat_stream(
     question: str,
     bot_id: str,
@@ -118,6 +154,7 @@ async def chat_stream(
     chat_model: str = None,
     bot_name: str = "",
     connectors: list = None,
+    token_budget: int = None,
 ):
     """
     Agentic retrieval: LLM autonomously navigates the document tree using tool calls,
@@ -243,6 +280,15 @@ async def chat_stream(
 
         # Agentic loop — LLM navigates PageIndex tree via tool calls
         for _ in range(AGENTIC_MAX_ITERATIONS):
+            # Budget gate — counted before the call, so a request that can't
+            # be paid for is refused instead of billed after the fact.
+            spent = total_input_tokens + total_output_tokens
+            room = _completion_room(token_budget, spent, _estimate_prompt_tokens(NAVIGATION_MODEL, messages))
+            if room is not None and room < BUDGET_MIN_COMPLETION_TOKENS:
+                logger.info("chat budget exhausted before retrieval call (budget=%s spent=%s)", token_budget, spent)
+                yield BUDGET_EXHAUSTED_MESSAGE
+                yield f"\n[TOKENS]{json.dumps({'input': total_input_tokens, 'output': total_output_tokens, 'total': spent, 'model': NAVIGATION_MODEL, 'budget_exhausted': True})}"
+                return
             try:
                 response = await litellm.acompletion(
                     model=NAVIGATION_MODEL,
@@ -250,6 +296,7 @@ async def chat_stream(
                     tools=available_tools,
                     temperature=0.2,
                     metadata=_LLM_SCOPE,
+                    **({"max_tokens": min(ANSWER_MAX_TOKENS, room)} if room is not None else {}),
                 )
             except Exception as e:
                 logger.error("LLM retrieval call failed: %s", str(e))
@@ -294,6 +341,13 @@ async def chat_stream(
     # indicator while we collect + validate, then words appear progressively.
     full_answer = ""
     answer_model = chat_model or CHAT_MODEL_DEFAULT
+    spent = total_input_tokens + total_output_tokens
+    room = _completion_room(token_budget, spent, _estimate_prompt_tokens(answer_model, messages))
+    if room is not None and room < BUDGET_MIN_COMPLETION_TOKENS:
+        logger.info("chat budget exhausted before answer call (budget=%s spent=%s)", token_budget, spent)
+        yield BUDGET_EXHAUSTED_MESSAGE
+        yield f"\n[TOKENS]{json.dumps({'input': total_input_tokens, 'output': total_output_tokens, 'total': spent, 'model': answer_model, 'budget_exhausted': True})}"
+        return
     try:
         stream_response = await litellm.acompletion(
             model=answer_model,
@@ -302,6 +356,8 @@ async def chat_stream(
             stream=True,
             stream_options={"include_usage": True},
             metadata=_LLM_SCOPE,
+            # Completion can never exceed what's left in the budget.
+            max_tokens=min(ANSWER_MAX_TOKENS, room) if room is not None else ANSWER_MAX_TOKENS,
         )
         async for chunk in stream_response:
             if chunk.choices and chunk.choices[0].delta and chunk.choices[0].delta.content:

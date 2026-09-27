@@ -24,6 +24,7 @@ async def chat(req: ChatRequest):
             chat_model=req.chat_model,
             bot_name=req.bot_name,
             connectors=req.connectors,
+            token_budget=req.token_budget,
         ):
             yield chunk
 

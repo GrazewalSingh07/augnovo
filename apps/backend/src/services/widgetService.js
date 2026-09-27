@@ -8,7 +8,7 @@ const { makeStreamProcessor } = require('../utils/chatStreamParser');
 const { sendBrandedEmail, escapeHtml } = require('../utils/email');
 const { User } = require('@augnovo/db');
 const { estimateCost } = require('../utils/tokenCost');
-const { tokensToCredits } = require('../utils/credits');
+const { tokensToCredits, creditsToTokens } = require('../utils/credits');
 const { monthlyWindowStart } = require('../utils/billingPeriod');
 const { maybeSendCreditAlerts } = require('./creditAlerts');
 const { JWT_SECRET } = require('../config');
@@ -265,7 +265,25 @@ const checkProjectCreditLimit = async (bot) => {
     { $group: { _id: null, total: { $sum: '$credits' } } },
   ]);
   const used = usage[0]?.total || 0;
-  return { allowed: used < limit, used, limit };
+  return { allowed: used < limit, used, limit, remaining: Math.max(0, limit - used) };
+};
+
+// Hard per-request spend ceiling, in tokens, from whichever pool is tighter
+// (account allowance incl. top-ups, or the project's allocation). The AI
+// service counts the prompt against this BEFORE every model call, so a
+// request that can't be paid for is refused rather than billed afterwards —
+// usage can no longer overshoot the cap by "one last answer". null = no cap
+// (enterprise metered, or no limits configured).
+const tokenBudgetFrom = (tokenCheck, projectCheck) => {
+  const pools = [tokenCheck?.remaining, projectCheck?.remaining].filter((v) => typeof v === 'number');
+  if (!pools.length) return null;
+  return creditsToTokens(Math.min(...pools));
+};
+
+const tokenBudgetFor = async (bot) => {
+  const tokenCheck = await checkTokenLimit(bot.owner);
+  const projectCheck = tokenCheck.allowed ? await checkProjectCreditLimit(bot) : { allowed: true };
+  return { allowed: tokenCheck.allowed && projectCheck.allowed, tokenBudget: tokenBudgetFrom(tokenCheck, projectCheck) };
 };
 
 // Check if user has exceeded their credit limit (includes bonus top-up credits)
@@ -457,6 +475,7 @@ const streamWidgetChat = async (botId, body, res, req) => {
         custom_instructions: bot.customInstructions,
         chat_model,
         connectors,
+        token_budget: tokenBudgetFrom(tokenCheck, projectCheck),
       },
       { responseType: 'stream', timeout: 120000 },
     );
@@ -807,4 +826,4 @@ const submitFeedback = async (botId, { messageId, sessionId, feedback, apiKey },
   return { success: true, feedback };
 };
 
-module.exports = { streamWidgetChat, saveLead, validateEmbed, getWidgetConfigBySlug, submitFeedback, requestMagicLink, verifyMagicLink, logoutChatSession, checkTokenLimit, checkProjectCreditLimit };
+module.exports = { streamWidgetChat, saveLead, validateEmbed, getWidgetConfigBySlug, submitFeedback, requestMagicLink, verifyMagicLink, logoutChatSession, checkTokenLimit, checkProjectCreditLimit, tokenBudgetFor, tokenBudgetFrom };

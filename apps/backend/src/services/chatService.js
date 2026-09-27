@@ -53,6 +53,9 @@ const streamChat = async (bot, { question, sessionId = 'preview' }, res) => {
   try {
     const chat_model = await chatModelForUser(bot.owner);
     const connectors = await connectorService.payloadForBot(bot._id, bot.owner);
+    // Same hard spend ceiling as the widget path (lazy require: widgetService
+    // is the heavier module and this avoids a load-order cycle).
+    const { tokenBudget } = await require('./widgetService').tokenBudgetFor(bot);
     // Client-supplied history is intentionally NOT forwarded — same rule as
     // the widget path: it would be an unguarded prompt channel (only
     // `question` passes guardChatMessage) and an unbounded token-cost vector.
@@ -67,6 +70,7 @@ const streamChat = async (bot, { question, sessionId = 'preview' }, res) => {
         custom_instructions: bot.customInstructions,
         chat_model,
         connectors,
+        token_budget: tokenBudget,
       },
       { responseType: 'stream', timeout: 120000 },
     );

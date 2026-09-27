@@ -25,6 +25,11 @@ class ChatRequest(BaseModel):
     # Live data connectors the agentic loop may query via tool calls.
     # Shape per item: {id, name, description, type, spreadsheet_id, tab_name}
     connectors: list[dict] = []
+    # Hard spend ceiling for this request, in tokens (remaining credits x
+    # tokens-per-credit, computed by the backend). None = no ceiling. The
+    # prompt is counted BEFORE every model call and the request is refused
+    # when it can't fit, so usage never overshoots the plan cap.
+    token_budget: Optional[int] = None
 
 
 class SummarizeRequest(BaseModel):

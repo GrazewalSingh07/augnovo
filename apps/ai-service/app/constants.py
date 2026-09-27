@@ -49,3 +49,10 @@ KB_PROMPT_MAX_CHARS = 1500
 # ── Guard / summarize ────────────────────────────────────────────────────
 GUARD_DRAFT_MAX_CHARS = 3000
 SUMMARIZE_INPUT_MAX_CHARS = 4000
+
+# Chat answer generation: hard cap on completion tokens. Real answers run
+# ~100 tokens (p50) / ~420 (p99); this only stops runaway generations.
+ANSWER_MAX_TOKENS = 2048
+# Minimum completion room a model call must have under the caller's token
+# budget — below this the call is refused rather than truncated mid-sentence.
+BUDGET_MIN_COMPLETION_TOKENS = 96

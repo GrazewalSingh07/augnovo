@@ -1,5 +1,5 @@
 const { Project, Bot, Document, TeamMember } = require('@augnovo/db');
-const { getForUser, requiredPlanFor, invalidateEntitlements } = require('../services/entitlementsService');
+const { getForUser, requiredPlanFor, invalidateEntitlements, projectHasAddon } = require('../services/entitlementsService');
 const { PlanLimitError } = require('../utils/errors');
 
 const attach = async (req, res, next) => {
@@ -26,6 +26,29 @@ const requireFeature = (feature) => async (req, res, next) => {
       requiredPlan,
       message: `The "${feature}" feature is not available on your current plan.`,
     });
+  } catch (e) {
+    next(e);
+  }
+};
+
+// Project-scoped paid add-on gate (custom domain). `resolveProjectId(req)`
+// returns the project the request is about; the 402 carries code
+// ADDON_REQUIRED so the dashboard opens the add-on purchase flow rather
+// than the plan-upgrade modal.
+const requireProjectAddon = (key, resolveProjectId) => async (req, res, next) => {
+  try {
+    const projectId = await resolveProjectId(req);
+    if (projectId && (await projectHasAddon(req.user._id, projectId, key))) return next();
+    const ent = req.entitlements || (await getForUser(req.user?._id));
+    const err = new PlanLimitError({
+      code: 'ADDON_REQUIRED',
+      feature: key,
+      currentPlan: ent.plan?.slug || 'free',
+      requiredPlan: ent.plan?.slug && ent.plan.slug !== 'free' ? ent.plan.slug : 'starter',
+      message: 'This project needs the Custom domain add-on.',
+    });
+    err.projectId = projectId ? String(projectId) : null;
+    next(err);
   } catch (e) {
     next(e);
   }
@@ -145,4 +168,4 @@ const requireCredits = async (req, res, next) => {
   }
 };
 
-module.exports = { attach, requireFeature, requireQuota, checkQuota, requireStorageForUpload, requireCredits, invalidateAfter };
+module.exports = { attach, requireFeature, requireQuota, checkQuota, requireStorageForUpload, requireCredits, requireProjectAddon, invalidateAfter };

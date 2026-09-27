@@ -3,7 +3,7 @@ const rateLimit = require('express-rate-limit');
 const { PortalLink, Project, Bot, BotAnalyticsSnapshot, Session, Lead, PortalIssue, ClientAccount, ChatSession, User } = require('@augnovo/db');
 const { protect } = require('../middleware/auth');
 const { clientProtect, tryClientAuth } = require('../middleware/clientAuth');
-const { requireFeature } = require('../middleware/entitlements');
+const { requireFeature, requireProjectAddon } = require('../middleware/entitlements');
 const { ensureSubdomain } = require('../utils/portalSubdomain');
 const portalDomainService = require('../services/portalDomainService');
 
@@ -133,11 +133,18 @@ router.patch('/links/:linkId', portalGate, async (req, res) => {
 });
 
 // ── Custom domains (customer CNAMEs their own domain onto the portal) ────────
-// Setting one is customDomain-gated (Business/Enterprise); verify/remove are
-// only portalGate so a downgraded owner can still see status and disconnect.
+// Setting one needs the per-project Custom domain add-on (£/project/month);
+// verify/remove are only portalGate so an owner whose add-on lapsed can still
+// see status and disconnect.
+// (ownership is enforced inside the add-on check: the project must be owned
+// by req.user, so a foreign link id can never pass)
+const linkProjectId = async (req) => {
+  const link = await PortalLink.findById(req.params.linkId).select('project').lean();
+  return link?.project || null;
+};
 
 // POST /api/portal/links/:linkId/custom-domain — attach/replace a domain
-router.post('/links/:linkId/custom-domain', portalGate, requireFeature('customDomain'), async (req, res, next) => {
+router.post('/links/:linkId/custom-domain', portalGate, requireProjectAddon('customDomain', linkProjectId), async (req, res, next) => {
   try {
     const link = await portalDomainService.setCustomDomain(req.params.linkId, req.user._id, req.body?.domain);
     res.json(link);

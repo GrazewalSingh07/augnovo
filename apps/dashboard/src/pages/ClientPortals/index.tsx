@@ -34,7 +34,7 @@ const urlOf = (p: PortalRow) =>
 export default function ClientPortals() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
-  const { can, promptUpgrade } = useEntitlements();
+  const { can, promptUpgrade, promptAddon, hasProjectAddon } = useEntitlements();
   const [q, setQ] = useState('');
   const [copied, setCopied] = useState<string | null>(null);
   const [domainFor, setDomainFor] = useState<PortalRow | null>(null);
@@ -101,7 +101,7 @@ export default function ClientPortals() {
             </p>
           </div>
           <ul className="text-left text-sm text-gray-300 space-y-1.5">
-            {['One portal per project with invite-only client access', 'Your custom domain with SSL, no Augnovo branding', 'Issue tracking with priorities and email alerts', 'Per-project credit allocation and usage view'].map((t) => (
+            {['One portal per project with invite-only client access', 'Optional custom domain add-on with SSL (£20/project/month)', 'Issue tracking with priorities and email alerts', 'Per-project credit allocation and usage view'].map((t) => (
               <li key={t} className="flex items-center gap-2"><Check size={14} className="text-accent shrink-0" /> {t}</li>
             ))}
           </ul>
@@ -145,7 +145,7 @@ export default function ClientPortals() {
                 </button>
               ) : (
                 <button
-                  onClick={() => (can('customDomain') ? setDomainFor(p) : promptUpgrade({ feature: 'customDomain' }))}
+                  onClick={() => (hasProjectAddon(p.project._id) ? setDomainFor(p) : promptAddon({ key: 'customDomain', projectId: p.project._id }))}
                   className="text-dim text-xs hover:text-white"
                 >
                   + Add domain

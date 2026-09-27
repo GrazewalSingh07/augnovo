@@ -2,6 +2,8 @@ import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useAuthStore } from '@/store/authStore';
 import { useUpgradeModal } from '@/store/upgradeModalStore';
+import { useAddonModal } from '@/store/addonModalStore';
+import type { AddonKey } from '@/store/addonModalStore';
 import { queryKeys } from './queries/keys';
 import api from '@/services/client';
 import type { FeatureName, QuotaResource, Entitlements } from '@/types/entitlements';
@@ -11,11 +13,14 @@ import type { FeatureName, QuotaResource, Entitlements } from '@/types/entitleme
 const FEATURE_PLAN: Partial<Record<FeatureName, string>> = {
   analytics: 'starter',
   customBranding: 'pro',
-  customDomain: 'business',
   clientPortal: 'business',
   teamEnabled: 'business',
-  connectors: 'business',
   slaGuarantee: 'business',
+};
+// Sold as paid add-ons on any paid plan, never included in a tier.
+const ADDON_FEATURES: Partial<Record<FeatureName, AddonKey>> = {
+  connectors: 'connectors',
+  customDomain: 'customDomain',
 };
 const PLAN_NAME: Record<string, string> = { starter: 'Starter', pro: 'Pro', business: 'Business', enterprise: 'Enterprise' };
 const FEATURE_LABEL: Partial<Record<FeatureName, string>> = {
@@ -48,6 +53,7 @@ export function useEntitlements() {
   });
   const ent = meData?.entitlements ?? null;
   const openModal = useUpgradeModal((s) => s.openModal);
+  const openAddon = useAddonModal((s) => s.openAddon);
 
   return useMemo(() => {
     // Both helpers default to "allow" while entitlements are still loading —
@@ -83,7 +89,24 @@ export function useEntitlements() {
     // Always opens: gated features stay visible on every plan and a click on
     // one must always explain how to unlock it (no "Not now" memory here —
     // that only suppresses the passive 402 interceptor).
-    const promptUpgrade = (opts: { feature?: FeatureName; resource?: QuotaResource }): void => {
+    // Per-project add-on check (custom domain). Defaults to allow while
+    // entitlements load, same as can().
+    const hasProjectAddon = (projectId: string | undefined | null): boolean => {
+      if (!ent) return true;
+      if (!projectId) return false;
+      return (ent.addons?.customDomainProjects || []).includes(projectId);
+    };
+
+    // Opens the add-on purchase flow (Sheets connector / custom domain).
+    const promptAddon = (opts: { key: AddonKey; projectId?: string | null }): void => {
+      openAddon(opts);
+    };
+
+    const promptUpgrade = (opts: { feature?: FeatureName; resource?: QuotaResource; projectId?: string | null }): void => {
+      // Add-on features open the purchase flow, not the plan-upgrade modal.
+      if (opts.feature && ADDON_FEATURES[opts.feature]) {
+        return openAddon({ key: ADDON_FEATURES[opts.feature]!, projectId: opts.projectId ?? null });
+      }
       const label = opts.feature ? FEATURE_LABEL[opts.feature] || opts.feature : opts.resource;
       openModal({
         code: 'PLAN_LIMIT_EXCEEDED',
@@ -108,6 +131,8 @@ export function useEntitlements() {
       features: ent?.features,
       usage: ent?.usage,
       can,
+      hasProjectAddon,
+      promptAddon,
       hasQuotaFor,
       remainingQuota,
       promptUpgrade,

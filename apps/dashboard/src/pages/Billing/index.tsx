@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 import usePaymentConfirmation from './hooks/usePaymentConfirmation';
 import CurrentPlanCard from './components/CurrentPlanCard';
 import AvailablePlans from './components/AvailablePlans';
+import AddonsSection from './components/AddonsSection';
 import CompareFeatures from './components/CompareFeatures';
 import CustomSolutionCTA from './components/CustomSolutionCTA';
 import { useMarkOnboarded } from '@/hooks/queries';
@@ -92,6 +93,7 @@ export default function Billing() {
       </div>
 
       <CurrentPlanCard />
+      <AddonsSection />
       <div ref={plansRef}>
         <AvailablePlans />
       </div>

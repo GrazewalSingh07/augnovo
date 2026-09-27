@@ -66,7 +66,7 @@ export default function KnowledgeSourceTiles({ onAction, onDropFiles, uploading 
                 )}
                 {locked && (
                   <span className="inline-flex items-center gap-1 text-[10px] font-medium uppercase tracking-wider text-yellow-400/90 bg-yellow-500/10 rounded-full px-2 py-0.5">
-                    <Lock size={10} /> Upgrade
+                    <Lock size={10} /> {src.feature === 'connectors' ? 'Add-on' : 'Upgrade'}
                   </span>
                 )}
               </div>

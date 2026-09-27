@@ -81,7 +81,7 @@ const PLANS = [
     features: {
       model: 'flash', analytics: 'advanced', support: 'dedicated',
       slaGuarantee: true, customBranding: true,
-      customDomain: true, clientPortal: true, teamEnabled: true, connectors: true,
+      customDomain: false, clientPortal: true, teamEnabled: true, connectors: false,
     },
   },
   {

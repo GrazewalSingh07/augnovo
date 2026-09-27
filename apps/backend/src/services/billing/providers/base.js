@@ -46,6 +46,12 @@ class PaymentProvider {
   /** Cancel a pending scheduled plan change (downgrade) */
   async cancelPlanChange(_userId) { throw this._unsupported('cancelPlanChange'); }
 
+  /** Add-ons: catalog + current state, quote, enable, cancel-at-period-end */
+  async getAddons(_userId) { throw this._unsupported('getAddons'); }
+  async previewAddon(_userId, _key, _opts) { throw this._unsupported('previewAddon'); }
+  async addAddon(_userId, _key, _opts) { throw this._unsupported('addAddon'); }
+  async removeAddon(_userId, _key, _opts) { throw this._unsupported('removeAddon'); }
+
   /** Preview proration for an upgrade without executing it */
   async previewUpgrade(_userId, _planId, _interval) { throw this._unsupported('previewUpgrade'); }
 

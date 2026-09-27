@@ -106,3 +106,74 @@ export const useMarkOnboarded = () =>
   useMutation({
     mutationFn: () => api.post('/auth/onboarding-complete').then((r) => r.data),
   });
+
+// ── Add-ons ──────────────────────────────────────────────────────────────────
+export interface AddonState {
+  key: 'connectors' | 'customDomain';
+  name: string;
+  description: string;
+  scope: 'account' | 'project';
+  price: number;            // GBP per month (per project for project scope)
+  pricePerInterval: number; // price × 12 on yearly subscriptions
+  status: 'none' | 'active' | 'cancelling';
+  quantity: number;
+  endsAt: string | null;
+  startedAt: string | null;
+}
+export interface AddonProject {
+  _id: string; name: string; clientName?: string;
+  status: 'active' | 'cancelling'; endsAt: string | null; startedAt: string | null;
+}
+export interface AddonsResponse {
+  eligible: boolean;   // has a paid Stripe subscription
+  pastDue: boolean;
+  interval: 'monthly' | 'yearly';
+  renewsAt: string | null;
+  addons: AddonState[];
+  projects: AddonProject[];
+}
+export interface AddonPreview {
+  amountDueNow: number | null;
+  perInterval: number;
+  interval: 'monthly' | 'yearly';
+  renewsAt: string | null;
+  reactivation: boolean;
+}
+
+export const useAddons = (enabled = true) =>
+  useQuery<AddonsResponse>({
+    queryKey: ['addons'],
+    queryFn: () => api.get('/billing/addons').then((r) => r.data),
+    enabled,
+  });
+
+const invalidateAddonState = (qc: ReturnType<typeof useQueryClient>) => {
+  qc.invalidateQueries({ queryKey: ['addons'] });
+  qc.invalidateQueries({ queryKey: ['subscription'] });
+  qc.invalidateQueries({ queryKey: ['auth', 'me'] });
+  qc.invalidateQueries({ queryKey: ['portal-links'] });
+};
+
+export const usePreviewAddon = () =>
+  useMutation({
+    mutationFn: ({ key, projectId }: { key: string; projectId?: string | null }) =>
+      api.post<AddonPreview>(`/billing/addons/${key}/preview`, { projectId }).then((r) => r.data),
+  });
+
+export const useAddAddon = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ key, projectId }: { key: string; projectId?: string | null }) =>
+      api.post(`/billing/addons/${key}`, { projectId }).then((r) => r.data),
+    onSuccess: () => invalidateAddonState(qc),
+  });
+};
+
+export const useRemoveAddon = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ key, projectId }: { key: string; projectId?: string | null }) =>
+      api.delete(`/billing/addons/${key}`, { data: { projectId } }).then((r) => r.data),
+    onSuccess: () => invalidateAddonState(qc),
+  });
+};

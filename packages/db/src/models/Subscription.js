@@ -34,6 +34,27 @@ const subscriptionSchema = new mongoose.Schema({
   cancelReason:        { type: String, default: null },
 
   // Extra credits purchased via one-time top-up — added to monthly allowance
+  // ── Add-ons (extra items on the same Stripe subscription) ────────────────
+  // Synced from Stripe's subscription items by the webhook; quantity for a
+  // project-scoped add-on is the number of projects paying for it. A
+  // cancelled add-on keeps `endsAt` so access runs to the end of the paid
+  // period even though the Stripe item is already gone (no refunds).
+  addons: [{
+    key:          { type: String, required: true },
+    quantity:     { type: Number, default: 1 },
+    stripeItemId: { type: String, default: null },
+    status:       { type: String, enum: ['active', 'cancelling'], default: 'active' },
+    startedAt:    { type: Date, default: Date.now },
+    endsAt:       { type: Date, default: null },   // set when cancelling
+  }],
+
+  // Failed-renewal handling: 24h grace from the first failure with two
+  // automatic charge retries inside it, then bots stop until it's paid.
+  paymentRetries: {
+    count:  { type: Number, default: 0 },
+    lastAt: { type: Date, default: null },
+  },
+
   bonusCredits:        { type: Number, default: 0 },
   // Enterprise metered billing — overage tokens already invoiced in the
   // current monthly window, and which window that count belongs to (the

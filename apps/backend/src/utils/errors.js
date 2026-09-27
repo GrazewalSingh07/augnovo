@@ -28,6 +28,7 @@ class PlanLimitError extends Error {
       current: this.current,
       limit: this.limit,
       upgradeUrl: '/billing',
+      ...(this.projectId ? { projectId: this.projectId } : {}),
     };
   }
 }

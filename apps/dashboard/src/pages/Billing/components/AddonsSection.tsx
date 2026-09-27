@@ -1,0 +1,120 @@
+import { Sparkles, Globe, Loader2, Plus, X, FolderKanban } from 'lucide-react';
+import Button from '@/components/ui/Button';
+import Badge from '@/components/ui/Badge';
+import { useToast } from '@/components/ui/Toast';
+import { useAddons, useRemoveAddon } from '@/hooks/queries/useBilling';
+import { useAddonModal } from '@/store/addonModalStore';
+import { formatDate } from '@/utils/formatters';
+
+// Paid add-ons on top of the plan. Both are visible on every plan; on Free
+// the buttons open the same modal, which explains a paid plan is needed.
+export default function AddonsSection() {
+  const { data, isLoading } = useAddons();
+  const remove = useRemoveAddon();
+  const openAddon = useAddonModal((s) => s.openAddon);
+  const { toast } = useToast();
+
+  const connectors = data?.addons.find((a) => a.key === 'connectors');
+  const domain = data?.addons.find((a) => a.key === 'customDomain');
+  const projects = data?.projects || [];
+  const activeDomains = projects.filter((p) => p.status === 'active').length;
+  const per = data?.interval === 'yearly' ? 'year' : 'month';
+
+  const cancel = (key: 'connectors' | 'customDomain', projectId?: string, label?: string) => {
+    if (!window.confirm(`Cancel ${label || 'this add-on'}? It stays active until ${data?.renewsAt ? formatDate(data.renewsAt) : 'the end of the paid period'} and is not renewed. No refund for the current period.`)) return;
+    remove.mutate({ key, projectId }, {
+      onSuccess: () => toast('Add-on will end at the period end', 'success'),
+      onError: (e: any) => toast(e?.response?.data?.message || 'Could not cancel the add-on', 'error'),
+    });
+  };
+
+  return (
+    <div>
+      <div className="mb-4">
+        <h2 className="text-white text-lg font-semibold">Add-ons</h2>
+        <p className="text-muted text-sm mt-1">Extras billed with your plan. Add them from here or the moment you need them in the app.</p>
+      </div>
+
+      {isLoading ? (
+        <div className="text-muted text-sm flex items-center gap-2"><Loader2 size={14} className="animate-spin" /> Loading add-ons…</div>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          {/* Google Sheets connector — account-wide */}
+          <div className="rounded-2xl border border-border bg-card p-5 flex flex-col gap-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-lg bg-accent/10 border border-accent/20 flex items-center justify-center shrink-0"><Sparkles size={16} className="text-accent" /></div>
+                <div className="min-w-0">
+                  <p className="text-white font-semibold text-sm">{connectors?.name || 'Google Sheets connector'}</p>
+                  <p className="text-muted text-xs mt-0.5">{connectors?.description || 'Live spreadsheets for every bot on your account.'}</p>
+                </div>
+              </div>
+              <div className="text-right shrink-0">
+                <p className="text-white font-bold">£{connectors?.price ?? 20}<span className="text-muted text-xs font-normal">/month</span></p>
+                <p className="text-dim text-[11px]">whole account</p>
+              </div>
+            </div>
+            <div className="flex items-center justify-between gap-3 pt-1 border-t border-white/[0.06]">
+              <div className="text-xs">
+                {connectors?.status === 'active' && <Badge variant="green" dot>Active{data?.renewsAt ? ` · renews ${formatDate(data.renewsAt)}` : ''}</Badge>}
+                {connectors?.status === 'cancelling' && <Badge variant="yellow">Ends {connectors.endsAt ? formatDate(connectors.endsAt) : 'at period end'}</Badge>}
+                {(!connectors || connectors.status === 'none') && <span className="text-dim">Not added</span>}
+              </div>
+              {connectors?.status === 'active' ? (
+                <Button size="sm" variant="outline" onClick={() => cancel('connectors', undefined, 'the Google Sheets connector')} disabled={remove.isPending}><X size={13} /> Cancel</Button>
+              ) : (
+                <Button size="sm" onClick={() => openAddon({ key: 'connectors' })}><Plus size={13} /> {connectors?.status === 'cancelling' ? 'Keep it' : 'Add'}</Button>
+              )}
+            </div>
+          </div>
+
+          {/* Custom domain — per project */}
+          <div className="rounded-2xl border border-border bg-card p-5 flex flex-col gap-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-lg bg-accent/10 border border-accent/20 flex items-center justify-center shrink-0"><Globe size={16} className="text-accent" /></div>
+                <div className="min-w-0">
+                  <p className="text-white font-semibold text-sm">{domain?.name || 'Custom domain'}</p>
+                  <p className="text-muted text-xs mt-0.5">{domain?.description || 'Your own domain on a project\'s client portal, with SSL.'}</p>
+                </div>
+              </div>
+              <div className="text-right shrink-0">
+                <p className="text-white font-bold">£{domain?.price ?? 20}<span className="text-muted text-xs font-normal">/month</span></p>
+                <p className="text-dim text-[11px]">per project</p>
+              </div>
+            </div>
+            <div className="pt-1 border-t border-white/[0.06]">
+              {projects.length === 0 ? (
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-dim text-xs">No projects yet. Add it from a project's Client Portal section.</span>
+                  <Button size="sm" variant="outline" onClick={() => openAddon({ key: 'customDomain' })}><Plus size={13} /> How it works</Button>
+                </div>
+              ) : (
+                <ul className="flex flex-col divide-y divide-white/[0.06]">
+                  {projects.map((p) => (
+                    <li key={p._id} className="flex items-center justify-between gap-3 py-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <FolderKanban size={13} className="text-accent shrink-0" />
+                        <span className="text-white text-sm truncate">{p.name}</span>
+                        {p.status === 'cancelling' && <Badge variant="yellow">Ends {p.endsAt ? formatDate(p.endsAt) : 'at period end'}</Badge>}
+                        {p.status === 'active' && <Badge variant="green" dot>Active</Badge>}
+                      </div>
+                      {p.status === 'active' ? (
+                        <Button size="sm" variant="ghost" onClick={() => cancel('customDomain', p._id, `the custom domain for ${p.name}`)} disabled={remove.isPending}><X size={13} /></Button>
+                      ) : (
+                        <Button size="sm" variant="outline" onClick={() => openAddon({ key: 'customDomain', projectId: p._id })}>Keep it</Button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {activeDomains > 0 && (
+                <p className="text-dim text-[11px] mt-2">{activeDomains} project{activeDomains === 1 ? '' : 's'} · £{(domain?.price ?? 20) * activeDomains * (data?.interval === 'yearly' ? 12 : 1)}/{per}</p>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

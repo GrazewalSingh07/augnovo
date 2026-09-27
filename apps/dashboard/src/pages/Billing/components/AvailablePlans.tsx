@@ -149,7 +149,9 @@ export default function AvailablePlans() {
                 'Custom branding',
                 plan.features?.customBranding ? 'No "Powered by Augnovo" badge' : '"Powered by Augnovo" badge',
                 ...(plan.features?.clientPortal ? ['Client portal'] : []),
-                ...(plan.features?.connectors ? ['Live data connectors (Google Sheets)'] : []),
+                // Sheets connector and custom domains are paid add-ons on every
+                // paid tier (see the Add-ons section), never part of a plan.
+                ...(plan.isFree ? [] : ['Add-ons available: Sheets connector, custom domain']),
               ]}
               interval={billing === 'annually' ? 'yearly' : 'monthly'}
               offerLabel={offer?.couponCode && discountPct > 0 ? `${offer.couponCode} — ${discountPct}% off` : undefined}

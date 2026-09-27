@@ -72,15 +72,48 @@ const _usageForUser = async (userId) => {
 // Cache only the plan/limits/features half (rarely changes). Usage is always
 // counted live so deleting a bot immediately frees the quota slot — no waiting
 // on a 30s cache TTL for the sidebar / gates to reflect reality.
+// Paid add-ons layered on top of the plan. An add-on counts while it is
+// 'active' or still running out a paid period ('cancelling' with a future
+// endsAt). Account-scoped add-ons flip the matching plan feature on;
+// project-scoped ones (custom domain) are checked per project via
+// projectHasAddon() because the plan feature alone says nothing.
+const addonIsLive = (a) => !!a && (a.status === 'active' || (a.status === 'cancelling' && a.endsAt && new Date(a.endsAt).getTime() > Date.now()));
+
+const _resolveAddons = async (userId) => {
+  try {
+    const sub = await Subscription.findOne({ user: userId, status: { $in: ['active', 'trialing', 'past_due'] } }).select('addons').lean();
+    const list = (sub?.addons || []).filter(addonIsLive);
+    const projects = await Project.find({ owner: userId, 'customDomainAddon.status': { $in: ['active', 'cancelling'] } })
+      .select('customDomainAddon').lean();
+    return {
+      connectors: list.find((a) => a.key === 'connectors') ? { status: list.find((a) => a.key === 'connectors').status, endsAt: list.find((a) => a.key === 'connectors').endsAt || null } : null,
+      customDomainProjects: projects.filter((p) => addonIsLive(p.customDomainAddon)).map((p) => String(p._id)),
+    };
+  } catch (e) {
+    console.error('entitlements: add-on lookup failed:', e.message);
+    return { connectors: null, customDomainProjects: [] };
+  }
+};
+
 const _resolvePlanShape = async (userId) => {
-  const planDoc = await _resolvePlanForUser(userId);
-  return planDoc
+  const [planDoc, addons] = await Promise.all([_resolvePlanForUser(userId), _resolveAddons(userId)]);
+  const shape = planDoc
     ? {
       plan: { slug: planDoc.slug, name: planDoc.name, price: planDoc.price, isEnterprise: !!planDoc.isEnterprise },
       limits: { ...FREE_DEFAULTS.limits, ...(planDoc.limits || {}) },
       features: { ...FREE_DEFAULTS.features, ...(planDoc.features || {}) },
     }
-    : { plan: FREE_DEFAULTS.plan, limits: FREE_DEFAULTS.limits, features: FREE_DEFAULTS.features };
+    : { plan: FREE_DEFAULTS.plan, limits: { ...FREE_DEFAULTS.limits }, features: { ...FREE_DEFAULTS.features } };
+  if (addons.connectors) shape.features.connectors = true;
+  shape.addons = addons;
+  return shape;
+};
+
+// Live (uncached) per-project check for the custom-domain add-on.
+const projectHasAddon = async (userId, projectId, key = 'customDomain') => {
+  if (key !== 'customDomain') return false;
+  const project = await Project.findOne({ _id: projectId, owner: userId }).select('customDomainAddon').lean();
+  return addonIsLive(project?.customDomainAddon);
 };
 
 const getForUser = async (userId) => {
@@ -119,4 +152,4 @@ const requiredPlanFor = async ({ feature, resource, needed }) => {
   return 'business';
 };
 
-module.exports = { getForUser, invalidateEntitlements, requiredPlanFor, FREE_DEFAULTS };
+module.exports = { getForUser, invalidateEntitlements, requiredPlanFor, projectHasAddon, addonIsLive, FREE_DEFAULTS };

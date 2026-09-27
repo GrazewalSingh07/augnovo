@@ -55,7 +55,7 @@ export default function ClientPortalDetail() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { toast, confirm } = useToast();
-  const { can, promptUpgrade } = useEntitlements();
+  const { promptAddon, hasProjectAddon } = useEntitlements();
   const [tab, setTab] = useState<Tab>('overview');
   const [copied, setCopied] = useState(false);
   const [showDomain, setShowDomain] = useState(false);
@@ -157,7 +157,8 @@ export default function ClientPortalDetail() {
   const visibleIssues = issueFilter === 'all' ? issues : issues.filter((i) => i.status === issueFilter);
   const tabs: { id: Tab; label: string; count?: number }[] = [
     { id: 'overview', label: 'Overview' },
-    { id: 'access', label: 'Access', count: shared.filter((s) => s.hasAccess).length },
+    // Badge counts everyone listed (active + pending + expired) so it matches the list
+    { id: 'access', label: 'Access', count: shared.length },
     { id: 'issues', label: 'Issues', count: openCount },
   ];
 
@@ -241,9 +242,9 @@ export default function ClientPortalDetail() {
                 {portal.customDomain.lastError && portal.customDomain.status !== 'active' && <p className="text-dim text-xs mt-1">{portal.customDomain.lastError}</p>}
               </>
             ) : (
-              <p className="text-muted text-xs">Serve this portal on your client's own domain (e.g. portal.theircompany.com) instead of the augnovo.com subdomain. You'll get a CNAME record to add.</p>
+              <p className="text-muted text-xs">Serve this portal on your client's own domain (e.g. portal.theircompany.com) instead of the augnovo.com subdomain. £20/month add-on for this project; you'll get a CNAME record to add.</p>
             )}
-            <Button size="sm" variant="outline" className="mt-4" onClick={() => (portal.customDomain?.domain || can('customDomain') ? setShowDomain(true) : promptUpgrade({ feature: 'customDomain' }))}>
+            <Button size="sm" variant="outline" className="mt-4" onClick={() => (portal.customDomain?.domain || hasProjectAddon(portal.project._id) ? setShowDomain(true) : promptAddon({ key: 'customDomain', projectId: portal.project._id }))}>
               <Globe size={13} /> {portal.customDomain?.domain ? 'Manage domain' : 'Add custom domain'}
             </Button>
           </div>
@@ -255,7 +256,14 @@ export default function ClientPortalDetail() {
         <div className="rounded-xl border border-border bg-card overflow-hidden">
           <div className="flex items-center justify-between px-5 py-3.5 border-b border-border">
             <div>
-              <h2 className="text-white text-sm font-semibold">Who can open this portal</h2>
+              <h2 className="text-white text-sm font-semibold">
+                {shared.length === 0 ? 'Who can open this portal' : (() => {
+                  const active = shared.filter((x) => x.hasAccess).length;
+                  const expired = shared.filter((x) => !x.hasAccess && x.inviteExpired).length;
+                  const pending = shared.length - active - expired;
+                  return [`${shared.length} ${shared.length === 1 ? 'person' : 'people'}`, active ? `${active} active` : null, pending ? `${pending} invited` : null, expired ? `${expired} expired` : null].filter(Boolean).join(' · ');
+                })()}
+              </h2>
               <p className="text-dim text-xs">Everyone you've invited, whether they've signed in, and when.</p>
             </div>
             <Button size="sm" variant="outline" onClick={() => setShowInvite(true)}><UserPlus size={13} /> Invite</Button>

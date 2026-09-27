@@ -37,10 +37,15 @@ export interface Entitlements {
     storageMB: number;
     teamMembers: number;
   };
+  // Paid add-ons layered on the plan (see billing → Add-ons)
+  addons?: {
+    connectors: { status: 'active' | 'cancelling'; endsAt: string | null } | null;
+    customDomainProjects: string[]; // project ids with a live custom-domain add-on
+  };
 }
 
 export interface PlanLimitError {
-  code: 'PLAN_LIMIT_EXCEEDED';
+  code: 'PLAN_LIMIT_EXCEEDED' | 'ADDON_REQUIRED';
   message: string;
   feature?: FeatureName;
   resource?: QuotaResource;
@@ -49,4 +54,5 @@ export interface PlanLimitError {
   current?: number;
   limit?: number;
   upgradeUrl: string;
+  projectId?: string;
 }

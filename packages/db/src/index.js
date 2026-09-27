@@ -8,6 +8,7 @@ const Lead           = require('./models/Lead');
 const Session        = require('./models/Session');
 const Plan           = require('./models/Plan');
 const Subscription   = require('./models/Subscription');
+const Addon          = require('./models/Addon');
 const Payment        = require('./models/Payment');
 const SalesLead      = require('./models/SalesLead');
 const TokenUsage     = require('./models/TokenUsage');
@@ -30,4 +31,4 @@ const PortalIssue          = require('./models/PortalIssue');
 const Connector            = require('./models/Connector');
 const botKey               = require('./botKey');
 
-module.exports = { connectDB, mongoose, User, Project, Bot, Document, Message, Lead, Session, Plan, Subscription, Payment, SalesLead, TokenUsage, DailyAnalytics, BotAnalyticsSnapshot, CrawlJob, CrawledPage, Otp, PortalLink, BotTemplate, TeamMember, TeamInvite, ChatMagicLink, ChatSession, Coupon, Offer, ClientAccount, ClientInvite, PortalIssue, Connector, botKey };
+module.exports = { connectDB, mongoose, User, Project, Bot, Document, Message, Lead, Session, Plan, Subscription, Payment, SalesLead, TokenUsage, DailyAnalytics, BotAnalyticsSnapshot, CrawlJob, CrawledPage, Otp, PortalLink, BotTemplate, TeamMember, TeamInvite, ChatMagicLink, ChatSession, Coupon, Offer, ClientAccount, ClientInvite, PortalIssue, Connector, Addon, botKey };

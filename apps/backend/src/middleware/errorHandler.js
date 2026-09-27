@@ -55,6 +55,8 @@ const errorHandler = (err, req, res, next) => {
   }
   res.status(status).json({
     message: err.message || 'Something went wrong. Please try again.',
+    // Machine-readable reason for the dashboard (e.g. PAID_PLAN_REQUIRED)
+    ...(typeof err.code === 'string' ? { code: err.code } : {}),
   });
 };
 

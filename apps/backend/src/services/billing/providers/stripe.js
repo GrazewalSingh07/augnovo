@@ -1,6 +1,6 @@
 const Stripe = require('stripe');
 const PaymentProvider = require('./base');
-const { Plan, Subscription, Payment, User, Bot, Message } = require('@augnovo/db');
+const { Plan, Subscription, Payment, User, Bot, Message, Addon, Project } = require('@augnovo/db');
 const { STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, DASHBOARD_URL } = require('../../../config');
 const { sendBrandedEmail, escapeHtml } = require('../../../utils/email');
 const { invalidateEntitlements } = require('../../entitlementsService');
@@ -25,6 +25,13 @@ const subPeriods = (s) => {
     end: end ? new Date(end * 1000) : null,
   };
 };
+
+// A subscription carries the plan item plus zero or more add-on items
+// (prices stamped with metadata.addon by seeds/addons.js). Plan swaps must
+// only ever touch the plan item — never assume items.data[0] is the plan.
+const isAddonItem = (item) => !!item?.price?.metadata?.addon;
+const planItemOf = (stripeSub) => (stripeSub?.items?.data || []).find((i) => !isAddonItem(i)) || stripeSub?.items?.data?.[0];
+const addonItemsOf = (stripeSub) => (stripeSub?.items?.data || []).filter(isAddonItem);
 
 class StripeProvider extends PaymentProvider {
   get name() { return 'stripe'; }
@@ -79,8 +86,8 @@ class StripeProvider extends PaymentProvider {
     // ── Upgrade / downgrade (existing subscription) ──────────────────────────
     if (activeSub?.stripe?.subscriptionId) {
       const existingStripeSub = await stripe.subscriptions.retrieve(activeSub.stripe.subscriptionId);
-      const currentItemId = existingStripeSub.items.data[0]?.id;
-      const currentPriceId = existingStripeSub.items.data[0]?.price?.id;
+      const currentItemId = planItemOf(existingStripeSub)?.id;
+      const currentPriceId = planItemOf(existingStripeSub)?.price?.id;
 
       if (currentPriceId === priceId) {
         throw Object.assign(new Error('Already subscribed to this plan'), { status: 400 });
@@ -406,7 +413,7 @@ class StripeProvider extends PaymentProvider {
     if (activeSub?.stripe?.subscriptionId && priceId && !isDowngrade && !hasPendingChange) {
       try {
         const existingSub = await stripe.subscriptions.retrieve(activeSub.stripe.subscriptionId);
-        const currentItemId = existingSub.items.data[0]?.id;
+        const currentItemId = planItemOf(existingSub)?.id;
         const invoice = await stripe.invoices.retrieveUpcoming({
           customer: existingSub.customer,
           subscription: activeSub.stripe.subscriptionId,
@@ -467,8 +474,8 @@ class StripeProvider extends PaymentProvider {
       }
       if (keptPriceId) {
         const stripeSub = await stripe.subscriptions.retrieve(sub.stripe.subscriptionId);
-        const itemId = stripeSub.items.data[0]?.id;
-        if (itemId && stripeSub.items.data[0]?.price?.id !== keptPriceId) {
+        const itemId = planItemOf(stripeSub)?.id;
+        if (itemId && planItemOf(stripeSub)?.price?.id !== keptPriceId) {
           await stripe.subscriptions.update(sub.stripe.subscriptionId, {
             items: [{ id: itemId, price: keptPriceId }],
             proration_behavior: 'none',
@@ -479,6 +486,186 @@ class StripeProvider extends PaymentProvider {
 
     await Subscription.findByIdAndUpdate(sub._id, { $unset: { pendingPlanChange: 1 } });
     return { message: 'Plan change cancelled — your current plan will continue' };
+  }
+
+  // ── Add-ons ───────────────────────────────────────────────────────────────────
+  // Extra items on the plan subscription. Adding invoices the prorated
+  // remainder of the current period immediately; removing takes the item off
+  // Stripe at once with no credit and keeps access until the period ends.
+
+  async _addonContext(userId, key) {
+    if (!stripe) throw Object.assign(new Error('Stripe not configured'), { status: 500 });
+    const addon = await Addon.findOne({ key, isActive: true }).lean();
+    if (!addon) throw Object.assign(new Error('Unknown add-on'), { status: 404 });
+    const sub = await Subscription.findOne({ user: userId, status: { $in: ['active', 'trialing', 'past_due'] } });
+    if (!sub?.stripe?.subscriptionId) {
+      throw Object.assign(new Error('Add-ons need a paid plan. Upgrade to Starter or above first.'), { status: 402, code: 'PAID_PLAN_REQUIRED' });
+    }
+    if (sub.status === 'past_due') {
+      throw Object.assign(new Error('Settle the outstanding invoice before adding add-ons.'), { status: 402, code: 'PAYMENT_PAST_DUE' });
+    }
+    const priceId = sub.interval === 'yearly' ? addon.stripe?.yearlyPriceId : addon.stripe?.monthlyPriceId;
+    if (!priceId) throw Object.assign(new Error('Add-on price not configured'), { status: 500 });
+    const stripeSub = await stripe.subscriptions.retrieve(sub.stripe.subscriptionId);
+    const item = addonItemsOf(stripeSub).find((i) => i.price.metadata.addon === key) || null;
+    return { addon, sub, stripeSub, priceId, item };
+  }
+
+  async _projectForAddon(userId, projectId) {
+    if (!projectId) throw Object.assign(new Error('projectId required for this add-on'), { status: 400 });
+    const project = await Project.findOne({ _id: projectId, owner: userId });
+    if (!project) throw Object.assign(new Error('Project not found'), { status: 404 });
+    return project;
+  }
+
+  async getAddons(userId) {
+    const [catalog, sub, projects] = await Promise.all([
+      Addon.find({ isActive: true }).sort({ sortOrder: 1 }).lean(),
+      Subscription.findOne({ user: userId, status: { $in: ['active', 'trialing', 'past_due'] } }).lean(),
+      Project.find({ owner: userId, 'customDomainAddon.status': { $in: ['active', 'cancelling'] } })
+        .select('name clientName customDomainAddon').lean(),
+    ]);
+    const interval = sub?.interval || 'monthly';
+    return {
+      eligible: !!sub?.stripe?.subscriptionId,
+      pastDue: sub?.status === 'past_due',
+      interval,
+      renewsAt: sub?.currentPeriodEnd || null,
+      addons: catalog.map((a) => {
+        const state = (sub?.addons || []).find((x) => x.key === a.key) || null;
+        return {
+          key: a.key, name: a.name, description: a.description, scope: a.scope,
+          price: a.price, pricePerInterval: interval === 'yearly' ? a.price * 12 : a.price,
+          status: state ? state.status : 'none',
+          quantity: state?.quantity || 0,
+          endsAt: state?.endsAt || null,
+          startedAt: state?.startedAt || null,
+        };
+      }),
+      projects: projects.map((p) => ({
+        _id: p._id, name: p.name, clientName: p.clientName,
+        status: p.customDomainAddon.status, endsAt: p.customDomainAddon.endsAt, startedAt: p.customDomainAddon.startedAt,
+      })),
+    };
+  }
+
+  // Quote what adding costs right now (prorated to the period end) without
+  // touching the subscription.
+  async previewAddon(userId, key, { projectId } = {}) {
+    const { addon, sub, stripeSub, priceId, item } = await this._addonContext(userId, key);
+    let reactivation = false;
+    let quantity = 1;
+    if (addon.scope === 'account') {
+      const state = (sub.addons || []).find((a) => a.key === key);
+      if (state?.status === 'active') throw Object.assign(new Error('This add-on is already on your plan'), { status: 400 });
+      reactivation = state?.status === 'cancelling';
+    } else {
+      const project = await this._projectForAddon(userId, projectId);
+      if (project.customDomainAddon?.status === 'active') throw Object.assign(new Error('This project already has the add-on'), { status: 400 });
+      reactivation = project.customDomainAddon?.status === 'cancelling';
+      quantity = (item?.quantity || 0) + 1;
+    }
+    const periodEnd = subPeriods(stripeSub).end || sub.currentPeriodEnd;
+    const perInterval = sub.interval === 'yearly' ? addon.price * 12 : addon.price;
+    if (reactivation) {
+      return { amountDueNow: 0, perInterval, interval: sub.interval, renewsAt: periodEnd, reactivation: true };
+    }
+    let amountDueNow = null;
+    try {
+      const upcoming = await stripe.invoices.retrieveUpcoming({
+        customer: stripeSub.customer,
+        subscription: stripeSub.id,
+        subscription_items: [item ? { id: item.id, quantity } : { price: priceId, quantity: 1 }],
+        subscription_proration_behavior: 'always_invoice',
+      });
+      // The upcoming invoice includes the NEXT renewal; only the proration
+      // lines are what gets charged now.
+      const prorated = (upcoming.lines?.data || []).filter((l) => l.proration).reduce((sum, l) => sum + l.amount, 0);
+      amountDueNow = Math.max(0, prorated) / 100;
+    } catch (err) {
+      console.error('[billing] previewAddon proration failed:', err.message);
+    }
+    return { amountDueNow, perInterval, interval: sub.interval, renewsAt: periodEnd, reactivation: false };
+  }
+
+  async addAddon(userId, key, { projectId } = {}) {
+    const { addon, sub, stripeSub, priceId, item } = await this._addonContext(userId, key);
+    const now = new Date();
+
+    if (addon.scope === 'account') {
+      const state = (sub.addons || []).find((a) => a.key === key);
+      if (state?.status === 'active') throw Object.assign(new Error('This add-on is already on your plan'), { status: 400 });
+      if (state?.status === 'cancelling') {
+        // Still inside the paid period: put the item back with no charge.
+        const created = await stripe.subscriptionItems.create({ subscription: stripeSub.id, price: priceId, quantity: 1, proration_behavior: 'none' });
+        await Subscription.updateOne({ _id: sub._id, 'addons.key': key }, { $set: { 'addons.$.status': 'active', 'addons.$.endsAt': null, 'addons.$.stripeItemId': created.id } });
+      } else {
+        const created = await stripe.subscriptionItems.create({ subscription: stripeSub.id, price: priceId, quantity: 1, proration_behavior: 'always_invoice' });
+        await Subscription.updateOne({ _id: sub._id }, { $push: { addons: { key, quantity: 1, stripeItemId: created.id, status: 'active', startedAt: now, endsAt: null } } });
+      }
+      invalidateEntitlements(userId);
+      return { ok: true, key, status: 'active' };
+    }
+
+    const project = await this._projectForAddon(userId, projectId);
+    if (project.customDomainAddon?.status === 'active') throw Object.assign(new Error('This project already has the add-on'), { status: 400 });
+    const reactivation = project.customDomainAddon?.status === 'cancelling';
+    const proration = reactivation ? 'none' : 'always_invoice';
+    let itemId;
+    let quantity;
+    if (item) {
+      quantity = (item.quantity || 0) + 1;
+      const updated = await stripe.subscriptionItems.update(item.id, { quantity, proration_behavior: proration });
+      itemId = updated.id;
+    } else {
+      quantity = 1;
+      const created = await stripe.subscriptionItems.create({ subscription: stripeSub.id, price: priceId, quantity: 1, proration_behavior: proration });
+      itemId = created.id;
+    }
+    const hasEntry = (sub.addons || []).some((a) => a.key === key);
+    if (hasEntry) {
+      await Subscription.updateOne({ _id: sub._id, 'addons.key': key }, { $set: { 'addons.$.quantity': quantity, 'addons.$.stripeItemId': itemId, 'addons.$.status': 'active', 'addons.$.endsAt': null } });
+    } else {
+      await Subscription.updateOne({ _id: sub._id }, { $push: { addons: { key, quantity, stripeItemId: itemId, status: 'active', startedAt: now, endsAt: null } } });
+    }
+    project.customDomainAddon = { status: 'active', startedAt: project.customDomainAddon?.startedAt || now, endsAt: null };
+    await project.save();
+    invalidateEntitlements(userId);
+    return { ok: true, key, status: 'active', projectId: project._id };
+  }
+
+  // Cancel at period end, no refund: the Stripe item goes now (so the next
+  // invoice excludes it) and local access runs to the end of the paid period.
+  async removeAddon(userId, key, { projectId } = {}) {
+    const { addon, sub, stripeSub, item } = await this._addonContext(userId, key);
+    const endsAt = subPeriods(stripeSub).end || sub.currentPeriodEnd || new Date();
+
+    if (addon.scope === 'account') {
+      const state = (sub.addons || []).find((a) => a.key === key);
+      if (!state || state.status !== 'active') throw Object.assign(new Error('This add-on is not on your plan'), { status: 400 });
+      if (item) await stripe.subscriptionItems.del(item.id, { proration_behavior: 'none' });
+      await Subscription.updateOne({ _id: sub._id, 'addons.key': key }, { $set: { 'addons.$.status': 'cancelling', 'addons.$.endsAt': endsAt, 'addons.$.stripeItemId': null } });
+      invalidateEntitlements(userId);
+      return { ok: true, key, status: 'cancelling', endsAt };
+    }
+
+    const project = await this._projectForAddon(userId, projectId);
+    if (project.customDomainAddon?.status !== 'active') throw Object.assign(new Error('This project does not have the add-on'), { status: 400 });
+    if (item) {
+      const remaining = Math.max(0, (item.quantity || 1) - 1);
+      if (remaining === 0) await stripe.subscriptionItems.del(item.id, { proration_behavior: 'none' });
+      else await stripe.subscriptionItems.update(item.id, { quantity: remaining, proration_behavior: 'none' });
+      const stillActive = await Project.countDocuments({ owner: userId, 'customDomainAddon.status': 'active', _id: { $ne: project._id } });
+      if (remaining === 0 || stillActive === 0) {
+        await Subscription.updateOne({ _id: sub._id, 'addons.key': key }, { $set: { 'addons.$.status': 'cancelling', 'addons.$.endsAt': endsAt, 'addons.$.stripeItemId': null, 'addons.$.quantity': 0 } });
+      } else {
+        await Subscription.updateOne({ _id: sub._id, 'addons.key': key }, { $set: { 'addons.$.quantity': remaining } });
+      }
+    }
+    project.customDomainAddon = { status: 'cancelling', startedAt: project.customDomainAddon.startedAt, endsAt };
+    await project.save();
+    invalidateEntitlements(userId);
+    return { ok: true, key, status: 'cancelling', endsAt, projectId: project._id };
   }
 
   // ── Cancel ────────────────────────────────────────────────────────────────────
@@ -698,8 +885,37 @@ class StripeProvider extends PaymentProvider {
     // Update plan if metadata changed (upgrade/downgrade path)
     if (planId && planId !== sub.plan?.toString()) set.plan = planId;
     if (interval) set.interval = interval;
+    set.addons = this._syncAddonsFromItems(sub, s);
     await Subscription.updateOne({ _id: sub._id }, { $set: set });
     invalidateEntitlements(sub.user);
+  }
+
+  // Stripe's items are the truth for what is being PAID for. Local entries
+  // that Stripe no longer has stay only while they're running out a paid
+  // period (status 'cancelling' with a future endsAt) — that is how "cancel
+  // at period end, no refund" works: the item is removed from Stripe at
+  // once so the next invoice excludes it, and access lasts to endsAt.
+  _syncAddonsFromItems(sub, stripeSub) {
+    const now = Date.now();
+    const local = sub.addons || [];
+    const next = [];
+    for (const item of addonItemsOf(stripeSub)) {
+      const key = item.price.metadata.addon;
+      const prev = local.find((a) => a.key === key);
+      next.push({
+        key,
+        quantity: item.quantity || 1,
+        stripeItemId: item.id,
+        status: 'active',
+        startedAt: prev?.startedAt || new Date(),
+        endsAt: null,
+      });
+    }
+    for (const a of local) {
+      if (next.some((n) => n.key === a.key)) continue;
+      if (a.status === 'cancelling' && a.endsAt && new Date(a.endsAt).getTime() > now) next.push(a);
+    }
+    return next;
   }
 
   async _onSubscriptionDeleted(s) {
@@ -716,6 +932,13 @@ class StripeProvider extends PaymentProvider {
           console.error(`[billing] final enterprise usage invoice failed for sub ${sub._id}:`, err.message);
         });
       }
+      // Add-ons die with the subscription: projects flip to 'cancelling'
+      // with endsAt = now so the lifecycle job tears down their domains.
+      await Subscription.updateOne({ _id: sub._id }, { $set: { addons: [] } });
+      await Project.updateMany(
+        { owner: sub.user, 'customDomainAddon.status': { $in: ['active', 'cancelling'] } },
+        { $set: { 'customDomainAddon.status': 'cancelling', 'customDomainAddon.endsAt': new Date() } },
+      );
       invalidateEntitlements(sub.user);
       this._sendRenewalEmail(sub.user, 'cancelled', null, sub.currentPeriodEnd).catch(() => {});
     }
@@ -903,6 +1126,8 @@ class StripeProvider extends PaymentProvider {
       // (user closed the tab before redirect).
       status: 'active',
       pastDueSince: null, // payment received — grace window over
+      'paymentRetries.count': 0,
+      'paymentRetries.lastAt': null,
     };
     const unset = {};
 
@@ -912,7 +1137,7 @@ class StripeProvider extends PaymentProvider {
       if (effectiveDate <= new Date()) {
         const { planId, priceId, interval: newInterval } = sub.pendingPlanChange;
         try {
-          const currentItemId = stripeSub.items.data[0]?.id;
+          const currentItemId = planItemOf(stripeSub)?.id;
           // Swap to the new (lower) price — no immediate invoice (renewal already processed)
           await stripe.subscriptions.update(sub.stripe.subscriptionId, {
             items: [{ id: currentItemId, price: priceId }],

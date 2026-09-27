@@ -377,14 +377,15 @@ const streamWidgetChat = async (botId, body, res, req) => {
   const deviceType = ['desktop', 'mobile', 'tablet'].includes(body?.deviceType) ? body.deviceType : null;
 
   // Block chats when the bot owner's subscription has lapsed.
-  // past_due gets a 5-day grace window from the first failed payment (don't
-  // punish the end-user immediately); after that, or when cancelled/expired,
-  // the bot answers with the unavailable message until the bill is paid.
-  const GRACE_DAYS = 5;
+  // past_due gets a 24-hour grace window from the first failed payment (two
+  // automatic charge retries run inside it — jobs/addonLifecycle.js); after
+  // that, or when cancelled/expired, the bot answers with the unavailable
+  // message until the bill is paid.
+  const PAST_DUE_GRACE_HOURS = 24;
   const ownerSub = await Subscription.findOne({ user: bot.owner }).sort({ createdAt: -1 }).select('status pastDueSince').lean();
   const graceExpired = ownerSub?.status === 'past_due'
     && ownerSub.pastDueSince
-    && (Date.now() - new Date(ownerSub.pastDueSince).getTime()) > GRACE_DAYS * 24 * 60 * 60 * 1000;
+    && (Date.now() - new Date(ownerSub.pastDueSince).getTime()) > PAST_DUE_GRACE_HOURS * 60 * 60 * 1000;
   if (ownerSub && (['cancelled', 'expired'].includes(ownerSub.status) || graceExpired)) {
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache');

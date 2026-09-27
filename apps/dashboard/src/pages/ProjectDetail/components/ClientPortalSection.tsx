@@ -35,7 +35,7 @@ interface Props {
 }
 
 export default function ClientPortalSection({ projectId }: Props) {
-  const { can, promptUpgrade } = useEntitlements();
+  const { can, promptUpgrade, promptAddon, hasProjectAddon } = useEntitlements();
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   if (!can('clientPortal')) {
@@ -287,7 +287,7 @@ export default function ClientPortalSection({ projectId }: Props) {
                       <ExternalLink size={15} />
                     </a>
                     <Button size="sm" variant="outline" onClick={() => {
-                      if (!portal.customDomain?.domain && !can('customDomain')) return promptUpgrade({ feature: 'customDomain' });
+                      if (!portal.customDomain?.domain && !hasProjectAddon(projectId)) return promptAddon({ key: 'customDomain', projectId });
                       setDomainLink(portal);
                     }}>
                       <Globe size={13} className={portal.customDomain?.status === 'active' ? 'text-green-400' : ''} />

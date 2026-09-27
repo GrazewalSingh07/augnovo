@@ -86,6 +86,33 @@ router.get('/validate-coupon', async (req, res) => {
   res.json({ valid: true, code: coupon.code, type: coupon.type, value: coupon.value });
 });
 
+// ── Add-ons ──────────────────────────────────────────────────────────────────
+// Catalog + what this account has (account add-ons, per-project domains)
+router.get('/addons', async (req, res) => {
+  res.json(await billing.getAddons(req.user.id));
+});
+
+// Quote the prorated charge for adding one — nothing is changed
+router.post('/addons/:key/preview', async (req, res, next) => {
+  try {
+    res.json(await billing.previewAddon(req.user.id, req.params.key, { projectId: req.body?.projectId }));
+  } catch (e) { next(e); }
+});
+
+// Add (invoices the prorated remainder of the period now)
+router.post('/addons/:key', async (req, res, next) => {
+  try {
+    res.json(await billing.addAddon(req.user.id, req.params.key, { projectId: req.body?.projectId }));
+  } catch (e) { next(e); }
+});
+
+// Cancel at period end — no refund, access runs to the renewal date
+router.delete('/addons/:key', async (req, res, next) => {
+  try {
+    res.json(await billing.removeAddon(req.user.id, req.params.key, { projectId: req.body?.projectId || req.query?.projectId }));
+  } catch (e) { next(e); }
+});
+
 // Preview an upgrade — shows proration amount without executing anything
 router.get('/upgrade-preview', async (req, res) => {
   const { planId, interval } = req.query;

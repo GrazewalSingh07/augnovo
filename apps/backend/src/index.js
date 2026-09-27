@@ -151,6 +151,19 @@ app.listen(PORT, () => {
     }
   });
 
+  // Add-on expiry + failed-payment retries, hourly
+  const { expireAddons, retryFailedPayments } = require('./jobs/addonLifecycle');
+  cron.schedule('20 * * * *', async () => {
+    try {
+      const expired = await expireAddons();
+      if (expired > 0) console.log(`[cron] Expired ${expired} add-on(s)`);
+      const retried = await retryFailedPayments();
+      if (retried > 0) console.log(`[cron] Attempted ${retried} renewal retry(ies)`);
+    } catch (e) {
+      console.error('[cron] Add-on lifecycle failed:', e.message);
+    }
+  });
+
   // Summarize idle sessions every 5 minutes — keeps the Leads & Chats tab
   // useful (each finished conversation gets a 1-2 sentence overview).
   cron.schedule('*/5 * * * *', async () => {

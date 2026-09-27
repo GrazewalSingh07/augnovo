@@ -278,6 +278,7 @@ export default function CheckoutPage() {
     { icon: Check, text: 'Custom branding' },
     ...(plan.features.customBranding ? [{ icon: Check, text: 'No "Powered by Augnovo" badge' }] : []),
     ...(plan.features.clientPortal ? [{ icon: Check, text: 'Client portal' }] : []),
+    { icon: Check, text: 'Add-ons available: Sheets connector, custom domain' },
   ] : [];
 
   return (

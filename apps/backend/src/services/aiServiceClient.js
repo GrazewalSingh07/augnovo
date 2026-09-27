@@ -21,4 +21,12 @@ const aiGet = (path, opts = {}) => {
   });
 };
 
-module.exports = { aiPost, aiGet };
+const aiDelete = (path, opts = {}) => {
+  const { headers = {}, ...rest } = opts;
+  return axios.delete(`${AI_SERVICE_URL}${path}`, {
+    ...rest,
+    headers: { ...authHeader, ...headers },
+  });
+};
+
+module.exports = { aiPost, aiGet, aiDelete };

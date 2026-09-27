@@ -113,6 +113,9 @@ const processDocument = async (doc, file, botId) => {
   }
 };
 
+// Deleting knowledge is a HARD delete everywhere it lives: the Document
+// record (so storage frees up at once), the original file in S3, and the
+// AI service's indexed copy. Nothing is retained after the user removes it.
 const remove = async (docId, botId, userId) => {
   await ensureBotOwnership(botId, userId);
   const doc = await Document.findOneAndDelete({ _id: docId, bot: botId });
@@ -121,11 +124,27 @@ const remove = async (docId, botId, userId) => {
     err.status = 404;
     throw err;
   }
+  await purgeStoredCopies(doc);
   // A connector-sourced doc (Google Docs) would just be re-synced back —
   // deleting the copy means disconnecting the source.
   if (doc.connector) {
     const { Connector } = require('@augnovo/db');
     await Connector.deleteOne({ _id: doc.connector, bot: botId });
+  }
+};
+
+// Best-effort removal of the file and the index; failures are logged, never
+// surfaced (the record is already gone and the user must not see an error
+// for a delete that, from their side, succeeded).
+const purgeStoredCopies = async (doc) => {
+  const { deleteFromS3 } = require('../utils/s3');
+  const { aiDelete } = require('./aiServiceClient');
+  if (doc.s3Key) {
+    await deleteFromS3(doc.s3Key).catch((e) => console.error(`[documents] S3 delete failed for ${doc._id}:`, e.message));
+  }
+  if (doc.aiDocId) {
+    await aiDelete(`/documents/${doc.bot}/${doc.aiDocId}`, { timeout: 15000 })
+      .catch((e) => console.error(`[documents] AI index delete failed for ${doc._id}:`, e.response?.data?.message || e.message));
   }
 };
 
@@ -153,4 +172,5 @@ const reprocess = async (docId, botId, userId) => {
   return doc;
 };
 
-module.exports = { list, create, remove, reprocess, uploadDir };
+module.exports = {
+  purgeStoredCopies, list, create, remove, reprocess, uploadDir };

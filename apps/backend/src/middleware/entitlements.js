@@ -112,26 +112,35 @@ const requireQuota = (resource, delta = 1) => async (req, res, next) => {
   }
 };
 
+// Storage check for any knowledge that lands in Document.size — uploads,
+// pasted text, crawled sites, connector docs. Throws a PlanLimitError when
+// `incomingBytes` more would exceed the plan; `what` names the thing in the
+// message ("this file", "these pages").
+const assertStorageFor = async (userId, incomingBytes, what = 'this file', entOverride = null) => {
+  const incomingMB = Math.ceil((incomingBytes || 0) / (1024 * 1024)) || 1;
+  const ent = entOverride || (await getForUser(userId));
+  const limit = ent.limits?.storageMB;
+  if (limit == null) return;
+  const current = await _liveCount.storageMB(userId);
+  if (current + incomingMB <= limit) return;
+  const requiredPlan = await requiredPlanFor({ resource: 'storageMB', needed: current + incomingMB });
+  throw new PlanLimitError({
+    resource: 'storageMB',
+    currentPlan: ent.plan?.slug || 'free',
+    requiredPlan,
+    current,
+    limit,
+    message: `Adding ${what} (${incomingMB} MB) would exceed your plan's storage limit (${current}/${limit} MB used).`,
+  });
+};
+
 // Custom guard for storage — the "delta" depends on the incoming file size, so
 // requireQuota's static delta doesn't fit. Run this AFTER multer parses req.file.
 const requireStorageForUpload = async (req, res, next) => {
   try {
     if (!req.file) return next();
-    const incomingMB = Math.ceil((req.file.size || 0) / (1024 * 1024)) || 1;
-    const ent = req.entitlements || (await getForUser(req.user?._id));
-    const limit = ent.limits?.storageMB;
-    if (limit == null) return next();
-    const current = await _liveCount.storageMB(req.user._id);
-    if (current + incomingMB <= limit) return next();
-    const requiredPlan = await requiredPlanFor({ resource: 'storageMB', needed: current + incomingMB });
-    throw new PlanLimitError({
-      resource: 'storageMB',
-      currentPlan: ent.plan?.slug || 'free',
-      requiredPlan,
-      current,
-      limit,
-      message: `Uploading this file (${incomingMB} MB) would exceed your plan's storage limit (${current}/${limit} MB used).`,
-    });
+    await assertStorageFor(req.user._id, req.file.size, 'this file', req.entitlements);
+    return next();
   } catch (e) {
     next(e);
   }
@@ -168,4 +177,4 @@ const requireCredits = async (req, res, next) => {
   }
 };
 
-module.exports = { attach, requireFeature, requireQuota, checkQuota, requireStorageForUpload, requireCredits, requireProjectAddon, invalidateAfter };
+module.exports = { attach, requireFeature, requireQuota, checkQuota, requireStorageForUpload, assertStorageFor, requireCredits, requireProjectAddon, invalidateAfter };

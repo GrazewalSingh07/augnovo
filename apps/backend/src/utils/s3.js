@@ -1,4 +1,4 @@
-const { S3Client, PutObjectCommand } = require('@aws-sdk/client-s3');
+const { S3Client, PutObjectCommand, DeleteObjectCommand } = require('@aws-sdk/client-s3');
 const fs = require('fs');
 const path = require('path');
 const { randomUUID } = require('crypto');
@@ -45,4 +45,10 @@ const uploadBufferToS3 = async (buffer, mimeType, folder = 'icons') => {
   return { key, url };
 };
 
-module.exports = { uploadToS3, uploadBufferToS3, BUCKET };
+// Remove an object we uploaded. Missing keys are not an error.
+const deleteFromS3 = async (key) => {
+  if (!key) return;
+  await s3.send(new DeleteObjectCommand({ Bucket: BUCKET, Key: key }));
+};
+
+module.exports = { uploadToS3, uploadBufferToS3, deleteFromS3, BUCKET };

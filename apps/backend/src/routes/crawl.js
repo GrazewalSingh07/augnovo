@@ -8,7 +8,7 @@ const { estimateCost } = require('../utils/tokenCost');
 const { TokenUsage } = require('@augnovo/db');
 const { validateCrawlUrl } = require('../utils/validateUrl');
 const { containsInjection } = require('../utils/guardRails');
-const { requireCredits } = require('../middleware/entitlements');
+const { requireCredits, assertStorageFor } = require('../middleware/entitlements');
 
 const router = express.Router();
 router.use(protect);
@@ -236,6 +236,16 @@ router.post('/:botId/crawl/index', crawlLimiter, requireCredits, async (req, res
     });
   }
 
+  // Crawled pages count toward knowledge storage like any upload: the
+  // markdown we index is what we keep. Check before spending AI credits.
+  const siteBytes = usable.reduce((n, p) => n + Buffer.byteLength(p.markdown || '', 'utf8'), 0);
+  try {
+    await assertStorageFor(req.user._id, siteBytes, 'these pages');
+  } catch (e) {
+    if (e.status === 402 && typeof e.toResponse === 'function') return res.status(402).json(e.toResponse());
+    throw e;
+  }
+
   // Site URL = the base of the first selected page's URL (host + scheme)
   const sample = new URL(usable[0].url);
   const siteUrl = `${sample.protocol}//${sample.host}`;
@@ -254,6 +264,7 @@ router.post('/:botId/crawl/index', crawlLimiter, requireCredits, async (req, res
       filename: `site-${siteHost}.md`,
       originalName: `${siteHost} (website)`,
       mimeType: 'text/markdown',
+      size: siteBytes,
       status: 'ready',
       aiDocId: data.doc_id,
       // data.page_count is the AI service's line count for markdown — the

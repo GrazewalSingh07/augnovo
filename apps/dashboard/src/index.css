@@ -86,3 +86,9 @@ input:-webkit-autofill:active {
   50%      { transform: translateX(-50%) scaleX(0.78); opacity: 0.28; }
 }
 .portal-shadow { animation: portal-shadow-kf 4s ease-in-out infinite; }
+
+/* Laptop density: Tailwind sizes are rem-based, so stepping the root font
+   down on smaller viewports shrinks text, padding and gaps together and
+   keeps whole screens visible without per-component tweaks. */
+@media (max-width: 1536px) { html { font-size: 15px; } }
+@media (max-width: 1366px) { html { font-size: 14px; } }

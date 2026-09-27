@@ -23,14 +23,14 @@ function ProjectTree({ activeProjectId, activeBotId }: { activeProjectId?: strin
   if (!projects.length) return null;
   const botsOf = (pid: string) => bots.filter((b) => b.project === pid);
   return (
-    <div className="ml-3 mt-1 mb-1 flex flex-col gap-0.5 border-l border-white/10 pl-2">
+    <div className="ml-2.5 mt-0.5 mb-1 flex flex-col gap-px border-l border-white/10 pl-1.5">
       {projects.map((p) => {
         const isOpen = !!open[p._id];
         const pActive = activeProjectId === p._id && !activeBotId;
         const pBots = botsOf(p._id);
         return (
           <div key={p._id}>
-            <div className={`flex items-center rounded-lg text-[13px] transition-colors ${pActive ? 'bg-white/10 text-white' : 'text-muted hover:text-white hover:bg-white/5'}`}>
+            <div className={`flex items-center rounded-md text-[12px] transition-colors ${pActive ? 'bg-white/10 text-white' : 'text-muted hover:text-white hover:bg-white/5'}`}>
               <button
                 onClick={() => setOpen((o) => ({ ...o, [p._id]: !isOpen }))}
                 className="p-1.5 pl-2 text-dim hover:text-white shrink-0"
@@ -38,7 +38,7 @@ function ProjectTree({ activeProjectId, activeBotId }: { activeProjectId?: strin
               >
                 {pBots.length ? (isOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />) : <span className="inline-block w-3" />}
               </button>
-              <NavLink to={`/projects/${p._id}`} className="flex items-center gap-2 py-1.5 pr-2 min-w-0 flex-1">
+              <NavLink to={`/projects/${p._id}`} className="flex items-center gap-1.5 py-1 pr-2 min-w-0 flex-1">
                 <FolderKanban size={13} className="shrink-0 opacity-80" />
                 <span className="truncate">{p.name}</span>
                 {!!pBots.length && <span className="ml-auto text-[10px] text-dim">{pBots.length}</span>}
@@ -50,7 +50,7 @@ function ProjectTree({ activeProjectId, activeBotId }: { activeProjectId?: strin
                   <NavLink
                     key={b._id}
                     to={`/bots/${b._id}`}
-                    className={({ isActive }) => `flex items-center gap-2 px-2 py-1.5 rounded-lg text-[13px] min-w-0 transition-colors ${isActive ? 'bg-white/10 text-white' : 'text-muted hover:text-white hover:bg-white/5'}`}
+                    className={({ isActive }) => `flex items-center gap-2 px-2 py-1 rounded-md text-[12px] min-w-0 transition-colors ${isActive ? 'bg-white/10 text-white' : 'text-muted hover:text-white hover:bg-white/5'}`}
                   >
                     <BotIcon size={12} className="shrink-0 opacity-80" />
                     <span className="truncate">{b.name}</span>
@@ -65,7 +65,7 @@ function ProjectTree({ activeProjectId, activeBotId }: { activeProjectId?: strin
   );
 }
 
-const navBase = 'flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium transition-colors w-full';
+const navBase = 'flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] font-medium transition-colors w-full';
 
 export default function Sidebar() {
   const { user, logout } = useAuthStore();
@@ -109,13 +109,13 @@ export default function Sidebar() {
       )}
 
       <aside
-        className={`fixed md:static top-0 left-0 z-40 h-full md:h-auto w-[240px] md:w-[220px] flex-shrink-0 flex flex-col p-3 gap-2 bg-surface border-r border-border md:border-0 transition-transform duration-200 ${
+        className={`fixed md:static top-0 left-0 z-40 h-full md:h-screen max-h-screen w-[240px] md:w-[216px] flex-shrink-0 flex flex-col p-2.5 gap-1.5 bg-surface border-r border-border md:border-0 transition-transform duration-200 ${
           isOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
         }`}
       >
       {/* Logo + mobile close button */}
-      <div className="px-3 py-4 mb-1 flex items-center justify-between">
-        <Logo size="md" />
+      <div className="px-2 pt-3 pb-2 flex items-center justify-between shrink-0">
+        <Logo size="sm" />
         <button
           onClick={close}
           className="md:hidden text-muted hover:text-white transition-colors -mr-1"
@@ -126,7 +126,8 @@ export default function Sidebar() {
       </div>
 
       {/* Navigation */}
-      <nav className="flex-1 flex flex-col gap-0.5">
+      {/* Scrolls on its own so the plan card, account and legal links below never leave the screen */}
+      <nav className="flex-1 min-h-0 overflow-y-auto overscroll-contain flex flex-col gap-0.5 pr-0.5 [scrollbar-width:thin] [scrollbar-color:rgba(255,255,255,0.12)_transparent]">
         {SIDEBAR_NAV.map((item) => {
           const hasChildren = !!item.children;
           const isExpanded = expanded === item.id;
@@ -210,38 +211,39 @@ export default function Sidebar() {
         })}
       </nav>
 
-      {/* Plan Card */}
-      <div className="mx-1 rounded-xl border border-border bg-card p-4">
-        <div className="flex items-center justify-between mb-3">
-          <span className="text-white text-xs font-semibold">{plan?.name || 'Free'} Plan</span>
+      {/* Pinned footer — always visible regardless of how long the tree gets */}
+      <div className="shrink-0 flex flex-col gap-1.5 pt-1.5 border-t border-white/[0.06]">
+      <div className="mx-0.5 rounded-lg border border-border bg-card px-3 py-2.5">
+        <div className="flex items-center justify-between mb-2">
+          <span className="text-white text-[11px] font-semibold">{plan?.name || 'Free'} Plan</span>
           {plan?.slug !== 'business' && !(plan as any)?.isEnterprise && (
             <button onClick={() => navigate('/billing')} className="text-accent text-xs font-medium hover:underline">Upgrade</button>
           )}
         </div>
         {usage && limits ? (
           <>
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-muted text-xs">Bots</span>
-              <span className="text-muted text-xs">{usage.bots}/{limits.bots}</span>
+            <div className="flex items-center justify-between mb-1">
+              <span className="text-muted text-[11px]">Bots</span>
+              <span className="text-muted text-[11px]">{usage.bots}/{limits.bots}</span>
             </div>
-            <ProgressBar value={usage.bots} max={limits.bots} />
-            <div className="flex items-center justify-between mt-3 mb-2">
-              <span className="text-muted text-xs">Projects</span>
-              <span className="text-muted text-xs">{usage.projects}/{limits.projects}</span>
+            <ProgressBar value={usage.bots} max={limits.bots} className="!h-1" />
+            <div className="flex items-center justify-between mt-2 mb-1">
+              <span className="text-muted text-[11px]">Projects</span>
+              <span className="text-muted text-[11px]">{usage.projects}/{limits.projects}</span>
             </div>
-            <ProgressBar value={usage.projects} max={limits.projects} />
+            <ProgressBar value={usage.projects} max={limits.projects} className="!h-1" />
           </>
         ) : (
-          <p className="text-dim text-xs">Connect to see usage</p>
+          <p className="text-dim text-[11px]">Connect to see usage</p>
         )}
       </div>
 
       {/* User Profile */}
-      <div className="mx-1 mt-1 flex items-center gap-3 rounded-xl bg-card p-3 border border-border">
+      <div className="mx-0.5 flex items-center gap-2.5 rounded-lg bg-card px-2.5 py-2 border border-border">
         <Avatar name={user?.name || 'User'} size="sm" />
         <div className="flex-1 min-w-0">
-          <p className="text-white text-sm font-medium truncate capitalize">{user?.name}</p>
-          <p className="text-muted text-xs truncate">{user?.email}</p>
+          <p className="text-white text-[13px] font-medium truncate capitalize leading-tight">{user?.name}</p>
+          <p className="text-muted text-[11px] truncate">{user?.email}</p>
         </div>
         <button
           onClick={handleLogout}
@@ -252,10 +254,11 @@ export default function Sidebar() {
           <LogOut size={14} />
         </button>
       </div>
-      <div className="mx-1 mt-2 px-2 flex items-center gap-3 text-[11px] text-dim">
+      <div className="mx-0.5 px-2 pb-0.5 flex items-center gap-2.5 text-[11px] text-dim">
         <Link to="/terms" target="_blank" className="hover:text-muted">Terms</Link>
         <span>·</span>
         <Link to="/privacy" target="_blank" className="hover:text-muted">Privacy</Link>
+      </div>
       </div>
       </aside>
     </>

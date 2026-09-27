@@ -200,6 +200,27 @@ router.get('/resolve-domain', async (req, res) => {
   res.json({ token: link.token });
 });
 
+// Declared BEFORE the /:token routes: otherwise Express matches the literal
+// segment "client" as a token and answers "Portal link not found".
+// GET /api/portal/client/issues — all issues raised by the authenticated client across all their projects
+router.get('/client/issues', clientProtect, async (req, res) => {
+  const projectIds = req.client.projects;
+  if (!projectIds?.length) return res.json([]);
+
+  const issues = await PortalIssue.find({ clientAccount: req.client._id })
+    .sort({ createdAt: -1 })
+    .lean();
+
+  // Populate project names
+  const projects = await Project.find({ _id: { $in: projectIds } }).select('name').lean();
+  const projectMap = Object.fromEntries(projects.map(p => [p._id.toString(), p.name]));
+
+  res.json(issues.map(i => ({
+    ...i,
+    projectName: projectMap[i.project?.toString()] || 'Unknown Project',
+  })));
+});
+
 // GET /api/portal/:token — validate token. Anonymous viewers get login-screen
 // branding ONLY: portal tokens are discoverable (guessable subdomains resolve
 // to them via /resolve-domain), so the project details and bot roster require
@@ -598,23 +619,5 @@ router.get('/project/:projectId/issues', protect, async (req, res) => {
   res.json(issues);
 });
 
-// GET /api/portal/client/issues — all issues raised by the authenticated client across all their projects
-router.get('/client/issues', clientProtect, async (req, res) => {
-  const projectIds = req.client.projects;
-  if (!projectIds?.length) return res.json([]);
-
-  const issues = await PortalIssue.find({ clientAccount: req.client._id })
-    .sort({ createdAt: -1 })
-    .lean();
-
-  // Populate project names
-  const projects = await Project.find({ _id: { $in: projectIds } }).select('name').lean();
-  const projectMap = Object.fromEntries(projects.map(p => [p._id.toString(), p.name]));
-
-  res.json(issues.map(i => ({
-    ...i,
-    projectName: projectMap[i.project?.toString()] || 'Unknown Project',
-  })));
-});
 
 module.exports = router;

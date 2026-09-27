@@ -3,7 +3,9 @@ const rateLimit = require('express-rate-limit');
 const { PortalLink, Project, Bot, BotAnalyticsSnapshot, Session, Lead, PortalIssue, ClientAccount, ChatSession, User } = require('@augnovo/db');
 const { protect } = require('../middleware/auth');
 const { clientProtect, tryClientAuth } = require('../middleware/clientAuth');
-const { requireFeature, requireProjectAddon } = require('../middleware/entitlements');
+const { requireFeature } = require('../middleware/entitlements');
+const { projectHasAddon } = require('../services/entitlementsService');
+const billing = require('../services/billing');
 const { ensureSubdomain } = require('../utils/portalSubdomain');
 const portalDomainService = require('../services/portalDomainService');
 
@@ -133,22 +135,37 @@ router.patch('/links/:linkId', portalGate, async (req, res) => {
 });
 
 // ── Custom domains (customer CNAMEs their own domain onto the portal) ────────
-// Setting one needs the per-project Custom domain add-on (£/project/month);
-// verify/remove are only portalGate so an owner whose add-on lapsed can still
-// see status and disconnect.
-// (ownership is enforced inside the add-on check: the project must be owned
-// by req.user, so a foreign link id can never pass)
-const linkProjectId = async (req) => {
-  const link = await PortalLink.findById(req.params.linkId).select('project').lean();
-  return link?.project || null;
-};
-
-// POST /api/portal/links/:linkId/custom-domain — attach/replace a domain
-router.post('/links/:linkId/custom-domain', portalGate, requireProjectAddon('customDomain', linkProjectId), async (req, res, next) => {
+// Attaching a domain IS buying the per-project Custom domain add-on: we start
+// paying AWS for the CloudFront tenant the moment the domain is attached, so
+// the customer's £/month starts at the same moment (prorated today). A project
+// that already has the add-on (replacing its domain, or re-attaching inside a
+// paid period) is not charged again. Verify/remove are only portalGate.
+router.post('/links/:linkId/custom-domain', portalGate, async (req, res, next) => {
+  let charged = false;
+  let projectId = null;
   try {
-    const link = await portalDomainService.setCustomDomain(req.params.linkId, req.user._id, req.body?.domain);
-    res.json(link);
-  } catch (e) { next(e); }
+    const link = await PortalLink.findById(req.params.linkId).select('project').lean();
+    if (!link) return res.status(404).json({ message: 'Portal link not found' });
+    projectId = link.project;
+    // Validate BEFORE charging — never bill for a domain we then reject.
+    const domain = portalDomainService.normalizeDomain(req.body?.domain);
+    const taken = await PortalLink.findOne({ 'customDomain.domain': domain, _id: { $ne: link._id } }).select('_id').lean();
+    if (taken) return res.status(400).json({ message: 'That domain is already connected to another portal' });
+
+    if (!(await projectHasAddon(req.user._id, projectId))) {
+      await billing.addAddon(req.user._id, 'customDomain', { projectId });
+      charged = true;
+    }
+    const updated = await portalDomainService.setCustomDomain(req.params.linkId, req.user._id, domain);
+    res.json(updated);
+  } catch (e) {
+    if (charged && projectId) {
+      // Attach failed right after the charge: undo it with a credit.
+      await billing.revertAddon(req.user._id, 'customDomain', { projectId }).catch((err) =>
+        console.error('[portal-domain] add-on revert after failed attach:', err.message));
+    }
+    next(e);
+  }
 });
 
 // POST /api/portal/links/:linkId/custom-domain/verify — re-check DNS/cert
@@ -163,6 +180,13 @@ router.post('/links/:linkId/custom-domain/verify', portalGate, async (req, res, 
 router.delete('/links/:linkId/custom-domain', portalGate, async (req, res, next) => {
   try {
     const link = await portalDomainService.removeCustomDomain(req.params.linkId, req.user._id);
+    // No domain → nothing to pay for: the add-on ends at period end (no refund).
+    if (link?.project) {
+      await billing.removeAddon(req.user._id, 'customDomain', { projectId: link.project }).catch((err) => {
+        // "not on your plan" just means there was nothing to cancel
+        if (err?.status !== 400) console.error('[portal-domain] add-on cancel after disconnect:', err.message);
+      });
+    }
     res.json(link);
   } catch (e) { next(e); }
 });

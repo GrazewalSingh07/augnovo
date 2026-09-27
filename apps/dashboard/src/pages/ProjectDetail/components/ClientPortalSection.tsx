@@ -36,7 +36,7 @@ interface Props {
 }
 
 export default function ClientPortalSection({ projectId }: Props) {
-  const { can, promptUpgrade, promptAddon, hasProjectAddon } = useEntitlements();
+  const { can } = useEntitlements();
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   if (!can('clientPortal')) {
@@ -285,7 +285,6 @@ export default function ClientPortalSection({ projectId }: Props) {
                       <ExternalLink size={15} />
                     </a>
                     <Button size="sm" variant="outline" onClick={() => {
-                      if (!portal.customDomain?.domain && !hasProjectAddon(projectId)) return promptAddon({ key: 'customDomain', projectId });
                       setDomainLink(portal);
                     }}>
                       <Globe size={13} className={portal.customDomain?.status === 'active' ? 'text-green-400' : ''} />
@@ -317,6 +316,7 @@ export default function ClientPortalSection({ projectId }: Props) {
             open={!!domainLink}
             onClose={() => setDomainLink(null)}
             linkId={fresh._id}
+            projectId={projectId}
             linkName={fresh.name}
             customDomain={fresh.customDomain?.domain ? fresh.customDomain : null}
             onChanged={() => queryClient.invalidateQueries({ queryKey: ['portal-links', projectId] })}

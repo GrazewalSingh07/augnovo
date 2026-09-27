@@ -102,7 +102,7 @@ export default function AddonModal() {
             <p className="text-muted text-xs mt-1">Settle the open invoice on the Billing page before adding add-ons.</p>
           </div>
         ) : needsProject ? (
-          <p className="text-muted text-xs">Open a project's Client Portal section and choose "Add custom domain" to add this for that project.</p>
+          <p className="text-muted text-xs">Billing starts the moment a domain is connected: open a project's Client Portal section, choose "Add custom domain", and the charge is confirmed there.</p>
         ) : (
           <div className="rounded-xl border border-border bg-surface px-4 py-3 text-sm">
             {preview.isPending ? (

@@ -1,10 +1,14 @@
-import { useState } from 'react';
-import { Globe, Copy, RefreshCw, Trash2 } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { Globe, Copy, RefreshCw, Trash2, Loader2 } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import Badge from '@/components/ui/Badge';
 import { useToast } from '@/components/ui/Toast';
 import api from '@/services/client';
+import { useEntitlements } from '@/hooks/useEntitlements';
+import { usePreviewAddon, useAddons } from '@/hooks/queries/useBilling';
+import { formatDate } from '@/utils/formatters';
+import { useQueryClient } from '@tanstack/react-query';
 
 export interface PortalCustomDomain {
   domain?: string;
@@ -19,17 +23,35 @@ interface Props {
   onClose: () => void;
   linkId: string;
   linkName: string;
+  projectId: string;
   customDomain: PortalCustomDomain | null;
   onChanged: () => void; // invalidate the links query
 }
 
-export default function PortalCustomDomainModal({ open, onClose, linkId, linkName, customDomain, onChanged }: Props) {
+export default function PortalCustomDomainModal({ open, onClose, linkId, linkName, projectId, customDomain, onChanged }: Props) {
   const [domainInput, setDomainInput] = useState('');
   const [saving, setSaving] = useState(false);
   const [checking, setChecking] = useState(false);
   const { toast, confirm } = useToast();
+  const queryClient = useQueryClient();
 
   const current = customDomain?.domain ? customDomain : null;
+
+  // Attaching a domain starts the £/month add-on for this project (billing
+  // begins the moment we start paying for the tenant). Quote it up front so
+  // the confirm button says exactly what happens today.
+  const { hasProjectAddon } = useEntitlements();
+  const alreadyPaid = hasProjectAddon(projectId);
+  const { data: addons } = useAddons(open && !current && !alreadyPaid);
+  const price = addons?.addons.find((a) => a.key === 'customDomain')?.price ?? 20;
+  const preview = usePreviewAddon();
+  useEffect(() => {
+    if (open && !current && !alreadyPaid) preview.mutate({ key: 'customDomain', projectId });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, current, alreadyPaid, projectId]);
+  const quote = preview.data;
+  const quoteError = preview.isError ? ((preview.error as any)?.response?.data?.message || 'Could not quote the add-on right now.') : '';
+  const willCharge = !alreadyPaid;
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -37,9 +59,11 @@ export default function PortalCustomDomainModal({ open, onClose, linkId, linkNam
     setSaving(true);
     try {
       await api.post(`/portal/links/${linkId}/custom-domain`, { domain: domainInput.trim() });
-      toast('Domain saved — add the CNAME record, then press Check status', 'success');
+      toast(willCharge ? 'Domain connected and add-on started — add the CNAME record, then press Check status' : 'Domain saved — add the CNAME record, then press Check status', 'success');
       setDomainInput('');
       onChanged();
+      queryClient.invalidateQueries({ queryKey: ['addons'] });
+      queryClient.invalidateQueries({ queryKey: ['auth', 'me'] });
     } catch (e: any) {
       toast(e.response?.data?.message || 'Failed to save domain', 'error');
     } finally {
@@ -65,11 +89,13 @@ export default function PortalCustomDomainModal({ open, onClose, linkId, linkNam
   };
 
   const handleRemove = async () => {
-    if (!(await confirm(`Disconnect ${current?.domain}? The portal stays available on its augnovo.com subdomain.`))) return;
+    if (!(await confirm(`Disconnect ${current?.domain}? The portal stays available on its augnovo.com subdomain. The £${price}/month add-on for this project ends at the end of the current billing period (no refund).`))) return;
     try {
       await api.delete(`/portal/links/${linkId}/custom-domain`);
-      toast('Domain disconnected', 'success');
+      toast('Domain disconnected — the add-on ends at period end', 'success');
       onChanged();
+      queryClient.invalidateQueries({ queryKey: ['addons'] });
+      queryClient.invalidateQueries({ queryKey: ['auth', 'me'] });
       onClose();
     } catch (e: any) {
       toast(e.response?.data?.message || 'Failed to disconnect', 'error');
@@ -150,6 +176,8 @@ export default function PortalCustomDomainModal({ open, onClose, linkId, linkNam
               </div>
             )}
 
+            <p className="text-dim text-xs">Billed as the Custom domain add-on for this project, £{price}/month with your plan. Disconnecting ends it at the end of the current period.</p>
+
             <div className="flex justify-between gap-3 pt-4 border-t border-border">
               <Button variant="outline" onClick={handleRemove}>
                 <Trash2 size={14} /> Disconnect
@@ -176,10 +204,30 @@ export default function PortalCustomDomainModal({ open, onClose, linkId, linkNam
                 Use a subdomain your client controls (e.g. portal.theircompany.com). You'll get a CNAME record to add after saving.
               </p>
             </div>
+
+            {willCharge && (
+              <div className="rounded-xl border border-accent/30 bg-accent/5 px-4 py-3 text-sm">
+                <p className="text-white font-medium">£{price}/month for this project</p>
+                {preview.isPending ? (
+                  <p className="text-muted text-xs mt-1 flex items-center gap-2"><Loader2 size={12} className="animate-spin" /> Calculating today's charge…</p>
+                ) : quoteError ? (
+                  <p className="text-red-400 text-xs mt-1">{quoteError}</p>
+                ) : quote ? (
+                  <p className="text-muted text-xs mt-1">
+                    {quote.reactivation
+                      ? 'Already paid for this period — nothing is charged today.'
+                      : `£${(quote.amountDueNow ?? price).toFixed(2)} charged today for the rest of this period, then £${quote.perInterval.toFixed(2)} each ${quote.interval === 'yearly' ? 'year' : 'month'} with your plan`}
+                    {quote.renewsAt ? ` (next renewal ${formatDate(quote.renewsAt)}).` : '.'}
+                    {' '}Billing starts when the domain is connected and ends at period end if you disconnect it.
+                  </p>
+                ) : null}
+              </div>
+            )}
+
             <div className="flex justify-end gap-3 pt-4 border-t border-border">
               <Button variant="outline" type="button" onClick={onClose}>Cancel</Button>
-              <Button type="submit" loading={saving} disabled={!domainInput.trim()}>
-                Save Domain
+              <Button type="submit" loading={saving} disabled={!domainInput.trim() || (willCharge && (preview.isPending || !!quoteError))}>
+                {willCharge && quote && !quote.reactivation ? `Connect domain · £${(quote.amountDueNow ?? price).toFixed(2)} today` : 'Connect domain'}
               </Button>
             </div>
           </form>

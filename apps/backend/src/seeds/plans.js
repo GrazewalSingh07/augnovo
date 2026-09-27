@@ -56,7 +56,7 @@ const PLANS = [
     limits: {
       projects: 8, bots: 8,
       tokensPerMonth: 120000000, creditsPerMonth: 200000,
-      knowledgeSources: 25, storageMB: 300,
+      knowledgeSources: 25, storageMB: 200,
       pagesPerCrawl: 200, teamMembers: 1,
     },
     features: {

@@ -27,7 +27,7 @@ const RESOURCE_LABEL: Record<string, string> = {
 // customers, so they must not promise anything the plan doesn't deliver.
 const PLAN_HIGHLIGHTS: Record<string, string[]> = {
   starter: ['3 projects & 3 bots', '100K credits/month', '100 MB storage', '50 pages per crawl', 'Basic analytics'],
-  pro: ['8 projects & 8 bots', '200K credits/month', '300 MB storage', '200 pages per crawl', 'Advanced analytics', 'Custom branding'],
+  pro: ['8 projects & 8 bots', '200K credits/month', '200 MB storage', '200 pages per crawl', 'Advanced analytics', 'Custom branding'],
   business: ['20 projects & 20 bots', '500K credits/month', '1 GB storage', '500 pages per crawl', 'Client portal', 'Team (10 members)'],
 };
 

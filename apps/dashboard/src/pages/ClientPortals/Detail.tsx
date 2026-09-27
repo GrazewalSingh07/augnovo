@@ -13,7 +13,6 @@ import Modal from '@/components/ui/Modal';
 import PortalCustomDomainModal from '@/components/modals/PortalCustomDomainModal';
 import type { PortalCustomDomain } from '@/components/modals/PortalCustomDomainModal';
 import { useToast } from '@/components/ui/Toast';
-import { useEntitlements } from '@/hooks/useEntitlements';
 import { formatDate } from '@/utils/formatters';
 
 interface PortalRow {
@@ -55,7 +54,6 @@ export default function ClientPortalDetail() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { toast, confirm } = useToast();
-  const { promptAddon, hasProjectAddon } = useEntitlements();
   const [tab, setTab] = useState<Tab>('overview');
   const [copied, setCopied] = useState(false);
   const [showDomain, setShowDomain] = useState(false);
@@ -244,7 +242,7 @@ export default function ClientPortalDetail() {
             ) : (
               <p className="text-muted text-xs">Serve this portal on your client's own domain (e.g. portal.theircompany.com) instead of the augnovo.com subdomain. £20/month add-on for this project; you'll get a CNAME record to add.</p>
             )}
-            <Button size="sm" variant="outline" className="mt-4" onClick={() => (portal.customDomain?.domain || hasProjectAddon(portal.project._id) ? setShowDomain(true) : promptAddon({ key: 'customDomain', projectId: portal.project._id }))}>
+            <Button size="sm" variant="outline" className="mt-4" onClick={() => setShowDomain(true)}>
               <Globe size={13} /> {portal.customDomain?.domain ? 'Manage domain' : 'Add custom domain'}
             </Button>
           </div>
@@ -367,6 +365,7 @@ export default function ClientPortalDetail() {
         open={showDomain}
         onClose={() => setShowDomain(false)}
         linkId={portal._id}
+        projectId={portal.project._id}
         linkName={portal.name}
         customDomain={portal.customDomain?.domain ? portal.customDomain : null}
         onChanged={invalidate}

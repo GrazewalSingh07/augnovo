@@ -34,7 +34,7 @@ const urlOf = (p: PortalRow) =>
 export default function ClientPortals() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
-  const { can, promptAddon, hasProjectAddon } = useEntitlements();
+  const { can } = useEntitlements();
   const navigate = useNavigate();
   const [q, setQ] = useState('');
   const [copied, setCopied] = useState<string | null>(null);
@@ -147,7 +147,7 @@ export default function ClientPortals() {
                 </button>
               ) : (
                 <button
-                  onClick={() => (hasProjectAddon(p.project._id) ? setDomainFor(p) : promptAddon({ key: 'customDomain', projectId: p.project._id }))}
+                  onClick={() => setDomainFor(p)}
                   className="text-dim text-xs hover:text-white"
                 >
                   + Add domain
@@ -181,6 +181,7 @@ export default function ClientPortals() {
           open={!!domainFor}
           onClose={() => setDomainFor(null)}
           linkId={fresh._id}
+          projectId={fresh.project._id}
           linkName={fresh.name}
           customDomain={fresh.customDomain?.domain ? fresh.customDomain : null}
           onChanged={() => queryClient.invalidateQueries({ queryKey: ['portal-links'] })}

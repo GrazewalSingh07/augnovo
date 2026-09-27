@@ -682,6 +682,26 @@ class StripeProvider extends PaymentProvider {
     return { ok: true, key, status: 'cancelling', endsAt, projectId: project._id };
   }
 
+  // Undo an add-on purchase that just happened (e.g. attaching the domain
+  // failed right after the charge). Unlike removeAddon this credits the
+  // prorated amount back and clears the project state immediately.
+  async revertAddon(userId, key, { projectId } = {}) {
+    const { addon, sub, item } = await this._addonContext(userId, key);
+    if (addon.scope !== 'project') throw Object.assign(new Error('revertAddon is for project add-ons'), { status: 400 });
+    const project = await this._projectForAddon(userId, projectId);
+    if (item) {
+      const remaining = Math.max(0, (item.quantity || 1) - 1);
+      if (remaining === 0) await stripe.subscriptionItems.del(item.id, { proration_behavior: 'always_invoice' });
+      else await stripe.subscriptionItems.update(item.id, { quantity: remaining, proration_behavior: 'always_invoice' });
+      if (remaining === 0) await Subscription.updateOne({ _id: sub._id }, { $pull: { addons: { key } } });
+      else await Subscription.updateOne({ _id: sub._id, 'addons.key': key }, { $set: { 'addons.$.quantity': remaining } });
+    }
+    project.customDomainAddon = { status: 'none', startedAt: null, endsAt: null };
+    await project.save();
+    invalidateEntitlements(userId);
+    return { ok: true, key, status: 'none', projectId: project._id };
+  }
+
   // ── Cancel ────────────────────────────────────────────────────────────────────
 
   async cancelSubscription(userId) {

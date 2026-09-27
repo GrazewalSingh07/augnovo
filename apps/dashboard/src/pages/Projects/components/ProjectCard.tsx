@@ -12,9 +12,9 @@ import { MENU_ITEMS } from '../constants';
 // hairline — not a colour wash or a drop shadow. Saturated purple is kept
 // for the hover rim and the accent stat only.
 const SURFACE =
-  'relative overflow-hidden rounded-2xl border border-white/[0.08] bg-[#1c1b26]/90 backdrop-blur-md ' +
+  'relative overflow-hidden rounded-2xl border border-white/[0.08] bg-card backdrop-blur-md ' +
   'shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] transition-all duration-200 ' +
-  'hover:bg-[#232132] hover:border-[#7B6FFF]/40 hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_0_0_1px_rgba(123,111,255,0.12),0_16px_40px_-24px_rgba(123,111,255,0.6)]';
+  'hover:bg-card-hover hover:border-[#7B6FFF]/40 hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_0_0_1px_rgba(123,111,255,0.12),0_16px_40px_-24px_rgba(123,111,255,0.6)]';
 
 const HAIRLINE = 'pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#7B6FFF]/50 to-transparent';
 
@@ -127,7 +127,7 @@ export default function ProjectCard({ project, view = 'grid', onEdit, onDelete, 
         {menu}
       </div>
 
-      <div className="grid grid-cols-4 gap-2 mt-5 rounded-xl border border-white/[0.06] bg-black/20 px-3 py-2.5">
+      <div className="grid grid-cols-4 gap-2 mt-5 rounded-xl border border-white/[0.06] bg-black/15 px-3 py-2.5">
         {stats.map((s) => (
           <div key={s.label} className="min-w-0">
             <div className="flex items-center gap-1 text-white">

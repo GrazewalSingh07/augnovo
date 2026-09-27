@@ -121,4 +121,28 @@ const invalidateAfter = (req, _res, next) => {
   next();
 };
 
-module.exports = { attach, requireFeature, requireQuota, checkQuota, requireStorageForUpload, invalidateAfter };
+// Knowledge-base work (uploads, re-indexing, crawls, connector syncs) spends
+// AI-service tokens exactly like chat does, so it stops at the same monthly
+// credit cap. Surfaces as a structured 402 so the dashboard opens the
+// top-up/upgrade modal instead of a bare error toast.
+const requireCredits = async (req, res, next) => {
+  try {
+    // Lazy require: widgetService pulls in a lot of the app; avoid a load cycle.
+    const { checkTokenLimit } = require('../services/widgetService');
+    const gate = await checkTokenLimit(req.user._id);
+    if (gate.allowed) return next();
+    const ent = req.entitlements || (await getForUser(req.user?._id));
+    throw new PlanLimitError({
+      resource: 'credits',
+      currentPlan: ent.plan?.slug || 'free',
+      requiredPlan: await requiredPlanFor({ resource: 'creditsPerMonth', needed: (gate.used || 0) + 1 }),
+      current: gate.used,
+      limit: gate.limit,
+      message: 'Monthly credit limit reached — top up or upgrade your plan to add or index more knowledge.',
+    });
+  } catch (e) {
+    next(e);
+  }
+};
+
+module.exports = { attach, requireFeature, requireQuota, checkQuota, requireStorageForUpload, requireCredits, invalidateAfter };

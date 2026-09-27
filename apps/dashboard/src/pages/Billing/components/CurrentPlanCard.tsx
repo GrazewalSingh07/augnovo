@@ -20,6 +20,17 @@ export default function CurrentPlanCard() {
   const [showCancelModal, setShowCancelModal] = useState(false);
   const [showBuyModal, setShowBuyModal] = useState(false);
   const [buyAmount, setBuyAmount] = useState(50);
+  // Raw text of the amount field — the user must be able to type freely
+  // (e.g. "2" on the way to "20"); validation is shown, not clamped.
+  const [buyAmountInput, setBuyAmountInput] = useState('50');
+  const MIN_TOPUP = 10;
+  const MAX_TOPUP = 10000;
+  const parsedAmount = Number(buyAmountInput);
+  const amountError = buyAmountInput.trim() === '' || !Number.isFinite(parsedAmount)
+    ? 'Enter an amount'
+    : parsedAmount < MIN_TOPUP ? `Minimum top-up is £${MIN_TOPUP}`
+    : parsedAmount > MAX_TOPUP ? `Maximum top-up is £${MAX_TOPUP.toLocaleString()}`
+    : '';
   const [couponInput, setCouponInput] = useState('');
   const [couponData, setCouponData] = useState<any>(null);
   const [couponError, setCouponError] = useState('');
@@ -339,7 +350,7 @@ export default function CurrentPlanCard() {
               </div>
             </div>
             <button
-              onClick={() => { setShowBuyModal(true); setBuyAmount(50); setCouponData(null); setCouponInput(''); setCouponError(''); }}
+              onClick={() => { setShowBuyModal(true); setBuyAmount(50); setBuyAmountInput('50'); setCouponData(null); setCouponInput(''); setCouponError(''); }}
               className="shrink-0 bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574] hover:bg-accent/90 text-white text-sm font-semibold px-5 py-2 rounded-xl transition-colors"
             >
               Buy credits
@@ -367,12 +378,19 @@ export default function CurrentPlanCard() {
               <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted text-sm">£</span>
                 <input
-                  type="number" min={10} max={10000} step={5}
-                  value={buyAmount}
-                  onChange={e => { setBuyAmount(Math.min(10000, Math.max(10, Number(e.target.value) || 10))); setCouponData(null); setCouponError(''); }}
-                  className="w-full bg-surface border border-border rounded-xl pl-7 pr-4 py-2.5 text-white text-sm outline-none focus:border-accent/50"
+                  type="number" min={MIN_TOPUP} max={MAX_TOPUP} step={5} inputMode="numeric"
+                  value={buyAmountInput}
+                  onChange={e => {
+                    const raw = e.target.value;
+                    setBuyAmountInput(raw);
+                    const n = Number(raw);
+                    if (Number.isFinite(n) && n >= MIN_TOPUP && n <= MAX_TOPUP) setBuyAmount(n);
+                    setCouponData(null); setCouponError('');
+                  }}
+                  className={`w-full bg-surface border rounded-xl pl-7 pr-4 py-2.5 text-white text-sm outline-none ${amountError ? 'border-red-500/60 focus:border-red-500' : 'border-border focus:border-accent/50'}`}
                 />
               </div>
+              {amountError && <p className="text-red-400 text-xs mt-1.5">{amountError}</p>}
               <p className="text-accent text-xs mt-1.5 font-medium">
                 You'll get <span className="font-bold">{Math.floor(buyAmount * CREDITS_PER_DOLLAR).toLocaleString()} credits</span> — £{(1 / CREDITS_PER_DOLLAR).toFixed(2)} per credit
               </p>
@@ -438,7 +456,7 @@ export default function CurrentPlanCard() {
 
             <button
               onClick={() => buyCredits.mutate({ couponCode: couponData?.code, amount: buyAmount })}
-              disabled={buyCredits.isPending}
+              disabled={buyCredits.isPending || !!amountError}
               className="w-full bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574] hover:bg-accent/90 text-white font-semibold py-3 rounded-xl transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
             >
               <CreditCard size={16} />

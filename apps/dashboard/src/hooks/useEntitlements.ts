@@ -6,6 +6,29 @@ import { queryKeys } from './queries/keys';
 import api from '@/services/client';
 import type { FeatureName, QuotaResource, Entitlements } from '@/types/entitlements';
 
+// Lowest plan that unlocks each feature — keep in sync with
+// apps/backend/src/seeds/plans.js.
+const FEATURE_PLAN: Partial<Record<FeatureName, string>> = {
+  analytics: 'starter',
+  customBranding: 'pro',
+  customDomain: 'business',
+  clientPortal: 'business',
+  teamEnabled: 'business',
+  connectors: 'business',
+  slaGuarantee: 'business',
+};
+const PLAN_NAME: Record<string, string> = { starter: 'Starter', pro: 'Pro', business: 'Business', enterprise: 'Enterprise' };
+const FEATURE_LABEL: Partial<Record<FeatureName, string>> = {
+  analytics: 'analytics',
+  customBranding: 'custom branding',
+  customDomain: 'a custom domain',
+  clientPortal: 'the client portal',
+  teamEnabled: 'team members',
+  connectors: 'live data connectors',
+  slaGuarantee: 'an SLA guarantee',
+};
+const requiredPlanFor = (feature: FeatureName): string => FEATURE_PLAN[feature] || 'business';
+
 /**
  * Access the current user's plan entitlements + convenience helpers.
  *
@@ -57,21 +80,20 @@ export function useEntitlements() {
 
     // Proactive click-path check — opens the upgrade modal with a synthetic
     // PlanLimitError payload so the modal renders the right context.
+    // Always opens: gated features stay visible on every plan and a click on
+    // one must always explain how to unlock it (no "Not now" memory here —
+    // that only suppresses the passive 402 interceptor).
     const promptUpgrade = (opts: { feature?: FeatureName; resource?: QuotaResource }): void => {
-      // Hard quota limits always show — only suppress optional feature nudges
-      if (opts.feature) {
-        const key = `upgrade-dismissed:${opts.feature}`;
-        if (localStorage.getItem(key) === '1') return;
-      }
+      const label = opts.feature ? FEATURE_LABEL[opts.feature] || opts.feature : opts.resource;
       openModal({
         code: 'PLAN_LIMIT_EXCEEDED',
         message: opts.feature
-          ? `Upgrade to unlock ${opts.feature}.`
+          ? `Upgrade to the ${PLAN_NAME[requiredPlanFor(opts.feature)]} plan to use ${label}.`
           : `You've reached your plan's limit for ${opts.resource}.`,
         feature: opts.feature,
         resource: opts.resource,
         currentPlan: ent?.plan.slug || 'free',
-        requiredPlan: 'starter',
+        requiredPlan: opts.feature ? requiredPlanFor(opts.feature) : 'starter',
         current: opts.resource ? (ent?.usage as any)?.[opts.resource] : undefined,
         limit: opts.resource ? (ent?.limits as any)?.[opts.resource] : undefined,
         upgradeUrl: '/billing',

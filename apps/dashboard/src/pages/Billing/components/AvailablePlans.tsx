@@ -148,7 +148,7 @@ export default function AvailablePlans() {
                 // customBranding-tier plans drop the "Powered by Augnovo" badge.
                 'Custom branding',
                 plan.features?.customBranding ? 'No "Powered by Augnovo" badge' : '"Powered by Augnovo" badge',
-                ...(plan.features?.clientPortal ? ['Client portal & custom domain'] : []),
+                ...(plan.features?.clientPortal ? ['Client portal'] : []),
                 ...(plan.features?.connectors ? ['Live data connectors (Google Sheets)'] : []),
               ]}
               interval={billing === 'annually' ? 'yearly' : 'monthly'}

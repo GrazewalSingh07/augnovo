@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Globe, Copy, Check, ExternalLink, Users, FolderKanban, Search } from 'lucide-react';
+import { Globe, Copy, Check, ExternalLink, Users, FolderKanban, Search, Lock } from 'lucide-react';
 import api from '@/services/client';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
@@ -39,9 +39,12 @@ export default function ClientPortals() {
   const [copied, setCopied] = useState<string | null>(null);
   const [domainFor, setDomainFor] = useState<PortalRow | null>(null);
 
+  const unlocked = can('clientPortal');
+
   const { data: portals = [], isLoading } = useQuery<PortalRow[]>({
     queryKey: ['portal-links', 'all'],
     queryFn: () => api.get('/portal/links').then((r) => (Array.isArray(r.data) ? r.data : [])),
+    enabled: unlocked,
   });
 
   const toggle = useMutation({
@@ -83,6 +86,28 @@ export default function ClientPortals() {
         </div>
       </div>
 
+      {!unlocked ? (
+        // Feature stays visible on every plan — it must explain itself and
+        // point at the upgrade rather than render an empty table.
+        <div className="rounded-2xl border border-border bg-card p-8 md:p-12 flex flex-col items-center text-center gap-4">
+          <div className="w-12 h-12 rounded-full bg-accent/10 border border-accent/20 flex items-center justify-center">
+            <Lock size={20} className="text-accent" />
+          </div>
+          <div className="max-w-md">
+            <p className="text-white font-semibold">Client Portals are available on Business and Enterprise</p>
+            <p className="text-muted text-sm mt-2">
+              Give each client a branded, password-protected portal on your own domain where they can chat with their bot,
+              see usage, and raise issues straight to you. Upgrade to Business to unlock it.
+            </p>
+          </div>
+          <ul className="text-left text-sm text-gray-300 space-y-1.5">
+            {['One portal per project with invite-only client access', 'Your custom domain with SSL, no Augnovo branding', 'Issue tracking with priorities and email alerts', 'Per-project credit allocation and usage view'].map((t) => (
+              <li key={t} className="flex items-center gap-2"><Check size={14} className="text-accent shrink-0" /> {t}</li>
+            ))}
+          </ul>
+          <Button onClick={() => promptUpgrade({ feature: 'clientPortal' })}>Upgrade to Business</Button>
+        </div>
+      ) : (
       <div className="rounded-2xl border border-border bg-card overflow-hidden">
         <div className="hidden md:grid items-center gap-3 px-4 py-2.5 border-b border-white/[0.06] text-[10px] uppercase tracking-wider text-dim
           md:grid-cols-[minmax(0,1.6fr)_minmax(0,2fr)_minmax(0,1.4fr)_5rem_6rem_5.5rem_auto]">
@@ -147,6 +172,7 @@ export default function ClientPortals() {
           </div>
         ))}
       </div>
+      )}
 
       {fresh && (
         <PortalCustomDomainModal

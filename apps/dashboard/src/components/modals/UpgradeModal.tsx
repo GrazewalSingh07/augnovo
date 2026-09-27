@@ -20,6 +20,7 @@ const RESOURCE_LABEL: Record<string, string> = {
   storageMB: 'MB of storage',
   teamMembers: 'team members',
   pagesPerCrawl: 'pages per crawl',
+  credits: 'monthly credits',
 };
 
 // Keep in sync with apps/backend/src/seeds/plans.js — these are shown to

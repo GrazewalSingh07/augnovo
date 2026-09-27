@@ -3,14 +3,16 @@ import { Check, Building2 } from 'lucide-react';
 import SalesInquiryModal from './SalesInquiryModal';
 
 const FEATURES = [
-  '1.7M AI credits/month included',
-  'Pay-as-you-go beyond the allowance',
-  '25 bots & 25 projects',
-  '2.5 GB knowledge storage',
-  'Client portal & custom domain',
+  'Custom AI credit allowance',
+  'Custom pay-as-you-go rate beyond it',
+  'Custom bot & project limits',
+  'Custom knowledge storage',
+  'Client portal & custom domains',
   'Live data connectors (Google Sheets)',
   'No "Powered by Augnovo" badge',
-  'Advanced analytics',
+  'Custom analytics & reporting',
+  'Custom contract, SLA & invoice billing',
+  'Dedicated onboarding & support',
 ];
 
 // Enterprise is provisioned by the team (custom pricing, invoice billing) —
@@ -34,7 +36,7 @@ export default function EnterprisePlanCard() {
               </span>
             </div>
             <p className="text-muted text-sm mb-4">
-              For agencies and teams that outgrow fixed allowances — a monthly platform fee with a large included volume, then simple metered usage. Terms tailored to your deal.
+              Everything is custom: allowance, limits, pricing and terms are set for your agency. A monthly platform fee with a large included volume, then simple metered usage.
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5">
               {FEATURES.map((f) => (

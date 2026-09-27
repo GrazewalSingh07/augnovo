@@ -8,7 +8,7 @@ const { estimateCost } = require('../utils/tokenCost');
 const { TokenUsage } = require('@augnovo/db');
 const { validateCrawlUrl } = require('../utils/validateUrl');
 const { containsInjection } = require('../utils/guardRails');
-const { checkTokenLimit } = require('../services/widgetService');
+const { requireCredits } = require('../middleware/entitlements');
 
 const router = express.Router();
 router.use(protect);
@@ -25,7 +25,9 @@ const crawlLimiter = rateLimit({
 });
 
 // POST /api/bots/:botId/crawl — Start a crawl job
-router.post('/:botId/crawl', crawlLimiter, async (req, res) => {
+// Crawling and indexing spend AI-service tokens on our bill — same credit
+// gate as chat (requireCredits → structured 402 → upgrade/top-up modal).
+router.post('/:botId/crawl', crawlLimiter, requireCredits, async (req, res) => {
   const bot = await botService.getById(req.params.botId, req.user._id);
   const { url, maxPages, maxDepth } = req.body;
 
@@ -42,15 +44,6 @@ router.post('/:botId/crawl', crawlLimiter, async (req, res) => {
   // into the job and the crawler payload).
   const wantPages = Math.min(Math.max(parseInt(maxPages, 10) || 50, 1), 100);
   const wantDepth = Math.min(Math.max(parseInt(maxDepth, 10) || 3, 1), 5);
-
-  // Crawling spends AI-service tokens on our bill — same credit gate as chat.
-  // (Usage is still recorded after the fact in /crawl/index.)
-  const gate = await checkTokenLimit(bot.owner);
-  if (!gate.allowed) {
-    return res.status(402).json({
-      message: 'Monthly credit limit reached — top up or upgrade your plan to crawl and index more pages.',
-    });
-  }
 
   // Silently clamp maxPages by the user's plan. Frontend already caps the
   // dropdown to the plan limit; this is defense-in-depth for API abuse.
@@ -212,19 +205,11 @@ router.get('/:botId/crawl/jobs', async (req, res) => {
 });
 
 // POST /api/bots/:botId/crawl/index — Index selected crawled pages as ONE structured site document
-router.post('/:botId/crawl/index', crawlLimiter, async (req, res) => {
+router.post('/:botId/crawl/index', crawlLimiter, requireCredits, async (req, res) => {
   const bot = await botService.getById(req.params.botId, req.user._id);
   const { pageIds } = req.body;
 
   if (!pageIds?.length) return res.status(400).json({ message: 'No pages selected' });
-
-  // Indexing spends AI-service tokens — same credit gate as chat/crawl.
-  const gate = await checkTokenLimit(bot.owner);
-  if (!gate.allowed) {
-    return res.status(402).json({
-      message: 'Monthly credit limit reached — top up or upgrade your plan to index these pages.',
-    });
-  }
 
   const pages = await CrawledPage.find({
     _id: { $in: pageIds },
@@ -271,7 +256,9 @@ router.post('/:botId/crawl/index', crawlLimiter, async (req, res) => {
       mimeType: 'text/markdown',
       status: 'ready',
       aiDocId: data.doc_id,
-      pageCount: data.page_count || usable.length,
+      // data.page_count is the AI service's line count for markdown — the
+      // number a user recognises is how many site pages went in.
+      pageCount: usable.length,
       docTitle: data.doc_title || siteHost,
       indexedData: data.indexed_data || null,
     });

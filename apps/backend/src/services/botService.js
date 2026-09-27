@@ -29,6 +29,7 @@ const create = async (userId, { name, slug, description, projectId, type, custom
     throw err;
   }
   await assertProjectOwnership(projectId, userId);
+  if (slug) slug = require('../utils/slug').requireSlug(slug);
   if (slug) {
     const existing = await Bot.findOne({ slug });
     if (existing) {

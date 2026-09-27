@@ -9,6 +9,7 @@ import Input from '@/components/ui/Input';
 import Button from '@/components/ui/Button';
 import { useTemplates, useCreateFromTemplate, useCreateBot } from '@/hooks/queries';
 import { useEntitlements } from '@/hooks/useEntitlements';
+import { useToast } from '@/components/ui/Toast';
 import type { BotTemplate } from '@/types/bot';
 
 interface TemplatesModalProps {
@@ -85,6 +86,7 @@ export default function TemplatesModal({ open, onClose, projectId }: TemplatesMo
   const createBot = useCreateBot();
   const navigate = useNavigate();
   const { can, promptUpgrade } = useEntitlements();
+  const { toast } = useToast();
   const canUsePwa = can('customBranding');
 
   const [step, setStep] = useState<Step>('mode');
@@ -152,16 +154,21 @@ export default function TemplatesModal({ open, onClose, projectId }: TemplatesMo
   if (step === 'name-pwa') {
     const handleCreatePwa = async (e: React.FormEvent) => {
       e.preventDefault();
-      if (!name.trim()) return;
-      const bot = await createBot.mutateAsync({
-        name: name.trim(),
-        slug: name.trim(),
-        projectId,
-        deploymentMode: 'pwa',
-        chatAuth: { enabled: true, allowedDomains: [] },
-      });
-      handleClose();
-      navigate(`/bots/${bot._id}?tab=embed`);
+      const slug = toSlug(name);
+      if (!slug) return;
+      try {
+        const bot = await createBot.mutateAsync({
+          name: toDisplayName(slug),
+          slug,
+          projectId,
+          deploymentMode: 'pwa',
+          chatAuth: { enabled: true, allowedDomains: [] },
+        });
+        handleClose();
+        navigate(`/bots/${bot._id}?tab=embed`);
+      } catch (e: any) {
+        toast(e?.response?.data?.message || 'Could not create the app. Please try again.', 'error');
+      }
     };
 
     return (
@@ -187,7 +194,7 @@ export default function TemplatesModal({ open, onClose, projectId }: TemplatesMo
   if (step === 'templates') {
     const handleSelect = (template: BotTemplate) => {
       setSelected(template);
-      setName(template.name);
+      setName(toSlug(template.name)); // prefill must already be a valid slug
       setStep('name-embed');
     };
 
@@ -240,13 +247,18 @@ export default function TemplatesModal({ open, onClose, projectId }: TemplatesMo
   if (step === 'name-embed' && selected) {
     const handleCreate = async (e: React.FormEvent) => {
       e.preventDefault();
-      if (!name.trim()) return;
-      const bot = await createFromTemplate.mutateAsync({
-        templateId: selected._id,
-        data: { name: name.trim(), slug: name.trim(), projectId },
-      });
-      handleClose();
-      navigate(`/bots/${bot._id}?tab=knowledge`);
+      const slug = toSlug(name);
+      if (!slug) return;
+      try {
+        const bot = await createFromTemplate.mutateAsync({
+          templateId: selected._id,
+          data: { name: toDisplayName(slug), slug, projectId },
+        });
+        handleClose();
+        navigate(`/bots/${bot._id}?tab=knowledge`);
+      } catch (e: any) {
+        toast(e?.response?.data?.message || 'Could not create the bot. Please try again.', 'error');
+      }
     };
 
     return (

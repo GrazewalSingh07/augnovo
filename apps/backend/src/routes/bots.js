@@ -41,8 +41,12 @@ router.post('/from-template/:templateId', requireQuota('bots', 1), async (req, r
   const template = await BotTemplate.findById(req.params.templateId);
   if (!template) return res.status(404).json({ message: 'Template not found' });
 
-  const { name, slug, projectId } = req.body;
+  const { name, projectId } = req.body;
+  let { slug } = req.body;
   if (!projectId) return res.status(400).json({ message: 'A bot must belong to a project' });
+  if (slug) {
+    try { slug = require('../utils/slug').requireSlug(slug); } catch (e) { return res.status(400).json({ message: e.message }); }
+  }
 
   // The target project must belong to the caller — otherwise a bot can be
   // planted inside another tenant's project (and their portal)

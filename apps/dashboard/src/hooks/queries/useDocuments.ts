@@ -9,7 +9,7 @@ export function useDocuments(botId: string) {
     enabled: !!botId,
     refetchInterval: (query) => {
       const docs = query.state.data;
-      const hasProcessing = docs?.some((d) => d.status === 'processing');
+      const hasProcessing = docs?.some((d) => d.status === 'processing' || d.status === 'queued');
       return hasProcessing ? 3000 : false;
     },
   });

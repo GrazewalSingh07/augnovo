@@ -49,6 +49,7 @@ export default function KnowledgeSourceTiles({ onAction, onDropFiles, uploading 
                 ? 'border-border bg-card/60 cursor-default opacity-60'
                 : `border-border bg-card hover:bg-white/[0.03] cursor-pointer ${style.glow}`,
               isUpload && dragOver ? 'border-accent bg-accent/5 border-dashed' : '',
+              isUpload && uploading ? 'border-accent/60 ring-2 ring-accent/30 animate-pulse' : '',
             ].join(' ')}
           >
             <div className="flex items-start justify-between gap-3 mb-4">
@@ -74,7 +75,7 @@ export default function KnowledgeSourceTiles({ onAction, onDropFiles, uploading 
 
             <p className="text-white text-sm font-semibold">{src.title}</p>
             <p className="text-muted text-xs mt-1 leading-relaxed flex-1">{src.description}</p>
-            <p className="text-dim text-[11px] mt-3">{isUpload && uploading ? 'Uploading…' : src.hint}</p>
+            <p className="text-dim text-[11px] mt-3">{isUpload && uploading ? 'Uploading… progress is shown just below' : src.hint}</p>
 
             {!disabled && (
               <span className="mt-4 inline-flex items-center text-xs font-medium text-accent group-hover:underline">

@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { FileText, Trash2, Eye, RefreshCw, Search, FileSpreadsheet, PlugZap } from 'lucide-react';
 import { useDocuments, useUploadDocument, useReprocessDocument, useDeleteDocument, useConnectors, useTestConnector, useDeleteConnector, useSyncDocConnectors } from '@/hooks/queries';
@@ -10,6 +10,8 @@ import AddConnectorModal from '@/components/modals/AddConnectorModal';
 import AddDocConnectorModal from '@/components/modals/AddDocConnectorModal';
 import WebsiteCrawlModal from './WebsiteCrawlModal';
 import KnowledgeSourceTiles from './KnowledgeSourceTiles';
+import UploadActivity from './UploadActivity';
+import type { UploadItem } from './UploadActivity';
 import type { KnowledgeBaseTabProps } from '../types';
 
 export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
@@ -31,15 +33,63 @@ export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
   const { toast, confirm } = useToast();
   const queryClient = useQueryClient();
 
-  const handleUpload = async (file: File | null | undefined) => {
-    if (!file) return;
+  // Upload queue — feedback starts the instant a file is picked (the
+  // documents table is far down the page, so a late toast alone read as
+  // "did anything happen?"). Rows track uploading → indexing → ready.
+  const [uploads, setUploads] = useState<UploadItem[]>([]);
+  const pendingFiles = useRef<Map<string, File>>(new Map());
+  const patch = (id: string, changes: Partial<UploadItem>) =>
+    setUploads((list) => list.map((u) => (u.id === id ? { ...u, ...changes } : u)));
+
+  const runUpload = async (id: string, file: File) => {
+    patch(id, { status: 'uploading', error: undefined });
     try {
-      await uploadDoc.mutateAsync({ botId, file });
-      toast('Document uploaded', 'success');
+      const doc = await uploadDoc.mutateAsync({ botId, file });
+      pendingFiles.current.delete(id);
+      patch(id, { status: doc?.status === 'ready' ? 'ready' : 'processing', docId: doc?._id });
     } catch (e: any) {
-      toast(e.response?.data?.message || 'Upload failed — please try again', 'error');
+      patch(id, { status: 'failed', error: e.response?.data?.message || 'Upload failed — please try again' });
     }
   };
+
+  const handleUpload = (input: FileList | File[] | File | null | undefined) => {
+    const files = !input ? [] : input instanceof File ? [input] : Array.from(input);
+    if (files.length === 0) return;
+    const fresh = files.filter((f) => !uploads.some((u) => u.name === f.name && u.size === f.size && u.status !== 'failed'));
+    if (fresh.length < files.length) toast('That file is already uploading', 'error');
+    if (fresh.length === 0) return;
+    const items: UploadItem[] = fresh.map((f) => ({ id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, name: f.name, size: f.size, status: 'uploading' }));
+    items.forEach((it, i) => pendingFiles.current.set(it.id, fresh[i]));
+    setUploads((list) => [...items, ...list]);
+    toast(fresh.length === 1 ? `Uploading ${fresh[0].name}…` : `Uploading ${fresh.length} files…`, 'success');
+    items.forEach((it, i) => { void runUpload(it.id, fresh[i]); });
+  };
+
+  const retryUpload = (id: string) => {
+    const file = pendingFiles.current.get(id);
+    if (file) void runUpload(id, file);
+    else setUploads((list) => list.filter((u) => u.id !== id));
+  };
+
+  // Follow indexing via the documents list (it polls while anything is
+  // queued/processing) and flip rows to ready/failed when the server does.
+  useEffect(() => {
+    setUploads((list) => list.map((u) => {
+      if (u.status !== 'processing' || !u.docId) return u;
+      const doc = docs.find((d) => d._id === u.docId);
+      if (!doc) return u;
+      if (doc.status === 'ready') return { ...u, status: 'ready' };
+      if (doc.status === 'failed') return { ...u, status: 'failed', error: (doc as any).errorMessage || 'Indexing failed — use Retry in the table below' };
+      return u;
+    }));
+  }, [docs]);
+
+  // Finished rows tidy themselves away after a moment; failures stay.
+  useEffect(() => {
+    if (!uploads.some((u) => u.status === 'ready')) return;
+    const t = setTimeout(() => setUploads((list) => list.filter((u) => u.status !== 'ready')), 8000);
+    return () => clearTimeout(t);
+  }, [uploads]);
 
   const handleDelete = async (docId: string) => {
     if (!(await confirm('Delete this document?'))) return;
@@ -62,10 +112,13 @@ export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
             <p className="text-muted text-sm mt-1">Pick where the bot should learn from. Files and websites are indexed; connected sources are read live when a question needs them.</p>
           </div>
         </div>
-        <input ref={fileRef} type="file" accept=".pdf,.docx,.txt" className="hidden" onChange={(e) => handleUpload(e.target.files?.[0])} />
+        <input
+          ref={fileRef} type="file" accept=".pdf,.docx,.txt" multiple className="hidden"
+          onChange={(e) => { handleUpload(e.target.files); e.target.value = ''; }}
+        />
         <KnowledgeSourceTiles
-          uploading={uploadDoc.isPending}
-          onDropFiles={(files) => handleUpload(files[0])}
+          uploading={uploads.some((u) => u.status === 'uploading')}
+          onDropFiles={(files) => handleUpload(files)}
           onAction={(action) => {
             if (action === 'upload') fileRef.current?.click();
             else if (action === 'text') setShowTextModal(true);
@@ -74,6 +127,11 @@ export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
             else if (action === 'docs') setShowDocModal(true);
           }}
         />
+        {uploads.length > 0 && (
+          <div className="mt-4">
+            <UploadActivity items={uploads} onDismiss={(id) => setUploads((l) => l.filter((u) => u.id !== id))} onRetry={retryUpload} />
+          </div>
+        )}
       </div>
 
       <AddTextContentModal

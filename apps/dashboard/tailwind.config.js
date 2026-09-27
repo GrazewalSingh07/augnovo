@@ -34,6 +34,9 @@ export default {
 
         // Text
         muted:          '#8890B5',
+        // Client portal neutrals (secondary / tertiary text on dark surfaces)
+        silver:         '#A3A3AE',
+        steel:          '#85858F',
         dim:            '#555980',
         'text-soft':    '#9CA3AF',
       },

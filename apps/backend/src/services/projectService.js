@@ -232,6 +232,12 @@ const remove = async (projectId, userId) => {
   // Cascade in parallel — nothing here depends on anything else surviving.
   // TokenUsage is retained (historical billing/analytics record).
   if (botIds.length) {
+    // Knowledge is purged everywhere it lives (record, S3 file, AI index),
+    // same as deleting a single document. Copies are removed best-effort
+    // after the records go, so the delete never fails on a storage hiccup.
+    const docs = await Document.find({ bot: { $in: botIds } }).select('bot s3Key aiDocId').lean();
+    const { purgeStoredCopies } = require('./documentService');
+    Promise.all(docs.map((d) => purgeStoredCopies(d))).catch(() => {});
     await Promise.all([
       Document.deleteMany({ bot: { $in: botIds } }),
       Message.deleteMany({ bot: { $in: botIds } }),

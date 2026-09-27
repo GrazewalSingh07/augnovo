@@ -84,29 +84,6 @@ async function ensureStripe(addon) {
     ids.yearlyPriceId = addon.stripe.yearlyPriceId;
     console.log(`  ↷ Stripe yearly price exists: ${ids.yearlyPriceId}`);
   }
-  // USD twins for legacy USD subscriptions (same numbers, no FX)
-  if (!addon.stripe?.usdMonthlyPriceId) {
-    const price = await stripe.prices.create({
-      product: productId, unit_amount: addon.price * 100, currency: 'usd',
-      recurring: { interval: 'month' }, nickname: `${addon.name} Monthly (USD)`,
-      metadata: { addon: addon.key, scope: addon.scope, interval: 'monthly' },
-    });
-    ids.usdMonthlyPriceId = price.id;
-    console.log(`  ✓ Stripe USD monthly price: ${price.id}`);
-  } else {
-    ids.usdMonthlyPriceId = addon.stripe.usdMonthlyPriceId;
-  }
-  if (!addon.stripe?.usdYearlyPriceId) {
-    const price = await stripe.prices.create({
-      product: productId, unit_amount: addon.price * 12 * 100, currency: 'usd',
-      recurring: { interval: 'year' }, nickname: `${addon.name} Yearly (USD)`,
-      metadata: { addon: addon.key, scope: addon.scope, interval: 'yearly' },
-    });
-    ids.usdYearlyPriceId = price.id;
-    console.log(`  ✓ Stripe USD yearly price: ${price.id}`);
-  } else {
-    ids.usdYearlyPriceId = addon.stripe.usdYearlyPriceId;
-  }
   return ids;
 }
 

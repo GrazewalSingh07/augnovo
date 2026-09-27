@@ -504,14 +504,9 @@ class StripeProvider extends PaymentProvider {
     if (sub.status === 'past_due') {
       throw Object.assign(new Error('Settle the outstanding invoice before adding add-ons.'), { status: 402, code: 'PAYMENT_PAST_DUE' });
     }
+    const priceId = sub.interval === 'yearly' ? addon.stripe?.yearlyPriceId : addon.stripe?.monthlyPriceId;
+    if (!priceId) throw Object.assign(new Error('Add-on price not configured'), { status: 500 });
     const stripeSub = await stripe.subscriptions.retrieve(sub.stripe.subscriptionId);
-    // Every item on a Stripe subscription must share its currency and
-    // interval — pick the add-on price that matches this subscription.
-    const usd = (stripeSub.currency || 'gbp').toLowerCase() === 'usd';
-    const priceId = sub.interval === 'yearly'
-      ? (usd ? addon.stripe?.usdYearlyPriceId : addon.stripe?.yearlyPriceId)
-      : (usd ? addon.stripe?.usdMonthlyPriceId : addon.stripe?.monthlyPriceId);
-    if (!priceId) throw Object.assign(new Error('Add-on price not configured for this currency'), { status: 500 });
     const item = addonItemsOf(stripeSub).find((i) => i.price.metadata.addon === key) || null;
     return { addon, sub, stripeSub, priceId, item };
   }

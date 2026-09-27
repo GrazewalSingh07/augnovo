@@ -26,6 +26,8 @@ export interface ProjectGridProps {
 
 export interface ProjectCardProps {
   project: Project;
+  /** 'grid' renders a tile, 'list' a compact single row */
+  view?: 'grid' | 'list';
   onEdit: (project: Project) => void;
   onDelete: (project: Project) => void;
   onShare: (project: Project) => void;

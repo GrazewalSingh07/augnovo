@@ -7,7 +7,7 @@ export default function ProjectGrid({ projects, view, isLoading, onEdit, onDelet
     return (
       <div className={view === 'grid' ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5' : 'flex flex-col gap-4'}>
         {Array.from({ length: 6 }).map((_, i) => (
-          <div key={i} className="rounded-xl border border-border bg-card h-48 animate-pulse" />
+          <div key={i} className={`rounded-2xl border border-white/[0.06] bg-[#1c1b26]/90 animate-pulse ${view === 'grid' ? 'h-44' : 'h-14'}`} />
         ))}
       </div>
     );
@@ -23,10 +23,24 @@ export default function ProjectGrid({ projects, view, isLoading, onEdit, onDelet
     );
   }
 
+  if (view === 'list') {
+    return (
+      <div className="rounded-2xl border border-white/[0.08] bg-[#1c1b26]/90 overflow-hidden">
+        <div className="hidden md:grid items-center gap-3 px-4 py-2.5 border-b border-white/[0.06] text-[10px] uppercase tracking-wider text-dim
+          md:grid-cols-[minmax(0,2.2fr)_5.5rem_repeat(4,minmax(0,1fr))_6rem_2.5rem]">
+          <span>Project</span><span>Status</span><span>Chatbots</span><span>Knowledge</span><span>Conversations</span><span>Tokens</span><span>Updated</span><span />
+        </div>
+        {projects.map((project) => (
+          <ProjectCard key={project._id} project={project} view="list" onEdit={onEdit} onDelete={onDelete} onShare={onShare} />
+        ))}
+      </div>
+    );
+  }
+
   return (
-    <div className={view === 'grid' ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5' : 'flex flex-col gap-4'}>
+    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 md:gap-5">
       {projects.map((project) => (
-        <ProjectCard key={project._id} project={project} onEdit={onEdit} onDelete={onDelete} onShare={onShare} />
+        <ProjectCard key={project._id} project={project} view="grid" onEdit={onEdit} onDelete={onDelete} onShare={onShare} />
       ))}
     </div>
   );

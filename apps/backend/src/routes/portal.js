@@ -624,7 +624,35 @@ router.post('/:token/issues', clientProtect, async (req, res) => {
     priority: priority || 'medium',
   });
   res.status(201).json(issue);
+
+  // Tell the agency: owner + the project's named contact, reply-to the client.
+  // Fire-and-forget — the issue is saved regardless of mail.
+  notifyIssueRaised(link, issue, req.client).catch((e) => console.error('[portal-issue] notify failed:', e.message));
 });
+
+const notifyIssueRaised = async (link, issue, client) => {
+  const { sendBrandedEmail, escapeHtml } = require('../utils/email');
+  const project = await Project.findById(link.project).select('name owner contactEmail').lean();
+  const owner = project && await User.findById(project.owner).select('email name').lean();
+  const to = [...new Set([owner?.email, project?.contactEmail].filter(Boolean).map((e) => e.toLowerCase()))];
+  if (!to.length) return;
+  const dashboard = (process.env.DASHBOARD_URL || 'https://app.augnovo.com').replace(/\/$/, '');
+  const pr = { high: 'High', medium: 'Medium', low: 'Low' }[issue.priority] || 'Medium';
+  await sendBrandedEmail({
+    to,
+    replyTo: client.email,
+    subject: `[${pr}] New issue on ${project.name}: ${issue.title}`,
+    preheader: `${issue.raisedByName} raised an issue on the ${project.name} portal.`,
+    heading: 'A client raised an issue',
+    intro: `<strong>${escapeHtml(issue.raisedByName)}</strong> raised a <strong>${pr.toLowerCase()}</strong>-priority issue on the <strong>${escapeHtml(project.name)}</strong> portal${issue.botName ? ` about <strong>${escapeHtml(issue.botName)}</strong>` : ''}.`,
+    bodyHtml: `
+      <p style="margin:0 0 6px;font-weight:600;color:#1b1740;">${escapeHtml(issue.title)}</p>
+      ${issue.description ? `<p style="margin:0 0 16px;white-space:pre-line;color:#5b5875;">${escapeHtml(issue.description)}</p>` : ''}
+      <p style="margin:0;color:#7c79a0;font-size:12px;">Reply to this email to respond to ${escapeHtml(client.email)} directly.</p>`,
+    cta: { label: 'Open in Client Portals', url: `${dashboard}/portals/${link._id}` },
+    footerNote: `You received this because you own the ${escapeHtml(project.name)} project on Augnovo.`,
+  });
+};
 
 // PATCH /api/portal/:token/issues/:issueId — owner updates status
 router.patch('/:token/issues/:issueId', protect, async (req, res) => {

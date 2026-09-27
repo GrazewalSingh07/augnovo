@@ -135,6 +135,24 @@ router.get('/invites', protect, async (req, res) => {
   res.json([...byEmail.values()]);
 });
 
+// ── Revoke a client's access to one project ──────────────────────────────────
+// Removes the project grant (they can still sign in to portals of other
+// projects they were invited to) and burns any unused invites for it.
+router.post('/revoke', protect, async (req, res) => {
+  const { projectId, email } = req.body;
+  if (!projectId || !email) return res.status(400).json({ message: 'projectId and email are required' });
+  const project = await Project.findOne({ _id: projectId, owner: req.user._id }).select('_id').lean();
+  if (!project) return res.status(404).json({ message: 'Project not found' });
+  const client = await ClientAccount.findOneAndUpdate(
+    { email: String(email).toLowerCase() },
+    { $pull: { projects: project._id } },
+    { new: true },
+  );
+  if (!client) return res.status(404).json({ message: 'No client account with that email' });
+  await ClientInvite.updateMany({ clientAccount: client._id, project: project._id, used: false }, { $set: { used: true } });
+  res.json({ message: 'Access revoked', email: client.email, remainingProjects: client.projects.length });
+});
+
 // ── Client sets password from invite link ─────────────────────────────────────
 // Credential endpoints for portal clients — same brute-force protection as
 // the main dashboard login (this was previously unlimited).

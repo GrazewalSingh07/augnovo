@@ -101,7 +101,7 @@ export default function ClientPortals() {
           <div key={p._id} className="grid items-center gap-3 px-4 py-3 border-b border-white/[0.06] last:border-0 hover:bg-white/[0.03] transition-colors
             grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1.6fr)_minmax(0,2fr)_minmax(0,1.4fr)_5rem_6rem_5.5rem_auto]">
             <div className="min-w-0">
-              <Link to={`/projects/${p.project._id}`} className="flex items-center gap-2 min-w-0 group">
+              <Link to={`/portals/${p._id}`} className="flex items-center gap-2 min-w-0 group" title="Open portal settings">
                 <FolderKanban size={14} className="text-accent shrink-0" />
                 <span className="text-white text-sm font-medium truncate group-hover:underline">{p.project.name}</span>
               </Link>

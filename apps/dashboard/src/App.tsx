@@ -1,5 +1,7 @@
 import React from 'react';
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useSearchParams } from 'react-router-dom';
+import { useEffect } from 'react';
+import { useToast } from '@/components/ui/Toast';
 import PortalDashboard from '@/pages/Portal';
 import PortalLogin from '@/pages/Portal/Login';
 import PortalJoin from '@/pages/Portal/Join';
@@ -39,11 +41,27 @@ function Wrap({ children }: { children: React.ReactNode }) {
   return <ErrorBoundary>{children}</ErrorBoundary>;
 }
 
+// Stripe's card-setup page returns to wherever the user was with ?card=added
+function CardAddedNotice() {
+  const [params, setParams] = useSearchParams();
+  const { toast } = useToast();
+  useEffect(() => {
+    if (params.get('card') !== 'added') return;
+    toast('Card saved — you can add add-ons now, and renewals will charge it', 'success');
+    const next = new URLSearchParams(params);
+    next.delete('card');
+    setParams(next, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params]);
+  return null;
+}
+
 export default function App() {
   // Portal subdomains serve ONLY the client portal — never the dashboard
   if (isPortalHost()) return <PortalHostApp />;
   return (
     <BrowserRouter>
+      <CardAddedNotice />
       <Routes>
         <Route path="/invites/:token" element={<Wrap><InviteAccept /></Wrap>} />
         <Route path="/login"    element={<Wrap><Login /></Wrap>} />

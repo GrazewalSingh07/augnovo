@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Sparkles, Globe, ArrowRight, Loader2, Check } from 'lucide-react';
+import { Sparkles, Globe, ArrowRight, Loader2, Check, CreditCard } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import { useToast } from '@/components/ui/Toast';
@@ -54,6 +54,8 @@ export default function AddonModal() {
   const needsPlan = !!addon && addon.available === false; // e.g. custom domain below Business
   const quote = preview.data;
   const perMonth = addon?.price ?? 20;
+  const previewErr = (preview.error as any)?.response?.data;
+  const needsCard = previewErr?.code === 'PAYMENT_METHOD_REQUIRED' && typeof previewErr?.setupUrl === 'string';
 
   const confirm = () => {
     add.mutate({ key: addonKey, projectId }, {
@@ -61,7 +63,11 @@ export default function AddonModal() {
         toast(`${copy.title} added to your plan`, 'success');
         closeAddon();
       },
-      onError: (e: any) => toast(e?.response?.data?.message || 'Could not add the add-on', 'error'),
+      onError: (e: any) => {
+        const d = e?.response?.data;
+        if (d?.code === 'PAYMENT_METHOD_REQUIRED' && d?.setupUrl) { window.location.href = d.setupUrl; return; }
+        toast(d?.message || 'Could not add the add-on', 'error');
+      },
     });
   };
 
@@ -107,8 +113,13 @@ export default function AddonModal() {
           <div className="rounded-xl border border-border bg-surface px-4 py-3 text-sm">
             {preview.isPending ? (
               <p className="text-muted flex items-center gap-2"><Loader2 size={14} className="animate-spin" /> Calculating today's charge…</p>
+            ) : needsCard ? (
+              <div>
+                <p className="text-white text-sm font-medium flex items-center gap-2"><CreditCard size={14} className="text-accent" /> No card on file</p>
+                <p className="text-muted text-xs mt-1">Your plan was activated with a coupon, so no card was collected. Add one to pay for add-ons (and future renewals); you'll come straight back here.</p>
+              </div>
             ) : preview.isError ? (
-              <p className="text-red-400 text-xs">{(preview.error as any)?.response?.data?.message || 'Could not quote this add-on right now.'}</p>
+              <p className="text-red-400 text-xs">{previewErr?.message || 'Could not quote this add-on right now.'}</p>
             ) : quote ? (
               <>
                 <div className="flex justify-between"><span className="text-muted">Charged today (prorated)</span><span className="text-white font-semibold">{quote.reactivation ? '£0.00' : quote.amountDueNow == null ? '—' : `£${quote.amountDueNow.toFixed(2)}`}</span></div>
@@ -124,6 +135,8 @@ export default function AddonModal() {
           <Button variant="outline" onClick={closeAddon}>Not now</Button>
           {!eligible || needsPlan ? (
             <Button onClick={() => { closeAddon(); navigate('/billing?scrollToPlans=1'); }}>Upgrade now <ArrowRight size={14} /></Button>
+          ) : needsCard ? (
+            <Button onClick={() => { window.location.href = previewErr.setupUrl; }}><CreditCard size={14} /> Add a card</Button>
           ) : (
             <Button onClick={confirm} disabled={add.isPending || preview.isPending || preview.isError || needsProject || !!addons?.pastDue}>
               {add.isPending ? 'Adding…' : `Add for £${perMonth}/month`}

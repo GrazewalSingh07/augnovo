@@ -135,6 +135,8 @@ export interface AddonsResponse {
   addons: AddonState[];
   projects: AddonProject[];
 }
+export const hereForReturn = () => (typeof window !== 'undefined' ? window.location.pathname + window.location.search : '/billing');
+
 export interface AddonPreview {
   amountDueNow: number | null;
   perInterval: number;
@@ -160,14 +162,14 @@ const invalidateAddonState = (qc: ReturnType<typeof useQueryClient>) => {
 export const usePreviewAddon = () =>
   useMutation({
     mutationFn: ({ key, projectId }: { key: string; projectId?: string | null }) =>
-      api.post<AddonPreview>(`/billing/addons/${key}/preview`, { projectId }).then((r) => r.data),
+      api.post<AddonPreview>(`/billing/addons/${key}/preview`, { projectId, returnTo: hereForReturn() }).then((r) => r.data),
   });
 
 export const useAddAddon = () => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ key, projectId }: { key: string; projectId?: string | null }) =>
-      api.post(`/billing/addons/${key}`, { projectId }).then((r) => r.data),
+      api.post(`/billing/addons/${key}`, { projectId, returnTo: hereForReturn() }).then((r) => r.data),
     onSuccess: () => invalidateAddonState(qc),
   });
 };

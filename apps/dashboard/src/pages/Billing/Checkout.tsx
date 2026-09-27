@@ -213,6 +213,9 @@ export default function CheckoutPage() {
           return;
         }
         if (!res.data.clientSecret) {
+          // Coupon covered the whole invoice: plan is active, but no card was
+          // taken. Collect one now so renewals and add-ons can charge.
+          if (res.data.setupUrl) { window.location.href = res.data.setupUrl; return; }
           nav('/billing?success=true', { replace: true }); return;
         }
         setOrder(res.data);

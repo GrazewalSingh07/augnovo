@@ -153,7 +153,7 @@ router.post('/links/:linkId/custom-domain', portalGate, async (req, res, next) =
     if (taken) return res.status(400).json({ message: 'That domain is already connected to another portal' });
 
     if (!(await projectHasAddon(req.user._id, projectId))) {
-      await billing.addAddon(req.user._id, 'customDomain', { projectId });
+      await billing.addAddon(req.user._id, 'customDomain', { projectId, returnTo: req.body?.returnTo });
       charged = true;
     }
     const updated = await portalDomainService.setCustomDomain(req.params.linkId, req.user._id, domain);

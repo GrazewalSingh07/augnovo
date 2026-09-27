@@ -1,12 +1,12 @@
 import { useState, useEffect } from 'react';
-import { Globe, Copy, RefreshCw, Trash2, Loader2 } from 'lucide-react';
+import { Globe, Copy, RefreshCw, Trash2, Loader2, CreditCard } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import Badge from '@/components/ui/Badge';
 import { useToast } from '@/components/ui/Toast';
 import api from '@/services/client';
 import { useEntitlements } from '@/hooks/useEntitlements';
-import { usePreviewAddon, useAddons } from '@/hooks/queries/useBilling';
+import { usePreviewAddon, useAddons, hereForReturn } from '@/hooks/queries/useBilling';
 import { formatDate } from '@/utils/formatters';
 import { useQueryClient } from '@tanstack/react-query';
 
@@ -50,7 +50,9 @@ export default function PortalCustomDomainModal({ open, onClose, linkId, linkNam
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, current, alreadyPaid, projectId]);
   const quote = preview.data;
-  const quoteError = preview.isError ? ((preview.error as any)?.response?.data?.message || 'Could not quote the add-on right now.') : '';
+  const previewErr = (preview.error as any)?.response?.data;
+  const needsCard = previewErr?.code === 'PAYMENT_METHOD_REQUIRED' && typeof previewErr?.setupUrl === 'string';
+  const quoteError = preview.isError && !needsCard ? (previewErr?.message || 'Could not quote the add-on right now.') : '';
   const willCharge = !alreadyPaid;
 
   const handleSave = async (e: React.FormEvent) => {
@@ -58,14 +60,16 @@ export default function PortalCustomDomainModal({ open, onClose, linkId, linkNam
     if (!domainInput.trim()) return;
     setSaving(true);
     try {
-      await api.post(`/portal/links/${linkId}/custom-domain`, { domain: domainInput.trim() });
+      await api.post(`/portal/links/${linkId}/custom-domain`, { domain: domainInput.trim(), returnTo: hereForReturn() });
       toast(willCharge ? 'Domain connected and add-on started — add the CNAME record, then press Check status' : 'Domain saved — add the CNAME record, then press Check status', 'success');
       setDomainInput('');
       onChanged();
       queryClient.invalidateQueries({ queryKey: ['addons'] });
       queryClient.invalidateQueries({ queryKey: ['auth', 'me'] });
     } catch (e: any) {
-      toast(e.response?.data?.message || 'Failed to save domain', 'error');
+      const d = e.response?.data;
+      if (d?.code === 'PAYMENT_METHOD_REQUIRED' && d?.setupUrl) { window.location.href = d.setupUrl; return; }
+      toast(d?.message || 'Failed to save domain', 'error');
     } finally {
       setSaving(false);
     }
@@ -210,6 +214,8 @@ export default function PortalCustomDomainModal({ open, onClose, linkId, linkNam
                 <p className="text-white font-medium">£{price}/month for this project</p>
                 {preview.isPending ? (
                   <p className="text-muted text-xs mt-1 flex items-center gap-2"><Loader2 size={12} className="animate-spin" /> Calculating today's charge…</p>
+                ) : needsCard ? (
+                  <p className="text-muted text-xs mt-1 flex items-center gap-2"><CreditCard size={12} className="text-accent" /> No card on file — your plan was activated with a coupon. Add a card to start the add-on; you'll come straight back here.</p>
                 ) : quoteError ? (
                   <p className="text-red-400 text-xs mt-1">{quoteError}</p>
                 ) : quote ? (
@@ -226,9 +232,13 @@ export default function PortalCustomDomainModal({ open, onClose, linkId, linkNam
 
             <div className="flex justify-end gap-3 pt-4 border-t border-border">
               <Button variant="outline" type="button" onClick={onClose}>Cancel</Button>
-              <Button type="submit" loading={saving} disabled={!domainInput.trim() || (willCharge && (preview.isPending || !!quoteError))}>
-                {willCharge && quote && !quote.reactivation ? `Connect domain · £${(quote.amountDueNow ?? price).toFixed(2)} today` : 'Connect domain'}
-              </Button>
+              {willCharge && needsCard ? (
+                <Button type="button" onClick={() => { window.location.href = previewErr.setupUrl; }}><CreditCard size={14} /> Add a card</Button>
+              ) : (
+                <Button type="submit" loading={saving} disabled={!domainInput.trim() || (willCharge && (preview.isPending || !!quoteError))}>
+                  {willCharge && quote && !quote.reactivation ? `Connect domain · £${(quote.amountDueNow ?? price).toFixed(2)} today` : 'Connect domain'}
+                </Button>
+              )}
             </div>
           </form>
         )}

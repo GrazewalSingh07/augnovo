@@ -58,6 +58,7 @@ const errorHandler = (err, req, res, next) => {
     // Machine-readable reason for the dashboard (e.g. PAID_PLAN_REQUIRED)
     ...(typeof err.code === 'string' ? { code: err.code } : {}),
     ...(typeof err.requiredPlan === 'string' ? { requiredPlan: err.requiredPlan } : {}),
+    ...(typeof err.setupUrl === 'string' ? { setupUrl: err.setupUrl } : {}),
   });
 };
 

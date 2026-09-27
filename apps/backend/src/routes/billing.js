@@ -95,14 +95,14 @@ router.get('/addons', async (req, res) => {
 // Quote the prorated charge for adding one — nothing is changed
 router.post('/addons/:key/preview', async (req, res, next) => {
   try {
-    res.json(await billing.previewAddon(req.user.id, req.params.key, { projectId: req.body?.projectId }));
+    res.json(await billing.previewAddon(req.user.id, req.params.key, { projectId: req.body?.projectId, returnTo: req.body?.returnTo }));
   } catch (e) { next(e); }
 });
 
 // Add (invoices the prorated remainder of the period now)
 router.post('/addons/:key', async (req, res, next) => {
   try {
-    res.json(await billing.addAddon(req.user.id, req.params.key, { projectId: req.body?.projectId }));
+    res.json(await billing.addAddon(req.user.id, req.params.key, { projectId: req.body?.projectId, returnTo: req.body?.returnTo }));
   } catch (e) { next(e); }
 });
 

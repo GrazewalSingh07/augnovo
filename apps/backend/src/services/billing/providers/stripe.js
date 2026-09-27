@@ -288,10 +288,15 @@ class StripeProvider extends PaymentProvider {
       });
       if (couponId) await consumeCoupon(couponId, userId);
       invalidateEntitlements(userId);
+      // No card was collected (nothing to pay). Renewals and add-ons still
+      // need one — send them to Stripe's card setup right after activation.
+      let setupUrl = null;
+      try { setupUrl = await this._cardSetupUrl(stripeSub.customer, '/billing?success=true'); } catch (e) { console.error('[billing] card setup url failed:', e.message); }
       return {
         provider: this.name,
         subscriptionId: stripeSub.id,
         clientSecret: null,
+        setupUrl,
         plan: planData,
         interval,
         currentPlan: null,
@@ -519,6 +524,38 @@ class StripeProvider extends PaymentProvider {
     return { addon, sub, stripeSub, priceId, item };
   }
 
+  // Subscriptions bought with a 100% coupon never collected a card, so any
+  // later charge (an add-on today, the renewal later) fails with "no
+  // attached payment source". Detect that up front and hand back a Stripe
+  // Checkout session in setup mode: the customer adds a card, the webhook
+  // makes it the default, and they return to where they were.
+  async _hasPaymentMethod(stripeSub) {
+    if (stripeSub.default_payment_method) return true;
+    const customer = await stripe.customers.retrieve(stripeSub.customer);
+    return !!(customer?.invoice_settings?.default_payment_method || customer?.default_source);
+  }
+
+  async _cardSetupUrl(customerId, returnTo) {
+    const base = DASHBOARD_URL || 'https://app.augnovo.com';
+    const safe = typeof returnTo === 'string' && returnTo.startsWith('/') && !returnTo.startsWith('//') ? returnTo : '/billing';
+    const join = safe.includes('?') ? '&' : '?';
+    const session = await stripe.checkout.sessions.create({
+      mode: 'setup',
+      customer: customerId,
+      payment_method_types: ['card'],
+      success_url: `${base}${safe}${join}card=added`,
+      cancel_url: `${base}${safe}`,
+      metadata: { type: 'card_setup' },
+    });
+    return session.url;
+  }
+
+  async _requirePaymentMethod(stripeSub, returnTo) {
+    if (await this._hasPaymentMethod(stripeSub)) return;
+    const setupUrl = await this._cardSetupUrl(stripeSub.customer, returnTo);
+    throw Object.assign(new Error('Add a card to your account before adding paid add-ons.'), { status: 402, code: 'PAYMENT_METHOD_REQUIRED', setupUrl });
+  }
+
   async _projectForAddon(userId, projectId) {
     if (!projectId) throw Object.assign(new Error('projectId required for this add-on'), { status: 400 });
     const project = await Project.findOne({ _id: projectId, owner: userId });
@@ -565,8 +602,9 @@ class StripeProvider extends PaymentProvider {
 
   // Quote what adding costs right now (prorated to the period end) without
   // touching the subscription.
-  async previewAddon(userId, key, { projectId } = {}) {
+  async previewAddon(userId, key, { projectId, returnTo } = {}) {
     const { addon, sub, stripeSub, priceId, item } = await this._addonContext(userId, key);
+    await this._requirePaymentMethod(stripeSub, returnTo);
     let reactivation = false;
     let quantity = 1;
     if (addon.scope === 'account') {
@@ -602,8 +640,9 @@ class StripeProvider extends PaymentProvider {
     return { amountDueNow, perInterval, interval: sub.interval, renewsAt: periodEnd, reactivation: false };
   }
 
-  async addAddon(userId, key, { projectId } = {}) {
+  async addAddon(userId, key, { projectId, returnTo } = {}) {
     const { addon, sub, stripeSub, priceId, item } = await this._addonContext(userId, key);
+    await this._requirePaymentMethod(stripeSub, returnTo);
     const now = new Date();
 
     if (addon.scope === 'account') {
@@ -1401,6 +1440,27 @@ class StripeProvider extends PaymentProvider {
   }
 
   async _onCheckoutCompleted(session) {
+    if (session.mode === 'setup' && session.setup_intent) {
+      // Card added via _cardSetupUrl: make it the default for the customer
+      // and for every live subscription, so renewals and add-ons can charge.
+      try {
+        const si = await stripe.setupIntents.retrieve(session.setup_intent);
+        const pm = si?.payment_method;
+        if (pm && session.customer) {
+          await stripe.customers.update(session.customer, { invoice_settings: { default_payment_method: pm } });
+          const subs = await stripe.subscriptions.list({ customer: session.customer, status: 'all', limit: 20 });
+          for (const s of subs.data) {
+            if (['active', 'trialing', 'past_due', 'unpaid'].includes(s.status)) {
+              await stripe.subscriptions.update(s.id, { default_payment_method: pm });
+            }
+          }
+          console.log(`[billing] card ${pm} set as default for customer ${session.customer}`);
+        }
+      } catch (err) {
+        console.error('[billing] card setup completion failed:', err.message);
+      }
+      return;
+    }
     if (session.metadata?.type !== 'credit_topup') return;
     const { userId, credits, couponCode } = session.metadata;
     if (!userId || !credits) return;

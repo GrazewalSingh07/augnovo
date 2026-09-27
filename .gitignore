@@ -20,3 +20,6 @@ apps/ai-service/workspaces/
 # DB
 *.sqlite3
 apps/ai-service/logs/
+
+# framework build output (was accidentally tracked under examples/)
+.next/

@@ -26,8 +26,6 @@ apps/
     dashboard/      React internal admin panel (port 3100)
 packages/
   db/               Shared Mongoose models
-examples/
-  index.html        Widget embed demo page
 ```
 
 ---

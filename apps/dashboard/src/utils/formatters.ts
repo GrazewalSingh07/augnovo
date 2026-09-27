@@ -6,7 +6,8 @@ export function fmtTokens(n: number): string {
   return String(n);
 }
 
-export const TOKENS_PER_CREDIT = 1000;
+// Keep in sync with apps/backend/src/utils/credits.js (1 credit = 600 tokens).
+export const TOKENS_PER_CREDIT = 600;
 
 export function fmtCredits(tokens: number): string {
   if (!tokens) return '0';

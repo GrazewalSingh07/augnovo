@@ -1,3 +1,4 @@
+import api from '@/services/client';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from './keys';
 import * as projectApi from '@/services/projectApi';
@@ -81,5 +82,21 @@ export function useRemoveProjectDomain() {
       queryClient.invalidateQueries({ queryKey: queryKeys.projects.detail(id) });
       queryClient.invalidateQueries({ queryKey: queryKeys.projects.list() });
     },
+  });
+}
+
+// Credits this project has used in the current billing window — from the
+// ungated usage endpoint (the analytics API is plan-gated and lags).
+export interface ProjectTokenUsage {
+  windowStart: string;
+  month: { input: number; output: number; total: number; credits: number; requests: number };
+  perBot: { _id: string; total: number; credits: number; requests: number; botName?: string }[];
+}
+export function useProjectTokenUsage(projectId: string | undefined) {
+  return useQuery<ProjectTokenUsage>({
+    queryKey: ['project-token-usage', projectId],
+    queryFn: () => api.get(`/projects/${projectId}/token-usage`).then((r) => r.data),
+    enabled: !!projectId,
+    staleTime: 15_000,
   });
 }

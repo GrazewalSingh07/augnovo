@@ -1,3 +1,4 @@
+import api from '@/services/client';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from './keys';
 import * as botApi from '@/services/botApi';
@@ -119,5 +120,18 @@ export function useCreateFromTemplate() {
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.stats() });
       queryClient.invalidateQueries({ queryKey: queryKeys.me() });
     },
+  });
+}
+
+// Credits this bot has used in the current billing window (ungated).
+export interface BotTokenUsage {
+  windowStart: string; input: number; output: number; total: number; credits: number; requests: number;
+}
+export function useBotTokenUsage(botId: string | undefined) {
+  return useQuery<BotTokenUsage>({
+    queryKey: ['bot-token-usage', botId],
+    queryFn: () => api.get(`/bots/${botId}/token-usage`).then((r) => r.data),
+    enabled: !!botId,
+    staleTime: 15_000,
   });
 }

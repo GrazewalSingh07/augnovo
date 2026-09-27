@@ -10,7 +10,7 @@ export interface ProjectStatsCardsProps {
   botCount: number;
   messageCount: number;
   conversationCount: number;
-  tokenUsage?: { total: number; requests: number };
+  tokenUsage?: { credits: number; requests: number };
 }
 
 export interface BotCardProps {

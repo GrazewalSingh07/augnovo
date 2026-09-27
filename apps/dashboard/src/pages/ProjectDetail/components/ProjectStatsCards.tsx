@@ -1,6 +1,6 @@
 import { MessageSquare, MessagesSquare, Zap } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { fmtCredits } from '@/utils/formatters';
+import { fmtCreditCount } from '@/utils/formatters';
 import type { ProjectStatsCardsProps } from '../types';
 
 export default function ProjectStatsCards({ botCount, messageCount, conversationCount, tokenUsage }: ProjectStatsCardsProps) {
@@ -28,8 +28,8 @@ export default function ProjectStatsCards({ botCount, messageCount, conversation
     },
     {
       label: 'Credits Used',
-      value: fmtCredits(tokenUsage?.total || 0),
-      sub: `${tokenUsage?.requests || 0} requests (last 30d)`,
+      value: fmtCreditCount(tokenUsage?.credits || 0),
+      sub: `${tokenUsage?.requests || 0} requests this billing period`,
       icon: Zap,
       gradient: 'bg-gradient-to-br from-orange-500/20 to-red-700/20',
       iconColor: 'text-orange-400',

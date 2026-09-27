@@ -26,6 +26,18 @@ const list = async (botId, userId) => {
 const create = async (botId, userId, file) => {
   await ensureBotOwnership(botId, userId);
 
+  // Same file again (name + size) on the same bot: refuse while a copy is
+  // queued/processing/ready — users re-upload in doubt and end up with
+  // duplicates. A previously FAILED copy is replaced so retrying works.
+  const dup = await Document.findOne({ bot: botId, originalName: file.originalname, size: file.size, source: { $ne: 'google_docs' } })
+    .select('_id status').lean();
+  if (dup && dup.status !== 'failed') {
+    const err = new Error(`"${file.originalname}" is already in this bot's knowledge base${dup.status === 'ready' ? '' : ' and is still being indexed'}.`);
+    err.status = 409;
+    throw err;
+  }
+  if (dup) await Document.deleteOne({ _id: dup._id });
+
   // Upload to S3 first — queue worker needs the S3 URL
   let s3Url = '';
   let s3Key = '';

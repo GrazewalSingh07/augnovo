@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useProject, useProjectBots, useDeleteBot } from '@/hooks/queries';
-import { useProjectAnalyticsOverview } from '@/hooks/queries';
+import { useProjectTokenUsage } from '@/hooks/queries';
 import { useToast } from '@/components/ui/Toast';
 import ProjectHeader from './components/ProjectHeader';
 import ProjectStatsCards from './components/ProjectStatsCards';
@@ -19,7 +19,8 @@ export default function ProjectDetail() {
   const { id } = useParams<{ id: string }>();
   const { data: project, isLoading: projectLoading } = useProject(id!);
   const { data: bots = [], isLoading: botsLoading } = useProjectBots(id!);
-  const { data: analyticsOverview } = useProjectAnalyticsOverview(id!, 30);
+  // Ungated: credits must show on every plan (the analytics API is Pro+ only)
+  const { data: tokenUsage } = useProjectTokenUsage(id);
   const [showCreateBot, setShowCreateBot] = useState(false);
   const navigate = useNavigate();
   const deleteBot = useDeleteBot();
@@ -73,7 +74,7 @@ export default function ProjectDetail() {
         botCount={bots.length}
         messageCount={project.messageCount || 0}
         conversationCount={project.conversationCount || 0}
-        tokenUsage={analyticsOverview ? { total: analyticsOverview.totals.tokens, requests: analyticsOverview.totals.requests } : undefined}
+        tokenUsage={tokenUsage ? { credits: tokenUsage.month.credits, requests: tokenUsage.month.requests } : undefined}
       />
 
       {/* Bots section — most important, shown first */}

@@ -217,7 +217,13 @@ def detect_page_index(toc_content, model=None):
 
     response = llm_completion(model=model, prompt=prompt)
     json_content = extract_json(response)
-    return json_content['page_index_given_in_toc']
+    # The model occasionally returns JSON without the key (or nothing
+    # parseable). Treat that as "no page numbers" rather than failing the
+    # whole document — the no-index path still builds a usable tree.
+    if not isinstance(json_content, dict):
+        return 'no'
+    value = str(json_content.get('page_index_given_in_toc', 'no')).strip().lower()
+    return 'yes' if value == 'yes' else 'no'
 
 def toc_extractor(page_list, toc_page_list, model):
     def transform_dots_to_colon(text):

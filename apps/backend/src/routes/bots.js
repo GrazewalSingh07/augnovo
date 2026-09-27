@@ -163,12 +163,17 @@ router.get('/:id/chat-sessions', async (req, res) => {
 // Bot token usage
 router.get('/:id/token-usage', async (req, res) => {
   await botService.getById(req.params.id, req.user._id); // ownership check (404s otherwise)
-  const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+  // Billing-anchored window — same as the project meter and credit
+  // enforcement, so every screen shows the same number.
+  const { Subscription } = require('@augnovo/db');
+  const { monthlyWindowStart } = require('../utils/billingPeriod');
+  const sub = await Subscription.findOne({ user: req.user._id, status: { $in: ['active', 'trialing', 'past_due'] } }).lean();
+  const windowStart = monthlyWindowStart(sub);
   const usage = await TokenUsage.aggregate([
-    { $match: { bot: require('mongoose').Types.ObjectId.createFromHexString(req.params.id), createdAt: { $gte: monthStart } } },
-    { $group: { _id: null, input: { $sum: '$inputTokens' }, output: { $sum: '$outputTokens' }, total: { $sum: '$totalTokens' }, requests: { $sum: 1 } } },
+    { $match: { bot: require('mongoose').Types.ObjectId.createFromHexString(req.params.id), createdAt: { $gte: windowStart } } },
+    { $group: { _id: null, input: { $sum: '$inputTokens' }, output: { $sum: '$outputTokens' }, total: { $sum: '$totalTokens' }, credits: { $sum: '$credits' }, requests: { $sum: 1 } } },
   ]);
-  res.json(usage[0] || { input: 0, output: 0, total: 0, requests: 0 });
+  res.json({ windowStart, ...(usage[0] || { input: 0, output: 0, total: 0, credits: 0, requests: 0 }) });
 });
 
 module.exports = router;

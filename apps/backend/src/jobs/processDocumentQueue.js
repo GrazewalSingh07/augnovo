@@ -176,7 +176,13 @@ const processOne = async (doc) => {
     console.log(`[queue] processed doc ${doc._id} (${doc.originalName})`);
   } catch (err) {
     console.error(`[queue] failed doc ${doc._id}:`, err.message);
-    await Document.findByIdAndUpdate(doc._id, { status: 'failed', errorMessage: err.message });
+    // Raw library errors ("page_index_given_in_toc", a KeyError name, a
+    // stack fragment) mean nothing to the user — keep them in the log and
+    // store something actionable on the document.
+    const raw = String(err.message || '');
+    const readable = /\s/.test(raw) && raw.length < 160 && !/^['"]?[\w.]+['"]?$/.test(raw);
+    const errorMessage = readable ? raw : 'Indexing failed. Use Retry; if it fails again, the file may be scanned images or an unsupported layout.';
+    await Document.findByIdAndUpdate(doc._id, { status: 'failed', errorMessage });
   } finally {
     processingBots.delete(doc.bot.toString());
     fs.unlink(tmpPath, () => {});

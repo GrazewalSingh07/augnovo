@@ -14,8 +14,10 @@ import Logo from '@/components/ui/Logo';
 // the URL (the project of the open bot/project auto-expands) and remembers
 // what the user opened by hand.
 function ProjectTree({ activeProjectId, activeBotId }: { activeProjectId?: string; activeBotId?: string }) {
-  const { data: projects = [] } = useProjects();
-  const { data: bots = [] } = useBots();
+  const { data: projectsData } = useProjects();
+  const { data: botsData } = useBots();
+  const projects = Array.isArray(projectsData) ? projectsData : [];
+  const bots = Array.isArray(botsData) ? botsData : [];
   const [open, setOpen] = useState<Record<string, boolean>>({});
   useEffect(() => {
     if (activeProjectId) setOpen((o) => (o[activeProjectId] ? o : { ...o, [activeProjectId]: true }));
@@ -90,7 +92,8 @@ export default function Sidebar() {
 
   const activeProjectId = location.pathname.match(/^\/projects\/([a-f0-9]{24})/)?.[1];
   const activeBotId = location.pathname.match(/^\/bots\/([a-f0-9]{24})/)?.[1];
-  const { data: allBots = [] } = useBots();
+  const { data: allBotsData } = useBots();
+  const allBots = Array.isArray(allBotsData) ? allBotsData : [];
   const botProjectId = activeBotId ? allBots.find((b) => b._id === activeBotId)?.project : undefined;
   const treeProjectId = activeProjectId || botProjectId;
 

@@ -41,7 +41,7 @@ export default function ClientPortals() {
 
   const { data: portals = [], isLoading } = useQuery<PortalRow[]>({
     queryKey: ['portal-links', 'all'],
-    queryFn: () => api.get('/portal/links').then((r) => r.data),
+    queryFn: () => api.get('/portal/links').then((r) => (Array.isArray(r.data) ? r.data : [])),
   });
 
   const toggle = useMutation({

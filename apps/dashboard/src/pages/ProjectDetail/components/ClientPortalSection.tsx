@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Link2, Plus, Copy, Trash2, Check, ExternalLink, Lock, UserPlus, AlertCircle, Globe, Users, Send } from 'lucide-react';
+import { Link2, Copy, Trash2, Check, ExternalLink, Lock, UserPlus, AlertCircle, Globe, Users, Send, Loader2 } from 'lucide-react';
 import PortalCustomDomainModal from '@/components/modals/PortalCustomDomainModal';
 import type { PortalCustomDomain } from '@/components/modals/PortalCustomDomainModal';
 import api from '@/services/client';
@@ -93,7 +93,7 @@ export default function ClientPortalSection({ projectId }: Props) {
 
   const { data: issues = [] } = useQuery({
     queryKey: ['project-issues', projectId],
-    queryFn: () => api.get(`/portal/project/${projectId}/issues`).then(r => r.data),
+    queryFn: () => api.get(`/portal/project/${projectId}/issues`).then(r => (Array.isArray(r.data) ? r.data : [])),
     enabled: activeTab === 'issues',
   });
 
@@ -101,6 +101,7 @@ export default function ClientPortalSection({ projectId }: Props) {
     mutationFn: ({ issueId, status, token }: { issueId: string; status: string; token: string }) =>
       api.patch(`/portal/${token}/issues/${issueId}`, { status }).then(r => r.data),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['project-issues', projectId] }),
+    onError: () => toast('Failed to update issue status', 'error'),
   });
 
   interface SharedWith {
@@ -220,15 +221,24 @@ export default function ClientPortalSection({ projectId }: Props) {
                   <span className="text-dim text-xs">{formatDate(issue.createdAt)}</span>
                 </div>
               </div>
-              <select
-                value={issue.status}
-                onChange={e => updateIssue.mutate({ issueId: issue._id, status: e.target.value, token: links[0]?.token || '' })}
-                className="bg-surface border border-border rounded-lg text-white text-xs px-2 py-1.5 outline-none shrink-0"
-              >
-                <option value="open">Open</option>
-                <option value="in_progress">In Progress</option>
-                <option value="resolved">Resolved</option>
-              </select>
+              {(() => {
+                const saving = updateIssue.isPending && updateIssue.variables?.issueId === issue._id;
+                return (
+                  <div className="flex items-center gap-2 shrink-0">
+                    {saving && <Loader2 size={14} className="text-accent animate-spin" aria-label="Saving" />}
+                    <select
+                      value={issue.status}
+                      disabled={saving}
+                      onChange={e => updateIssue.mutate({ issueId: issue._id, status: e.target.value, token: links[0]?.token || '' })}
+                      className="bg-surface border border-border rounded-lg text-white text-xs px-2 py-1.5 outline-none disabled:opacity-50 disabled:cursor-wait"
+                    >
+                      <option value="open">Open</option>
+                      <option value="in_progress">In Progress</option>
+                      <option value="resolved">Resolved</option>
+                    </select>
+                  </div>
+                );
+              })()}
             </div>
           ))}
         </div>

@@ -56,7 +56,7 @@ export default function Leads() {
           </div>
           <button
             onClick={() => promptUpgrade({ feature: 'analytics' })}
-            className="mt-1 bg-accent hover:bg-accent/90 text-white px-5 py-2 rounded-xl text-sm font-medium transition-colors"
+            className="mt-1 bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574] hover:bg-accent/90 text-white px-5 py-2 rounded-xl text-sm font-medium transition-colors"
           >
             Upgrade plan
           </button>

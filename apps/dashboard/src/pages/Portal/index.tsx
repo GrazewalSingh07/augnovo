@@ -49,7 +49,7 @@ const tdCell = 'px-5 py-3.5 text-sm border-b border-border';
 // Same nav-item styling as the main dashboard sidebar
 const navCls = (active: boolean) =>
   `flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium transition-colors w-full ${
-    active ? 'bg-accent text-white' : 'text-muted hover:text-white hover:bg-white/5'
+    active ? 'bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574] text-white' : 'text-muted hover:text-white hover:bg-white/5'
   }`;
 
 // ── Transcript modal ─────────────────────────────────────────────────────────
@@ -85,7 +85,7 @@ function TranscriptModal({ token, botId, session, onClose }: {
           ) : messages.map((m: any) => (
             <div key={m._id} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
               <div className={`max-w-[80%] rounded-2xl px-4 py-2.5 text-sm whitespace-pre-wrap ${
-                m.role === 'user' ? 'bg-accent text-white rounded-br-md' : 'bg-surface border border-border text-gray-200 rounded-bl-md'
+                m.role === 'user' ? 'bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574] text-white rounded-br-md' : 'bg-surface border border-border text-gray-200 rounded-bl-md'
               }`}>
                 {m.content}
               </div>
@@ -200,7 +200,7 @@ function BotDetail({ token, bot, onBack, botUsage, usage }: {
           {usage?.percentUsed != null ? (
             <>
               <div className="mt-3 h-1.5 rounded-full bg-border overflow-hidden">
-                <div className="h-full rounded-full bg-accent" style={{ width: `${Math.max(usage.percentUsed, 2)}%` }} />
+                <div className="h-full rounded-full bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574]" style={{ width: `${Math.max(usage.percentUsed, 2)}%` }} />
               </div>
               <p className="text-dim text-[11px] mt-1.5">{usage.percentUsed}% of this project's monthly allowance consumed</p>
             </>
@@ -428,7 +428,7 @@ export default function PortalDashboard() {
         <div className="text-center max-w-sm">
           <p className="text-white font-medium mb-1">Couldn't load your portal</p>
           <p className="text-muted text-sm mb-5">Please check your connection and try again. If it keeps happening, contact whoever shared this portal with you.</p>
-          <button onClick={() => refetchMeta()} className="px-4 py-2 rounded-lg bg-accent text-white text-sm font-medium hover:opacity-90">Try again</button>
+          <button onClick={() => refetchMeta()} className="px-4 py-2 rounded-lg bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574] text-white text-sm font-medium hover:opacity-90">Try again</button>
         </div>
       </div>
     );
@@ -495,10 +495,10 @@ export default function PortalDashboard() {
             )}
             <span className="text-white text-sm font-semibold truncate max-w-[110px]">{project?.name}</span>
             <span className="w-px h-5 bg-border mx-1" />
-            <button onClick={goProject} className={`px-3 py-1.5 rounded-lg text-xs font-medium ${nav === 'project' ? 'bg-accent text-white' : 'text-muted'}`}>
+            <button onClick={goProject} className={`px-3 py-1.5 rounded-lg text-xs font-medium ${nav === 'project' ? 'bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574] text-white' : 'text-muted'}`}>
               Project
             </button>
-            <button onClick={() => { setNav('issues'); setSelectedBot(null); }} className={`px-3 py-1.5 rounded-lg text-xs font-medium ${nav === 'issues' ? 'bg-accent text-white' : 'text-muted'}`}>
+            <button onClick={() => { setNav('issues'); setSelectedBot(null); }} className={`px-3 py-1.5 rounded-lg text-xs font-medium ${nav === 'issues' ? 'bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574] text-white' : 'text-muted'}`}>
               Issues
             </button>
           </div>
@@ -544,7 +544,7 @@ export default function PortalDashboard() {
                     <>
                       <div className="mt-3 h-2 rounded-full bg-border overflow-hidden">
                         <div
-                          className={`h-full rounded-full ${usage.percentUsed >= 90 ? 'bg-red-400' : usage.percentUsed >= 70 ? 'bg-yellow-400' : 'bg-accent'}`}
+                          className={`h-full rounded-full ${usage.percentUsed >= 90 ? 'bg-red-400' : usage.percentUsed >= 70 ? 'bg-yellow-400' : 'bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574]'}`}
                           style={{ width: `${Math.max(usage.percentUsed, 2)}%` }}
                         />
                       </div>

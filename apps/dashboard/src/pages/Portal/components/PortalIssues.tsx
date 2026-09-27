@@ -55,7 +55,7 @@ export default function PortalIssues({ portalToken, bots, projectName }: Props) 
         </div>
         <button
           onClick={() => setShowForm(true)}
-          className="flex items-center gap-2 bg-accent hover:bg-accent-dim text-white text-sm font-medium px-4 py-2.5 rounded-xl transition-colors"
+          className="flex items-center gap-2 bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574] hover:opacity-90 text-white text-sm font-medium px-4 py-2.5 rounded-xl transition-colors"
         >
           <Plus size={14} /> Raise Issue
         </button>
@@ -176,7 +176,7 @@ export default function PortalIssues({ portalToken, bots, projectName }: Props) 
                 <button
                   onClick={() => raise.mutate()}
                   disabled={!title.trim() || raise.isPending}
-                  className="bg-accent hover:bg-accent-dim disabled:opacity-40 text-white text-sm font-semibold px-6 py-2.5 rounded-xl transition-colors"
+                  className="bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574] hover:opacity-90 disabled:opacity-40 text-white text-sm font-semibold px-6 py-2.5 rounded-xl transition-colors"
                 >
                   {raise.isPending ? 'Raising...' : 'Raise Issue'}
                 </button>

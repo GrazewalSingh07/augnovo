@@ -89,7 +89,7 @@ export default function CreditAllocationSection({ projectId, monthlyCreditLimit 
           </div>
           <div className="h-2 rounded-full bg-border overflow-hidden">
             <div
-              className={`h-full rounded-full ${percent >= 90 ? 'bg-red-400' : percent >= 70 ? 'bg-yellow-400' : 'bg-accent'}`}
+              className={`h-full rounded-full ${percent >= 90 ? 'bg-red-400' : percent >= 70 ? 'bg-yellow-400' : 'bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574]'}`}
               style={{ width: `${Math.max(percent, 2)}%` }}
             />
           </div>

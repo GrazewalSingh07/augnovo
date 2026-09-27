@@ -131,7 +131,7 @@ export default function OnboardingCoach() {
     return (
       <button
         onClick={() => setCollapsed(false)}
-        className="fixed bottom-4 right-4 z-40 flex items-center gap-2 bg-accent hover:bg-accent/90 text-white rounded-full px-4 py-2.5 shadow-xl border border-white/10 transition-all"
+        className="fixed bottom-4 right-4 z-40 flex items-center gap-2 bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574] hover:bg-accent/90 text-white rounded-full px-4 py-2.5 shadow-xl border border-white/10 transition-all"
       >
         <Rocket size={14} />
         <span className="text-xs font-semibold">Getting started · {currentStep.index}/4</span>
@@ -165,7 +165,7 @@ export default function OnboardingCoach() {
             <div
               key={s.id}
               className={`h-1 rounded-full flex-1 transition-colors ${
-                done ? 'bg-green-400' : active ? 'bg-accent' : 'bg-white/10'
+                done ? 'bg-green-400' : active ? 'bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574]' : 'bg-white/10'
               }`}
               title={s.title}
             />
@@ -191,7 +191,7 @@ export default function OnboardingCoach() {
 
         <button
           onClick={goToStep}
-          className="w-full flex items-center justify-center gap-1.5 bg-accent hover:bg-accent/90 text-white rounded-lg py-2.5 text-sm font-semibold transition-colors"
+          className="w-full flex items-center justify-center gap-1.5 bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574] hover:bg-accent/90 text-white rounded-lg py-2.5 text-sm font-semibold transition-colors"
         >
           {currentStep.cta} <ArrowRight size={14} />
         </button>

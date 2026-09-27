@@ -22,7 +22,7 @@ export default function PlanCard({ planId, name, description, price, period, isC
       )}
       {offerLabel && (
         <div className="absolute -top-2.5 left-4">
-          <span className="flex items-center gap-1 bg-purple-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">
+          <span className="flex items-center gap-1 bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574] text-white text-[10px] font-bold px-2 py-0.5 rounded-full">
             <Tag size={8} /> {offerLabel}
           </span>
         </div>

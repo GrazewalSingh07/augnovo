@@ -24,7 +24,7 @@ export default class ErrorBoundary extends React.Component<
         <p className="text-muted text-sm max-w-sm">{this.state.message}</p>
         <button
           onClick={this.reset}
-          className="flex items-center gap-2 px-4 py-2 rounded-lg bg-accent text-white text-sm hover:opacity-90 transition-opacity"
+          className="flex items-center gap-2 px-4 py-2 rounded-lg bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574] text-white text-sm hover:opacity-90 transition-opacity"
         >
           <RefreshCw size={14} /> Try again
         </button>

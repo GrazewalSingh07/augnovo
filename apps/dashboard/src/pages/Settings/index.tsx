@@ -204,7 +204,7 @@ export default function Settings() {
               {CANCEL_REASONS.map((reason) => (
                 <button key={reason} type="button" onClick={() => setCancelReason(reason)} className="flex items-center gap-3 text-left w-full group">
                   <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors ${
-                    cancelReason === reason ? 'border-accent bg-accent' : 'border-border group-hover:border-muted'
+                    cancelReason === reason ? 'border-accent bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574]' : 'border-border group-hover:border-muted'
                   }`}>
                     {cancelReason === reason && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
                   </div>

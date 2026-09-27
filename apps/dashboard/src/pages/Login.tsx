@@ -33,7 +33,7 @@ export default function Login() {
               <label className="flex items-center gap-2 cursor-pointer select-none">
                 <div
                   onClick={() => setRememberMe(v => !v)}
-                  className={`w-4 h-4 rounded border-2 shrink-0 flex items-center justify-center transition-all ${rememberMe ? 'bg-accent border-accent' : 'bg-white border-gray-300'}`}
+                  className={`w-4 h-4 rounded border-2 shrink-0 flex items-center justify-center transition-all ${rememberMe ? 'bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574] border-accent' : 'bg-white border-gray-300'}`}
                 >
                   {rememberMe && (
                     <svg width="8" height="8" viewBox="0 0 8 8" fill="none">

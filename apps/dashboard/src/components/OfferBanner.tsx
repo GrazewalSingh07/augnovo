@@ -15,7 +15,7 @@ type Offer = {
 };
 
 const STYLE_MAP = {
-  promo:   { bg: 'bg-gradient-to-r from-purple-600/20 via-indigo-600/20 to-purple-600/20', border: 'border-purple-500/30', text: 'text-purple-200', cta: 'bg-purple-600 hover:bg-purple-500', icon: 'text-purple-400' },
+  promo:   { bg: 'bg-gradient-to-r from-purple-600/20 via-indigo-600/20 to-purple-600/20', border: 'border-purple-500/30', text: 'text-purple-200', cta: 'bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574] hover:bg-purple-500', icon: 'text-purple-400' },
   info:    { bg: 'bg-blue-600/10', border: 'border-blue-500/30', text: 'text-blue-200', cta: 'bg-blue-600 hover:bg-blue-500', icon: 'text-blue-400' },
   success: { bg: 'bg-green-600/10', border: 'border-green-500/30', text: 'text-green-200', cta: 'bg-green-600 hover:bg-green-500', icon: 'text-green-400' },
   warning: { bg: 'bg-yellow-600/10', border: 'border-yellow-500/30', text: 'text-yellow-200', cta: 'bg-yellow-600 hover:bg-yellow-500', icon: 'text-yellow-400' },

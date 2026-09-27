@@ -136,7 +136,7 @@ export default function Register() {
                 <div
                   onClick={() => setAgreed((a) => !a)}
                   className={`w-5 h-5 rounded-full border-2 shrink-0 flex items-center justify-center transition-all mt-0.5 ${
-                    agreed ? 'bg-accent border-accent' : 'bg-white border-gray-300'
+                    agreed ? 'bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574] border-accent' : 'bg-white border-gray-300'
                   }`}
                 >
                   {agreed && (

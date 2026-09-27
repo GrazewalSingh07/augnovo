@@ -340,7 +340,7 @@ export default function CurrentPlanCard() {
             </div>
             <button
               onClick={() => { setShowBuyModal(true); setBuyAmount(50); setCouponData(null); setCouponInput(''); setCouponError(''); }}
-              className="shrink-0 bg-accent hover:bg-accent/90 text-white text-sm font-semibold px-5 py-2 rounded-xl transition-colors"
+              className="shrink-0 bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574] hover:bg-accent/90 text-white text-sm font-semibold px-5 py-2 rounded-xl transition-colors"
             >
               Buy credits
             </button>
@@ -439,7 +439,7 @@ export default function CurrentPlanCard() {
             <button
               onClick={() => buyCredits.mutate({ couponCode: couponData?.code, amount: buyAmount })}
               disabled={buyCredits.isPending}
-              className="w-full bg-accent hover:bg-accent/90 text-white font-semibold py-3 rounded-xl transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+              className="w-full bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574] hover:bg-accent/90 text-white font-semibold py-3 rounded-xl transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
             >
               <CreditCard size={16} />
               {buyCredits.isPending ? 'Redirecting...' : `Pay £${finalAmount.toFixed(2)} — Get ${creditsToReceive.toLocaleString()} credits`}
@@ -468,7 +468,7 @@ export default function CurrentPlanCard() {
               {CANCEL_REASONS.map((reason) => (
                 <label key={reason} onClick={() => setCancelReason(reason)} className="flex items-center gap-3 cursor-pointer group">
                   <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center transition-colors ${
-                    cancelReason === reason ? 'border-accent bg-accent' : 'border-border group-hover:border-muted'
+                    cancelReason === reason ? 'border-accent bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574]' : 'border-border group-hover:border-muted'
                   }`}>
                     {cancelReason === reason && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
                   </div>

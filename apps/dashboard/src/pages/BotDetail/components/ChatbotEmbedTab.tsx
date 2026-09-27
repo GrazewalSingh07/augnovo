@@ -156,7 +156,7 @@ function AuthorizedDomains({ bot }: { bot: Bot }) {
             </div>
             <div
               onClick={() => setPendingLocalhost(!allowLocalhost)}
-              className={`w-10 h-5 rounded-full relative transition-colors cursor-pointer shrink-0 ml-4 ${allowLocalhost ? 'bg-accent' : 'bg-border'}`}
+              className={`w-10 h-5 rounded-full relative transition-colors cursor-pointer shrink-0 ml-4 ${allowLocalhost ? 'bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574]' : 'bg-border'}`}
             >
               <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${allowLocalhost ? 'translate-x-5' : 'translate-x-0.5'}`} />
             </div>
@@ -397,7 +397,7 @@ function AccessControlSection({ bot }: { bot: Bot }) {
           <label className="flex items-center gap-3 cursor-pointer">
             <div
               onClick={() => setEnabled(v => !v)}
-              className={`w-10 h-5 rounded-full relative transition-colors ${enabled ? 'bg-accent' : 'bg-border'}`}
+              className={`w-10 h-5 rounded-full relative transition-colors ${enabled ? 'bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574]' : 'bg-border'}`}
             >
               <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${enabled ? 'translate-x-5' : 'translate-x-0.5'}`} />
             </div>

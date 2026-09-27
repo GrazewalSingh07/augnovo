@@ -136,7 +136,7 @@ export default function AnalyticsTab({ botId }: { botId: string }) {
         <p className="text-muted text-sm mb-5">
           Upgrade your plan to see conversation trends, top questions, sentiment, and usage costs.
         </p>
-        <a href="/billing" className="inline-flex items-center gap-2 bg-accent hover:bg-accent/90 text-white px-5 py-2 rounded-lg text-sm">
+        <a href="/billing" className="inline-flex items-center gap-2 bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574] hover:bg-accent/90 text-white px-5 py-2 rounded-lg text-sm">
           View plans
         </a>
       </div>
@@ -195,7 +195,7 @@ export default function AnalyticsTab({ botId }: { botId: string }) {
             onClick={() => setDays(opt.days)}
             className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors ${
               days === opt.days
-                ? 'bg-accent text-white'
+                ? 'bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574] text-white'
                 : 'bg-card border border-border text-muted hover:text-white'
             }`}
           >

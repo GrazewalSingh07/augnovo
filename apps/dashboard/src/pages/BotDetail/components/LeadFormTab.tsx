@@ -152,7 +152,7 @@ export default function LeadFormTab({ bot }: { bot: Bot }) {
               aria-checked={config.enabled}
               aria-label="Ask for visitor details"
               className={`shrink-0 relative inline-flex items-center h-6 w-11 rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-accent/40 ${
-                config.enabled ? 'bg-accent' : 'bg-white/10'
+                config.enabled ? 'bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574]' : 'bg-white/10'
               }`}
             >
               <span

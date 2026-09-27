@@ -54,7 +54,7 @@ function MobilePlanCard({ plan, interval, price, currentPlan }: { plan: any; int
           </>
         )}
         <div className="inline-flex items-center gap-2 bg-accent/10 border border-accent/20 rounded-full px-3 py-1">
-          <div className="w-1.5 h-1.5 rounded-full bg-accent" />
+          <div className="w-1.5 h-1.5 rounded-full bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574]" />
           <span className="text-accent text-xs font-medium">{plan.name} Plan</span>
         </div>
       </div>
@@ -118,7 +118,7 @@ function PaymentForm({ plan, interval }: { plan: any; interval: string }) {
       <button
         type="submit"
         disabled={!stripe || loading}
-        className="w-full mt-6 bg-accent hover:bg-accent/90 text-white py-3.5 rounded-xl text-sm font-semibold disabled:opacity-50 transition-colors flex items-center justify-center gap-2"
+        className="w-full mt-6 bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574] hover:bg-accent/90 text-white py-3.5 rounded-xl text-sm font-semibold disabled:opacity-50 transition-colors flex items-center justify-center gap-2"
       >
         {loading ? (
           <><Loader2 size={16} className="animate-spin" /> Processing...</>
@@ -297,13 +297,13 @@ export default function CheckoutPage() {
                 <span className="text-gray-500 text-xs line-through">{currentPlan.name} £{currentPlan.price}/mo</span>
                 <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="text-accent"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
                 <div className="inline-flex items-center gap-2 bg-accent/10 border border-accent/20 rounded-full px-3 py-1">
-                  <div className="w-2 h-2 rounded-full bg-accent" />
+                  <div className="w-2 h-2 rounded-full bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574]" />
                   <span className="text-accent text-xs font-medium">{plan.name} Plan</span>
                 </div>
               </div>
             ) : (
               <div className="inline-flex items-center gap-2 bg-accent/10 border border-accent/20 rounded-full px-3 py-1 mb-5 w-fit">
-                <div className="w-2 h-2 rounded-full bg-accent" />
+                <div className="w-2 h-2 rounded-full bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574]" />
                 <span className="text-accent text-xs font-medium">{plan.name} Plan</span>
               </div>
             )}
@@ -423,7 +423,7 @@ export default function CheckoutPage() {
               </div>
               <button
                 onClick={async () => { setError(''); setOrder(null); await doCheckout(appliedCoupon || undefined).catch(e => setError(e.response?.data?.message || 'Upgrade failed')); }}
-                className="w-full bg-accent hover:bg-accent/90 text-white py-3.5 rounded-xl text-sm font-semibold transition-colors flex items-center justify-center gap-2"
+                className="w-full bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574] hover:bg-accent/90 text-white py-3.5 rounded-xl text-sm font-semibold transition-colors flex items-center justify-center gap-2"
               >
                 Confirm upgrade
               </button>
@@ -501,7 +501,7 @@ export default function CheckoutPage() {
                   <div className="flex justify-between font-semibold"><span className="text-white">Total today</span><span className="text-white">£{priceUsd}</span></div>
                 </div>
                 <button onClick={openRzp} disabled={!rzpReady || rzpPaying || rzpFailed}
-                  className="w-full bg-accent hover:bg-accent/90 text-white py-3.5 rounded-xl text-sm font-semibold disabled:opacity-50 transition-colors flex items-center justify-center gap-2">
+                  className="w-full bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574] hover:bg-accent/90 text-white py-3.5 rounded-xl text-sm font-semibold disabled:opacity-50 transition-colors flex items-center justify-center gap-2">
                   {rzpFailed ? 'Payment unavailable' : rzpPaying || !rzpReady ? <><Loader2 size={16} className="animate-spin" /> Loading...</> : `Pay £${priceUsd} with Razorpay`}
                 </button>
                 {rzpFailed && (

@@ -112,7 +112,7 @@ export default function AccountSetupModal({ onDone }: Props) {
               <button
                 onClick={handleTypeNext}
                 disabled={saving}
-                className="flex items-center gap-2 bg-accent hover:bg-accent/90 disabled:opacity-50 text-white font-semibold px-6 py-2.5 rounded-xl text-sm transition-colors"
+                className="flex items-center gap-2 bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574] hover:bg-accent/90 disabled:opacity-50 text-white font-semibold px-6 py-2.5 rounded-xl text-sm transition-colors"
               >
                 {type === 'individual' ? (saving ? 'Saving...' : 'Continue') : 'Next'}
                 {type === 'organisation' && <ArrowRight size={14} />}
@@ -167,7 +167,7 @@ export default function AccountSetupModal({ onDone }: Props) {
                 <button
                   onClick={handleOrgSave}
                   disabled={saving || !orgName.trim()}
-                  className="bg-accent hover:bg-accent/90 disabled:opacity-50 text-white font-semibold px-6 py-2.5 rounded-xl text-sm transition-colors"
+                  className="bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574] hover:bg-accent/90 disabled:opacity-50 text-white font-semibold px-6 py-2.5 rounded-xl text-sm transition-colors"
                 >
                   {saving ? 'Saving...' : 'Save & Continue'}
                 </button>

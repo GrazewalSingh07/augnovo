@@ -24,7 +24,7 @@ export default function ProjectAnalytics({ projectId }: { projectId: string }) {
               onClick={() => setDays(opt.days)}
               className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors ${
                 days === opt.days
-                  ? 'bg-accent text-white'
+                  ? 'bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574] text-white'
                   : 'bg-card border border-border text-muted hover:text-white'
               }`}
             >

@@ -79,7 +79,7 @@ export default function InviteAccept() {
             <div className="space-y-3">
               <button
                 onClick={accept}
-                className="w-full py-3 rounded-xl bg-accent hover:bg-accent/90 text-white text-sm font-semibold transition-colors"
+                className="w-full py-3 rounded-xl bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574] hover:bg-accent/90 text-white text-sm font-semibold transition-colors"
               >
                 Accept invitation
               </button>
@@ -117,7 +117,7 @@ export default function InviteAccept() {
             {error.startsWith(EMAIL_MISMATCH) && (
               <button
                 onClick={() => { useAuthStore.getState().logout(); navigate(`/login?redirect=/invites/${token}`); }}
-                className="w-full py-3 rounded-xl bg-accent hover:bg-accent/90 text-white text-sm font-semibold transition-colors mb-3"
+                className="w-full py-3 rounded-xl bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574] hover:bg-accent/90 text-white text-sm font-semibold transition-colors mb-3"
               >
                 Log out &amp; sign in with correct account
               </button>

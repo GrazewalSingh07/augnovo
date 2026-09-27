@@ -54,7 +54,7 @@ export default function BotDetail() {
             >
               {tab.label}
               {activeTab === tab.id && (
-                <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-accent rounded-full" />
+                <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574] rounded-full" />
               )}
             </button>
           ))}

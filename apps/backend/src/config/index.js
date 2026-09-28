@@ -1,11 +1,17 @@
-// Validate required env vars in production
+// Validate required env vars in production. The database URL is read as
+// MONGODB_URI by packages/db (MONGO_URI is accepted as an alias).
 if (process.env.NODE_ENV === 'production') {
-  const required = ['JWT_SECRET', 'MONGO_URI', 'BOT_KEY_SECRET'];
-  const missing = required.filter(k => !process.env[k]);
+  const missing = [];
+  if (!process.env.JWT_SECRET) missing.push('JWT_SECRET');
+  if (!process.env.MONGODB_URI && !process.env.MONGO_URI) missing.push('MONGODB_URI');
   if (missing.length) {
     console.error(`FATAL: Missing required env vars: ${missing.join(', ')}`);
     process.exit(1);
   }
+  // Bot embed keys are encrypted with BOT_KEY_SECRET. Without it the
+  // library default is used — existing keys were minted that way, so this
+  // is a warning, not a halt (rotation needs a re-encryption step).
+  if (!process.env.BOT_KEY_SECRET) console.warn('SECURITY: BOT_KEY_SECRET is unset — bot embed keys use the built-in default secret');
 }
 
 // Warn about optional but important vars

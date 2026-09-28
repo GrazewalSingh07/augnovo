@@ -210,7 +210,7 @@ const verifyWidgetAuth = async (botId, apiKey, req) => {
     || (bot.slug && hostname === `${bot.slug}.chat.augnovo.com`)
     || hostname.endsWith('.portal.augnovo.com');
   const allowed = ownHost
-    || (isLocal && (bot.allowLocalhost || process.env.NODE_ENV !== 'production'))
+    || (isLocal && bot.allowLocalhost)
     || bot.allowedDomains?.some((d) => hostname === d.domain || hostname.endsWith('.' + d.domain));
   if (!allowed) {
     const err = new Error('This domain is not authorized for this chatbot');

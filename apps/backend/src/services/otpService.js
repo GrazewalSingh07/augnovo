@@ -100,7 +100,7 @@ const sendEmailOtp = async (email, code, purpose) => {
     });
   } catch (err) {
     // In dev, log the OTP instead of failing
-    if (process.env.NODE_ENV !== 'production') {
+    if (process.env.OTP_DEBUG_LOG === '1') {
       console.log(`[DEV] OTP for ${email}: ${code}`);
       return;
     }

@@ -3,7 +3,7 @@ const { mongoose } = require('../connection');
 
 const clientAccountSchema = new mongoose.Schema({
   email:    { type: String, required: true, unique: true, lowercase: true, trim: true },
-  name:     { type: String, trim: true, default: '' },
+  name:     { type: String, maxlength: 80, trim: true, default: '' },
   password: { type: String, default: null },  // null until they set it via invite
 
   // Which projects this client can access

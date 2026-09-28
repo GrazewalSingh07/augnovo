@@ -98,7 +98,7 @@ export default function LeadsTab({ botId }: { botId: string }) {
                 onSubmit={(e) => { e.preventDefault(); addTag(selectedSession, newTag); setNewTag(''); }}
                 className="inline-flex items-center gap-1"
               >
-                <input
+                <input maxLength={30}
                   value={newTag}
                   onChange={(e) => setNewTag(e.target.value)}
                   placeholder="add tag"
@@ -187,7 +187,7 @@ export default function LeadsTab({ botId }: { botId: string }) {
             </div>
             <div className="relative">
               <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-              <input
+              <input maxLength={100}
                 type="text"
                 placeholder="Search..."
                 value={searchQuery}

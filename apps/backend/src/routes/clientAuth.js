@@ -1,4 +1,5 @@
 const express = require('express');
+const V = require('../utils/validate');
 const rateLimit = require('express-rate-limit');
 const jwt = require('jsonwebtoken');
 const { ClientAccount, ClientInvite, PortalLink, Project, User } = require('@augnovo/db');
@@ -16,7 +17,12 @@ const signClientToken = (id) => jwt.sign({ id, type: 'client' }, CLIENT_JWT_SECR
 // ── Owner invites a client to a project ──────────────────────────────────────
 // Client portal sharing is a Business/Enterprise feature
 router.post('/invite', protect, requireFeature('clientPortal'), async (req, res) => {
-  const { projectId, email, name } = req.body;
+  const { projectId } = req.body;
+  let email; let name;
+  try {
+    email = V.email(req.body.email, 'Email', { required: true });
+    name = V.str(req.body.name, 'Name', { max: 80 });
+  } catch (e) { return res.status(400).json({ message: e.message }); }
   if (!projectId || !email) return res.status(400).json({ message: 'projectId and email are required' });
 
   const project = await Project.findOne({ _id: projectId, owner: req.user._id });
@@ -276,7 +282,9 @@ router.post('/set-password', clientLoginLimiter, async (req, res) => {
   const client = await ClientAccount.findById(invite.clientAccount);
   if (!client) return res.status(404).json({ message: 'Client account not found' });
 
-  if (name) client.name = name;
+  if (name) {
+    try { client.name = V.str(name, 'Name', { max: 80 }); } catch (e) { return res.status(400).json({ message: e.message }); }
+  }
   client.password = password;  // pre-save hook hashes it
   client.firstLoginAt = client.firstLoginAt || new Date();
   client.lastLoginAt = new Date();

@@ -35,6 +35,8 @@ const syncDocsWithAI = async (botId, docs) => {
 };
 
 const streamChat = async (bot, { question, sessionId = 'preview' }, res) => {
+  if (typeof question !== 'string' || !question.trim()) throw Object.assign(new Error('Message is required'), { status: 400 });
+  if (question.length > 4000) throw Object.assign(new Error('Message is too long (4000 characters max)'), { status: 400 });
   guardChatMessage(question);
   const docs = await Document.find({ bot: bot._id, status: 'ready' });
   const docIds = docs.map(d => d.aiDocId).filter(Boolean);

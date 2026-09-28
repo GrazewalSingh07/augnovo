@@ -249,7 +249,7 @@ export default function LeadFormTab({ bot }: { bot: Bot }) {
                   <div className="flex-1 grid grid-cols-2 gap-2">
                     <div>
                       <label className="text-muted text-[10px] font-medium block mb-1">Label</label>
-                      <input
+                      <input maxLength={60}
                         value={f.label}
                         onChange={(e) => {
                           const label = e.target.value;
@@ -274,7 +274,7 @@ export default function LeadFormTab({ bot }: { bot: Bot }) {
                     </div>
                     <div>
                       <label className="text-muted text-[10px] font-medium block mb-1">Key</label>
-                      <input
+                      <input maxLength={40}
                         value={f.key}
                         onChange={(e) => patchField(idx, { key: slugifyKey(e.target.value) })}
                         className="w-full bg-card border border-input-border rounded-lg px-2.5 py-1.5 text-xs text-white font-mono outline-none focus:border-accent"
@@ -285,7 +285,7 @@ export default function LeadFormTab({ bot }: { bot: Bot }) {
                     </div>
                     <div>
                       <label className="text-muted text-[10px] font-medium block mb-1">Placeholder</label>
-                      <input
+                      <input maxLength={80}
                         value={f.placeholder || ''}
                         onChange={(e) => patchField(idx, { placeholder: e.target.value })}
                         className="w-full bg-card border border-input-border rounded-lg px-2.5 py-1.5 text-sm text-white outline-none focus:border-accent"
@@ -294,7 +294,7 @@ export default function LeadFormTab({ bot }: { bot: Bot }) {
                     {f.type === 'select' && (
                       <div className="col-span-2">
                         <label className="text-muted text-[10px] font-medium block mb-1">Options (comma-separated)</label>
-                        <input
+                        <input maxLength={500}
                           value={(f.options || []).join(', ')}
                           onChange={(e) =>
                             patchField(idx, { options: e.target.value.split(',').map((s) => s.trim()).filter(Boolean) })
@@ -356,7 +356,7 @@ export default function LeadFormTab({ bot }: { bot: Bot }) {
                     {f.label || 'Untitled'} {f.required && <span className="text-red-400">*</span>}
                   </label>
                   {f.type === 'textarea' ? (
-                    <textarea
+                    <textarea maxLength={2000}
                       placeholder={f.placeholder}
                       className="w-full bg-white/5 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-white outline-none placeholder:text-white/30"
                       rows={2}
@@ -378,7 +378,7 @@ export default function LeadFormTab({ bot }: { bot: Bot }) {
                       {f.placeholder || 'Yes'}
                     </div>
                   ) : (
-                    <input
+                    <input maxLength={500}
                       type={f.type}
                       placeholder={f.placeholder}
                       className="w-full bg-white/5 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-white outline-none placeholder:text-white/30"

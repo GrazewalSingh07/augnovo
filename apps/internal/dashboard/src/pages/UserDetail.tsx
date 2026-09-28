@@ -284,7 +284,7 @@ export default function UserDetail() {
                   <div className="mt-1.5">
                     {cancelReasonEdit?.subId === sub._id && cancelReasonEdit ? (
                       <div className="flex items-center gap-2 mt-1">
-                        <input
+                        <input maxLength={200}
                           value={cancelReasonEdit.value}
                           onChange={e => setCancelReasonEdit(prev => prev ? { ...prev, value: e.target.value } : null)}
                           placeholder="Enter cancellation reason..."

@@ -198,7 +198,7 @@ export default function PortalCustomDomainModal({ open, onClose, linkId, linkNam
           <form onSubmit={handleSave} className="flex flex-col gap-4">
             <div className="flex flex-col gap-2">
               <label className="text-muted text-sm font-medium">Domain</label>
-              <input
+              <input maxLength={200}
                 value={domainInput}
                 onChange={(e) => setDomainInput(e.target.value)}
                 placeholder="portal.yourcompany.com"

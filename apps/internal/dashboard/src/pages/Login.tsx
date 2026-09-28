@@ -52,14 +52,14 @@ export default function Login() {
         <form onSubmit={handleCredentials} className="w-80 space-y-4">
           <h1 className="text-white text-xl font-bold text-center mb-6">Augnovo Internal</h1>
           {error && <p className="text-red-400 text-sm text-center">{error}</p>}
-          <input
+          <input maxLength={200}
             value={username}
             onChange={(e) => setUsername(e.target.value)}
             placeholder="Username"
             autoComplete="username"
             className="w-full bg-[#1a1a2e] border border-white/10 rounded-lg px-4 py-3 text-white text-sm outline-none focus:border-indigo-500"
           />
-          <input
+          <input maxLength={128}
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
@@ -80,7 +80,7 @@ export default function Login() {
           <h1 className="text-white text-xl font-bold text-center mb-2">Augnovo Internal</h1>
           <p className="text-gray-400 text-sm text-center mb-6">OTP sent to admin email. Enter it below.</p>
           {error && <p className="text-red-400 text-sm text-center">{error}</p>}
-          <input
+          <input maxLength={200}
             value={otp}
             onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
             placeholder="6-digit OTP"

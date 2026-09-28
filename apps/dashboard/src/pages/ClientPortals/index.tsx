@@ -78,7 +78,7 @@ export default function ClientPortals() {
         </div>
         <div className="relative w-full sm:w-72">
           <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-          <input
+          <input maxLength={200}
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Search projects or domains…"

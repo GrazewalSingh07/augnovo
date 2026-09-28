@@ -419,7 +419,7 @@ export default function EmbedPage() {
                 const cls = "w-full bg-white/10 rounded-lg px-3 py-1.5 text-xs outline-none placeholder:opacity-40";
                 switch (field.type) {
                   case 'textarea':
-                    return <textarea key={field.key} placeholder={field.placeholder || field.label} value={leadForm[field.key] || ''} onChange={(e) => setLeadForm((f) => ({ ...f, [field.key]: e.target.value }))} rows={2} className={cls + ' resize-none'} style={{ color: theme.textColor }} />;
+                    return <textarea maxLength={500} key={field.key} placeholder={field.placeholder || field.label} value={leadForm[field.key] || ''} onChange={(e) => setLeadForm((f) => ({ ...f, [field.key]: e.target.value }))} rows={2} className={cls + ' resize-none'} style={{ color: theme.textColor }} />;
                   case 'select':
                     return (
                       <select key={field.key} value={leadForm[field.key] || ''} onChange={(e) => setLeadForm((f) => ({ ...f, [field.key]: e.target.value }))} className={cls} style={{ color: theme.textColor }}>
@@ -435,7 +435,7 @@ export default function EmbedPage() {
                       </label>
                     );
                   default:
-                    return <input key={field.key} type={field.type || 'text'} placeholder={field.placeholder || field.label} value={leadForm[field.key] || ''} onChange={(e) => setLeadForm((f) => ({ ...f, [field.key]: e.target.value }))} className={cls} style={{ color: theme.textColor }} />;
+                    return <input maxLength={500} key={field.key} type={field.type || 'text'} placeholder={field.placeholder || field.label} value={leadForm[field.key] || ''} onChange={(e) => setLeadForm((f) => ({ ...f, [field.key]: e.target.value }))} className={cls} style={{ color: theme.textColor }} />;
                 }
               })}
               {leadError && <p className="text-[11px] text-red-300">{leadError}</p>}
@@ -451,7 +451,7 @@ export default function EmbedPage() {
         {/* Input */}
         <div className="px-3 py-3 shrink-0 border-t border-white/[0.08]">
           <form onSubmit={(e) => { e.preventDefault(); sendMessage(); }} className="flex items-center gap-2 rounded-full px-4 py-2.5 bg-white/[0.06]">
-            <input type="text" value={input} onChange={(e) => setInput(e.target.value)} placeholder="Type your message..." className="flex-1 bg-transparent text-sm placeholder:opacity-40 outline-none" style={{ color: theme.textColor }} disabled={streaming} />
+            <input maxLength={4000} type="text" value={input} onChange={(e) => setInput(e.target.value)} placeholder="Type your message..." className="flex-1 bg-transparent text-sm placeholder:opacity-40 outline-none" style={{ color: theme.textColor }} disabled={streaming} />
             <button type="submit" disabled={streaming || !input.trim()} className="w-7 h-7 rounded-full flex items-center justify-center disabled:opacity-40 transition-opacity" style={{ backgroundColor: theme.primaryColor }}>
               <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth={2.5}><path d="M22 2L11 13M22 2L15 22l-4-9-9-4 20-7z" /></svg>
             </button>

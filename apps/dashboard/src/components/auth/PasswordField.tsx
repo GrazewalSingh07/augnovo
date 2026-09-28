@@ -65,7 +65,7 @@ export default function PasswordField({
         <div className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none">
           <Lock size={16} className="text-gray-400" />
         </div>
-        <input
+        <input maxLength={500}
           type={visible ? 'text' : 'password'}
           placeholder={placeholder}
           value={value}
@@ -139,7 +139,7 @@ export function ConfirmPasswordField({ value, onChange, original, autoComplete =
         <div className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none">
           <Lock size={16} className="text-gray-400" />
         </div>
-        <input
+        <input maxLength={500}
           type={visible ? 'text' : 'password'}
           placeholder="Re-enter your password"
           value={value}

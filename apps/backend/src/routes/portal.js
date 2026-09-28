@@ -1,4 +1,5 @@
 const express = require('express');
+const V = require('../utils/validate');
 const rateLimit = require('express-rate-limit');
 const { PortalLink, Project, Bot, BotAnalyticsSnapshot, Session, Lead, PortalIssue, ClientAccount, ChatSession, User } = require('@augnovo/db');
 const { protect } = require('../middleware/auth');
@@ -127,8 +128,10 @@ router.patch('/links/:linkId', portalGate, async (req, res) => {
   const project = await Project.findOne({ _id: link.project, owner: req.user._id });
   if (!project) return res.status(404).json({ message: 'Link not found' });
 
-  if (req.body.isActive !== undefined) link.isActive = req.body.isActive;
-  if (req.body.name !== undefined) link.name = req.body.name;
+  if (req.body.isActive !== undefined) link.isActive = !!req.body.isActive;
+  if (req.body.name !== undefined) {
+    try { link.name = V.str(req.body.name, 'Portal name', { max: 80, required: true }); } catch (e) { return res.status(400).json({ message: e.message }); }
+  }
   await link.save();
 
   res.json(link);
@@ -627,8 +630,13 @@ router.get('/:token/issues', clientProtect, async (req, res) => {
 
 // POST /api/portal/:token/issues — client raises an issue
 router.post('/:token/issues', clientProtect, async (req, res) => {
-  const { title, description, priority, botId } = req.body;
-  if (!title?.trim()) return res.status(400).json({ message: 'Title is required' });
+  let title; let description; let priority;
+  try {
+    title = V.str(req.body.title, 'Title', { max: 150, required: true });
+    description = V.str(req.body.description, 'Description', { max: 2000, multiline: true }) || '';
+    priority = V.oneOf(req.body.priority, 'Priority', ['low', 'medium', 'high']);
+  } catch (e) { return res.status(400).json({ message: e.message }); }
+  const { botId } = req.body;
 
   const link = await PortalLink.findOne({ token: req.params.token, isActive: true });
   if (!link) return res.status(404).json({ message: 'Portal not found' });

@@ -109,12 +109,16 @@ const getSessions = wrapController('bot', async (req, res) => {
 
 const updateSession = wrapController('bot', async (req, res) => {
   await botService.getById(req.params.id, req.user._id);
-  const { tags } = req.body;
+  const V = require('../utils/validate');
+  const tags = V.strArray(req.body.tags, 'Tags', { maxItems: 20, maxLen: 30 });
+  if (!tags) return res.status(400).json({ message: 'Tags must be a list' });
+  // No upsert: tagging can't conjure a session that never happened.
   const session = await Session.findOneAndUpdate(
     { bot: req.params.id, sessionId: req.params.sessionId },
-    { tags: tags.map(t => t.toLowerCase().trim()) },
-    { upsert: true, new: true },
+    { tags: [...new Set(tags.map(t => t.toLowerCase()))] },
+    { new: true },
   );
+  if (!session) return res.status(404).json({ message: 'Session not found' });
   res.json(session);
 });
 

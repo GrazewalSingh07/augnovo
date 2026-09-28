@@ -243,7 +243,7 @@ export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
             <div className="flex items-center gap-3">
               <div className="relative flex-1 md:flex-initial">
                 <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-                <input
+                <input maxLength={200}
                   type="text"
                   placeholder="Search sources..."
                   value={searchQuery}

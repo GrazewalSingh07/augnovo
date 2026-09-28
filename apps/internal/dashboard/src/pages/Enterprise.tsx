@@ -215,7 +215,7 @@ function CustomerDetail({ userId }: { userId: string }) {
               ))}
               <div>
                 <label className="text-gray-500 text-xs block mb-1">Notes</label>
-                <textarea value={limitsForm.notes ?? ''} onChange={e => setLimitsForm({ ...limitsForm, notes: e.target.value })} rows={2} className={inp + ' resize-none'} />
+                <textarea maxLength={1000} value={limitsForm.notes ?? ''} onChange={e => setLimitsForm({ ...limitsForm, notes: e.target.value })} rows={2} className={inp + ' resize-none'} />
               </div>
             </div>
             <div className="flex justify-end gap-3 mt-5">
@@ -237,7 +237,7 @@ function CustomerDetail({ userId }: { userId: string }) {
             <div className="space-y-3">
               <div>
                 <label className="text-gray-500 text-xs block mb-1">Description</label>
-                <input value={invoiceDesc} onChange={e => setInvoiceDesc(e.target.value)} placeholder="e.g. Custom development work" className={inp} />
+                <input maxLength={200} value={invoiceDesc} onChange={e => setInvoiceDesc(e.target.value)} placeholder="e.g. Custom development work" className={inp} />
               </div>
               <div>
                 <label className="text-gray-500 text-xs block mb-1">Amount (£)</label>
@@ -340,12 +340,12 @@ export default function Enterprise() {
             <div className="space-y-3">
               <div>
                 <label className="text-gray-500 text-xs block mb-1">User ID or Email</label>
-                <input value={assignUserId} onChange={e => setAssignUserId(e.target.value)} placeholder="MongoDB user ID" className={inp} />
+                <input maxLength={30} value={assignUserId} onChange={e => setAssignUserId(e.target.value)} placeholder="MongoDB user ID" className={inp} />
                 <p className="text-gray-600 text-xs mt-1">Find the user ID from the Users page.</p>
               </div>
               <div>
                 <label className="text-gray-500 text-xs block mb-1">Internal Notes</label>
-                <textarea value={assignNotes} onChange={e => setAssignNotes(e.target.value)} rows={2} placeholder="e.g. Signed contract on 15 Sep, 12-month deal" className={inp + ' resize-none'} />
+                <textarea maxLength={1000} value={assignNotes} onChange={e => setAssignNotes(e.target.value)} rows={2} placeholder="e.g. Signed contract on 15 Sep, 12-month deal" className={inp + ' resize-none'} />
               </div>
               <div className="bg-indigo-600/10 border border-indigo-500/20 rounded-xl p-3 text-xs text-indigo-300 space-y-1">
                 <p className="font-medium">What this does:</p>

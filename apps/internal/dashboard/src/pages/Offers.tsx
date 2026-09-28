@@ -162,22 +162,22 @@ export default function Offers() {
             <div className="space-y-4">
               <div>
                 <label className="text-gray-500 text-xs block mb-1">Title *</label>
-                <input value={editing.title} onChange={e => setEditing({ ...editing, title: e.target.value })} placeholder="🚀 Launch offer — 30% off all plans!" className={inp} />
+                <input maxLength={120} value={editing.title} onChange={e => setEditing({ ...editing, title: e.target.value })} placeholder="🚀 Launch offer — 30% off all plans!" className={inp} />
               </div>
 
               <div>
                 <label className="text-gray-500 text-xs block mb-1">Description</label>
-                <input value={editing.description} onChange={e => setEditing({ ...editing, description: e.target.value })} placeholder="Limited time. Use code LAUNCH30 at checkout." className={inp} />
+                <input maxLength={300} value={editing.description} onChange={e => setEditing({ ...editing, description: e.target.value })} placeholder="Limited time. Use code LAUNCH30 at checkout." className={inp} />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="text-gray-500 text-xs block mb-1">CTA Button Text</label>
-                  <input value={editing.ctaText} onChange={e => setEditing({ ...editing, ctaText: e.target.value })} placeholder="Upgrade Now" className={inp} />
+                  <input maxLength={40} value={editing.ctaText} onChange={e => setEditing({ ...editing, ctaText: e.target.value })} placeholder="Upgrade Now" className={inp} />
                 </div>
                 <div>
                   <label className="text-gray-500 text-xs block mb-1">CTA URL</label>
-                  <input value={editing.ctaUrl} onChange={e => setEditing({ ...editing, ctaUrl: e.target.value })} placeholder="/billing?scrollToPlans=1" className={inp} />
+                  <input maxLength={500} value={editing.ctaUrl} onChange={e => setEditing({ ...editing, ctaUrl: e.target.value })} placeholder="/billing?scrollToPlans=1" className={inp} />
                 </div>
               </div>
 
@@ -198,7 +198,7 @@ export default function Offers() {
                       ? <span className="text-red-400 ml-1">* required</span>
                       : <span className="text-gray-600 ml-1">(optional)</span>}
                   </label>
-                  <input value={editing.couponCode} onChange={e => setEditing({ ...editing, couponCode: e.target.value.toUpperCase() })} placeholder="LAUNCH30" className={inp + ' font-mono uppercase' + (hasRealDiscount && !editing.couponCode.trim() ? ' border-red-500/50' : '')} />
+                  <input maxLength={30} value={editing.couponCode} onChange={e => setEditing({ ...editing, couponCode: e.target.value.toUpperCase() })} placeholder="LAUNCH30" className={inp + ' font-mono uppercase' + (hasRealDiscount && !editing.couponCode.trim() ? ' border-red-500/50' : '')} />
                   {hasRealDiscount && !editing.couponCode.trim() && (
                     <p className="text-red-400 text-[11px] mt-1">Users need this code to get the discount at checkout.</p>
                   )}

@@ -80,7 +80,7 @@ export default function AddDocConnectorModal({ open, onClose, botId }: Props) {
         <div className="flex flex-col gap-5">
           <div className="flex flex-col gap-2">
             <label className="text-muted text-sm font-medium">Google Docs link or ID</label>
-            <input value={doc} onChange={(e) => { setDoc(e.target.value); setPreview(null); }} placeholder="https://docs.google.com/document/d/..." className={inputCls} />
+            <input maxLength={200} value={doc} onChange={(e) => { setDoc(e.target.value); setPreview(null); }} placeholder="https://docs.google.com/document/d/..." className={inputCls} />
           </div>
 
           <div className="flex flex-col gap-2">

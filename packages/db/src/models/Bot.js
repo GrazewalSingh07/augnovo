@@ -8,11 +8,11 @@ const themeSchema = new mongoose.Schema({
   userBubbleColor: { type: String, default: '#7C3AED' },
   botBubbleColor:  { type: String, default: '#2D2D44' },
   textColor:       { type: String, default: '#FFFFFF' },
-  botName:         { type: String, default: '' },
-  welcomeMessage:  { type: String, default: 'Hi! How can I help you today?' },
+  botName:         { type: String, maxlength: 40, default: '' },
+  welcomeMessage:  { type: String, maxlength: 300, default: 'Hi! How can I help you today?' },
   position:        { type: String, enum: ['bottom-right', 'bottom-left', 'top-right', 'top-left'], default: 'bottom-right' },
-  avatarUrl:       { type: String, default: null },
-  pwaName:         { type: String, default: null },
+  avatarUrl:       { type: String, maxlength: 500, default: null },
+  pwaName:         { type: String, maxlength: 40, default: null },
   pwaIconUrl:      { type: String, default: null },
 }, { _id: false });
 
@@ -30,23 +30,23 @@ const BOT_TYPES = [
 const botSchema = new mongoose.Schema({
   owner:       { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   project:     { type: mongoose.Schema.Types.ObjectId, ref: 'Project', default: null },
-  name:        { type: String, required: true, trim: true },
+  name:        { type: String, maxlength: 60, required: true, trim: true },
   slug:        { type: String, unique: true, sparse: true, lowercase: true, trim: true },
-  description: { type: String, trim: true },
+  description: { type: String, maxlength: 300, trim: true },
   type:        { type: String, enum: BOT_TYPES, default: 'general' },
   customInstructions: { type: String, trim: true, default: '', maxlength: 2000 },
-  supportEmail:  { type: String, trim: true, lowercase: true },
+  supportEmail:  { type: String, maxlength: 200, trim: true, lowercase: true },
   leadCapture: {
     enabled:          { type: Boolean, default: true },
     askAfterMessages: { type: Number, default: 2 },
-    title:            { type: String, default: 'Want us to follow up? Leave your details (optional)' },
+    title:            { type: String, maxlength: 120, default: 'Want us to follow up? Leave your details (optional)' },
     fields: {
       type: [{
         key:         { type: String, required: true },
-        label:       { type: String, required: true },
+        label:       { type: String, maxlength: 60, required: true },
         type:        { type: String, enum: ['text', 'email', 'tel', 'textarea', 'number', 'date', 'select', 'checkbox'], default: 'text' },
         required:    { type: Boolean, default: false },
-        placeholder: { type: String },
+        placeholder: { type: String, maxlength: 80 },
         options:     [{ type: String }],
       }],
       default: [

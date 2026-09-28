@@ -2,9 +2,9 @@ const { mongoose } = require('../connection');
 const bcrypt = require('bcryptjs');
 
 const userSchema = new mongoose.Schema({
-  name:          { type: String, required: true, trim: true },
+  name:          { type: String, maxlength: 80, required: true, trim: true },
   email:         { type: String, required: true, unique: true, lowercase: true, trim: true },
-  phone:         { type: String, trim: true, default: '' },
+  phone:         { type: String, maxlength: 30, trim: true, default: '' },
   password:      { type: String, required: true },
   emailVerified: { type: Boolean, default: false },
   phoneVerified: { type: Boolean, default: false },
@@ -15,11 +15,11 @@ const userSchema = new mongoose.Schema({
 
   // Account type & branding — collected during onboarding, editable in settings
   accountType:    { type: String, enum: ['individual', 'organisation'], default: 'individual' },
-  orgName:        { type: String, trim: true, default: '' },
-  orgLogo:        { type: String, trim: true, default: '' },  // URL (upload in settings)
-  orgWebsite:     { type: String, trim: true, default: '' },
-  orgAccentColor: { type: String, trim: true, default: '' },  // hex e.g. #7C3AED
-  orgDescription: { type: String, trim: true, default: '' },
+  orgName:        { type: String, maxlength: 80, trim: true, default: '' },
+  orgLogo:        { type: String, maxlength: 500, trim: true, default: '' },  // URL (upload in settings)
+  orgWebsite:     { type: String, maxlength: 500, trim: true, default: '' },
+  orgAccentColor: { type: String, maxlength: 9, trim: true, default: '' },  // hex e.g. #7C3AED
+  orgDescription: { type: String, maxlength: 300, trim: true, default: '' },
   // Stripe customer ID — set the first time we start a checkout flow for this
   // user. Living on User (not Subscription) so we never lose track: abandoned
   // checkouts, cancelled subs, plan downgrades, etc. all leave this alone.

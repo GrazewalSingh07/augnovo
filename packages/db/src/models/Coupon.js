@@ -2,7 +2,7 @@ const { mongoose } = require('../connection');
 
 const couponSchema = new mongoose.Schema({
   code:        { type: String, required: true, unique: true, uppercase: true, trim: true },
-  description: { type: String, default: '' },
+  description: { type: String, maxlength: 200, default: '' },
 
   // 'percentage' = % off, 'fixed' = £ off flat
   type:        { type: String, enum: ['percentage', 'fixed'], required: true },

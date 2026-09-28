@@ -1,3 +1,4 @@
+const V = require('../utils/validate');
 const { Bot, botKey } = require('@augnovo/db');
 
 const notFound = () => {
@@ -22,7 +23,52 @@ const assertProjectOwnership = async (projectId, userId) => {
   }
 };
 
+// Theme and lead-capture objects are spread onto the bot, so every key is
+// checked here rather than trusting the client (the widget renders these to
+// anonymous visitors and bot_name goes into the model prompt).
+const cleanTheme = (theme) => {
+  if (!theme || typeof theme !== 'object') return {};
+  const out = {};
+  if (theme.botName !== undefined) out.botName = V.str(theme.botName, 'Bot name', { max: 40 });
+  if (theme.welcomeMessage !== undefined) out.welcomeMessage = V.str(theme.welcomeMessage, 'Welcome message', { max: 300, multiline: true });
+  if (theme.pwaName !== undefined) out.pwaName = V.str(theme.pwaName, 'App name', { max: 40 });
+  if (theme.avatarUrl !== undefined) out.avatarUrl = V.url(theme.avatarUrl, 'Avatar URL');
+  if (theme.position !== undefined) out.position = V.oneOf(theme.position, 'Position', ['bottom-right', 'bottom-left', 'top-right', 'top-left']);
+  for (const k of ['primaryColor', 'backgroundColor', 'textColor', 'userBubbleColor', 'botBubbleColor', 'headerColor', 'accentColor']) {
+    if (theme[k] !== undefined) out[k] = V.hexColor(theme[k], 'Colour');
+  }
+  return out;
+};
+
+const cleanLeadCapture = (lc) => {
+  if (!lc || typeof lc !== 'object') return {};
+  const out = {};
+  if (lc.enabled !== undefined) out.enabled = !!lc.enabled;
+  if (lc.title !== undefined) out.title = V.str(lc.title, 'Lead form title', { max: 120 });
+  if (lc.askAfterMessages !== undefined) out.askAfterMessages = V.int(lc.askAfterMessages, 'Ask after messages', { min: 1, max: 20 });
+  if (lc.fields !== undefined) {
+    if (!Array.isArray(lc.fields)) throw V.bad('Lead form fields must be a list');
+    if (lc.fields.length > 10) throw V.bad('A lead form can have at most 10 fields');
+    out.fields = lc.fields.map((f, i) => ({
+      key: V.str(f.key, `Field ${i + 1} key`, { max: 40, required: true, pattern: /^[a-z0-9_]+$/, patternMessage: 'Field keys may only contain lowercase letters, numbers and underscores' }),
+      label: V.str(f.label, `Field ${i + 1} label`, { max: 60, required: true }),
+      type: V.oneOf(f.type || 'text', `Field ${i + 1} type`, ['text', 'email', 'tel', 'textarea', 'select', 'checkbox', 'number', 'date']),
+      placeholder: V.str(f.placeholder, `Field ${i + 1} placeholder`, { max: 80 }),
+      required: !!f.required,
+      options: V.strArray(f.options, `Field ${i + 1} options`, { maxItems: 20, maxLen: 60 }),
+    }));
+  }
+  return out;
+};
+
+const cleanAllowedDomains = (list) => V.strArray(list, 'Allowed domains', { maxItems: 20, itemFn: (d) => V.hostname(d, 'Allowed domain') });
+
 const create = async (userId, { name, slug, description, projectId, type, customInstructions, deploymentMode, chatAuth }) => {
+  name = V.str(name, 'Bot name', { max: 60, required: true });
+  description = V.str(description, 'Description', { max: 300, multiline: true });
+  customInstructions = V.str(customInstructions, 'Custom instructions', { max: 2000, multiline: true });
+  deploymentMode = V.oneOf(deploymentMode, 'Deployment mode', ['embed', 'pwa']);
+  if (chatAuth) chatAuth = { ...chatAuth, allowedDomains: cleanAllowedDomains(chatAuth.allowedDomains) || [] };
   if (!projectId) {
     const err = new Error('A bot must belong to a project');
     err.status = 400;
@@ -70,7 +116,14 @@ const getById = async (botId, userId) => {
 
 const update = async (botId, userId, updates) => {
   const bot = await getById(botId, userId);
-  const { name, slug, description, theme, isActive, type, customInstructions, leadCapture, supportEmail } = updates;
+  const { slug, isActive, type } = updates;
+  const name = V.str(updates.name, 'Bot name', { max: 60 });
+  const description = V.str(updates.description, 'Description', { max: 300, multiline: true });
+  const customInstructions = V.str(updates.customInstructions, 'Custom instructions', { max: 2000, multiline: true });
+  const supportEmail = V.email(updates.supportEmail, 'Support email');
+  const theme = updates.theme !== undefined ? cleanTheme(updates.theme) : undefined;
+  const leadCapture = updates.leadCapture !== undefined ? cleanLeadCapture(updates.leadCapture) : undefined;
+  if (slug !== undefined && typeof slug === 'string' && slug.length > 50) throw V.bad('Slug must be 50 characters or fewer');
   if (name) bot.name = name;
   if (slug !== undefined) {
     if (slug && !/^[a-z0-9-]+$/.test(slug)) {
@@ -105,7 +158,7 @@ const update = async (botId, userId, updates) => {
   if (updates.chatAuth !== undefined) {
     const { enabled, allowedDomains, sessionDays } = updates.chatAuth;
     if (enabled !== undefined) bot.chatAuth.enabled = enabled;
-    if (allowedDomains !== undefined) bot.chatAuth.allowedDomains = allowedDomains;
+    if (allowedDomains !== undefined) bot.chatAuth.allowedDomains = cleanAllowedDomains(allowedDomains) || [];
     if (sessionDays !== undefined) bot.chatAuth.sessionDays = Math.min(90, Math.max(1, Number(sessionDays)));
   }
   await bot.save();
@@ -156,6 +209,7 @@ const removeDomain = async (botId, userId, domainId) => {
 };
 
 const clone = async (botId, userId, { name, projectId }) => {
+  name = V.str(name, 'Bot name', { max: 60 });
   const source = await getById(botId, userId);
   if (projectId && String(projectId) !== String(source.project)) {
     await assertProjectOwnership(projectId, userId);

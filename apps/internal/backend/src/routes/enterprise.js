@@ -59,8 +59,11 @@ router.get('/customers/:userId/invoices', async (req, res) => {
 
 // POST /api/enterprise/customers/:userId/invoice-item — add manual line item
 router.post('/customers/:userId/invoice-item', async (req, res) => {
-  const { description, amountGBP } = req.body;
+  const { amountGBP } = req.body;
+  let description;
+  try { description = require('../../../../backend/src/utils/validate').str(req.body.description, 'Description', { max: 200, required: true }); } catch (e) { return res.status(400).json({ message: e.message }); }
   if (!description || !amountGBP) return res.status(400).json({ message: 'description and amountGBP required' });
+  if (!(Number(amountGBP) > 0) || Number(amountGBP) > 1_000_000) return res.status(400).json({ message: 'amountGBP must be between 0 and 1,000,000' });
   await enterprise.addInvoiceItem(req.params.userId, { description, amountGBP: Number(amountGBP) });
   res.json({ ok: true });
 });

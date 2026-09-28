@@ -101,7 +101,7 @@ export default function Broadcast() {
           {/* Subject */}
           <div className="bg-[#111122] border border-white/10 rounded-xl p-5">
             <label className="text-white text-sm font-medium block mb-2">Subject</label>
-            <input
+            <input maxLength={150}
               value={subject}
               onChange={e => setSubject(e.target.value)}
               placeholder="e.g. Exciting new features just dropped 🚀"
@@ -126,7 +126,7 @@ export default function Broadcast() {
                 dangerouslySetInnerHTML={{ __html: previewHtml || '<span style="opacity:0.4">Nothing to preview yet…</span>' }}
               />
             ) : (
-              <textarea
+              <textarea maxLength={5000}
                 value={body}
                 onChange={e => setBody(e.target.value)}
                 rows={10}

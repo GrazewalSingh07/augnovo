@@ -314,7 +314,7 @@ function LoginScreen({
                 <p className="text-sm opacity-60 mb-4">
                   Enter your work email and we'll send you a sign-in link.
                 </p>
-                <input
+                <input maxLength={200}
                   type="email"
                   value={email}
                   onChange={e => setEmail(e.target.value)}
@@ -900,7 +900,7 @@ export default function ChatPage() {
           onSubmit={e => { e.preventDefault(); sendMessage(); }}
           className="flex items-center gap-3 rounded-full px-5 py-3 bg-white/[0.06]"
         >
-          <input
+          <input maxLength={4000}
             ref={inputRef}
             type="text"
             value={input}

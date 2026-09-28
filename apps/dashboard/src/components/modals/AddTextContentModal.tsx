@@ -48,7 +48,7 @@ export default function AddTextContentModal({ open, onClose, botId }: AddTextCon
         <div className="flex flex-col gap-5">
           <div className="flex flex-col gap-2">
             <label className="text-muted text-sm font-medium">Content Title</label>
-            <input
+            <input maxLength={120}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="e.g., Company Overview"
@@ -58,7 +58,7 @@ export default function AddTextContentModal({ open, onClose, botId }: AddTextCon
 
           <div className="flex flex-col gap-2">
             <label className="text-muted text-sm font-medium">Content Body</label>
-            <textarea
+            <textarea maxLength={100000}
               value={body}
               onChange={(e) => setBody(e.target.value)}
               placeholder="Paste your text content here..."

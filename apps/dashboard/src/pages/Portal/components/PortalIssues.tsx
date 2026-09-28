@@ -190,7 +190,7 @@ export default function PortalIssues({ portalToken, bots, projectName }: Props) 
 
           <div className="flex flex-col gap-1.5">
             <label className={LABEL}>Title <span className="text-accent-text normal-case tracking-normal">*</span></label>
-            <input
+            <input maxLength={150}
               value={title}
               onChange={e => setTitle(e.target.value)}
               placeholder="Brief description of the issue"
@@ -201,7 +201,7 @@ export default function PortalIssues({ portalToken, bots, projectName }: Props) 
 
           <div className="flex flex-col gap-1.5">
             <label className={LABEL}>Description</label>
-            <textarea
+            <textarea maxLength={2000}
               value={description}
               onChange={e => setDescription(e.target.value)}
               rows={4}

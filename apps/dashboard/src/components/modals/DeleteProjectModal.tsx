@@ -117,7 +117,7 @@ export default function DeleteProjectModal({ open, projectId, projectName, onClo
             <label className="text-muted text-xs font-medium block mb-1.5">
               Type <span className="text-white font-mono">{displayName}</span> to confirm
             </label>
-            <input
+            <input maxLength={200}
               type="text"
               value={confirmText}
               onChange={(e) => setConfirmText(e.target.value)}

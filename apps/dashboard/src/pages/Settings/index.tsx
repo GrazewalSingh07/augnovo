@@ -67,7 +67,7 @@ export default function Settings() {
           {PROFILE_FIELDS.map((field) => (
             <div key={field.key} className="flex flex-col gap-2">
               <label className="text-muted text-xs font-medium">{field.label}</label>
-              <input
+              <input maxLength={200}
                 type={field.key === 'email' ? 'email' : 'text'}
                 value={profile[field.key as keyof typeof profile] ?? ''}
                 onChange={(e) => !field.disabled && updateProfile(field.key, e.target.value)}
@@ -91,7 +91,7 @@ export default function Settings() {
           {PASSWORD_FIELDS.map((field) => (
             <div key={field.key} className="flex-1 flex flex-col gap-2">
               <label className="text-muted text-xs font-medium">{field.label}</label>
-              <input
+              <input maxLength={128}
                 type="password"
                 value={passwords[field.key as keyof typeof passwords]}
                 onChange={(e) => updatePassword(field.key, e.target.value)}
@@ -170,7 +170,7 @@ export default function Settings() {
             </div>
             <p className="text-muted text-xs mb-4">We keep your billing and subscription records for accounting, and a record of your email so we can confirm the account was deleted.</p>
             <p className="text-muted text-sm mb-2">Type <span className="text-white font-mono">DELETE</span> to confirm:</p>
-            <input
+            <input maxLength={10}
               type="text"
               value={deleteConfirm}
               onChange={e => setDeleteConfirm(e.target.value)}
@@ -222,7 +222,7 @@ export default function Settings() {
             </div>
 
             {cancelReason === 'Other' && (
-              <textarea
+              <textarea maxLength={500}
                 value={cancelNote}
                 onChange={(e) => setCancelNote(e.target.value)}
                 placeholder="Tell us more (optional)..."

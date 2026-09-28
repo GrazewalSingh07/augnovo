@@ -61,7 +61,7 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
           onChange={(e) => handleColorPicker(e.target.value)}
           className="w-6 h-6 rounded cursor-pointer border-0 bg-transparent shrink-0"
         />
-        <input
+        <input maxLength={200}
           type="text"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
@@ -133,7 +133,7 @@ function AuthorizedDomains({ bot }: { bot: Bot }) {
           <div>
             <label className="text-muted text-xs font-medium block mb-1.5">Production website</label>
             <div className="flex items-center gap-2">
-              <input
+              <input maxLength={200}
                 value={domain}
                 onChange={(e) => setDomain(e.target.value)}
                 onBlur={saveDomain}
@@ -223,7 +223,7 @@ function NotificationsSection({ bot }: { bot: Bot }) {
         <div className="flex-1 space-y-4">
           <div>
             <label className="text-muted text-xs font-medium block mb-1.5">Notification email</label>
-            <input
+            <input maxLength={200}
               type="email"
               value={email}
               onChange={e => setEmail(e.target.value)}
@@ -408,7 +408,7 @@ function AccessControlSection({ bot }: { bot: Bot }) {
             <>
               <div>
                 <label className="text-muted text-xs font-medium block mb-1.5">Allowed email domains</label>
-                <input
+                <input maxLength={200}
                   type="text"
                   value={domainsText}
                   onChange={e => setDomainsText(e.target.value)}
@@ -965,7 +965,7 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
             {/* Our subdomain */}
             <div>
               <label className="text-muted text-xs font-medium mb-1.5 block">Subdomain Slug</label>
-              <input
+              <input maxLength={200}
                 value={slug}
                 onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 50))}
                 className="w-full bg-input-bg border border-input-border rounded-xl px-4 py-3 text-sm text-white outline-none focus:border-accent font-mono"

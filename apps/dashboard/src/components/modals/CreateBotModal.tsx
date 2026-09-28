@@ -76,7 +76,7 @@ export default function CreateBotModal({ open, onClose, projectId }: CreateBotMo
         </div>
         <div>
           <label className="text-muted text-sm font-medium mb-1.5 block">Description</label>
-          <textarea
+          <textarea maxLength={300}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             rows={3}

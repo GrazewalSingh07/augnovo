@@ -64,26 +64,26 @@ export default function SalesInquiryModal({ open, onClose }: { open: boolean; on
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="text-muted text-xs block mb-1.5">Name *</label>
-                  <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="w-full bg-surface border border-border rounded-xl px-4 py-2.5 text-white text-sm outline-none focus:border-accent" />
+                  <input maxLength={120} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="w-full bg-surface border border-border rounded-xl px-4 py-2.5 text-white text-sm outline-none focus:border-accent" />
                 </div>
                 <div>
                   <label className="text-muted text-xs block mb-1.5">Email *</label>
-                  <input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="w-full bg-surface border border-border rounded-xl px-4 py-2.5 text-white text-sm outline-none focus:border-accent" />
+                  <input maxLength={200} type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="w-full bg-surface border border-border rounded-xl px-4 py-2.5 text-white text-sm outline-none focus:border-accent" />
                 </div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="text-muted text-xs block mb-1.5">Company</label>
-                  <input value={form.company} onChange={(e) => setForm({ ...form, company: e.target.value })} className="w-full bg-surface border border-border rounded-xl px-4 py-2.5 text-white text-sm outline-none focus:border-accent" />
+                  <input maxLength={200} value={form.company} onChange={(e) => setForm({ ...form, company: e.target.value })} className="w-full bg-surface border border-border rounded-xl px-4 py-2.5 text-white text-sm outline-none focus:border-accent" />
                 </div>
                 <div>
                   <label className="text-muted text-xs block mb-1.5">Phone</label>
-                  <input type="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="w-full bg-surface border border-border rounded-xl px-4 py-2.5 text-white text-sm outline-none focus:border-accent" />
+                  <input maxLength={30} type="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="w-full bg-surface border border-border rounded-xl px-4 py-2.5 text-white text-sm outline-none focus:border-accent" />
                 </div>
               </div>
               <div>
                 <label className="text-muted text-xs block mb-1.5">What are you looking for?</label>
-                <textarea value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} rows={3} placeholder="Tell us about your use case, expected volume, and any specific requirements..." className="w-full bg-surface border border-border rounded-xl px-4 py-2.5 text-white text-sm outline-none focus:border-accent resize-none" />
+                <textarea maxLength={2000} value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} rows={3} placeholder="Tell us about your use case, expected volume, and any specific requirements..." className="w-full bg-surface border border-border rounded-xl px-4 py-2.5 text-white text-sm outline-none focus:border-accent resize-none" />
               </div>
             </div>
 

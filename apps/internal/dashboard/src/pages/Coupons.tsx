@@ -141,11 +141,11 @@ export default function Coupons() {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="text-gray-500 text-xs block mb-1">Code</label>
-                  <input value={editing.code} onChange={e => setEditing({ ...editing, code: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') })} placeholder="LAUNCH50" className={inp + ' font-mono uppercase'} />
+                  <input maxLength={30} value={editing.code} onChange={e => setEditing({ ...editing, code: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') })} placeholder="LAUNCH50" className={inp + ' font-mono uppercase'} />
                 </div>
                 <div>
                   <label className="text-gray-500 text-xs block mb-1">Description</label>
-                  <input value={editing.description} onChange={e => setEditing({ ...editing, description: e.target.value })} placeholder="Launch discount" className={inp} />
+                  <input maxLength={200} value={editing.description} onChange={e => setEditing({ ...editing, description: e.target.value })} placeholder="Launch discount" className={inp} />
                 </div>
               </div>
 

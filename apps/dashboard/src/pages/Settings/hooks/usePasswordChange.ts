@@ -12,8 +12,8 @@ export function usePasswordChange() {
       toast('Passwords do not match', 'error');
       return;
     }
-    if (passwords.new.length < 6) {
-      toast('Password must be at least 6 characters', 'error');
+    if (passwords.new.length < 8) {
+      toast('Password must be at least 8 characters', 'error');
       return;
     }
     setPasswordSaving(true);

@@ -1,4 +1,5 @@
 const express = require('express');
+const V = require('../../../../backend/src/utils/validate');
 const router = express.Router();
 const { protect: auth } = require('../middleware/auth');
 const { User, Subscription } = require('@augnovo/db');
@@ -7,9 +8,14 @@ const { sendEmail, renderBrandedEmail } = require('../utils/email');
 // POST /api/broadcast
 // Body: { subject, body, audience: 'all' | 'paid' | 'free' }
 router.post('/', auth, async (req, res) => {
-  const { subject, body, audience = 'all' } = req.body;
+  let subject; let body; let audience;
+  try {
+    subject = V.str(req.body.subject, 'Subject', { max: 150, required: true });
+    body = V.str(req.body.body, 'Body', { max: 5000, required: true, multiline: true });
+    audience = V.oneOf(req.body.audience || 'all', 'Audience', ['all', 'paid', 'free']);
+  } catch (e) { return res.status(400).json({ message: e.message }); }
 
-  if (!subject?.trim() || !body?.trim()) {
+  if (!subject || !body) {
     return res.status(400).json({ message: 'Subject and body are required' });
   }
 
@@ -45,7 +51,10 @@ router.post('/', auth, async (req, res) => {
   let sent = 0;
   const failed = [];
 
-  const htmlBody = body
+  // Escape first, then apply the two supported markups — the body is admin
+  // text but it is mass-mailed, so no raw HTML ever reaches a customer.
+  const escape = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const htmlBody = escape(body)
     .replace(/\n/g, '<br>')
     .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
 

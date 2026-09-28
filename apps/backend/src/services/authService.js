@@ -1,6 +1,7 @@
 const jwt = require('jsonwebtoken');
 const { User, Plan, Subscription } = require('@augnovo/db');
 const { JWT_SECRET } = require('../config');
+const V = require('../utils/validate');
 const otpService = require('./otpService');
 const { DELETED_EMAIL_MESSAGE } = require('./accountDeletionService');
 const { sendBrandedEmail, escapeHtml } = require('../utils/email');
@@ -28,7 +29,14 @@ const signToken = (id, expiresIn = DEFAULT_EXPIRY) =>
  * we only create an account for an email address the user actually controls.
  */
 const register = async ({ name, email, phone, password, otp }) => {
-  const normalizedEmail = (email || '').trim().toLowerCase();
+  name = V.str(name, 'Name', { max: 80, min: 2, required: true });
+  phone = V.phone(phone, 'Phone') || '';
+  if (typeof password !== 'string' || password.length < 8 || password.length > 128) {
+    const err = new Error('Password must be 8 to 128 characters');
+    err.status = 400;
+    throw err;
+  }
+  const normalizedEmail = V.email(email, 'Email', { required: true });
   if (!normalizedEmail) {
     const err = new Error('Email is required');
     err.status = 400;
@@ -152,14 +160,16 @@ const updateProfile = async (userId, { name, phone, accountType, orgName, orgLog
     err.status = 404;
     throw err;
   }
-  if (name !== undefined) user.name = name;
-  if (phone !== undefined) user.phone = phone;
-  if (accountType !== undefined) user.accountType = accountType;
-  if (orgName !== undefined) user.orgName = orgName;
-  if (orgLogo !== undefined) user.orgLogo = orgLogo;
-  if (orgWebsite !== undefined) user.orgWebsite = orgWebsite;
-  if (orgAccentColor !== undefined) user.orgAccentColor = orgAccentColor;
-  if (orgDescription !== undefined) user.orgDescription = orgDescription;
+  // Name and email are fixed after sign-up (the UI disables them); phone and
+  // organisation details are editable within limits.
+  if (phone !== undefined) user.phone = V.phone(phone, 'Phone') || '';
+  if (accountType !== undefined) user.accountType = V.oneOf(accountType, 'Account type', ['individual', 'organisation']);
+  if (orgName !== undefined) user.orgName = V.str(orgName, 'Organisation name', { max: 80 });
+  if (orgLogo !== undefined) user.orgLogo = V.url(orgLogo, 'Logo URL');
+  if (orgWebsite !== undefined) user.orgWebsite = V.url(orgWebsite, 'Website');
+  if (orgAccentColor !== undefined) user.orgAccentColor = V.hexColor(orgAccentColor, 'Accent colour');
+  if (orgDescription !== undefined) user.orgDescription = V.str(orgDescription, 'Description', { max: 300, multiline: true });
+  void name;
   await user.save();
   return {
     id: user._id, name: user.name, email: user.email, phone: user.phone,

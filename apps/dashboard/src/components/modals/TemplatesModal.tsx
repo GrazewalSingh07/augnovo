@@ -36,7 +36,7 @@ function toDisplayName(slug: string): string {
 function SlugInput({ value, onChange, placeholder, autoFocus }: { value: string; onChange: (v: string) => void; placeholder?: string; autoFocus?: boolean }) {
   return (
     <div className="space-y-1.5">
-      <input
+      <input maxLength={200}
         value={value}
         onChange={e => onChange(toSlug(e.target.value))}
         onKeyDown={e => { if (e.key === ' ') { e.preventDefault(); onChange(value + '-'); } }}

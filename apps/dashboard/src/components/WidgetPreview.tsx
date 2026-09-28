@@ -295,7 +295,7 @@ export default function WidgetPreview({
                       {f.label}{f.required && <span className="text-red-400"> *</span>}
                     </label>
                     {f.type === 'textarea' ? (
-                      <textarea
+                      <textarea maxLength={500}
                         rows={2}
                         placeholder={f.placeholder}
                         value={leadFields[f.key] || ''}
@@ -328,7 +328,7 @@ export default function WidgetPreview({
                         {f.placeholder || 'Yes'}
                       </label>
                     ) : (
-                      <input
+                      <input maxLength={500}
                         type={f.type}
                         placeholder={f.placeholder}
                         value={leadFields[f.key] || ''}
@@ -388,7 +388,7 @@ export default function WidgetPreview({
               onSubmit={(e) => { e.preventDefault(); handleSend(); }}
               className="flex items-center gap-2 rounded-full px-4 py-2.5 bg-white/[0.06]"
             >
-              <input
+              <input maxLength={4000}
                 type="text"
                 value={input}
                 onChange={(e) => setInput(e.target.value)}

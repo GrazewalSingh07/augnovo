@@ -48,7 +48,21 @@ const list = async (userId) => {
   }));
 };
 
-const create = async (userId, { name, clientName, contactName, contactEmail, description, industry, website, logoUrl, brief }) => {
+const V = require('../utils/validate');
+const projectFields = (b) => ({
+  name: V.str(b.name, 'Project name', { max: 80, required: true }),
+  clientName: V.str(b.clientName, 'Client name', { max: 80 }),
+  contactName: V.str(b.contactName, 'Contact name', { max: 80 }),
+  contactEmail: V.email(b.contactEmail, 'Contact email'),
+  description: V.str(b.description, 'Description', { max: 500, multiline: true }),
+  industry: V.str(b.industry, 'Industry', { max: 60 }),
+  website: V.url(b.website, 'Website'),
+  logoUrl: V.url(b.logoUrl, 'Logo URL'),
+  brief: V.str(b.brief, 'Brief', { max: 2000, multiline: true }),
+});
+
+const create = async (userId, body) => {
+  const { name, clientName, contactName, contactEmail, description, industry, website, logoUrl, brief } = projectFields(body || {});
   const project = await Project.create({
     owner: userId, name, clientName, contactName, contactEmail, description, industry, website, logoUrl, brief,
   });
@@ -125,7 +139,12 @@ const getById = async (projectId, userId) => {
 
 const update = async (projectId, userId, updates) => {
   const project = await getById(projectId, userId);
-  const { name, clientName, description, industry, status, monthlyCreditLimit } = updates;
+  const { monthlyCreditLimit } = updates;
+  const name = V.str(updates.name, 'Project name', { max: 80 });
+  const clientName = V.str(updates.clientName, 'Client name', { max: 80 });
+  const description = V.str(updates.description, 'Description', { max: 500, multiline: true });
+  const industry = V.str(updates.industry, 'Industry', { max: 60 });
+  const status = V.oneOf(updates.status, 'Status', ['active', 'inactive']);
   if (name) project.name = name;
   if (clientName !== undefined) project.clientName = clientName;
   if (description !== undefined) project.description = description;
@@ -138,7 +157,7 @@ const update = async (projectId, userId, updates) => {
       err.status = 400;
       throw err;
     }
-    project.monthlyCreditLimit = Math.floor(n);
+    project.monthlyCreditLimit = Math.min(Math.floor(n), 10_000_000);
   }
   await project.save();
   return project;
@@ -146,7 +165,7 @@ const update = async (projectId, userId, updates) => {
 
 const setDomain = async (projectId, userId, domain) => {
   const project = await getById(projectId, userId);
-  const clean = domain.toLowerCase().replace(/^https?:\/\//, '').replace(/\/+$/, '');
+  const clean = V.hostname(domain, 'Domain', { required: true });
 
   // Add domain to Vercel via API
   const vercelToken = process.env.VERCEL_TOKEN;

@@ -1,4 +1,5 @@
 const express = require('express');
+const V = require('../../../../backend/src/utils/validate');
 const Stripe = require('stripe');
 const { Coupon } = require('@augnovo/db');
 const { protect } = require('../middleware/auth');
@@ -44,6 +45,7 @@ router.get('/', async (_req, res) => {
 router.post('/', async (req, res) => {
   const { code, description, type, value, maxUses, appliesTo, isActive, expiresAt, duration, durationInMonths } = req.body;
   if (!code || !type || value === undefined) return res.status(400).json({ message: 'code, type, and value are required' });
+  try { couponFields({ code, description, type, value, maxUses, duration, durationInMonths, appliesTo }); } catch (e) { return res.status(400).json({ message: e.message }); }
   if (type === 'percentage' && (value <= 0 || value > 100)) return res.status(400).json({ message: 'Percentage must be 1–100' });
   if (type === 'fixed' && value <= 0) return res.status(400).json({ message: 'Fixed value must be > 0' });
 
@@ -68,8 +70,28 @@ router.post('/', async (req, res) => {
   res.status(201).json(coupon);
 });
 
+// Only these keys may be edited — never stripeCouponId, usedBy, usedCount.
+const couponFields = (b) => {
+  const out = {};
+  if (b.code !== undefined) out.code = V.str(b.code, 'Code', { max: 30, required: true, pattern: /^[A-Z0-9]+$/i, patternMessage: 'Code may only contain letters and numbers' }).toUpperCase();
+  if (b.description !== undefined) out.description = V.str(b.description, 'Description', { max: 200 });
+  if (b.type !== undefined) out.type = V.oneOf(b.type, 'Type', ['percentage', 'fixed']);
+  if (b.value !== undefined) out.value = Number(b.value);
+  if (b.maxUses !== undefined) out.maxUses = b.maxUses === null ? null : V.int(b.maxUses, 'Max uses', { min: 1, max: 1_000_000 });
+  if (b.duration !== undefined) out.duration = V.oneOf(b.duration, 'Duration', ['once', 'repeating', 'forever']);
+  if (b.durationInMonths !== undefined) out.durationInMonths = b.durationInMonths == null ? null : V.int(b.durationInMonths, 'Duration in months', { min: 1, max: 36 });
+  if (b.appliesTo !== undefined) out.appliesTo = V.strArray(b.appliesTo, 'Applies to', { maxItems: 10, maxLen: 30 });
+  if (b.expiresAt !== undefined) out.expiresAt = b.expiresAt ? new Date(b.expiresAt) : null;
+  if (b.isActive !== undefined) out.isActive = !!b.isActive;
+  if (out.type === 'percentage' && (out.value <= 0 || out.value > 100)) throw V.bad('Percentage must be 1–100');
+  if (out.type === 'fixed' && out.value <= 0) throw V.bad('Fixed value must be > 0');
+  return out;
+};
+
 router.put('/:id', async (req, res) => {
-  const coupon = await Coupon.findByIdAndUpdate(req.params.id, req.body, { new: true });
+  let data;
+  try { data = couponFields(req.body); } catch (e) { return res.status(e.status || 400).json({ message: e.message }); }
+  const coupon = await Coupon.findByIdAndUpdate(req.params.id, data, { new: true, runValidators: true });
   if (!coupon) return res.status(404).json({ message: 'Coupon not found' });
   res.json(coupon);
 });

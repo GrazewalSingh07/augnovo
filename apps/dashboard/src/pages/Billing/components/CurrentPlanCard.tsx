@@ -421,7 +421,7 @@ export default function CurrentPlanCard() {
               <div className="mb-4">
                 <label className="text-muted text-xs block mb-1.5">Have a coupon code?</label>
                 <div className="flex gap-2">
-                  <input
+                  <input maxLength={30}
                     value={couponInput}
                     onChange={e => { setCouponInput(e.target.value.toUpperCase()); setCouponError(''); }}
                     placeholder="Enter code"
@@ -496,7 +496,7 @@ export default function CurrentPlanCard() {
             </div>
 
             {cancelReason === 'Other' && (
-              <textarea
+              <textarea maxLength={500}
                 value={cancelNote}
                 onChange={(e) => setCancelNote(e.target.value)}
                 placeholder="Tell us more (optional)..."

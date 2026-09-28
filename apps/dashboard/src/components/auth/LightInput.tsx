@@ -5,8 +5,11 @@ interface LightInputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   label?: string;
 }
 
-export default function LightInput({ icon: Icon, label, ...props }: LightInputProps) {
+const DEFAULT_MAX: Record<string, number> = { email: 200, tel: 30, url: 500, password: 128 };
+
+export default function LightInput({ icon: Icon, label, maxLength, ...props }: LightInputProps) {
   const [showPass, setShowPass] = useState(false);
+  const resolvedMax = maxLength ?? DEFAULT_MAX[props.type || 'text'] ?? 200;
   const isPassword = props.type === 'password';
   const resolvedType = isPassword ? (showPass ? 'text' : 'password') : props.type;
   const hasValue = typeof props.value === 'string' && props.value.length > 0;

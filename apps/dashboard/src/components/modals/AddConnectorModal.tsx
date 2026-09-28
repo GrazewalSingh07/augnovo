@@ -95,7 +95,7 @@ export default function AddConnectorModal({ open, onClose, botId }: AddConnector
 
           <div className="flex flex-col gap-2">
             <label className="text-muted text-sm font-medium">Google Sheet link or ID</label>
-            <input
+            <input maxLength={200}
               value={sheet}
               onChange={(e) => { setSheet(e.target.value); setPreview(null); }}
               placeholder="https://docs.google.com/spreadsheets/d/..."

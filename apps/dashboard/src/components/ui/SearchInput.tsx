@@ -32,7 +32,7 @@ export default function SearchInput({
   return (
     <div className={`relative ${className}`}>
       <Search size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-muted" />
-      <input
+      <input maxLength={200}
         type="text"
         value={local}
         onChange={(e) => setLocal(e.target.value)}

@@ -212,10 +212,10 @@ export default function Plans() {
               {/* Name & Slug */}
               <div className="grid grid-cols-2 gap-3">
                 <Field label="Plan Name">
-                  <input value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} placeholder="e.g. Pro" className={inputCls} />
+                  <input maxLength={60} value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} placeholder="e.g. Pro" className={inputCls} />
                 </Field>
                 <Field label="Slug">
-                  <input value={editing.slug} onChange={(e) => setEditing({ ...editing, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '') })} placeholder="e.g. pro" className={inputCls + ' font-mono'} />
+                  <input maxLength={40} value={editing.slug} onChange={(e) => setEditing({ ...editing, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '') })} placeholder="e.g. pro" className={inputCls + ' font-mono'} />
                 </Field>
               </div>
 

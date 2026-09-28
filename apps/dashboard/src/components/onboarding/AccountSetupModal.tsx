@@ -128,15 +128,15 @@ export default function AccountSetupModal({ onDone }: Props) {
             <div className="flex flex-col gap-4">
               <div>
                 <label className="text-white/50 text-xs block mb-1.5">Company / Agency Name *</label>
-                <input value={orgName} onChange={e => setOrgName(e.target.value)} placeholder="Acme Agency" className={inp} autoFocus />
+                <input maxLength={200} value={orgName} onChange={e => setOrgName(e.target.value)} placeholder="Acme Agency" className={inp} autoFocus />
               </div>
               <div>
                 <label className="text-white/50 text-xs block mb-1.5">Website</label>
-                <input value={orgWebsite} onChange={e => setOrgWebsite(e.target.value)} placeholder="https://acmeagency.com" className={inp} />
+                <input maxLength={200} value={orgWebsite} onChange={e => setOrgWebsite(e.target.value)} placeholder="https://acmeagency.com" className={inp} />
               </div>
               <div>
                 <label className="text-white/50 text-xs block mb-1.5">Short Description</label>
-                <input value={orgDescription} onChange={e => setOrgDescription(e.target.value)} placeholder="Digital marketing agency specialising in AI-powered chatbots" className={inp} />
+                <input maxLength={200} value={orgDescription} onChange={e => setOrgDescription(e.target.value)} placeholder="Digital marketing agency specialising in AI-powered chatbots" className={inp} />
               </div>
               <div>
                 <label className="text-white/50 text-xs block mb-2">Brand Colour</label>

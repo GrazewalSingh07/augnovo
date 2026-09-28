@@ -1,10 +1,10 @@
 const { mongoose } = require('../connection');
 
 const offerSchema = new mongoose.Schema({
-  title:       { type: String, required: true, trim: true },
-  description: { type: String, default: '' },
-  ctaText:     { type: String, default: 'Upgrade Now' },
-  ctaUrl:      { type: String, default: '/billing?scrollToPlans=1' },
+  title:       { type: String, maxlength: 120, required: true, trim: true },
+  description: { type: String, maxlength: 300, default: '' },
+  ctaText:     { type: String, maxlength: 40, default: 'Upgrade Now' },
+  ctaUrl:      { type: String, maxlength: 500, default: '/billing?scrollToPlans=1' },
 
   // Controls the banner color theme on the dashboard
   style: { type: String, enum: ['promo', 'info', 'success', 'warning'], default: 'promo' },

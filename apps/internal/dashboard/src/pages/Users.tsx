@@ -43,7 +43,7 @@ export default function Users() {
         <h1 className="text-white text-2xl font-bold">Users</h1>
         <div className="flex items-center gap-2 bg-[#111122] border border-white/10 rounded-lg px-3 py-2">
           <Search size={14} className="text-gray-500" />
-          <input
+          <input maxLength={200}
             value={search}
             onChange={(e) => { setSearch(e.target.value); setPage(1); }}
             placeholder="Search users..."

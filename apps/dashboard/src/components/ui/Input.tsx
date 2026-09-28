@@ -7,8 +7,12 @@ interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   error?: string;
 }
 
-export default function Input({ icon: Icon, label, error, type, className = '', ...props }: InputProps) {
+const DEFAULT_MAX: Record<string, number> = { email: 200, tel: 30, url: 500, password: 128, search: 100 };
+
+export default function Input({ icon: Icon, label, error, type, className = '', maxLength, ...props }: InputProps) {
   const [showPass, setShowPass] = useState(false);
+  // Every text-like input gets a ceiling unless the caller sets one
+  const resolvedMax = maxLength ?? DEFAULT_MAX[type || 'text'] ?? 200;
   const isPassword = type === 'password';
   const resolvedType = isPassword ? (showPass ? 'text' : 'password') : type;
 

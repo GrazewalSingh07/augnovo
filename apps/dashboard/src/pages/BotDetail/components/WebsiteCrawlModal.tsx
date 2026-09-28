@@ -179,7 +179,7 @@ export default function WebsiteCrawlModal({ open, onClose, botId, onComplete }: 
               <div className="flex gap-2">
                 <div className="flex-1 relative">
                   <Globe size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-                  <input
+                  <input maxLength={500}
                     type="url"
                     value={url}
                     onChange={(e) => setUrl(e.target.value)}
@@ -273,7 +273,7 @@ export default function WebsiteCrawlModal({ open, onClose, botId, onComplete }: 
 
             <div className="relative">
               <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-              <input
+              <input maxLength={200}
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}

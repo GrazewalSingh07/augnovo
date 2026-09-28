@@ -8,7 +8,9 @@ router.use(protect);
 // List all users — supports search + plan filter
 router.get('/', async (req, res) => {
   const { search, page = 1, limit = 25, plan, status } = req.query;
-  const filter = search ? { $or: [{ name: new RegExp(search, 'i') }, { email: new RegExp(search, 'i') }] } : {};
+  // User-typed search must never be a raw regex (ReDoS / wildcard matching)
+  const safe = search ? String(search).slice(0, 100).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : '';
+  const filter = safe ? { $or: [{ name: new RegExp(safe, 'i') }, { email: new RegExp(safe, 'i') }] } : {};
   // Soft-deleted accounts stay listed (email + name kept for revenue
   // reporting); `status=deleted` shows only those, `status=active` hides them.
   if (status === 'deleted') filter.deletedAt = { $ne: null };
@@ -110,7 +112,7 @@ router.patch('/:userId/subscriptions/:subId/cancel-reason', async (req, res) => 
   const { reason } = req.body;
   const sub = await Subscription.findOneAndUpdate(
     { _id: req.params.subId, user: req.params.userId },
-    { $set: { cancelReason: reason } },
+    { $set: { cancelReason: String(reason || '').slice(0, 300) } },
     { new: true }
   );
   if (!sub) return res.status(404).json({ message: 'Subscription not found' });

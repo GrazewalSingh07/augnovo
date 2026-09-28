@@ -113,7 +113,9 @@ router.post(
   requireProjectRole('owner', 'admin'),
   async (req, res) => {
     const { projectId } = req.params;
-    const { email, role } = req.body;
+    const { role } = req.body;
+    let email;
+    try { email = require('../utils/validate').email(req.body.email, 'Email', { required: true }); } catch (e) { return res.status(400).json({ message: e.message }); }
 
     if (!email || !role) {
       return res.status(400).json({ message: 'Email and role are required' });

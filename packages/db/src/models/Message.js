@@ -4,7 +4,7 @@ const messageSchema = new mongoose.Schema({
   bot:       { type: mongoose.Schema.Types.ObjectId, ref: 'Bot', required: true },
   sessionId: { type: String, required: true },
   role:      { type: String, enum: ['user', 'assistant'], required: true },
-  content:   { type: String, required: true },
+  content:   { type: String, maxlength: 20000, required: true },
 
   // Analytics fields
   feedback:    { type: String, enum: ['thumbs_up', 'thumbs_down', null], default: null },

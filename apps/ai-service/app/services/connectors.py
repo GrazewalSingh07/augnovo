@@ -31,6 +31,7 @@ from app.services.content_guard import contains_injection, scrub_rows
 from app.services.prompts import wrap_untrusted
 from app.services.sheet_query import AGG_FNS, OPS, infer_types, run_query, spec_from_args
 from app.services.sheet_search import best_title, row_dates, search_rows
+from app.services.sheet_layout import Block, detect_blocks, is_plain_table, kv_as_table, summarize, table_blocks
 
 logger = logging.getLogger(__name__)
 
@@ -102,40 +103,57 @@ def _tab_range(tab_name: str) -> str:
     return "'" + tab_name.replace("'", "''") + "'"
 
 
+_OVERVIEW_ROWS = 80  # enough to see a dashboard's title, metrics block and side tables
+
+
 def _overview_sync(spreadsheet_id: str) -> dict:
-    """Spreadsheet title + every tab's title, grid row count and header row.
+    """Spreadsheet title + per tab: row count, a layout summary (blocks
+    found in the first rows), the main table's columns, and chart titles.
     Two API calls regardless of tab count."""
     service = _get_service()
     http = _http()
     meta = service.spreadsheets().get(
-        spreadsheetId=spreadsheet_id, fields="properties.title,sheets.properties.title"
+        spreadsheetId=spreadsheet_id,
+        fields="properties.title,sheets.properties.title,sheets.charts.spec.title",
     ).execute(http=http)
-    titles = [s["properties"]["title"] for s in meta.get("sheets", [])]
-    headers, counts = {}, {}
+    titles = [sh["properties"]["title"] for sh in meta.get("sheets", [])]
+    charts = {
+        sh["properties"]["title"]: [c.get("spec", {}).get("title", "") for c in sh.get("charts", []) if c.get("spec", {}).get("title")]
+        for sh in meta.get("sheets", [])
+    }
+    samples, counts = {}, {}
     if titles:
-        # Header row + column A per tab in one batchGet. Trailing empty rows
-        # are omitted by the API, so len(column A) - 1 is the real data extent.
+        # First rows (layout) + column A (real data extent) per tab in one batchGet.
         ranges = []
         for t in titles:
-            ranges += [f"{_tab_range(t)}!1:1", f"{_tab_range(t)}!A:A"]
+            ranges += [f"{_tab_range(t)}!1:{_OVERVIEW_ROWS}", f"{_tab_range(t)}!A:A"]
         vrs = service.spreadsheets().values().batchGet(
             spreadsheetId=spreadsheet_id, ranges=ranges
         ).execute(http=http).get("valueRanges", [])
         for i, t in enumerate(titles):
-            head = vrs[i * 2].get("values") if i * 2 < len(vrs) else None
+            samples[t] = vrs[i * 2].get("values") if i * 2 < len(vrs) else None
             col_a = vrs[i * 2 + 1].get("values") if i * 2 + 1 < len(vrs) else None
-            headers[t] = [str(c) for c in (head or [[]])[0]][:30]
             counts[t] = max(0, len(col_a or []) - 1)
+
     def clean(text: str) -> str:
         return "[withheld]" if contains_injection(text) else text
 
-    return {
-        "title": clean(meta.get("properties", {}).get("title", "")),
-        "tabs": [
-            {"title": t, "row_count": counts.get(t, 0), "headers": [clean(h) for h in headers.get(t, [])]}
-            for t in titles
-        ],
-    }
+    tabs = []
+    for t in titles:
+        rows, _ = scrub_rows([[str(c) for c in r] for r in (samples.get(t) or [])])
+        blocks = detect_blocks(rows)
+        plain = is_plain_table(blocks)
+        main = max(table_blocks(blocks), key=lambda b: b.size, default=None)
+        headers = [clean(str(h)) for h in (main.header if main else [])][:30]
+        tabs.append({
+            "title": t,
+            "row_count": counts.get(t, 0),
+            "headers": headers,
+            "plain": plain,
+            "layout": "" if plain else clean(summarize(blocks)),
+            "charts": [clean(c) for c in charts.get(t, [])][:10],
+        })
+    return {"title": clean(meta.get("properties", {}).get("title", "")), "tabs": tabs}
 
 
 # values.get() returns only a cell's DISPLAY text. A cell that shows "Link"
@@ -252,6 +270,11 @@ async def get_values(spreadsheet_id: str, tab_name: str) -> list:
     return await _cached(("values", spreadsheet_id, tab_name), _values_sync, spreadsheet_id, tab_name)
 
 
+async def get_blocks(spreadsheet_id: str, tab_name: str) -> list:
+    values = await get_values(spreadsheet_id, tab_name)
+    return await _cached(("blocks", spreadsheet_id, tab_name), detect_blocks, values)
+
+
 def _csv_line(row: list) -> str:
     buf = io.StringIO()
     csv.writer(buf, lineterminator="").writerow([str(c) for c in row])
@@ -307,16 +330,91 @@ def _render_rows(tab: str, header: list, rows: list, start: int, total: int, not
     return summary + "\n" + "\n".join(lines)
 
 
+def _block_lines(b: Block) -> list:
+    """Text lines for one block, in the form the model reads best."""
+    if b.kind == "kv":
+        head = f"## {b.title}" if b.title else "## Metrics"
+        return [head] + [f"{k}: {v}" if v else k for k, v in b.rows]
+    if b.kind == "text":
+        head = [f"## {b.title}"] if b.title else []
+        return head + list(b.rows)
+    head = [f"## Table: {b.label}"] if b.title else [f"## Table ({', '.join(str(h) for h in b.header[:6])})"]
+    return head + [_csv_line(b.header)] + [_csv_line(r) for r in b.rows]
+
+
+def _render_document(tab: str, blocks: list, offset: int, limit: int) -> str:
+    """A tab with several sections, rendered top-to-bottom and paged by line."""
+    lines = []
+    for b in blocks:
+        lines += _block_lines(b) + [""]
+    total = len(lines)
+    page = lines[offset:offset + limit]
+    out, used = [], 0
+    for l in page:
+        if used + len(l) + 1 > MAX_TOOL_CHARS:
+            break
+        out.append(l)
+        used += len(l) + 1
+    end = offset + len(out)
+    summary = f'Tab "{tab}" has {len(blocks)} sections ({summarize(blocks)}). Lines {offset + 1}-{end} of {total}'
+    if end < total:
+        summary += f" — call again with offset={end} for the rest"
+    return summary + "\n" + "\n".join(out)
+
+
+def _search_blocks(tab: str, blocks: list, search: str, budget: int) -> tuple:
+    """Search every section of a tab. Returns (text, matches, partial)."""
+    out, total, partial = [], 0, False
+    for b in blocks:
+        if b.kind == "table":
+            header, data = b.header, b.rows
+        elif b.kind == "kv":
+            header, data = ["Metric", "Value"], b.rows
+        else:
+            header, data = [], [[line] for line in b.rows]
+        res = search_rows(header, data, search, [row_dates(r) for r in data])
+        if not res.matches:
+            continue
+        partial = partial or res.partial
+        rows = [r for _, r in res.matches]
+        total += len(rows)
+        if budget <= 0:
+            continue
+        take = rows[:budget]
+        budget -= len(take)
+        if b.kind == "text":
+            out.append(f'Section "{b.label or "notes"}" in tab "{tab}":\n' + "\n".join(r[0] for r in take))
+        elif b.kind == "kv":
+            out.append(f'Metrics "{b.label}" in tab "{tab}":\n' + "\n".join(f"{k}: {v}" for k, v in take))
+        else:
+            out.append(_render_rows(f"{tab} / {b.label}", header, take, 0, len(rows), note=_search_note(search, res)))
+    return "\n\n".join(out), total, partial
+
+
 async def read_tab(spreadsheet_id: str, tab: str, offset: int = 0, limit: int = DEFAULT_LIMIT, search: str = "") -> str:
     """One page of a tab (header always included), or only the rows matching
-    `search` (every whitespace-separated token must appear in the row)."""
+    `search`. Tabs with several sections (title, metrics, side-by-side
+    tables, notes) are rendered section by section instead of as one table."""
     values = await get_values(spreadsheet_id, tab)
     if not values:
         return f'Tab "{tab}" is empty'
-    header, data = values[0], values[1:]
+    blocks = await get_blocks(spreadsheet_id, tab)
     offset = max(0, int(offset or 0))
     limit = max(1, min(int(limit or DEFAULT_LIMIT), MAX_LIMIT))
 
+    if not is_plain_table(blocks):
+        if search and search.strip():
+            text, total, partial = _search_blocks(tab, blocks, search, limit)
+            if total == 0:
+                return (
+                    f'Tab "{tab}": nothing matches "{search}" in its {len(blocks)} sections ({summarize(blocks)}). '
+                    "Read the tab without search to see everything."
+                )
+            head = f'{total} matches in tab "{tab}"' + (" (partial — not every term was found)" if partial else "")
+            return head + "\n\n" + text
+        return _render_document(tab, blocks, offset, limit)
+
+    header, data = values[0], values[1:]
     if search and search.strip():
         rd = await get_row_dates(spreadsheet_id, tab, data)
         res = search_rows(header, data, search, rd)
@@ -352,6 +450,15 @@ async def search_all_tabs(spreadsheet_id: str, tabs: list, search: str, limit: i
             continue
         if not values:
             continue
+        blocks = await get_blocks(spreadsheet_id, title)
+        if not is_plain_table(blocks):
+            text, n, partial = _search_blocks(title, blocks, search, budget)
+            any_partial = any_partial or partial
+            total += n
+            if text:
+                out.append(text)
+                budget -= min(n, budget)
+            continue
         header, data = values[0], values[1:]
         rd = await get_row_dates(spreadsheet_id, title, data)
         res = search_rows(header, data, search, rd)
@@ -381,11 +488,18 @@ def render_overview(ov: dict, pinned: str = "") -> str:
     for t in ov.get("tabs", []):
         if pinned and t["title"] != pinned:
             continue
-        cols = ", ".join(t.get("headers") or []) or "(no header row)"
-        lines.append(f'- tab "{t["title"]}" ({t.get("row_count", 0)} rows) columns: {cols}')
+        if t.get("layout"):
+            line = f'- tab "{t["title"]}" ({t.get("row_count", 0)} rows) sections: {t["layout"]}'
+        else:
+            cols = ", ".join(t.get("headers") or []) or "(no header row)"
+            line = f'- tab "{t["title"]}" ({t.get("row_count", 0)} rows) columns: {cols}'
+        if t.get("charts"):
+            line += " | charts: " + ", ".join(f'"{c}"' for c in t["charts"]) + " (chart values come from the tables/metrics they are built on)"
+        lines.append(line)
     lines.append(
-        "Next: call get_connector_data again with tab=<name> to read rows "
-        "(offset/limit to page), or add search=<text> to get only matching rows."
+        "Next: call get_connector_data again with tab=<name> to read it "
+        "(offset/limit to page), or add search=<text> to get only matching rows/metrics. "
+        "For a tab with several tables, query_connector_data takes table=<name> to pick one."
     )
     return "\n".join(lines)
 
@@ -405,12 +519,15 @@ def build_connector_tools(connectors: list) -> list:
                 "description": (
                     "Read a connected live data source (a Google Sheet, possibly with "
                     "several tabs). Always fetched fresh. Three ways to use it: "
-                    "(1) source_name only — get an overview: the tabs, their sizes and "
-                    "column headers; (2) source_name + tab + search — return only the "
-                    "rows containing the search text (use this to look something up in "
-                    "a big tab instead of reading it all); (3) source_name + tab, with "
-                    "offset/limit — read rows page by page. Prefer search over paging "
-                    "when the question is about a specific item, name, date or value."
+                    "(1) source_name only — get an overview: the tabs, their sizes, "
+                    "their sections (a tab can hold a title, a block of key metrics, "
+                    "several tables side by side and notes) and chart titles; "
+                    "(2) source_name + tab + search — return only the rows, metrics or "
+                    "note lines containing the search text (use this to look something "
+                    "up instead of reading everything); (3) source_name + tab, with "
+                    "offset/limit — read the tab page by page, section by section. "
+                    "Prefer search when the question is about a specific item, name, "
+                    "date, metric or value."
                 ),
                 "parameters": {
                     "type": "object",
@@ -461,6 +578,7 @@ def build_connector_tools(connectors: list) -> list:
                     "properties": {
                         "source_name": {"type": "string", "enum": names},
                         "tab": {"type": "string", "description": "Tab title. Required when the sheet has several tabs."},
+                        "table": {"type": "string", "description": "When the tab has several tables/metric blocks (see the overview), the one to query — its title or its column names."},
                         "filters": {
                             "type": "array",
                             "description": "All filters must hold (AND).",
@@ -522,7 +640,8 @@ def build_connectors_context(connectors: list) -> str:
             parts = []
             for t in tabs[:12]:
                 cols = ", ".join((t.get("headers") or [])[:10])
-                parts.append(f'"{t.get("title", "")}" ({t.get("row_count", 0)} rows{": " + cols if cols else ""})')
+                shape = t.get("layout") or (": " + cols if cols else "")
+                parts.append(f'"{t.get("title", "")}" ({t.get("row_count", 0)} rows{" — " + shape if t.get("layout") else shape})')
             line += " | tabs: " + "; ".join(parts)
             if len(tabs) > 12:
                 line += f"; +{len(tabs) - 12} more"
@@ -616,6 +735,37 @@ async def _resolve_tab(conn: dict, args: dict) -> tuple:
     return spreadsheet_id, resolved
 
 
+def _pick_table(blocks: list, args: dict):
+    """Which section to query on a multi-section tab: the `table` the model
+    named, else the one whose columns match the filter/aggregate columns,
+    else the largest table. Metric blocks count as 2-column tables."""
+    candidates = table_blocks(blocks) + [kv_as_table(b) for b in blocks if b.kind == "kv"]
+    if not candidates:
+        return None
+    want = (args.get("table") or "").strip()
+    if want:
+        labels = [c.label for c in candidates]
+        hit = best_title(want, labels)
+        if hit is not None:
+            return candidates[labels.index(hit)]
+    cols = [f.get("column") for f in (args.get("filters") or []) if isinstance(f, dict)]
+    for key in ("sort", "aggregate"):
+        obj = args.get(key) or {}
+        if isinstance(obj, dict):
+            cols += [obj.get("column"), obj.get("group_by")]
+    cols = [str(c) for c in cols if c]
+    if cols:
+        scored = []
+        for c in candidates:
+            names = [str(h) for h in c.header]
+            score = sum(1 for col in cols if best_title(col, names) is not None)
+            scored.append((score, c.size, c))
+        scored.sort(key=lambda x: (-x[0], -x[1]))
+        if scored[0][0] > 0:
+            return scored[0][2]
+    return max(candidates, key=lambda c: c.size)
+
+
 async def execute_connector_query(connectors: list, args: dict) -> str:
     name = args.get("source_name", "")
     conn = next((c for c in connectors if c.get("name") == name), None)
@@ -626,8 +776,19 @@ async def execute_connector_query(connectors: list, args: dict) -> str:
         values = await get_values(spreadsheet_id, tab)
         if not values:
             return wrap_untrusted(f'Tab "{tab}" is empty')
-        header, data = values[0], values[1:]
-        types = await get_types(spreadsheet_id, tab, header, data)
+        blocks = await get_blocks(spreadsheet_id, tab)
+        if is_plain_table(blocks):
+            header, data = values[0], values[1:]
+            types = await get_types(spreadsheet_id, tab, header, data)
+        else:
+            block = _pick_table(blocks, args)
+            if block is None:
+                raise ConnectorFetchError(
+                    f'Tab "{tab}" has no table to query. Sections: {summarize(blocks)}. Use get_connector_data to read it.'
+                )
+            header, data = block.header, block.rows
+            tab = f"{tab} / {block.label}"
+            types = await _cached(("types", spreadsheet_id, tab, block.index), infer_types, header, data)
         res = run_query(header, data, types, spec_from_args(args))
     except ConnectorFetchError as e:
         return json.dumps({"error": str(e)})

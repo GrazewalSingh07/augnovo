@@ -129,16 +129,22 @@ const inspectSpreadsheet = async (spreadsheetId, tabName) => {
     const headersByTab = {};
     const rowsByTab = {};
     if (titles.length) {
-      // Header row + column A per tab in ONE batchGet. The API omits
+      // First rows + column A per tab in ONE batchGet. The API omits
       // trailing empty rows, so column A's length is the real data extent
       // (gridProperties.rowCount is just the grid size, usually 1000).
+      // The header is the first row with two or more values — dashboards
+      // start with a title row and a blank line, not with column names.
+      // (The AI service does full layout detection at answer time; this is
+      // only the snapshot shown on the tile and in the prompt.)
       const res = await client.sheets.spreadsheets.values.batchGet({
         spreadsheetId,
-        ranges: titles.flatMap((t) => [`${tabRange(t)}!1:1`, `${tabRange(t)}!A:A`]),
+        ranges: titles.flatMap((t) => [`${tabRange(t)}!1:20`, `${tabRange(t)}!A:A`]),
       });
       const vrs = res.data.valueRanges || [];
       titles.forEach((t, i) => {
-        headersByTab[t] = (vrs[i * 2]?.values?.[0] || []).slice(0, MAX_HEADER_COLS).map(String);
+        const rows = vrs[i * 2]?.values || [];
+        const headerRow = rows.find((r) => r.filter((c) => String(c ?? '').trim()).length >= 2) || rows[0] || [];
+        headersByTab[t] = headerRow.slice(0, MAX_HEADER_COLS).map(String);
         rowsByTab[t] = Math.max(0, (vrs[i * 2 + 1]?.values?.length || 0) - 1);
       });
     }

@@ -610,6 +610,31 @@ const sanitizeLeadFields = (fields) => {
   return count > 0 ? out : null;
 };
 
+// Email and phone are the fields that get acted on (calls, follow-ups), so
+// they must be real. Keys are matched loosely ("email", "Email address",
+// "phone", "mobile") because lead forms are configurable per bot.
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const validateLeadFields = (fields) => {
+  for (const [key, value] of Object.entries(fields)) {
+    const k = key.toLowerCase();
+    const v = String(value).trim();
+    if (!v) continue;
+    if (/e-?mail/.test(k) && !EMAIL_RE.test(v)) {
+      const err = new Error('Please enter a valid email address');
+      err.status = 400;
+      throw err;
+    }
+    if (/phone|mobile|whatsapp|tel\b/.test(k)) {
+      const digits = v.replace(/[\s\-().]/g, '');
+      if (!/^\+?\d{7,15}$/.test(digits)) {
+        const err = new Error('Please enter a valid phone number (7 to 15 digits)');
+        err.status = 400;
+        throw err;
+      }
+    }
+  }
+};
+
 const saveLead = async (botId, { sessionId, fields, apiKey }, req) => {
   const bot = await verifyWidgetAuth(botId, apiKey, req);
 
@@ -619,6 +644,7 @@ const saveLead = async (botId, { sessionId, fields, apiKey }, req) => {
     err.status = 400;
     throw err;
   }
+  validateLeadFields(cleanFields);
 
   const result = await Lead.findOneAndUpdate(
     { bot: bot._id, sessionId: safeSessionId(sessionId) },

@@ -154,7 +154,10 @@ const getHistory = async (botId, userId, { sessionId, limit = 50 }) => {
   const query = { bot: botId };
   if (sessionId) query.sessionId = sessionId;
   const cappedLimit = Math.min(Number(limit) || 50, 200);
-  const messages = await Message.find(query).sort({ createdAt: -1 }).limit(cappedLimit);
+  // A turn's user message and reply are written together and share a
+  // timestamp — _id (insertion order) breaks the tie so the question
+  // always precedes its answer.
+  const messages = await Message.find(query).sort({ createdAt: -1, _id: -1 }).limit(cappedLimit);
   return messages.reverse();
 };
 

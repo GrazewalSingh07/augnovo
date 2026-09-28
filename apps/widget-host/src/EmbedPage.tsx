@@ -183,8 +183,23 @@ export default function EmbedPage() {
     if (shouldShowLead && !showLeadForm) setShowLeadForm(true);
   }, [shouldShowLead, showLeadForm]);
 
+  const [leadError, setLeadError] = useState('');
+  const validateLead = (): string => {
+    for (const [key, raw] of Object.entries(leadForm)) {
+      const k = key.toLowerCase();
+      const v = (raw || '').trim();
+      if (!v) continue;
+      if (/e-?mail/.test(k) && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)) return 'Please enter a valid email address';
+      if (/phone|mobile|whatsapp|tel\b/.test(k) && !/^\+?\d{7,15}$/.test(v.replace(/[\s\-().]/g, ''))) return 'Please enter a valid phone number (7 to 15 digits)';
+    }
+    return '';
+  };
+
   const submitLead = async () => {
     if (!config || !Object.values(leadForm).some((v) => v.trim())) return;
+    const problem = validateLead();
+    if (problem) { setLeadError(problem); return; }
+    setLeadError('');
     try {
       await fetch(`${API_URL}/widget/${config.botId}/lead`, {
         method: 'POST',
@@ -423,6 +438,7 @@ export default function EmbedPage() {
                     return <input key={field.key} type={field.type || 'text'} placeholder={field.placeholder || field.label} value={leadForm[field.key] || ''} onChange={(e) => setLeadForm((f) => ({ ...f, [field.key]: e.target.value }))} className={cls} style={{ color: theme.textColor }} />;
                 }
               })}
+              {leadError && <p className="text-[11px] text-red-300">{leadError}</p>}
               <div className="flex gap-2">
                 <button onClick={submitLead} className="flex-1 rounded-lg py-1.5 text-xs font-medium" style={{ backgroundColor: theme.primaryColor, color: theme.textColor }}>Submit</button>
                 <button onClick={() => { setShowLeadForm(false); setLeadSkipped(true); }} className="rounded-lg py-1.5 px-3 text-xs opacity-50 hover:opacity-80">Skip</button>

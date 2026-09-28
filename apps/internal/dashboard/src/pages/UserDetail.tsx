@@ -89,7 +89,7 @@ export default function UserDetail() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-white text-2xl font-bold">{user.name}</h1>
+          <h1 className="text-white text-2xl font-bold">{user.name}{user.deletedAt && <span className="ml-2 align-middle text-[10px] px-2 py-0.5 rounded-full bg-red-500/15 text-red-400 font-medium">Account deleted {new Date(user.deletedAt).toLocaleDateString()}</span>}</h1>
           <p className="text-gray-400 text-sm">{user.email}</p>
         </div>
         <button
@@ -108,6 +108,13 @@ export default function UserDetail() {
           <div><p className="text-gray-500 text-xs mb-1">Input</p><p className="text-sky-400 text-xl font-bold font-mono">{fmtTokens(user.tokenUsage?.month?.input || 0)}</p></div>
           <div><p className="text-gray-500 text-xs mb-1">Output</p><p className="text-pink-400 text-xl font-bold font-mono">{fmtTokens(user.tokenUsage?.month?.output || 0)}</p></div>
           <div><p className="text-gray-500 text-xs mb-1">Requests</p><p className="text-white text-xl font-bold">{user.tokenUsage?.month?.requests || 0}</p></div>
+        </div>
+        {/* Lifetime — survives account deletion (revenue reporting) */}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-4 pt-4 border-t border-white/5">
+          <div><p className="text-gray-500 text-xs mb-1">Lifetime credits</p><p className="text-orange-400 text-xl font-bold font-mono">{(user.lifetime?.credits || 0).toLocaleString()}</p></div>
+          <div><p className="text-gray-500 text-xs mb-1">Lifetime tokens</p><p className="text-white text-xl font-bold font-mono">{fmtTokens(user.lifetime?.tokens || 0)}</p></div>
+          <div><p className="text-gray-500 text-xs mb-1">Lifetime requests</p><p className="text-white text-xl font-bold">{user.lifetime?.requests || 0}</p></div>
+          <div><p className="text-gray-500 text-xs mb-1">Paid (all time)</p><p className="text-green-400 text-xl font-bold">£{(user.lifetime?.paidGBP || 0).toFixed(2)} <span className="text-gray-500 text-xs font-normal">· {user.lifetime?.payments || 0} payments</span></p></div>
         </div>
         {user.tokenUsage?.perBot?.length > 0 && (
           <div className="border-t border-white/10 pt-3 space-y-1.5">

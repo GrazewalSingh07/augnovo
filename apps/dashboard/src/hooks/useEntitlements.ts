@@ -102,18 +102,19 @@ export function useEntitlements() {
       openAddon(opts);
     };
 
-    const promptUpgrade = (opts: { feature?: FeatureName; resource?: QuotaResource; projectId?: string | null }): void => {
+    const promptUpgrade = (opts: { feature?: FeatureName; resource?: QuotaResource; projectId?: string | null; label?: string }): void => {
       // Add-on features open the purchase flow, not the plan-upgrade modal.
       if (opts.feature && ADDON_FEATURES[opts.feature]) {
         return openAddon({ key: ADDON_FEATURES[opts.feature]!, projectId: opts.projectId ?? null });
       }
-      const label = opts.feature ? FEATURE_LABEL[opts.feature] || opts.feature : opts.resource;
+      const label = opts.label ? opts.label.toLowerCase() : opts.feature ? FEATURE_LABEL[opts.feature] || opts.feature : opts.resource;
       openModal({
         code: 'PLAN_LIMIT_EXCEEDED',
         message: opts.feature
           ? `Upgrade to the ${PLAN_NAME[requiredPlanFor(opts.feature)]} plan to use ${label}.`
           : `You've reached your plan's limit for ${opts.resource}.`,
         feature: opts.feature,
+        featureLabel: opts.label,
         resource: opts.resource,
         currentPlan: ent?.plan.slug || 'free',
         requiredPlan: opts.feature ? requiredPlanFor(opts.feature) : 'starter',

@@ -10,6 +10,7 @@ const PLAN_TABS = [
   { label: 'Starter', value: 'starter' },
   { label: 'Pro', value: 'pro' },
   { label: 'Business', value: 'business' },
+  { label: 'Deleted', value: 'deleted' },
 ];
 
 const PLAN_COLORS: Record<string, string> = {
@@ -28,7 +29,7 @@ export default function Users() {
 
   const { data, isLoading } = useQuery({
     queryKey: ['users', search, page, planFilter],
-    queryFn: () => api.get('/users', { params: { search, page, plan: planFilter || undefined } }).then((r) => r.data),
+    queryFn: () => api.get('/users', { params: { search, page, plan: planFilter && planFilter !== 'deleted' ? planFilter : undefined, status: planFilter === 'deleted' ? 'deleted' : undefined } }).then((r) => r.data),
   });
 
   const handlePlanTab = (val: string) => {
@@ -95,7 +96,10 @@ export default function Users() {
                     onClick={() => nav(`/users/${user._id}`)}
                     className="border-b border-white/5 hover:bg-white/5 cursor-pointer transition-colors"
                   >
-                    <td className="px-5 py-3 text-white text-sm font-medium">{user.name}</td>
+                    <td className="px-5 py-3 text-white text-sm font-medium">
+                      <span className={user.deletedAt ? 'text-gray-500 line-through' : ''}>{user.name}</span>
+                      {user.deletedAt && <span className="ml-2 text-[10px] px-2 py-0.5 rounded-full bg-red-500/15 text-red-400 font-medium">Deleted {new Date(user.deletedAt).toLocaleDateString()}</span>}
+                    </td>
                     <td className="px-5 py-3 text-gray-400 text-sm">{user.email}</td>
                     <td className="px-5 py-3">
                       <div className="flex items-center gap-1.5">

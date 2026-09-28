@@ -9,7 +9,9 @@ import ProjectAnalytics from './components/ProjectAnalytics';
 import BotGrid from './components/BotGrid';
 import ClientPortalSection from './components/ClientPortalSection';
 import CreditAllocationSection from './components/CreditAllocationSection';
-// import TeamSection from './components/TeamSection';
+import TeamSection from './components/TeamSection';
+import { Link } from 'react-router-dom';
+import { Lock, Users } from 'lucide-react';
 import TemplatesModal from '@/components/modals/TemplatesModal';
 import Gate from '@/components/Gate';
 import { useEntitlements } from '@/hooks/useEntitlements';
@@ -108,11 +110,23 @@ export default function ProjectDetail() {
       <ClientPortalSection projectId={id!} />
 
 
-      {/* Team Members — commented out until feature is ready
-      {entitlements?.features?.teamEnabled && (
+      {/* Team members — colleagues at the same organisation join this
+          account here rather than opening a second one (registration refuses
+          a company domain that already has an account). Business+ only. */}
+      {entitlements && (entitlements.features?.teamEnabled ? (
         <TeamSection projectId={id!} />
-      )}
-      */}
+      ) : (
+        <div className="rounded-2xl border border-border bg-card p-6 flex flex-col items-center gap-3 text-center">
+          <div className="w-10 h-10 rounded-full bg-accent/10 flex items-center justify-center">
+            <Lock size={18} className="text-accent" />
+          </div>
+          <div>
+            <p className="text-white font-medium text-sm flex items-center justify-center gap-2"><Users size={14} className="text-accent" /> Team members</p>
+            <p className="text-muted text-xs mt-1">Invite colleagues to work in this account instead of creating another one. Available on Business and Enterprise.</p>
+          </div>
+          <Link to="/billing?scrollToPlans=1" className="text-xs text-accent hover:underline mt-1">Upgrade now →</Link>
+        </div>
+      ))}
 
       <TemplatesModal
         open={showCreateBot}

@@ -130,7 +130,7 @@ const generateSummary = wrapController('bot', async (req, res) => {
     return res.status(402).json({ message: 'Monthly credit limit reached.', code: 'PLAN_LIMIT_EXCEEDED' });
   }
 
-  const messages = await Message.find({ bot: req.params.id, sessionId }).sort({ createdAt: 1 }).limit(50);
+  const messages = await Message.find({ bot: req.params.id, sessionId }).sort({ createdAt: 1, _id: 1 }).limit(50);
   if (!messages.length) return res.json({ summary: '' });
 
   const conversation = messages.map(m => `${m.role}: ${m.content}`).join('\n');

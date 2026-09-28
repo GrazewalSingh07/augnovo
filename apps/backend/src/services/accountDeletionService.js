@@ -103,11 +103,11 @@ const deleteAccount = async (userId) => {
   await Project.deleteMany({ owner: userId });
 
   // 3. Soft-delete the user. Email and stripeCustomerId are kept (see above);
-  //    everything personal is scrubbed. Replacing the password hash bumps
+  //    the name stays too (revenue reporting needs a human-readable row);
+  //    everything else personal is scrubbed. Replacing the password hash bumps
   //    passwordChangedAt in the pre-save hook, which revokes every JWT ever
   //    issued for this account.
   user.set({
-    name: 'Deleted account',
     phone: '',
     emailVerified: false,
     phoneVerified: false,

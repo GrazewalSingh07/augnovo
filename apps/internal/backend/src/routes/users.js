@@ -7,8 +7,12 @@ router.use(protect);
 
 // List all users — supports search + plan filter
 router.get('/', async (req, res) => {
-  const { search, page = 1, limit = 25, plan } = req.query;
+  const { search, page = 1, limit = 25, plan, status } = req.query;
   const filter = search ? { $or: [{ name: new RegExp(search, 'i') }, { email: new RegExp(search, 'i') }] } : {};
+  // Soft-deleted accounts stay listed (email + name kept for revenue
+  // reporting); `status=deleted` shows only those, `status=active` hides them.
+  if (status === 'deleted') filter.deletedAt = { $ne: null };
+  else if (status === 'active') filter.deletedAt = null;
 
   // Resolve plan filter to a user ID set BEFORE paginating, so counts and pages are correct
   // All users have a Subscription doc (even free plan), so filter by plan.slug for every case.
@@ -72,8 +76,28 @@ router.get('/:id', async (req, res) => {
 
   const activeSub = subscriptions.find(s => ['active', 'past_due'].includes(s.status)) || null;
 
+  // Lifetime figures — what the account has consumed and paid over its whole
+  // life, kept after deletion for revenue reporting.
+  const [lifetimeAgg, paidAgg] = await Promise.all([
+    TokenUsage.aggregate([
+      { $match: { user: user._id } },
+      { $group: { _id: null, total: { $sum: '$totalTokens' }, credits: { $sum: '$credits' }, requests: { $sum: 1 } } },
+    ]),
+    Payment.aggregate([
+      { $match: { user: user._id, status: { $in: ['succeeded', 'paid', 'completed'] } } },
+      { $group: { _id: null, amount: { $sum: '$amount' }, count: { $sum: 1 } } },
+    ]),
+  ]);
+
   res.json({
     ...user, bots, subscription: activeSub, subscriptions, payments,
+    lifetime: {
+      tokens: lifetimeAgg[0]?.total || 0,
+      credits: lifetimeAgg[0]?.credits || 0,
+      requests: lifetimeAgg[0]?.requests || 0,
+      paidGBP: Math.round((paidAgg[0]?.amount || 0)) / 100,
+      payments: paidAgg[0]?.count || 0,
+    },
     tokenUsage: {
       month: tokenStats[0] || { input: 0, output: 0, total: 0, requests: 0 },
       perBot,

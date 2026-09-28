@@ -48,6 +48,7 @@ export interface PlanLimitError {
   code: 'PLAN_LIMIT_EXCEEDED' | 'ADDON_REQUIRED';
   message: string;
   feature?: FeatureName;
+  featureLabel?: string; // display name when it differs from the feature key (e.g. Leads gated by analytics)
   resource?: QuotaResource;
   currentPlan: string;
   requiredPlan: string;

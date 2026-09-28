@@ -181,6 +181,16 @@ const changePassword = async (userId, { currentPassword, newPassword }) => {
     err.status = 400;
     throw err;
   }
+  if (typeof newPassword !== 'string' || newPassword.length < 8) {
+    const err = new Error('New password must be at least 8 characters');
+    err.status = 400;
+    throw err;
+  }
+  if (await user.matchPassword(newPassword)) {
+    const err = new Error('New password must be different from your current password');
+    err.status = 400;
+    throw err;
+  }
   user.password = newPassword;
   await user.save();
   return { message: 'Password updated successfully' };

@@ -37,7 +37,9 @@ export default function UpgradeModal() {
 
   if (!open || !reason) return null;
 
-  const label = reason.feature
+  const label = reason.featureLabel
+    ? reason.featureLabel
+    : reason.feature
     ? FEATURE_LABEL[reason.feature] || reason.feature
     : RESOURCE_LABEL[reason.resource || ''] || reason.resource;
   const target = reason.requiredPlan || 'starter';

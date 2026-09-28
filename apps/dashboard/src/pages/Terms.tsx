@@ -100,7 +100,7 @@ export default function Terms() {
       </Section>
 
       <Section id="termination" title="13. Suspension and termination">
-        <p>You can close your account at any time from Settings or by emailing support. Deleting your account is permanent: your bots, content, conversations and leads are removed as described in the Privacy Policy, and <b>the email address on a deleted account cannot be used to create a new account</b>. We keep your billing and subscription records for accounting and revenue reporting, and a record of the email address so we can confirm the account was deleted. We may suspend or terminate access immediately for material breach, unlawful use, non-payment, or a security risk, and otherwise on 30 days' notice. Sections 3, 5, 8 to 12 and 15 survive termination.</p>
+        <p>You can close your account at any time from Settings or by emailing support. Deleting your account is permanent: your bots, content, conversations and leads are removed as described in the Privacy Policy, and <b>the email address on a deleted account cannot be used to create a new account</b>. We keep your billing and subscription records for accounting and revenue reporting, and a record of your name and email address so we can confirm the account was deleted. We may suspend or terminate access immediately for material breach, unlawful use, non-payment, or a security risk, and otherwise on 30 days' notice. Sections 3, 5, 8 to 12 and 15 survive termination.</p>
       </Section>
 
       <Section id="changes" title="14. Changes to the Service or these Terms">

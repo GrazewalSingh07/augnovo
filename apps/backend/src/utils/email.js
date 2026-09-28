@@ -149,7 +149,7 @@ const renderBrandedEmail = ({
 
   <!-- Preheader (inbox preview text, hidden) -->
   <div style="display:none; max-height:0; overflow:hidden; opacity:0; mso-hide:all;">
-    ${preheader}
+    ${escapeHtml(String(preheader || ''))}
   </div>
 
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f1f0f7" style="background:#f1f0f7;">

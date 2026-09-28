@@ -72,7 +72,7 @@ export default function Privacy() {
 
       <Section id="retention" title="7. How long we keep it">
         <UL>
-          <li><b>Account data</b>: for as long as your account exists, then deleted within 30 days of a deletion request or account closure. After deletion we keep your billing and subscription records for accounting and revenue reporting (typically 7 years) and a record of your email address so we can confirm the account was deleted and prevent it being reused to open a new account.</li>
+          <li><b>Account data</b>: for as long as your account exists, then deleted within 30 days of a deletion request or account closure. After deletion we keep your billing and subscription records for accounting and revenue reporting (typically 7 years) and a record of your name and email address so we can confirm the account was deleted and prevent the address being reused to open a new account.</li>
           <li><b>Customer content and indexes</b>: until you delete the file, page or connector, or close your account.</li>
           <li><b>Conversations, sessions and leads</b>: until the customer deletes them, deletes the bot, or closes the account. Customers can delete an individual end user's data at any time (section 9).</li>
           <li><b>One-time codes and magic links</b>: minutes to hours; deleted automatically on expiry.</li>

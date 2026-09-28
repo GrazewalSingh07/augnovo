@@ -148,7 +148,8 @@ router.post('/links/:linkId/custom-domain', portalGate, async (req, res, next) =
   let projectId = null;
   try {
     const link = await PortalLink.findById(req.params.linkId).select('project').lean();
-    if (!link) return res.status(404).json({ message: 'Portal link not found' });
+    const owned = link && await Project.exists({ _id: link.project, owner: req.user._id });
+    if (!link || !owned) return res.status(404).json({ message: 'Portal link not found' });
     projectId = link.project;
     // Validate BEFORE charging — never bill for a domain we then reject.
     const domain = portalDomainService.normalizeDomain(req.body?.domain);

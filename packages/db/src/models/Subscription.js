@@ -98,6 +98,7 @@ const subscriptionSchema = new mongoose.Schema({
   pendingPlanChange: {
     planId:    { type: mongoose.Schema.Types.ObjectId, ref: 'Plan', default: null },
     priceId:   { type: String, default: null },  // Stripe price ID for the new plan
+    scheduleId: { type: String, default: null }, // Stripe subscription schedule (cross-interval downgrades)
     // Stripe price the customer was on when the change was scheduled —
     // restored on cancel-plan-change (protects grandfathered pricing)
     previousPriceId: { type: String, default: null },

@@ -235,7 +235,7 @@ export default function PortalIssues({ portalToken, bots, projectName }: Props) 
 
           {raise.isError && (
             <p className="text-red-400 text-xs bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">
-              Couldn't raise the issue. Please try again.
+              {(raise.error as any)?.response?.data?.message || "Couldn't raise the issue. Please try again."}
             </p>
           )}
 

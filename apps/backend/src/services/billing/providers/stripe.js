@@ -39,7 +39,8 @@ class StripeProvider extends PaymentProvider {
   // ── Plans ───────────────────────────────────────────────────────────────────
 
   async getPlans() {
-    return Plan.find({ isActive: true }).sort({ sortOrder: 1 }).lean();
+    // Public: never ship Stripe/Razorpay ids or internal rate settings
+    return Plan.find({ isActive: true }).select('-stripe -razorpay -overage -tokenRate -overageCapGBP').sort({ sortOrder: 1 }).lean();
   }
 
   // ── Subscription ─────────────────────────────────────────────────────────────
@@ -61,7 +62,14 @@ class StripeProvider extends PaymentProvider {
       }),
     ]);
 
-    return { ...sub, cancelAtPeriodEnd: sub.cancelAtPeriodEnd || false, usage: { bots: botCount, messagesThisMonth: messageCount } };
+    const { enterprise, stripe: stripeIds, razorpay, usageBilledTokens, usageBilledWindowStart, ...safe } = sub;
+    return {
+      ...safe,
+      // Internal-only fields stay internal (billing notes, who assigned it, gateway ids)
+      enterprise: enterprise ? { customBotLimit: enterprise.customBotLimit, customCreditLimit: enterprise.customCreditLimit, customStorageMBLimit: enterprise.customStorageMBLimit, customTeamLimit: enterprise.customTeamLimit } : undefined,
+      cancelAtPeriodEnd: sub.cancelAtPeriodEnd || false,
+      usage: { bots: botCount, messagesThisMonth: messageCount },
+    };
   }
 
   // ── Checkout (new subscription or upgrade/downgrade) ─────────────────────────
@@ -114,17 +122,47 @@ class StripeProvider extends PaymentProvider {
         // Cross-interval downgrades keep the old behavior (applied by the
         // renewal webhook) instead of touching Stripe now.
         const sameInterval = interval === (activeSub.interval || 'monthly');
+        let scheduleId = null;
         if (sameInterval) {
           await stripe.subscriptions.update(activeSub.stripe.subscriptionId, {
             items: [{ id: currentItemId, price: priceId }],
             proration_behavior: 'none',
           });
+        } else {
+          // Interval change (yearly → monthly): swapping the item at renewal
+          // AFTER the renewal invoice was paid would bill a full year of the
+          // old plan and then hand over the cheaper one. A subscription
+          // schedule switches the price exactly at the period boundary so
+          // the next invoice is the new plan at the new interval.
+          if (addonItemsOf(existingStripeSub).length) {
+            throw Object.assign(new Error('Remove your add-ons before switching between monthly and yearly billing, then schedule the change again.'), { status: 400 });
+          }
+          const schedule = await stripe.subscriptionSchedules.create({ from_subscription: activeSub.stripe.subscriptionId });
+          const phase0 = schedule.phases[0];
+          const carry = {};
+          if (phase0.discounts?.length) carry.discounts = phase0.discounts.map((d) => ({ coupon: typeof d.coupon === 'string' ? d.coupon : d.coupon?.id })).filter((d) => d.coupon);
+          else if (phase0.coupon) carry.coupon = typeof phase0.coupon === 'string' ? phase0.coupon : phase0.coupon.id;
+          await stripe.subscriptionSchedules.update(schedule.id, {
+            end_behavior: 'release',
+            phases: [
+              {
+                items: phase0.items.map((i) => ({ price: typeof i.price === 'string' ? i.price : i.price.id, quantity: i.quantity || 1 })),
+                start_date: phase0.start_date,
+                end_date: phase0.end_date,
+                proration_behavior: 'none',
+                ...carry,
+              },
+              { items: [{ price: priceId, quantity: 1 }], proration_behavior: 'none' },
+            ],
+          });
+          scheduleId = schedule.id;
         }
 
         await Subscription.findByIdAndUpdate(activeSub._id, {
           pendingPlanChange: {
             planId,
             priceId,
+            scheduleId,
             // The exact price the customer is paying now — used to swap back
             // if the downgrade is cancelled, so an admin price edit can never
             // silently reprice a grandfathered subscriber.
@@ -247,6 +285,8 @@ class StripeProvider extends PaymentProvider {
               : { amount_off: Math.round(coupon.value * 100), currency: 'gbp' }),
             duration: dur,
             ...(dur === 'repeating' && coupon.durationInMonths ? { duration_in_months: coupon.durationInMonths } : {}),
+            ...(coupon.maxUses ? { max_redemptions: coupon.maxUses } : {}),
+            ...(coupon.expiresAt ? { redeem_by: Math.floor(new Date(coupon.expiresAt).getTime() / 1000) } : {}),
             name: coupon.code,
           });
           stripeCouponId = stripeCoupon.id;
@@ -333,6 +373,16 @@ class StripeProvider extends PaymentProvider {
     const stripeSub = await stripe.subscriptions.retrieve(invoice.subscription);
     const { planId, interval, couponId } = stripeSub.metadata || {};
 
+    // A replayed payment_intent from the first checkout stays "succeeded"
+    // forever — it must never resurrect a subscription Stripe has since
+    // cancelled or marked past due. Stripe's live status is the authority.
+    if (!['active', 'trialing'].includes(stripeSub.status)) {
+      throw Object.assign(new Error('This subscription is no longer active'), { status: 402 });
+    }
+    if (invoice.status !== 'paid') {
+      throw Object.assign(new Error('Payment has not completed'), { status: 402 });
+    }
+
     // The subscription must belong to the caller — either via the metadata we
     // stamped at creation, or via the caller's Stripe customer id.
     const metaUserId = stripeSub.metadata?.userId;
@@ -364,6 +414,7 @@ class StripeProvider extends PaymentProvider {
 
     // New subscription activation
     await Subscription.updateMany({ user: userId, status: 'active' }, { status: 'cancelled', cancelledAt: new Date() });
+    await this._cancelOtherStripeSubs(stripeSub.customer, stripeSub.id);
 
     const sub = await Subscription.create({
       user: userId, plan: planId || null, status: 'active',
@@ -469,6 +520,12 @@ class StripeProvider extends PaymentProvider {
     // downgrade was scheduled — swap it back so renewal bills the kept plan.
     // Use the exact price the customer was on (previousPriceId), never the
     // Plan doc's current IDs, which may have been rotated by a price edit.
+    if (stripe && sub.pendingPlanChange.scheduleId) {
+      await stripe.subscriptionSchedules.release(sub.pendingPlanChange.scheduleId).catch((e) =>
+        console.error('[billing] schedule release failed:', e.message));
+      await Subscription.findByIdAndUpdate(sub._id, { $unset: { pendingPlanChange: 1 } });
+      return { message: 'Plan change cancelled — your current plan will continue' };
+    }
     if (stripe && sub.stripe?.subscriptionId) {
       let keptPriceId = sub.pendingPlanChange.previousPriceId;
       if (!keptPriceId) {
@@ -556,6 +613,32 @@ class StripeProvider extends PaymentProvider {
     throw Object.assign(new Error('Add a card to your account before adding paid add-ons.'), { status: 402, code: 'PAYMENT_METHOD_REQUIRED', setupUrl });
   }
 
+  // A customer must never carry two live Stripe subscriptions (an
+  // abandoned incomplete one, or the old plan while a new checkout was
+  // used instead of the upgrade path). Cancel every other one when a
+  // subscription activates — no invoice, no proration.
+  async _cancelOtherStripeSubs(customerId, keepId) {
+    if (!stripe || !customerId) return;
+    const cid = typeof customerId === 'string' ? customerId : customerId?.id;
+    try {
+      const list = await stripe.subscriptions.list({ customer: cid, status: 'all', limit: 20 });
+      for (const other of list.data) {
+        if (other.id === keepId) continue;
+        if (!['active', 'trialing', 'past_due', 'incomplete', 'unpaid'].includes(other.status)) continue;
+        await stripe.subscriptions.cancel(other.id, { invoice_now: false, prorate: false }).catch((e) =>
+          console.error(`[billing] could not cancel superseded sub ${other.id}:`, e.message));
+        await Subscription.updateMany({ 'stripe.subscriptionId': other.id, status: { $ne: 'cancelled' } },
+          { $set: { status: 'cancelled', cancelledAt: new Date() } });
+      }
+    } catch (e) {
+      console.error('[billing] superseded-subscription sweep failed:', e.message);
+    }
+  }
+
+  // Serialises add-on writes per user so two parallel clicks can't both
+  // pass the "not yet active" check and both invoice.
+  _addonLocks = new Set();
+
   async _projectForAddon(userId, projectId) {
     if (!projectId) throw Object.assign(new Error('projectId required for this add-on'), { status: 400 });
     const project = await Project.findOne({ _id: projectId, owner: userId });
@@ -641,6 +724,17 @@ class StripeProvider extends PaymentProvider {
   }
 
   async addAddon(userId, key, { projectId, returnTo } = {}) {
+    const lockKey = String(userId);
+    if (this._addonLocks.has(lockKey)) throw Object.assign(new Error('Another add-on change is in progress — try again in a moment'), { status: 409 });
+    this._addonLocks.add(lockKey);
+    try {
+      return await this._addAddonLocked(userId, key, { projectId, returnTo });
+    } finally {
+      this._addonLocks.delete(lockKey);
+    }
+  }
+
+  async _addAddonLocked(userId, key, { projectId, returnTo } = {}) {
     const { addon, sub, stripeSub, priceId, item } = await this._addonContext(userId, key);
     await this._requirePaymentMethod(stripeSub, returnTo);
     const now = new Date();
@@ -902,11 +996,26 @@ class StripeProvider extends PaymentProvider {
   // ── Webhook handlers ──────────────────────────────────────────────────────────
 
   async _onSubscriptionUpdated(s) {
-    const { userId, planId, interval } = s.metadata || {};
+    // Stripe does not guarantee delivery order: a stale "active" event can
+    // land after a "past_due" one. Always apply the live object.
+    try { s = await stripe.subscriptions.retrieve(s.id); } catch (e) { console.error('[billing] live sub fetch failed, using event payload:', e.message); }
+    let { userId, planId, interval } = s.metadata || {};
     let sub = await Subscription.findOne({ 'stripe.subscriptionId': s.id });
+    // The price on the subscription is the truth for which plan is paid for
+    // (a portal-side plan switch never updates our metadata). Only a pending
+    // downgrade keeps the local plan ahead of Stripe on purpose.
+    const livePriceId = planItemOf(s)?.price?.id;
+    if (livePriceId && !sub?.pendingPlanChange?.planId) {
+      const byPrice = await Plan.findOne({ $or: [{ 'stripe.monthlyPriceId': livePriceId }, { 'stripe.yearlyPriceId': livePriceId }] }).select('_id stripe').lean();
+      if (byPrice) {
+        planId = String(byPrice._id);
+        interval = byPrice.stripe?.yearlyPriceId === livePriceId ? 'yearly' : 'monthly';
+      }
+    }
 
     if (!sub && userId && planId && ['active', 'trialing'].includes(s.status)) {
       await Subscription.updateMany({ user: userId, status: 'active' }, { status: 'cancelled', cancelledAt: new Date() });
+      await this._cancelOtherStripeSubs(s.customer, s.id);
       sub = await Subscription.create({
         user: userId, plan: planId, status: 'active', interval: interval || 'monthly',
         stripe: { subscriptionId: s.id, customerId: s.customer },
@@ -1066,6 +1175,22 @@ class StripeProvider extends PaymentProvider {
       // gets one row; redelivery of the same state collides and no-ops.
       dedupeKey: `stripe:refund:${piId}:${totalRefunded}`,
     });
+
+    // A refunded top-up takes its credits back, pro rata to the amount
+    // refunded (floored at zero — spent credits are not chased).
+    if (String(payment.dedupeKey || '').startsWith('stripe:topup:') && payment.amount > 0) {
+      const grantedCredits = Math.floor((payment.amount / 100) * CREDITS_PER_DOLLAR);
+      const claw = Math.round(grantedCredits * (delta / payment.amount));
+      if (claw > 0) {
+        await Subscription.updateOne(
+          { user: payment.user, status: { $in: ['active', 'trialing', 'past_due'] } },
+          { $inc: { bonusCredits: -claw } },
+        );
+        await Subscription.updateMany({ user: payment.user, bonusCredits: { $lt: 0 } }, { $set: { bonusCredits: 0 } });
+        invalidateEntitlements(payment.user);
+        console.warn(`[billing] refund on top-up ${piId}: clawed back ${claw} credits from user ${payment.user}`);
+      }
+    }
   }
 
   // ── Enterprise metered usage ─────────────────────────────────────────────
@@ -1208,15 +1333,21 @@ class StripeProvider extends PaymentProvider {
     if (sub.pendingPlanChange?.planId && sub.pendingPlanChange?.effectiveDate) {
       const effectiveDate = new Date(sub.pendingPlanChange.effectiveDate);
       if (effectiveDate <= new Date()) {
-        const { planId, priceId, interval: newInterval } = sub.pendingPlanChange;
+        const { planId, priceId, interval: newInterval, scheduleId } = sub.pendingPlanChange;
         try {
-          const currentItemId = planItemOf(stripeSub)?.id;
-          // Swap to the new (lower) price — no immediate invoice (renewal already processed)
-          await stripe.subscriptions.update(sub.stripe.subscriptionId, {
-            items: [{ id: currentItemId, price: priceId }],
-            proration_behavior: 'none',
-            metadata: { planId: planId.toString(), interval: newInterval },
-          });
+          if (scheduleId) {
+            // The subscription schedule already moved the item at the period
+            // boundary; only the metadata and our row need to follow.
+            await stripe.subscriptions.update(sub.stripe.subscriptionId, { metadata: { planId: planId.toString(), interval: newInterval } });
+          } else {
+            const currentItemId = planItemOf(stripeSub)?.id;
+            // Swap to the new (lower) price — no immediate invoice (renewal already processed)
+            await stripe.subscriptions.update(sub.stripe.subscriptionId, {
+              items: [{ id: currentItemId, price: priceId }],
+              proration_behavior: 'none',
+              metadata: { planId: planId.toString(), interval: newInterval },
+            });
+          }
           set.plan = planId;
           set.interval = newInterval;
         } catch (err) {
@@ -1252,7 +1383,8 @@ class StripeProvider extends PaymentProvider {
       set.creditAlert50Sent = false;
       set.creditAlert90Sent = false;
       set.creditAlert100Sent = false;
-      set.bonusCredits = 0;         // credits are valid until the next cycle
+      // Top-up credits are paid for and roll over — they are only ever
+      // consumed by usage or clawed back by a refund.
     }
 
     // First successful payment consumes the coupon (idempotent per user)

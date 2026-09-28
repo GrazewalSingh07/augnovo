@@ -179,7 +179,6 @@ const logoutChatSession = async (chatToken) => {
 //     Headers are forgeable outside browsers — this raises the bar; the
 //     revocable key + per-bot rate cap are the billing protection.
 
-const AUGNOVO_HOST_RE = /(^|\.)augnovo\.com$/i;
 
 const timingSafeEq = (a, b) => {
   const A = Buffer.from(String(a || ''));
@@ -204,8 +203,14 @@ const verifyWidgetAuth = async (botId, apiKey, req) => {
     throw err;
   }
   const isLocal = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(hostname);
-  const allowed = AUGNOVO_HOST_RE.test(hostname)
-    || (isLocal && bot.allowLocalhost)
+  // Our own surfaces only: the dashboard preview, this bot's PWA host and
+  // client portals. A wildcard on augnovo.com let anyone bill a bot with a
+  // forged Origin header.
+  const ownHost = hostname === 'app.augnovo.com'
+    || (bot.slug && hostname === `${bot.slug}.chat.augnovo.com`)
+    || hostname.endsWith('.portal.augnovo.com');
+  const allowed = ownHost
+    || (isLocal && (bot.allowLocalhost || process.env.NODE_ENV !== 'production'))
     || bot.allowedDomains?.some((d) => hostname === d.domain || hostname.endsWith('.' + d.domain));
   if (!allowed) {
     const err = new Error('This domain is not authorized for this chatbot');
@@ -290,8 +295,15 @@ const tokenBudgetFor = async (bot) => {
 const checkTokenLimit = async (userId) => {
   // past_due is included: it keeps full entitlements during Stripe's retry
   // grace period, so it must be capped by the same limit — not uncapped.
-  const sub = await Subscription.findOne({ user: userId, status: { $in: ['active', 'trialing', 'past_due'] } }).populate('plan');
-  if (!sub?.plan) return { allowed: true };
+  let sub = await Subscription.findOne({ user: userId, status: { $in: ['active', 'trialing', 'past_due'] } }).populate('plan');
+  if (!sub?.plan) {
+    // A cancelled subscriber (or a legacy account with no row) is a Free
+    // user, not an uncapped one — entitlements resolve the same way.
+    const { Plan } = require('@augnovo/db');
+    const free = await Plan.findOne({ slug: 'free', isActive: true }).lean();
+    if (!free) return { allowed: true };
+    sub = { plan: free, bonusCredits: 0, currentPeriodStart: null };
+  }
 
   // Enterprise is metered pay-per-use — usage beyond the included allowance
   // is billed, not blocked. EXCEPT: once the UNBILLED overage cost reaches
@@ -719,8 +731,9 @@ const validateEmbed = async (apiKey, origin) => {
   }
 
   const bot = await Bot.findOne({ _id: botId, isActive: true })
-    .select('publishedTheme publishedLeadCapture name supportEmail allowedDomains allowLocalhost owner publishedAt notifyOnNewConversation');
-  if (!bot) {
+    .select('apiKey publishedTheme publishedLeadCapture name supportEmail allowedDomains allowLocalhost owner publishedAt notifyOnNewConversation slug');
+  if (!bot || !timingSafeEq(apiKey, bot.apiKey)) {
+    // A regenerated key must revoke the old one here too, not only on chat
     const err = new Error('Bot not found or inactive');
     err.status = 401;
     throw err;

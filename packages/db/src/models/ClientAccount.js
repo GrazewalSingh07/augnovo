@@ -4,6 +4,7 @@ const { mongoose } = require('../connection');
 const clientAccountSchema = new mongoose.Schema({
   email:    { type: String, required: true, unique: true, lowercase: true, trim: true },
   name:     { type: String, maxlength: 80, trim: true, default: '' },
+  passwordChangedAt: { type: Date, default: null },
   password: { type: String, default: null },  // null until they set it via invite
 
   // Which projects this client can access
@@ -32,6 +33,8 @@ clientAccountSchema.methods.matchPassword = async function (entered) {
 
 clientAccountSchema.pre('save', async function (next) {
   if (!this.isModified('password') || !this.password) return next();
+  // Existing sessions must not survive a password set/reset
+  if (!this.isNew) this.passwordChangedAt = new Date();
   this.password = await bcrypt.hash(this.password, 10);
   next();
 });

@@ -17,6 +17,7 @@ export default function Settings() {
   const navigate = useNavigate();
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState('');
+  const [deletePassword, setDeletePassword] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
   const resumeSub = useResumeSubscription();
@@ -35,7 +36,7 @@ export default function Settings() {
     setDeleting(true);
     setDeleteError('');
     try {
-      await api.delete('/auth/account');
+      await api.delete('/auth/account', { data: { currentPassword: deletePassword } });
       logout();
       navigate('/login', { replace: true });
     } catch (err: any) {
@@ -177,6 +178,16 @@ export default function Settings() {
               placeholder="DELETE"
               className="w-full bg-surface border border-border rounded-xl px-4 py-2.5 text-white text-sm outline-none focus:border-red-500/50 mb-4"
             />
+            <p className="text-muted text-sm mb-2">Confirm with your password:</p>
+            <input
+              type="password"
+              maxLength={128}
+              autoComplete="current-password"
+              value={deletePassword}
+              onChange={e => setDeletePassword(e.target.value)}
+              placeholder="Current password"
+              className="w-full bg-surface border border-border rounded-xl px-4 py-2.5 text-white text-sm outline-none focus:border-red-500/50 mb-4"
+            />
             {deleteError && (
               <p className="text-red-400 text-xs bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2 mb-4">{deleteError}</p>
             )}
@@ -184,7 +195,7 @@ export default function Settings() {
               <Button variant="outline" onClick={() => setShowDeleteModal(false)}>Cancel</Button>
               <button
                 onClick={handleDeleteAccount}
-                disabled={deleteConfirm !== 'DELETE' || deleting}
+                disabled={deleteConfirm !== 'DELETE' || !deletePassword || deleting}
                 className="bg-red-500 hover:bg-red-600 disabled:opacity-40 text-white px-5 py-2 rounded-xl text-sm font-semibold transition-colors"
               >
                 {deleting ? 'Deleting...' : 'Delete my account'}

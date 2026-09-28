@@ -27,7 +27,7 @@ router.get('/customers/:userId', async (req, res) => {
 
 // POST /api/enterprise/customers/:userId/assign — assign enterprise plan
 router.post('/customers/:userId/assign', async (req, res) => {
-  const result = await enterprise.assignEnterprise(req.params.userId, req.user._id, req.body);
+  const result = await enterprise.assignEnterprise(req.params.userId, req.admin.id, req.body);
   res.status(201).json(result);
 });
 
@@ -38,7 +38,19 @@ router.patch('/customers/:userId/limits', async (req, res) => {
 
   const fields = ['customBotLimit', 'customCreditLimit', 'customStorageMBLimit', 'customTeamLimit',
                   'tokenRatePer1KCredits', 'storageRatePerGB', 'botRatePerBot', 'notes'];
-  fields.forEach(f => { if (req.body[f] !== undefined) sub.enterprise[f] = req.body[f]; });
+  const V = require('../../../../backend/src/utils/validate');
+  try {
+    for (const f of fields) {
+      if (req.body[f] === undefined) continue;
+      if (f === 'notes') sub.enterprise.notes = V.str(req.body.notes, 'Notes', { max: 1000, multiline: true });
+      else if (req.body[f] === null) sub.enterprise[f] = null;
+      else {
+        const n = Number(req.body[f]);
+        if (!Number.isFinite(n) || n < 0 || n > 1e12) return res.status(400).json({ message: `${f} must be a non-negative number` });
+        sub.enterprise[f] = n;
+      }
+    }
+  } catch (e) { return res.status(400).json({ message: e.message }); }
   await sub.save();
   res.json(sub.enterprise);
 });

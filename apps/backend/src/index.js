@@ -81,6 +81,7 @@ app.post('/api/billing/webhook', express.raw({ type: 'application/json' }), requ
 // 1 MB is generous for any form here; documents go through multer, not JSON.
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
+app.use(require('./middleware/sanitizeInput').sanitizeInput);
 
 app.get('/', (req, res) => res.json({ status: 'ok' }));
 app.get('/health', (req, res) => res.json({ status: 'ok' }));

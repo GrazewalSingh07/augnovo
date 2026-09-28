@@ -32,6 +32,10 @@ router.post('/', async (req, res) => {
     return res.status(400).json({ message: 'user and numeric amount (smallest unit) are required' });
   }
   const VALID_STATUSES = ['succeeded', 'failed', 'pending', 'refunded'];
+  if (amount < 0 && status !== 'refunded') {
+    return res.status(400).json({ message: 'Negative amounts are only valid with status "refunded"' });
+  }
+  if (Math.abs(amount) > 100_000_000) return res.status(400).json({ message: 'amount out of range' });
   if (status !== undefined && !VALID_STATUSES.includes(status)) {
     return res.status(400).json({ message: `status must be one of: ${VALID_STATUSES.join(', ')}` });
   }

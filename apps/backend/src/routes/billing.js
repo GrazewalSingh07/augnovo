@@ -5,6 +5,14 @@ const billing = require('../services/billing');
 const { validateCoupon, computeDiscount } = require('../utils/coupons');
 const { monthlyWindowStart } = require('../utils/billingPeriod');
 
+const rateLimit = require('express-rate-limit');
+// Stripe objects are created per call on these — keep a bored user (or a
+// script) from minting hundreds of subscriptions/sessions.
+const billingWriteLimiter = rateLimit({ windowMs: 60 * 1000, max: 8, standardHeaders: true, legacyHeaders: false, keyGenerator: (req) => String(req.user?._id || req.ip), message: { message: 'Too many billing requests — please wait a minute.' } });
+// Coupon codes are short: no brute-forcing the promo list.
+const couponLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 12, standardHeaders: true, legacyHeaders: false, keyGenerator: (req) => String(req.user?._id || req.ip), message: { message: 'Too many coupon attempts — try again later.' } });
+const inquiryLimiter = rateLimit({ windowMs: 24 * 60 * 60 * 1000, max: 3, standardHeaders: true, legacyHeaders: false, message: { message: 'You have already sent an enquiry today.' } });
+
 const router = express.Router();
 
 // Public: list plans. Enterprise plans are provisioned by the team and never
@@ -16,7 +24,7 @@ router.get('/plans', async (_req, res) => {
 
 router.use(protect);
 
-router.post('/sales-inquiry', async (req, res) => {
+router.post('/sales-inquiry', inquiryLimiter, async (req, res) => {
   const { name, email, company, phone, message } = req.body;
   if (!name?.trim() || !email?.trim()) {
     return res.status(400).json({ message: 'Name and email are required' });
@@ -72,7 +80,7 @@ router.get('/subscription', async (req, res) => {
 });
 
 // Validate coupon code without marking it used
-router.get('/validate-coupon', async (req, res) => {
+router.get('/validate-coupon', couponLimiter, async (req, res) => {
   const { code } = req.query;
   if (!code) return res.status(400).json({ message: 'code required' });
   const { Coupon } = require('@augnovo/db');
@@ -93,14 +101,14 @@ router.get('/addons', async (req, res) => {
 });
 
 // Quote the prorated charge for adding one — nothing is changed
-router.post('/addons/:key/preview', async (req, res, next) => {
+router.post('/addons/:key/preview', billingWriteLimiter, async (req, res, next) => {
   try {
     res.json(await billing.previewAddon(req.user.id, req.params.key, { projectId: req.body?.projectId, returnTo: req.body?.returnTo }));
   } catch (e) { next(e); }
 });
 
 // Add (invoices the prorated remainder of the period now)
-router.post('/addons/:key', async (req, res, next) => {
+router.post('/addons/:key', billingWriteLimiter, async (req, res, next) => {
   try {
     res.json(await billing.addAddon(req.user.id, req.params.key, { projectId: req.body?.projectId, returnTo: req.body?.returnTo }));
   } catch (e) { next(e); }
@@ -123,7 +131,7 @@ router.get('/upgrade-preview', async (req, res) => {
 
 // Returns provider-specific checkout data.
 // Response always includes `provider` so the frontend renders the right UI.
-router.post('/checkout', async (req, res) => {
+router.post('/checkout', billingWriteLimiter, async (req, res) => {
   const { planId, interval, couponId, couponCode } = req.body;
   // Every coupon is fully re-validated here, whether the client sent a code
   // or an id — a couponId from the client is never trusted on its own.
@@ -165,7 +173,7 @@ router.post('/resume', async (req, res) => {
 
 // Retry a failed renewal — pays the open invoice with the saved card, or
 // returns a hosted invoice URL so the customer can pay with another card
-router.post('/retry-payment', async (req, res) => {
+router.post('/retry-payment', billingWriteLimiter, async (req, res) => {
   const result = await billing.retryPayment(req.user.id);
   res.json(result);
 });
@@ -177,7 +185,7 @@ router.post('/cancel-plan-change', async (req, res) => {
 });
 
 // Reactivate a cancelled subscription (returns same shape as /checkout)
-router.post('/reactivate', async (req, res) => {
+router.post('/reactivate', billingWriteLimiter, async (req, res) => {
   const result = await billing.reactivateSubscription(req.user.id);
   res.json(result);
 });
@@ -207,7 +215,7 @@ const CREDITS_PER_DOLLAR = 1800;
 const MIN_PURCHASE = 10;         // minimum £10
 const MAX_PURCHASE = 1000;       // £ ceiling per top-up — quote AND charge use this
 
-router.post('/validate-credit-coupon', async (req, res) => {
+router.post('/validate-credit-coupon', couponLimiter, async (req, res) => {
   const { code, amount } = req.body;
   if (!code) return res.status(400).json({ message: 'code required' });
 
@@ -226,7 +234,7 @@ router.post('/validate-credit-coupon', async (req, res) => {
 });
 
 // One-time credit top-up — dynamic amount, returns a Stripe checkout URL
-router.post('/buy-credits', async (req, res) => {
+router.post('/buy-credits', billingWriteLimiter, async (req, res) => {
   const { couponCode, amount } = req.body;
   const dollars = Math.min(Math.max(MIN_PURCHASE, Number(amount) || 50), MAX_PURCHASE);
   const result = await billing.buyCredits(req.user.id, couponCode || null, dollars);
@@ -234,7 +242,7 @@ router.post('/buy-credits', async (req, res) => {
 });
 
 // Validate a coupon code server-side and return discount info
-router.post('/validate-coupon', async (req, res) => {
+router.post('/validate-coupon', couponLimiter, async (req, res) => {
   const { code, planId } = req.body;
   if (!code || !planId) return res.status(400).json({ message: 'code and planId required' });
 

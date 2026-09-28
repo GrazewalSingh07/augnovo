@@ -110,6 +110,12 @@ router.post('/profile-setup', protect, wrapController('auth', async (req, res) =
 // DELETE /auth/account — deletes everything the user built and soft-deletes
 // the user (email + billing records retained; see accountDeletionService).
 router.delete('/account', protect, wrapController('auth', async (req, res) => {
+  // A leaked bearer token must not be enough to erase everything.
+  const user = await User.findById(req.user._id).select('+password password');
+  const pw = req.body?.currentPassword;
+  if (!user || typeof pw !== 'string' || !(await user.matchPassword(pw))) {
+    return res.status(400).json({ message: 'Enter your current password to delete the account' });
+  }
   await deleteAccount(req.user._id);
   res.json({ message: 'Account deleted' });
 }));
@@ -117,7 +123,11 @@ router.delete('/account', protect, wrapController('auth', async (req, res) => {
 // Send OTP
 router.post('/send-otp', otpLimiter, wrapController('auth', async (req, res) => {
   const { target, type, purpose } = req.body;
-  if (!target || !type || !purpose) return res.status(400).json({ message: 'target, type, and purpose are required' });
+  if (typeof target !== 'string' || !target || !type || !purpose) return res.status(400).json({ message: 'target, type, and purpose are required' });
+  // Password resets have their own endpoint with neutral responses; this
+  // one only ever sends sign-up codes (and only by email).
+  if (!['register', 'verify'].includes(purpose) || type !== 'email') return res.status(400).json({ message: 'Unsupported OTP purpose' });
+  try { require('../utils/validate').email(target, 'Email', { required: true }); } catch (e) { return res.status(400).json({ message: e.message }); }
 
   // For registration, block OTP if email is already taken — no point sending a code
   // that will fail at the register step anyway.

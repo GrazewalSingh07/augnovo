@@ -87,7 +87,7 @@ const getManifestBySlug = wrapController('widget', async (req, res) => {
 });
 
 const submitFeedback = wrapController('widget', async (req, res) => {
-  const result = await widgetService.submitFeedback(req.params.botId, req.body);
+  const result = await widgetService.submitFeedback(req.params.botId, req.body, req);
   res.json(result);
 });
 

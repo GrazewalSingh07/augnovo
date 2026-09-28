@@ -138,7 +138,7 @@ const checkAccount = async (sub, owner) => {
     { $group: { _id: null, total: { $sum: '$credits' } } },
   ]);
   const used = agg[0]?.total || 0;
-  const total = limit + (owner.bonusCredits || 0);
+  const total = limit + (sub.bonusCredits || 0);
   const pct = pctOf(used, total);
   const due = dueThresholds(owner.creditAlerts, key, pct);
   if (!due.length) return;

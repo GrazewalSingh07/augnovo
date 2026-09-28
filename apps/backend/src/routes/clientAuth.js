@@ -100,12 +100,14 @@ router.post('/invite', protect, requireFeature('clientPortal'), async (req, res)
     console.error('[client-invite] email send failed:', e.message);
   }
 
+  // The one-time join link is the client's credential — it goes only to
+  // their inbox. It is returned here solely when the email failed, so the
+  // owner can pass it on by hand.
   res.json({
     message: emailSent ? 'Invite sent' : 'Invite created, but the email could not be sent',
-    portalToken: portalLink.token,
     emailSent,
-    joinUrl,
     loginUrl,
+    ...(emailSent ? {} : { joinUrl }),
   });
 });
 
@@ -195,9 +197,11 @@ router.get('/invite-info', async (req, res) => {
 // ── Linked-account accept: existing Augnovo members don't set a new password ─
 // Possession of the emailed one-time invite token proves control of the email
 // (the same trust set-password relies on), so we sign them straight in.
+const INVITE_TOKEN_RE = /^[0-9a-f]{64}$/;
+
 router.post('/accept-linked', async (req, res) => {
   const { inviteToken } = req.body;
-  if (!inviteToken) return res.status(400).json({ message: 'inviteToken is required' });
+  if (typeof inviteToken !== 'string' || !INVITE_TOKEN_RE.test(inviteToken)) return res.status(400).json({ message: 'inviteToken is required' });
 
   // Peek first (so a linked-user precondition failure doesn't burn the
   // invite), then CONSUME ATOMICALLY before minting a session — the old
@@ -267,8 +271,10 @@ router.post('/reset-password', clientLoginLimiter, async (req, res) => {
 
 router.post('/set-password', clientLoginLimiter, async (req, res) => {
   const { inviteToken, name, password } = req.body;
-  if (!inviteToken || !password) return res.status(400).json({ message: 'inviteToken and password are required' });
-  if (password.length < 8) return res.status(400).json({ message: 'Password must be at least 8 characters' });
+  if (typeof inviteToken !== 'string' || !INVITE_TOKEN_RE.test(inviteToken) || typeof password !== 'string') {
+    return res.status(400).json({ message: 'inviteToken and password are required' });
+  }
+  if (password.length < 8 || password.length > 128) return res.status(400).json({ message: 'Password must be 8 to 128 characters' });
 
   // Consume the invite ATOMICALLY before touching the password — with the
   // old read-then-save, two racing requests with the same emailed token both
@@ -281,6 +287,12 @@ router.post('/set-password', clientLoginLimiter, async (req, res) => {
 
   const client = await ClientAccount.findById(invite.clientAccount);
   if (!client) return res.status(404).json({ message: 'Client account not found' });
+  // An invite must never overwrite an existing login: a second owner
+  // inviting the same address could otherwise plant a password on an
+  // account that already reaches other owners' portals.
+  if (client.password || client.linkedUser) {
+    return res.status(409).json({ message: 'This email already has a portal login — sign in, or use "Forgot password".', code: 'ALREADY_REGISTERED' });
+  }
 
   if (name) {
     try { client.name = V.str(name, 'Name', { max: 80 }); } catch (e) { return res.status(400).json({ message: e.message }); }

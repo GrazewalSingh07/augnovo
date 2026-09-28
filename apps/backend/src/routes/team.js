@@ -69,7 +69,7 @@ router.post('/team/invites/:token/accept', async (req, res) => {
 // POST /api/team/invites/:token/decline — decline invite
 router.post('/team/invites/:token/decline', async (req, res) => {
   const invite = await TeamInvite.findOneAndUpdate(
-    { token: req.params.token, status: 'pending' },
+    { token: req.params.token, status: 'pending', email: String(req.user.email || '').toLowerCase() },
     { $set: { status: 'expired' } },
   );
   if (!invite) return res.status(404).json({ message: 'Invite not found or already used' });

@@ -13,7 +13,9 @@ const tryClientAuth = async (req) => {
     const decoded = jwt.verify(auth.slice(7), CLIENT_JWT_SECRET, { algorithms: ['HS256'] });
     if (decoded.type !== 'client') return null;
     const client = await ClientAccount.findById(decoded.id).select('-password');
-    return client && client.isActive ? client : null;
+    if (!client || !client.isActive) return null;
+    if (client.passwordChangedAt && decoded.iat && decoded.iat * 1000 < new Date(client.passwordChangedAt).getTime() - 1000) return null;
+    return client;
   } catch {
     return null;
   }

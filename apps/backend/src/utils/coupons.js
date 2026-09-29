@@ -24,7 +24,11 @@ async function validateCoupon({ code = null, couponId = null, userId, planId = n
     throw Object.assign(new Error('This coupon has reached its usage limit'), { status: 400 });
   }
   if (userId && coupon.usedBy.some((id) => id.toString() === userId.toString())) {
-    throw Object.assign(new Error('You have already used this coupon'), { status: 400 });
+    // A use is reserved at checkout; only a checkout that actually produced a
+    // subscription counts as "used" — an abandoned one may be retried.
+    const { Subscription } = require('@augnovo/db');
+    const paid = await Subscription.exists({ user: userId, couponUsed: coupon._id });
+    if (paid) throw Object.assign(new Error('You have already used this coupon'), { status: 400 });
   }
 
   if (planId && coupon.appliesTo.length > 0) {
@@ -63,4 +67,24 @@ async function consumeCoupon(couponId, userId) {
   );
 }
 
-module.exports = { validateCoupon, computeDiscount, consumeCoupon };
+// Reserve a use at checkout time (atomic, capped) so N concurrent checkouts
+// on a "max 1 use" code can't all reach Stripe with the discount attached.
+// consumeCoupon at payment time is then a no-op for this user. Release
+// gives the use back when the checkout never completes.
+async function reserveCoupon(couponId, userId) {
+  const claimed = await consumeCoupon(couponId, userId);
+  if (claimed) return claimed;
+  // Already reserved by this same user (a retried checkout) — still theirs.
+  return Coupon.findOne({ _id: couponId, usedBy: userId });
+}
+
+async function releaseCoupon(couponId, userId) {
+  if (!couponId || !userId) return null;
+  return Coupon.findOneAndUpdate(
+    { _id: couponId, usedBy: userId },
+    { $inc: { usedCount: -1 }, $pull: { usedBy: userId } },
+    { new: true },
+  );
+}
+
+module.exports = { validateCoupon, computeDiscount, consumeCoupon, reserveCoupon, releaseCoupon };

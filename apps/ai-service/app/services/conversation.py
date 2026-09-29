@@ -54,6 +54,26 @@ def get_tree(bot_id: str, session_id: str) -> CTree:
     return _trees[key]
 
 
+def clear_bot_conversations(bot_id: str) -> int:
+    """Drop every session's memory for a bot. Called when a document is
+    removed: earlier answers quoted the document, and history is fed back
+    into the prompt, so without this the bot keeps 'knowing' deleted content."""
+    prefix = f"{bot_id}:"
+    for key in [k for k in _trees if k.startswith(prefix)]:
+        del _trees[key]
+    folder = WORKSPACE_ROOT / bot_id / "conversations"
+    removed = 0
+    if folder.exists():
+        for f in folder.glob("*.json"):
+            try:
+                f.unlink()
+                removed += 1
+            except OSError as e:
+                logger.warning(f"Could not remove conversation file {f}: {e}")
+    logger.info(f"Cleared {removed} conversation(s) for bot {bot_id}")
+    return removed
+
+
 def add_exchange(bot_id: str, session_id: str, user_msg: str, assistant_msg: str):
     """Add a user+assistant message pair to the conversation tree."""
     tree = get_tree(bot_id, session_id)

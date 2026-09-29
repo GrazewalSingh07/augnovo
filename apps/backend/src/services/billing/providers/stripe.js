@@ -4,7 +4,7 @@ const { Plan, Subscription, Payment, User, Bot, Message, Addon, Project } = requ
 const { STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, DASHBOARD_URL } = require('../../../config');
 const { sendBrandedEmail, escapeHtml } = require('../../../utils/email');
 const { invalidateEntitlements } = require('../../entitlementsService');
-const { validateCoupon, computeDiscount, consumeCoupon } = require('../../../utils/coupons');
+const { validateCoupon, computeDiscount, consumeCoupon, reserveCoupon, releaseCoupon } = require('../../../utils/coupons');
 const { monthlyWindowStart } = require('../../../utils/billingPeriod');
 const { createPaymentOnce, claimCreditsGrant } = require('../paymentLedger');
 
@@ -76,6 +76,22 @@ class StripeProvider extends PaymentProvider {
 
   async createCheckoutSession(userId, planId, interval = 'monthly', couponId = null) {
     if (!stripe) throw Object.assign(new Error('Stripe not configured'), { status: 500 });
+    // Claim the coupon use before anything reaches Stripe; give it back if
+    // the checkout can't be created. Expiry of an unpaid checkout releases
+    // it too (incomplete_expired webhook).
+    if (couponId) {
+      const reserved = await reserveCoupon(couponId, userId);
+      if (!reserved) throw Object.assign(new Error('This coupon is no longer available'), { status: 400 });
+    }
+    try {
+      return await this._createCheckoutSessionInner(userId, planId, interval, couponId);
+    } catch (e) {
+      if (couponId) await releaseCoupon(couponId, userId).catch(() => {});
+      throw e;
+    }
+  }
+
+  async _createCheckoutSessionInner(userId, planId, interval = 'monthly', couponId = null) {
 
     const [user, plan] = await Promise.all([User.findById(userId), Plan.findById(planId)]);
     if (!plan) throw Object.assign(new Error('Plan not found'), { status: 404 });
@@ -297,7 +313,9 @@ class StripeProvider extends PaymentProvider {
 
     const subParams = {
       customer: customerId,
-      items: [{ price: priceId }],
+      // The coupon is attached to the PLAN item, never the subscription:
+      // a subscription-level discount would also apply to add-on items.
+      items: [{ price: priceId, ...(stripeCouponId ? { discounts: [{ coupon: stripeCouponId }] } : {}) }],
       payment_behavior: 'default_incomplete',
       payment_settings: { save_default_payment_method: 'on_subscription' },
       expand: ['latest_invoice.payment_intent'],
@@ -308,7 +326,6 @@ class StripeProvider extends PaymentProvider {
         ...(couponId ? { couponId: couponId.toString() } : {}),
       },
     };
-    if (stripeCouponId) subParams.discounts = [{ coupon: stripeCouponId }];
 
     const stripeSub = await stripe.subscriptions.create(subParams);
     const pi = stripeSub.latest_invoice?.payment_intent;
@@ -605,6 +622,31 @@ class StripeProvider extends PaymentProvider {
       metadata: { type: 'card_setup' },
     });
     return session.url;
+  }
+
+  // Older subscriptions carry their coupon at subscription level, which
+  // Stripe applies to EVERY item — an add-on would inherit the plan's 100%
+  // discount. Move it onto the plan item before any add-on item exists.
+  async _isolatePlanDiscount(stripeSub) {
+    const subDiscounts = (stripeSub.discounts || []).map((d) => (typeof d === 'string' ? null : d));
+    const legacy = stripeSub.discount ? [stripeSub.discount] : [];
+    const active = [...subDiscounts, ...legacy].filter(Boolean);
+    if (!active.length) return stripeSub;
+    const coupons = [...new Set(active.map((d) => (typeof d.coupon === 'string' ? d.coupon : d.coupon?.id)).filter(Boolean))];
+    const planItem = planItemOf(stripeSub);
+    if (!coupons.length || !planItem) return stripeSub;
+    try {
+      const updated = await stripe.subscriptions.update(stripeSub.id, {
+        discounts: [],
+        items: [{ id: planItem.id, discounts: coupons.map((c) => ({ coupon: c })) }],
+        proration_behavior: 'none',
+      });
+      console.log(`[billing] moved coupon(s) ${coupons.join(',')} from subscription ${stripeSub.id} onto its plan item`);
+      return updated;
+    } catch (e) {
+      console.error('[billing] could not isolate plan discount:', e.message);
+      return stripeSub;
+    }
   }
 
   async _requirePaymentMethod(stripeSub, returnTo) {
@@ -1021,13 +1063,20 @@ class StripeProvider extends PaymentProvider {
         stripe: { subscriptionId: s.id, customerId: s.customer },
       });
     }
-    if (!sub) return;
+    if (!sub) {
+      if (s.status === 'incomplete_expired' && s.metadata?.couponId && s.metadata?.userId) {
+        await releaseCoupon(s.metadata.couponId, s.metadata.userId).catch(() => {});
+      }
+      return;
+    }
 
     if (s.status === 'incomplete_expired') {
       await Subscription.updateOne(
         { _id: sub._id },
         { $set: { status: 'cancelled', cancelledAt: new Date() } },
       );
+      const cId = s.metadata?.couponId; const uId = s.metadata?.userId;
+      if (cId && uId) await releaseCoupon(cId, uId).catch(() => {});
       return;
     }
 

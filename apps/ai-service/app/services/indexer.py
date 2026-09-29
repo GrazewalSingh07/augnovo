@@ -395,16 +395,22 @@ def check_missing_docs(bot_id: str, expected_doc_ids: list) -> list:
 
 def delete_document(bot_id: str, doc_id: str) -> bool:
     client = get_client(bot_id)
-    if doc_id in client.documents:
+    found = doc_id in client.documents
+    if found:
         del client.documents[doc_id]
-        doc_dir = Path(client.workspace) / doc_id
-        if doc_dir.exists():
-            shutil.rmtree(doc_dir)
-
-        try:
-            delete_tree(bot_id, doc_id)
-        except Exception:
-            pass
-
-        return True
-    return False
+    doc_dir = Path(client.workspace) / doc_id
+    if doc_dir.exists():
+        shutil.rmtree(doc_dir)
+        found = True
+    try:
+        delete_tree(bot_id, doc_id)
+    except Exception:
+        pass
+    # Conversation memory quoted the document; a bot must not keep answering
+    # from knowledge the owner removed.
+    try:
+        from app.services.conversation import clear_bot_conversations
+        clear_bot_conversations(bot_id)
+    except Exception as e:
+        logger.warning(f"conversation reset after delete failed for {bot_id}: {e}")
+    return found

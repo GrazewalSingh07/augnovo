@@ -4,6 +4,7 @@ Compiles multiple documents into an interlinked knowledge base
 with summaries, concepts, and entities.
 """
 import json
+import re
 import logging
 from pathlib import Path
 
@@ -152,6 +153,48 @@ Summary:
     except Exception as e:
         logger.error(f"KB compilation failed for {doc_name}: {e}")
         return {"doc_name": doc_name, "status": "failed", "error": str(e)}
+
+
+def remove_document_from_kb(bot_id: str, doc_names: list) -> int:
+    """Remove everything the wiki compiled from a document: its source
+    copy, its summary, its line in the index, and concept pages that cited
+    only it (shared concepts just lose the citation). Without this a deleted
+    document keeps answering through get_kb_context. Returns files touched."""
+    kb = _kb_dir(bot_id)
+    wiki_dir = kb / "wiki"
+    if not wiki_dir.exists():
+        return 0
+    names = {safe_slug(n, fallback="") for n in doc_names if n}
+    names |= {safe_slug(re.sub(r"\.(pdf|md|markdown|txt|docx)$", "", n, flags=re.I), fallback="") for n in doc_names if n}
+    names.discard("")
+    touched = 0
+    for name in names:
+        for path in [wiki_dir / "sources" / f"{name}.md", wiki_dir / "sources" / f"{name}.json", wiki_dir / "summaries" / f"{name}.md"]:
+            if path.exists():
+                path.unlink()
+                touched += 1
+        index_path = wiki_dir / "index.md"
+        if index_path.exists():
+            lines = index_path.read_text().splitlines()
+            kept = [l for l in lines if f"**{name}**" not in l]
+            if len(kept) != len(lines):
+                index_path.write_text("\n".join(kept) + "\n")
+                touched += 1
+        concepts_dir = wiki_dir / "concepts"
+        if concepts_dir.exists():
+            for cpath in concepts_dir.glob("*.md"):
+                text = cpath.read_text()
+                if f"[[{name}]]" not in text:
+                    continue
+                kept = [l for l in text.splitlines() if f"[[{name}]]" not in l]
+                if not any("[[" in l for l in kept):
+                    cpath.unlink()
+                else:
+                    cpath.write_text("\n".join(kept) + "\n")
+                touched += 1
+    if touched:
+        logger.info(f"KB: removed {touched} file(s)/entries for {sorted(names)} in bot {bot_id}")
+    return touched
 
 
 def get_kb_context(bot_id: str, question: str) -> str:

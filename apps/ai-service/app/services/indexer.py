@@ -394,18 +394,46 @@ def check_missing_docs(bot_id: str, expected_doc_ids: list) -> list:
 
 
 def delete_document(bot_id: str, doc_id: str) -> bool:
+    """Remove every trace of a document from this bot: the in-memory
+    registry, the workspace JSON, the _meta.json entry, the uploaded file,
+    the ConDB tree, the compiled wiki pages, and all conversation memory."""
     client = get_client(bot_id)
+    names = []
     found = doc_id in client.documents
     if found:
+        names.append(str(client.documents[doc_id].get("doc_name") or ""))
         del client.documents[doc_id]
-    doc_dir = Path(client.workspace) / doc_id
-    if doc_dir.exists():
-        shutil.rmtree(doc_dir)
-        found = True
+    # _meta.json is the on-disk registry (survives restarts) — drop the entry
+    # and the files it points at
+    try:
+        meta = client._read_meta() or {}
+        entry = meta.pop(doc_id, None)
+        if entry:
+            found = True
+            names.append(str(entry.get("doc_name") or ""))
+            upload = entry.get("path")
+            if upload and Path(upload).exists():
+                Path(upload).unlink()
+            with open(Path(client.workspace) / "_meta.json", "w", encoding="utf-8") as f:
+                json.dump(meta, f, ensure_ascii=False, indent=2)
+    except Exception as e:
+        logger.warning(f"_meta.json cleanup failed for {doc_id}: {e}")
+    for path in [Path(client.workspace) / f"{doc_id}.json", Path(client.workspace) / doc_id]:
+        if path.is_dir():
+            shutil.rmtree(path)
+            found = True
+        elif path.exists():
+            path.unlink()
+            found = True
     try:
         delete_tree(bot_id, doc_id)
     except Exception:
         pass
+    try:
+        from app.services.knowledge_base import remove_document_from_kb
+        remove_document_from_kb(bot_id, names)
+    except Exception as e:
+        logger.warning(f"KB cleanup after delete failed for {doc_id}: {e}")
     # Conversation memory quoted the document; a bot must not keep answering
     # from knowledge the owner removed.
     try:

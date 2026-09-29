@@ -8,7 +8,7 @@ const EMPTY_PLAN = {
   isActive: true, isFree: false, isEnterprise: false, sortOrder: '',
   limits: {
     projects: '', bots: '', creditsPerMonth: '',
-    knowledgeSources: '', storageMB: '', pagesPerCrawl: '', teamMembers: '',
+    storageMB: '', pagesPerCrawl: '', teamMembers: '',
   },
   features: {
     model: 'flash', analytics: 'none', support: 'community',
@@ -31,7 +31,7 @@ const ENTERPRISE_DEFAULTS = {
   overageCapGBP: 500,
   limits: {
     projects: 25, bots: 25, creditsPerMonth: 1700000,
-    knowledgeSources: 100, storageMB: 2560, pagesPerCrawl: 1000, teamMembers: 15,
+    storageMB: 2560, pagesPerCrawl: 1000, teamMembers: 15,
   },
   features: {
     model: 'flash', analytics: 'advanced', support: 'email',
@@ -53,23 +53,24 @@ function formatStorage(mb: number) {
 
 // Every editable-in-form field on the Plan schema — kept as a spec so the form
 // and the display card stay in sync. New field on the schema? Add it here.
-const LIMIT_FIELDS: { key: keyof typeof EMPTY_PLAN.limits; label: string }[] = [
-  { key: 'projects', label: 'Projects' },
-  { key: 'bots', label: 'Bots' },
-  { key: 'creditsPerMonth', label: 'Credits/mo' },
-  { key: 'knowledgeSources', label: 'Sources' },
-  { key: 'storageMB', label: 'Storage (MB)' },
-  { key: 'pagesPerCrawl', label: 'Pages/crawl' },
-  { key: 'teamMembers', label: 'Team' },
+// Only settings the app actually enforces. "Sources" (knowledgeSources) used
+// to live here but nothing ever read it — storage is the real cap.
+const LIMIT_FIELDS: { key: keyof typeof EMPTY_PLAN.limits; label: string; hint?: string }[] = [
+  { key: 'projects', label: 'Projects', hint: 'Blocks creating more' },
+  { key: 'bots', label: 'Bots', hint: 'Blocks creating more' },
+  { key: 'creditsPerMonth', label: 'Credits/mo', hint: 'Pauses chat + indexing at 100%' },
+  { key: 'storageMB', label: 'Storage (MB)', hint: 'Blocks uploads and crawls above it' },
+  { key: 'pagesPerCrawl', label: 'Pages/crawl', hint: `Per crawl job, hard ceiling ${1000}` },
+  { key: 'teamMembers', label: 'Team', hint: 'Needs "Team Enabled" to matter' },
 ];
 
-const BOOL_FEATURES: { key: keyof typeof EMPTY_PLAN.features; label: string }[] = [
-  { key: 'slaGuarantee', label: 'SLA Guarantee' },
-  { key: 'customBranding', label: 'Custom Branding' },
-  { key: 'customDomain', label: 'Custom Domain' },
-  { key: 'clientPortal', label: 'Client Portal' },
-  { key: 'teamEnabled', label: 'Team Enabled' },
-  { key: 'connectors', label: 'Live Data Connectors' },
+const BOOL_FEATURES: { key: keyof typeof EMPTY_PLAN.features; label: string; hint?: string }[] = [
+  { key: 'clientPortal', label: 'Client Portal', hint: 'Portal pages + client invites' },
+  { key: 'teamEnabled', label: 'Team Enabled', hint: 'Team invites on projects' },
+  { key: 'customBranding', label: 'Custom Branding', hint: 'Removes the "Powered by" badge; unlocks PWA' },
+  { key: 'connectors', label: 'Live Data Connectors', hint: 'SOLD AS A £20/mo ADD-ON — leave off' },
+  { key: 'customDomain', label: 'Custom Domain', hint: 'NO EFFECT — now a £20/project/mo add-on' },
+  { key: 'slaGuarantee', label: 'SLA Guarantee', hint: 'Display only, nothing is enforced' },
 ];
 
 export default function Plans() {
@@ -97,7 +98,6 @@ export default function Plans() {
         projects: zeroIfBlank(plan.limits?.projects),
         bots: zeroIfBlank(plan.limits?.bots),
         creditsPerMonth: zeroIfBlank(plan.limits?.creditsPerMonth),
-        knowledgeSources: zeroIfBlank(plan.limits?.knowledgeSources),
         storageMB: zeroIfBlank(plan.limits?.storageMB),
         pagesPerCrawl: zeroIfBlank(plan.limits?.pagesPerCrawl),
         teamMembers: zeroIfBlank(plan.limits?.teamMembers),
@@ -137,7 +137,6 @@ export default function Plans() {
         projects: num(plan.limits?.projects),
         bots: num(plan.limits?.bots),
         creditsPerMonth: num(plan.limits?.creditsPerMonth),
-        knowledgeSources: num(plan.limits?.knowledgeSources),
         storageMB: num(plan.limits?.storageMB),
         pagesPerCrawl: num(plan.limits?.pagesPerCrawl),
         teamMembers: num(plan.limits?.teamMembers),
@@ -188,7 +187,6 @@ export default function Plans() {
                 <p>Projects: {plan.limits?.projects > 99999 ? 'Unlimited' : plan.limits?.projects}</p>
                 <p>Bots: {plan.limits?.bots > 99999 ? 'Unlimited' : plan.limits?.bots}</p>
                 <p>Credits: {formatCredits(plan.limits?.creditsPerMonth || 0)}</p>
-                <p>Sources: {plan.limits?.knowledgeSources > 99999 ? 'Unlimited' : plan.limits?.knowledgeSources}</p>
                 <p>Storage: {formatStorage(plan.limits?.storageMB || 0)}</p>
                 <p>Pages/crawl: {plan.limits?.pagesPerCrawl}</p>
                 <p>Team: {plan.limits?.teamMembers > 99999 ? 'Unlimited' : plan.limits?.teamMembers}</p>
@@ -276,6 +274,7 @@ export default function Plans() {
                       onChange={(e) => setEditing({ ...editing, limits: { ...editing.limits, [f.key]: setNum(e.target.value) } })}
                       className={inputCls}
                     />
+                    {f.hint && <p className="text-[10px] text-gray-500 mt-1">{f.hint}</p>}
                   </Field>
                 ))}
               </div>
@@ -310,12 +309,14 @@ export default function Plans() {
               {/* Feature toggles */}
               <div className="grid grid-cols-3 gap-x-3 gap-y-2 pt-1">
                 {BOOL_FEATURES.map((f) => (
-                  <Check
-                    key={f.key}
-                    label={f.label}
-                    value={(editing.features as any)[f.key]}
-                    onChange={(v) => setEditing({ ...editing, features: { ...editing.features, [f.key]: v } })}
-                  />
+                  <div key={f.key}>
+                    <Check
+                      label={f.label}
+                      value={(editing.features as any)[f.key]}
+                      onChange={(v) => setEditing({ ...editing, features: { ...editing.features, [f.key]: v } })}
+                    />
+                    {f.hint && <p className="text-[10px] text-gray-500 mt-0.5 ml-6">{f.hint}</p>}
+                  </div>
                 ))}
               </div>
 

@@ -10,6 +10,12 @@ const { validateCrawlUrl } = require('../utils/validateUrl');
 const { containsInjection } = require('../utils/guardRails');
 const { requireCredits, assertStorageFor } = require('../middleware/entitlements');
 
+// Absolute ceiling regardless of plan — a runaway crawl is bounded by credits
+// (requireCredits + the per-request budget), this just stops one request from
+// queueing an unbounded job. Must be >= the largest plan's pagesPerCrawl,
+// otherwise the plan promises pages it can never deliver.
+const MAX_PAGES_PER_CRAWL = 1000;
+
 const router = express.Router();
 router.use(protect);
 
@@ -42,13 +48,13 @@ router.post('/:botId/crawl', crawlLimiter, requireCredits, async (req, res) => {
 
   // NaN-safe numeric clamps ("abc" through Math.min used to propagate NaN
   // into the job and the crawler payload).
-  const wantPages = Math.min(Math.max(parseInt(maxPages, 10) || 50, 1), 100);
+  const wantPages = Math.min(Math.max(parseInt(maxPages, 10) || 50, 1), MAX_PAGES_PER_CRAWL);
   const wantDepth = Math.min(Math.max(parseInt(maxDepth, 10) || 3, 1), 5);
 
   // Silently clamp maxPages by the user's plan. Frontend already caps the
   // dropdown to the plan limit; this is defense-in-depth for API abuse.
   const ent = await getForUser(req.user._id);
-  const planCap = Math.min(ent.limits?.pagesPerCrawl || 10, 100); // hard cap at 100
+  const planCap = Math.min(ent.limits?.pagesPerCrawl || 10, MAX_PAGES_PER_CRAWL);
   const effectiveMax = Math.min(wantPages, planCap);
 
   // Create crawl job

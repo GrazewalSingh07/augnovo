@@ -3,6 +3,8 @@ import { Lock, ArrowRight, CheckCircle } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import { useUpgradeModal } from '@/store/upgradeModalStore';
+import { usePlans } from '@/hooks/queries/useBilling';
+import { fmtCreditCount } from '@/utils/formatters';
 
 const FEATURE_LABEL: Record<string, string> = {
   analytics: 'Analytics',
@@ -23,17 +25,31 @@ const RESOURCE_LABEL: Record<string, string> = {
   credits: 'monthly credits',
 };
 
-// Keep in sync with apps/backend/src/seeds/plans.js — these are shown to
-// customers, so they must not promise anything the plan doesn't deliver.
-const PLAN_HIGHLIGHTS: Record<string, string[]> = {
-  starter: ['3 projects & 3 bots', '100K credits/month', '100 MB storage', '50 pages per crawl', 'Basic analytics'],
-  pro: ['8 projects & 8 bots', '200K credits/month', '200 MB storage', '200 pages per crawl', 'Advanced analytics', 'Custom branding'],
-  business: ['20 projects & 20 bots', '500K credits/month', '1 GB storage', '500 pages per crawl', 'Client portal', 'Team (10 members)'],
-};
+// What a plan actually grants, read from the plan record itself — hardcoding
+// these drifted from the live plans and promised limits customers didn't get.
+const fmtStorage = (mb?: number) => (!mb ? '' : mb >= 1024 ? `${(mb / 1024).toFixed(mb % 1024 ? 1 : 0)} GB storage` : `${mb} MB storage`);
+
+function planHighlights(plan: any): string[] {
+  if (!plan) return [];
+  const l = plan.limits || {};
+  const f = plan.features || {};
+  const unl = (n: number) => (n > 99999 ? 'Unlimited' : n);
+  return [
+    `${unl(l.projects)} project${l.projects === 1 ? '' : 's'} & ${unl(l.bots)} bot${l.bots === 1 ? '' : 's'}`,
+    `${fmtCreditCount(l.creditsPerMonth)} credits/month`,
+    fmtStorage(l.storageMB),
+    l.pagesPerCrawl ? `${l.pagesPerCrawl} pages per crawl` : '',
+    f.analytics && f.analytics !== 'none' ? `${f.analytics.charAt(0).toUpperCase() + f.analytics.slice(1)} analytics` : '',
+    f.customBranding ? 'No "Powered by Augnovo" badge' : '',
+    f.clientPortal ? 'Client portal' : '',
+    f.teamEnabled && l.teamMembers > 1 ? `Team (${unl(l.teamMembers)} members)` : '',
+  ].filter(Boolean) as string[];
+}
 
 export default function UpgradeModal() {
   const { open, reason, closeModal } = useUpgradeModal();
   const navigate = useNavigate();
+  const { data: plans = [] } = usePlans();
 
   if (!open || !reason) return null;
 
@@ -43,7 +59,8 @@ export default function UpgradeModal() {
     ? FEATURE_LABEL[reason.feature] || reason.feature
     : RESOURCE_LABEL[reason.resource || ''] || reason.resource;
   const target = reason.requiredPlan || 'starter';
-  const highlights = PLAN_HIGHLIGHTS[target] || [];
+  const targetPlan = (plans as any[]).find((p) => p.slug === target);
+  const highlights = planHighlights(targetPlan);
 
   const handleUpgrade = () => {
     closeModal();

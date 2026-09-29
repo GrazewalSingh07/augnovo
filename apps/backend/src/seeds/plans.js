@@ -20,7 +20,7 @@ const PLANS = [
     limits: {
       projects: 1, bots: 1,
       tokensPerMonth: 180000, creditsPerMonth: 300,
-      knowledgeSources: 2, storageMB: 15,
+      storageMB: 15,
       pagesPerCrawl: 10, teamMembers: 1,
     },
     features: {
@@ -38,7 +38,7 @@ const PLANS = [
     limits: {
       projects: 3, bots: 3,
       tokensPerMonth: 60000000, creditsPerMonth: 100000,
-      knowledgeSources: 8, storageMB: 100,
+      storageMB: 100,
       pagesPerCrawl: 50, teamMembers: 1,
     },
     features: {
@@ -56,7 +56,7 @@ const PLANS = [
     limits: {
       projects: 8, bots: 8,
       tokensPerMonth: 120000000, creditsPerMonth: 200000,
-      knowledgeSources: 25, storageMB: 200,
+      storageMB: 200,
       pagesPerCrawl: 200, teamMembers: 1,
     },
     features: {
@@ -75,7 +75,7 @@ const PLANS = [
     limits: {
       projects: 20, bots: 20,
       tokensPerMonth: 300000000, creditsPerMonth: 500000,
-      knowledgeSources: 75, storageMB: 1024,
+      storageMB: 1024,
       pagesPerCrawl: 500, teamMembers: 10,
     },
     features: {
@@ -102,7 +102,7 @@ const PLANS = [
     limits: {
       projects: 25, bots: 25,
       tokensPerMonth: 1020000000, creditsPerMonth: 1700000, // 1.7M credits = 1.02B tokens (~3.4× Business)
-      knowledgeSources: 100, storageMB: 2560, // 2.5 GB
+      storageMB: 2560, // 2.5 GB
       pagesPerCrawl: 1000, teamMembers: 15,
     },
     features: {
@@ -111,28 +111,47 @@ const PLANS = [
       customDomain: false, clientPortal: true, teamEnabled: true, connectors: false,
     },
   },
+  // ── Test plans ────────────────────────────────────────────────────────────
+  // Identical to Starter and Pro but £1, so a real end-to-end purchase can be
+  // exercised (checkout, webhook, entitlements, add-ons) without spending £39.
+  // isActive:false keeps them off the customer pricing grid; they are reachable
+  // by slug from the internal dashboard.
   {
-    name: 'Enterprise',
-    slug: 'enterprise',
-    price: 900,
+    name: 'Starter (Test)',
+    slug: 'test-starter',
+    price: 1,
     isFree: false,
-    isEnterprise: true,
-    sortOrder: 4,
+    isActive: false,
+    sortOrder: 90,
     limits: {
-      projects: 999999, bots: 36,
-      tokensPerMonth: 5000000000, creditsPerMonth: 5000000,
-      knowledgeSources: 999999, storageMB: 51200,
-      pagesPerCrawl: 5000, teamMembers: 999999,
+      projects: 3, bots: 3,
+      tokensPerMonth: 60000000, creditsPerMonth: 100000,
+      storageMB: 100,
+      pagesPerCrawl: 50, teamMembers: 1,
     },
     features: {
-      model: 'sonnet', analytics: 'custom', support: 'dedicated',
-      slaGuarantee: true, customBranding: true,
-      customDomain: false, clientPortal: true, teamEnabled: true, connectors: false,
+      model: 'flash', analytics: 'basic', support: 'email',
+      slaGuarantee: false, customBranding: false,
+      customDomain: false, clientPortal: false, teamEnabled: false, connectors: false,
     },
-    overage: {
-      tokenRatePer1KCredits: 0.01,
-      storageRatePerGB: 0.50,
-      botRatePerBot: 15.00,
+  },
+  {
+    name: 'Pro (Test)',
+    slug: 'test-pro',
+    price: 1,
+    isFree: false,
+    isActive: false,
+    sortOrder: 91,
+    limits: {
+      projects: 8, bots: 8,
+      tokensPerMonth: 120000000, creditsPerMonth: 200000,
+      storageMB: 200,
+      pagesPerCrawl: 200, teamMembers: 1,
+    },
+    features: {
+      model: 'flash', analytics: 'advanced', support: 'priority',
+      slaGuarantee: false, customBranding: true,
+      customDomain: false, clientPortal: false, teamEnabled: false, connectors: false,
     },
   },
 ];

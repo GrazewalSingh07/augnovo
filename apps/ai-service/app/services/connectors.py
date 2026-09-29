@@ -31,7 +31,7 @@ from app.services.content_guard import contains_injection, scrub_rows
 from app.services.prompts import wrap_untrusted
 from app.services.sheet_query import AGG_FNS, OPS, infer_types, run_query, spec_from_args
 from app.services.sheet_search import best_title, row_dates, search_rows
-from app.services.sheet_layout import Block, detect_blocks, is_plain_table, kv_as_table, summarize, table_blocks
+from app.services.sheet_layout import Block, detect_blocks, is_plain_table, kv_as_table, normalize_header, summarize, table_blocks
 
 logger = logging.getLogger(__name__)
 
@@ -414,7 +414,7 @@ async def read_tab(spreadsheet_id: str, tab: str, offset: int = 0, limit: int = 
             return head + "\n\n" + text
         return _render_document(tab, blocks, offset, limit)
 
-    header, data = values[0], values[1:]
+    header, data = normalize_header(values[0]), values[1:]
     if search and search.strip():
         rd = await get_row_dates(spreadsheet_id, tab, data)
         res = search_rows(header, data, search, rd)
@@ -459,7 +459,7 @@ async def search_all_tabs(spreadsheet_id: str, tabs: list, search: str, limit: i
                 out.append(text)
                 budget -= min(n, budget)
             continue
-        header, data = values[0], values[1:]
+        header, data = normalize_header(values[0]), values[1:]
         rd = await get_row_dates(spreadsheet_id, title, data)
         res = search_rows(header, data, search, rd)
         if res.partial:
@@ -778,7 +778,7 @@ async def execute_connector_query(connectors: list, args: dict) -> str:
             return wrap_untrusted(f'Tab "{tab}" is empty')
         blocks = await get_blocks(spreadsheet_id, tab)
         if is_plain_table(blocks):
-            header, data = values[0], values[1:]
+            header, data = normalize_header(values[0]), values[1:]
             types = await get_types(spreadsheet_id, tab, header, data)
         else:
             block = _pick_table(blocks, args)

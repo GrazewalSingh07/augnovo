@@ -128,6 +128,8 @@ def parse_query(search: str) -> Query:
     for matched, dt in hits:
         if not re.search(r"\d", matched):
             continue  # a bare month word ("may I…") is not a date
+        if re.fullmatch(r"\s*\d+\s*", matched):
+            continue  # a bare number ("1200") is an amount or an id, not a year or a time
         has_month = bool(_MONTH_IN.search(matched))
         has_year = has_month and bool(_YEAR_IN.search(matched))
         q.dates |= _date_tokens(dt.year, dt.month, dt.day, has_year, has_month)
@@ -204,7 +206,14 @@ def search_rows(header: list, data: list, search: str, dates: list | None = None
             continue
         text = " ".join(str(c) for c in row).lower()
         words = _WORD_RE.findall(text)
-        scored.append((i, row, [_word_score(t, text, words) for t in tokens]))
+        # "1200" must find "₹1,200" and "1,200.00": index each cell's plain number too
+        from app.services.sheet_query import to_number  # lazy: sheet_query imports this module
+        nums = set()
+        for c in row:
+            v = to_number(c)
+            if v is not None:
+                nums.add(str(int(v)) if v == int(v) else str(v))
+        scored.append((i, row, [(100 if (t.isdigit() and t in nums) else _word_score(t, text, words)) for t in tokens]))
 
     # Words that hit nothing anywhere (the spreadsheet's own name, a person
     # the sheet never mentions) would make every row fail — drop them and
@@ -266,4 +275,19 @@ def best_title(query: str, titles: list) -> str | None:
     for t in titles:
         if DamerauLevenshtein.distance(t.lower(), q.lower(), score_cutoff=2) <= 2:
             return t
+    # Abbreviations ("amt" → "Amount (₹)", "qty" → "Quantity"): the query's
+    # letters appear in order inside one title's first word, and only one
+    # title fits (the shortest wins when several do).
+    ql = re.sub(r"[^a-z0-9]", "", q.lower())
+    if len(ql) >= 3:
+        def _subseq(a, b):
+            it = iter(b)
+            return all(ch in it for ch in a)
+        fits = []
+        for t in titles:
+            first = (_WORD_RE.findall(t.lower()) or [""])[0]
+            if first and first.startswith(ql[0]) and _subseq(ql, first) and len(ql) >= len(first) * 0.4:
+                fits.append(t)
+        if fits:
+            return min(fits, key=len)
     return None

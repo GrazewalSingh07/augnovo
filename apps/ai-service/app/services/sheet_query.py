@@ -21,7 +21,14 @@ from app.services.sheet_search import _CELL_DATEISH, _ISO_RE, best_title
 
 _DP_SETTINGS = {"DATE_ORDER": "DMY", "PREFER_DAY_OF_MONTH": "first", "RETURN_AS_TIMEZONE_AWARE": False}
 _SENTINEL = _dt.datetime(1900, 1, 1)
-_NUM_RE = re.compile(r"^[^\d\-+.(]*\(?([-+]?\d[\d,]*(?:\.\d+)?|[-+]?\.\d+)\)?\s*%?[^\d]*$")
+# A cell is a number when, after removing currency symbols/codes, spaces and
+# thousands separators, what is left is a plain decimal — optionally negative
+# (leading minus, unicode minus, or accounting parentheses) and optionally a
+# percent sign. Anything else (dates, ids with letters, "1.5M", "Q1 2026") is
+# NOT a number: a wrong guess here corrupts every total.
+_CURRENCY_RE = re.compile(r"[₹$€£¥₩₽]|\b(?:INR|USD|GBP|EUR|Rs\.?|rs\.?)\b", re.I)
+_PLAIN_NUM_RE = re.compile(r"^[-+]?(?:\d+(?:,\d+)*|\d+)(?:\.\d+)?%?$|^[-+]?\.\d+%?$")
+_BLANKISH = {"", "-", "—", "–", "n/a", "na", "n.a.", "null", "none", "nil", "tbd", "tba", "#n/a", "#ref!", "#value!", "#div/0!"}
 _TRUE = {"true", "yes", "y", "done", "✓", "✔", "checked", "1"}
 _FALSE = {"false", "no", "n", "✗", "✘", "unchecked", "0"}
 
@@ -38,18 +45,56 @@ def to_number(s) -> float | None:
     if isinstance(s, (int, float)):
         return float(s)
     t = str(s).strip()
-    if not t:
+    if not t or t.lower() in _BLANKISH:
         return None
-    m = _NUM_RE.match(t)
-    if not m:
+    neg = False
+    if t.startswith("(") and t.endswith(")"):
+        neg, t = True, t[1:-1]
+    # Only the space between a currency mark and the digits is tolerated —
+    # spaces inside the digits mean a phone number, an id, or a date.
+    t = _CURRENCY_RE.sub("", t).replace("\u2212", "-").replace("\xa0", " ").strip()
+    if not _PLAIN_NUM_RE.match(t):
         return None
     try:
-        v = float(m.group(1).replace(",", ""))
+        v = float(t.replace(",", "").rstrip("%"))
     except ValueError:
         return None
-    if t.startswith("(") and t.endswith(")"):
-        v = -v  # accounting negative
-    return v
+    return -v if neg else v
+
+
+def is_blankish(s) -> bool:
+    return str(s or "").strip().lower() in _BLANKISH
+
+
+# Exactly a footer label, nothing more: "Total", "Grand Total:", "Subtotal",
+# "Average". A metric called "Total Orders" is data and must stay.
+_TOTAL_RE = re.compile(r"^(grand\s+)?(sub-?)?(totals?|sum|average|avg|mean)\s*:?$", re.I)
+
+
+def is_total_row(row: list) -> bool:
+    """A footer row ("Total", "Grand total", "Subtotal", "Average") — never
+    data, and summing it doubles every total. Only when every other filled
+    cell in the row is a number, so a text row that merely starts with the
+    word stays."""
+    cells = [str(c or "").strip() for c in row]
+    first = next((c for c in cells if c), "")
+    if not first or not _TOTAL_RE.match(first):
+        return False
+    rest = [c for c in cells if c and c is not first]
+    return all(to_number(c) is not None for c in rest)
+
+
+def data_rows(data: list) -> tuple:
+    """(rows, dropped_totals) — blank rows removed, footer rows set aside."""
+    rows, totals = [], 0
+    for r in data:
+        if not any(str(c or "").strip() for c in r):
+            continue
+        if is_total_row(r):
+            totals += 1
+            continue
+        rows.append(r)
+    return rows, totals
 
 
 def to_date(s) -> _dt.date | None:
@@ -106,7 +151,7 @@ def infer_types(header: list, data: list, sample: int = 300) -> list:
     for ci in range(len(header)):
         vals = []
         for row in data:
-            if ci < len(row) and str(row[ci]).strip():
+            if ci < len(row) and str(row[ci]).strip() and not is_blankish(row[ci]):
                 vals.append(str(row[ci]))
                 if len(vals) >= sample:
                     break
@@ -326,6 +371,9 @@ def run_query(header: list, data: list, types: list, spec: QuerySpec) -> QueryRe
         if f.column != header[ci]:
             res.notes.append(f'"{f.column}" → column "{header[ci]}" ({ctype})')
 
+    data, dropped_totals = data_rows(data)
+    if dropped_totals:
+        res.notes.append(f"{dropped_totals} total/subtotal row(s) in the sheet were left out of the results")
     rows = [r for r in data if all(_matches(ct, _cell(r, ci), f, w, w2) for ci, ct, f, w, w2 in prepared)]
     res.total = len(rows)
 

@@ -23,8 +23,41 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-_NUMERIC_RE = re.compile(r"^[^\d\-+.(]*\(?[-+]?\d[\d,]*(?:\.\d+)?\)?\s*%?[^\d]*$")
 _MAX_KV_LABEL = 60
+_DATEISH_RE = re.compile(r"\d{1,2}[\-/.]\d{1,2}[\-/.]\d{2,4}|\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[\- ](?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)", re.I)
+
+
+def _is_num(text: str) -> bool:
+    from app.services.sheet_query import to_number
+    return bool(text) and to_number(text) is not None
+
+
+def _is_dataish(text: str) -> bool:
+    return _is_num(text) or bool(_DATEISH_RE.search(text or ""))
+
+
+def _col_letter(i: int) -> str:
+    out = ""
+    i += 1
+    while i:
+        i, r = divmod(i - 1, 26)
+        out = chr(65 + r) + out
+    return out
+
+
+def normalize_header(header: list, col_start: int = 0) -> list:
+    """Every column gets an addressable, unique name: blanks become
+    "Column C", duplicates get a suffix."""
+    out, seen = [], {}
+    for i, h in enumerate(header):
+        name = str(h or "").strip() or f"Column {_col_letter(col_start + i)}"
+        if name in seen:
+            seen[name] += 1
+            name = f"{name} ({seen[name]})"
+        else:
+            seen[name] = 1
+        out.append(name)
+    return out
 
 
 @dataclass
@@ -53,10 +86,6 @@ class Block:
 
 def _norm(cell) -> str:
     return "" if cell is None else str(cell).strip()
-
-
-def _is_num(text: str) -> bool:
-    return bool(text) and bool(_NUMERIC_RE.match(text))
 
 
 def _pad(rows: list) -> list:
@@ -119,7 +148,8 @@ def _classify(cells: list, r0: int, c0: int) -> Block:
     # the section heading.
     if n >= 1 and all(f == 1 for f in fill):
         lines = [next(c for c in r if c) for r in cells]
-        if not title and len(lines) >= 2 and len(lines[0]) <= 60 and not lines[0].endswith(".") and len(lines[1]) > len(lines[0]):
+        if not title and len(lines) >= 2 and len(lines[0]) <= 60 and not lines[0].endswith(".") \
+                and (len(lines[1]) > len(lines[0]) or (not _is_dataish(lines[0]) and "@" not in lines[0] and _is_dataish(lines[1]) is False and lines[1] != lines[0])):
             title, lines = lines[0], lines[1:]
         return Block(kind="text", title=title, rows=lines, row_start=top, col_start=c0)
 
@@ -140,10 +170,22 @@ def _classify(cells: list, r0: int, c0: int) -> Block:
                 rows = [[r[0], r[1]] for r in cells if r[0] or r[1]]
                 return Block(kind="kv", title=title, rows=rows, row_start=top, col_start=c0)
 
-    # TABLE: first row is the header
-    header = cells[0] if cells else []
+    # TABLE: first row is the header. A sparse first row over a full second
+    # row is a group header ("Q1 | | Q2 |" above "Rev | Cost | Rev | Cost"):
+    # fold it into the column names.
+    header = list(cells[0]) if cells else []
     data = [r for r in cells[1:]]
-    # single-row segments with several values: treat as a table with no data (a stray header)
+    if len(cells) >= 2 and width >= 3:
+        f0, f1 = _filled(cells[0]), _filled(cells[1])
+        row1_texty = all(not _is_dataish(c) for c in cells[1] if c)
+        if f0 < width * 0.6 and f1 >= width * 0.8 and row1_texty:
+            merged, group = [], ""
+            for g, sub in zip(cells[0], cells[1]):
+                if g:
+                    group = g
+                merged.append(f"{group} {sub}".strip() if group and sub else (sub or group))
+            header, data = merged, [r for r in cells[2:]]
+    header = normalize_header(header, c0)
     return Block(kind="table", title=title, header=header, rows=data, row_start=top, col_start=c0)
 
 
@@ -153,11 +195,37 @@ def detect_blocks(rows: list) -> list:
     grid = _pad(rows)
     if not grid:
         return []
+    # Column regions: a fully-empty column usually separates side-by-side
+    # blocks — unless both sides have exactly the same row structure, in
+    # which case it is a spacer column inside ONE table.
+    regions = _column_regions(grid)
+    merged = []
+    for reg in regions:
+        if merged and _row_segments(grid, *merged[-1]) == _row_segments(grid, *reg):
+            merged[-1] = (merged[-1][0], reg[1])
+        else:
+            merged.append(reg)
     blocks = []
-    for c0, c1 in _column_regions(grid):
+    for c0, c1 in merged:
+        prev = None
         for r0, r1 in _row_segments(grid, c0, c1):
             cells = [grid[r][c0:c1] for r in range(r0, r1)]
-            blocks.append(_classify(cells, r0, c0))
+            blk = _classify(cells, r0, c0)
+            # A blank row inside a table: the next segment has no header of
+            # its own — its first row is data (numbers/dates) — so it
+            # continues the previous table.
+            if prev is not None and prev.kind == "table" and blk.kind == "table" and not blk.title \
+                    and len(blk.header) == len(prev.header) and any(_is_dataish(c) for c in cells[0]):
+                prev.rows.extend([list(r) for r in cells])
+                continue
+            # A lone short line right above a header-less table/metrics block is its title
+            if prev is not None and prev.kind == "text" and not prev.title and prev.size == 1 and len(prev.rows[0]) <= 80 \
+                    and blk.kind in ("table", "kv") and not blk.title:
+                blk.title = prev.rows[0]
+                blk.row_start = prev.row_start
+                blocks.pop()
+            blocks.append(blk)
+            prev = blk
     # Reading order: by top row, then left column — so a title row spanning
     # the sheet comes first and side-by-side tables follow together
     blocks.sort(key=lambda b: (b.row_start, b.col_start))

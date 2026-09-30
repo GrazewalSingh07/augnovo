@@ -386,14 +386,16 @@ export default function WidgetPreview({
           ) : (
             <form
               onSubmit={(e) => { e.preventDefault(); handleSend(); }}
-              className="flex items-center gap-2 rounded-full px-4 py-2.5 bg-white/[0.06]"
+              className="flex items-end gap-2 rounded-2xl px-4 py-2 bg-white/[0.06]"
             >
-              <input maxLength={4000}
-                type="text"
+              <textarea maxLength={4000}
+                rows={1}
+                onInput={(e) => { const el = e.currentTarget; el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, 120)}px`; }}
+                onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend(); } }}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 placeholder="Type your message..."
-                className="flex-1 bg-transparent text-sm placeholder:opacity-40 outline-none"
+                className="resize-none flex-1 bg-transparent text-sm placeholder:opacity-40 outline-none"
                 style={{ color: 'var(--aw-text)' }}
                 disabled={streaming}
               />

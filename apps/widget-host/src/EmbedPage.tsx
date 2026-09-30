@@ -65,6 +65,30 @@ interface BotConfig {
 }
 
 
+// What to say when the assistant produced nothing at all. Never leave an
+// empty bubble — the visitor should know it is us, not them.
+function unavailableMessage(status: number, supportEmail?: string | null): string {
+  const contact = supportEmail ? ` If it's urgent, email ${supportEmail}.` : '';
+  if (status === 402) return `This assistant has paused for now. Please try again later.${contact}`;
+  if (status === 403) return `This assistant isn't available on this page.${contact}`;
+  if (status === 429) return `A lot of messages are coming in at once. Please wait a moment and try again.${contact}`;
+  return `We can't reach the assistant right now. Please try again in a moment.${contact}`;
+}
+
+// The composer grows with the text instead of scrolling it out of sight
+// sideways. Enter sends, Shift+Enter starts a new line.
+function useAutoGrow(value: string, max = 120) {
+  const ref = useRef<HTMLTextAreaElement | null>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, max)}px`;
+    el.style.overflowY = el.scrollHeight > max ? 'auto' : 'hidden';
+  }, [value, max]);
+  return ref;
+}
+
 export default function EmbedPage() {
   const [config, setConfig] = useState<BotConfig | null>(null);
   const [apiKey, setApiKey] = useState('');
@@ -233,6 +257,8 @@ export default function EmbedPage() {
     }
   }, [config, sessionId, apiKey]);
 
+  const composerRef = useAutoGrow(input);
+
   const sendMessage = async () => {
     const q = input.trim();
     if (!q || streaming || !config) return;
@@ -289,10 +315,17 @@ export default function EmbedPage() {
           } catch {}
         }
       }
+      // A stream that ends with nothing in it leaves an empty bubble — say
+      // something useful instead (non-2xx replies are JSON, never SSE).
+      if (!fullText) setMessages((m) => {
+        const updated = [...m];
+        updated[updated.length - 1] = { role: 'assistant', content: unavailableMessage(res.status, config.supportEmail) };
+        return updated;
+      });
     } catch {
       setMessages((m) => {
         const updated = [...m];
-        updated[updated.length - 1] = { role: 'assistant', content: 'Something went wrong. Please try again.' };
+        updated[updated.length - 1] = { role: 'assistant', content: unavailableMessage(0, config.supportEmail) };
         return updated;
       });
     } finally {
@@ -450,9 +483,20 @@ export default function EmbedPage() {
 
         {/* Input */}
         <div className="px-3 py-3 shrink-0 border-t border-white/[0.08]">
-          <form onSubmit={(e) => { e.preventDefault(); sendMessage(); }} className="flex items-center gap-2 rounded-full px-4 py-2.5 bg-white/[0.06]">
-            <input maxLength={4000} type="text" value={input} onChange={(e) => setInput(e.target.value)} placeholder="Type your message..." className="flex-1 bg-transparent text-sm placeholder:opacity-40 outline-none" style={{ color: theme.textColor }} disabled={streaming} />
-            <button type="submit" disabled={streaming || !input.trim()} className="w-7 h-7 rounded-full flex items-center justify-center disabled:opacity-40 transition-opacity" style={{ backgroundColor: theme.primaryColor }}>
+          <form onSubmit={(e) => { e.preventDefault(); sendMessage(); }} className="flex items-end gap-2 rounded-2xl px-4 py-2 bg-white/[0.06]">
+            <textarea
+              ref={composerRef}
+              maxLength={4000}
+              rows={1}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); } }}
+              placeholder="Type your message..."
+              className="flex-1 bg-transparent text-sm placeholder:opacity-40 outline-none resize-none py-1.5 leading-snug"
+              style={{ color: theme.textColor }}
+              disabled={streaming}
+            />
+            <button type="submit" disabled={streaming || !input.trim()} className="w-7 h-7 mb-1 rounded-full flex items-center justify-center shrink-0 disabled:opacity-40 transition-opacity" style={{ backgroundColor: theme.primaryColor }}>
               <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth={2.5}><path d="M22 2L11 13M22 2L15 22l-4-9-9-4 20-7z" /></svg>
             </button>
           </form>

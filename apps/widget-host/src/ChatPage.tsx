@@ -369,7 +369,7 @@ export default function ChatPage() {
   const isDesktop = !isIOS && !/Android/i.test(navigator.userAgent);
   const bottomRef = useRef<HTMLDivElement>(null);
   const messagesRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
 
   const isIframe = window.self !== window.top;
 
@@ -898,16 +898,18 @@ export default function ChatPage() {
       <div className="px-4 py-3 border-t border-white/10" style={{ position: 'fixed', bottom: 'var(--keyboard-height, 0px)', left: 0, right: 0, zIndex: 10, backgroundColor: theme.backgroundColor }}>
         <form
           onSubmit={e => { e.preventDefault(); sendMessage(); }}
-          className="flex items-center gap-3 rounded-full px-5 py-3 bg-white/[0.06]"
+          className="flex items-end gap-3 rounded-2xl px-5 py-2.5 bg-white/[0.06]"
         >
-          <input maxLength={4000}
+          <textarea maxLength={4000}
             ref={inputRef}
-            type="text"
+            rows={1}
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); } }}
+            onInput={(e) => { const el = e.currentTarget; el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, 140)}px`; }}
             value={input}
             onChange={e => setInput(e.target.value)}
             placeholder={streaming ? 'Waiting for response…' : 'Type your message...'}
             disabled={streaming}
-            className="flex-1 bg-transparent text-sm placeholder:opacity-40 outline-none disabled:opacity-50"
+            className="resize-none flex-1 bg-transparent text-sm placeholder:opacity-40 outline-none disabled:opacity-50"
             style={{ color: theme.textColor }}
             autoFocus
           />

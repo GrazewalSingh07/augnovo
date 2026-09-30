@@ -184,6 +184,13 @@ deploy_widget() {
 
   echo "▶ Syncing to S3..."
   aws s3 sync apps/widget-host/dist s3://augnovo-widget-host --delete --region $REGION 2>&1 | tail -3
+  # The entry files must never be cached: visitors load the widget from a
+  # customer's page, so a stale index.html/loader.js keeps old code running
+  # long after a deploy. Hashed assets under /assets are safe to cache.
+  aws s3 cp s3://augnovo-widget-host/index.html s3://augnovo-widget-host/index.html \
+    --metadata-directive REPLACE --cache-control "no-cache, must-revalidate" --content-type "text/html" --region $REGION >/dev/null
+  aws s3 cp s3://augnovo-widget-host/loader.js s3://augnovo-widget-host/loader.js \
+    --metadata-directive REPLACE --cache-control "no-cache, must-revalidate" --content-type "application/javascript" --region $REGION >/dev/null
 
   echo "▶ Invalidating CloudFront..."
   aws cloudfront create-invalidation \
@@ -210,6 +217,12 @@ print('portal-index.html generated')
 
   echo "▶ Syncing to S3..."
   aws s3 sync apps/dashboard/dist s3://augnovo-dashboard --delete --region $REGION 2>&1 | tail -3
+  # Same for the dashboard and the portal shell — the HTML points at hashed
+  # bundles, so it has to be re-fetched for a deploy to take effect.
+  for f in index.html portal-index.html; do
+    aws s3 cp s3://augnovo-dashboard/$f s3://augnovo-dashboard/$f \
+      --metadata-directive REPLACE --cache-control "no-cache, must-revalidate" --content-type "text/html" --region $REGION >/dev/null 2>&1 || true
+  done
 
   echo "▶ Invalidating CloudFront (dashboard + portal)..."
   aws cloudfront create-invalidation \

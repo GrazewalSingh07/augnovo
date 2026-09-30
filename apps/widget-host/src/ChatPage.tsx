@@ -909,7 +909,7 @@ export default function ChatPage() {
             onChange={e => setInput(e.target.value)}
             placeholder={streaming ? 'Waiting for response…' : 'Type your message...'}
             disabled={streaming}
-            className="resize-none flex-1 bg-transparent text-sm placeholder:opacity-40 outline-none disabled:opacity-50"
+            className="resize-none break-words [overflow-wrap:anywhere] flex-1 bg-transparent text-sm placeholder:opacity-40 outline-none disabled:opacity-50"
             style={{ color: theme.textColor }}
             autoFocus
           />

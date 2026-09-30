@@ -406,7 +406,7 @@ export default function EmbedPage() {
                   style={{ backgroundColor: isUser ? theme.userBubbleColor : theme.botBubbleColor, color: theme.textColor }}
                 >
                   {msg.content ? (
-                    isUser ? msg.content : <BotMessage content={msg.content} />
+                    isUser ? <span className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{msg.content}</span> : <BotMessage content={msg.content} />
                   ) : streaming && isLastBot ? (
                     // Bouncing dots only — no status text. The AI service
                     // used to emit "Looking through your knowledge…" style
@@ -492,7 +492,7 @@ export default function EmbedPage() {
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); } }}
               placeholder="Type your message..."
-              className="flex-1 bg-transparent text-sm placeholder:opacity-40 outline-none resize-none py-1.5 leading-snug"
+              className="flex-1 bg-transparent text-sm placeholder:opacity-40 outline-none resize-none py-1.5 leading-snug break-words [overflow-wrap:anywhere]"
               style={{ color: theme.textColor }}
               disabled={streaming}
             />

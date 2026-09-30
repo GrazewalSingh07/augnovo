@@ -395,7 +395,7 @@ export default function WidgetPreview({
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 placeholder="Type your message..."
-                className="resize-none flex-1 bg-transparent text-sm placeholder:opacity-40 outline-none"
+                className="resize-none flex-1 bg-transparent text-sm placeholder:opacity-40 outline-none break-words [overflow-wrap:anywhere]"
                 style={{ color: 'var(--aw-text)' }}
                 disabled={streaming}
               />

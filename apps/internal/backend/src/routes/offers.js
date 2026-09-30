@@ -40,7 +40,7 @@ const offerFields = (b) => {
   if (b.title !== undefined) out.title = V.str(b.title, 'Title', { max: 120, required: true });
   if (b.description !== undefined) out.description = V.str(b.description, 'Description', { max: 300 });
   if (b.ctaText !== undefined) out.ctaText = V.str(b.ctaText, 'Button text', { max: 40 });
-  if (b.ctaUrl !== undefined) out.ctaUrl = V.url(b.ctaUrl, 'Button link');
+  if (b.ctaUrl !== undefined) out.ctaUrl = V.link(b.ctaUrl, 'Button link');
   if (b.style !== undefined) out.style = V.str(b.style, 'Style', { max: 30 });
   if (b.couponCode !== undefined) out.couponCode = V.str(b.couponCode, 'Coupon code', { max: 30 }).toUpperCase();
   if (b.monthlyDiscount !== undefined) out.monthlyDiscount = V.int(b.monthlyDiscount, 'Monthly discount', { min: 0, max: 100 });

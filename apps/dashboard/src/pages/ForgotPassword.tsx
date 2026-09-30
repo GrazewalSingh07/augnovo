@@ -66,7 +66,7 @@ export default function ForgotPassword() {
             {error && <div className="bg-red-50 border border-red-200 text-red-600 text-sm px-4 py-3 rounded-xl mb-5">{error}</div>}
 
             <form onSubmit={e => { e.preventDefault(); sendOtp(); }} className="flex flex-col gap-6">
-              <LightInput icon={Mail} label="Email" type="email" placeholder="Enter your email" value={email} onChange={e => setEmail(e.target.value)} required />
+              <LightInput icon={Mail} label="Email" type="email" maxLength={100} placeholder="Enter your email" value={email} onChange={e => setEmail(e.target.value)} required />
               <button type="submit" disabled={loading}
                 className="w-full py-3.5 rounded-full text-white font-semibold text-sm bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574] hover:opacity-90 transition-opacity disabled:opacity-50 flex items-center justify-center gap-2">
                 {loading ? 'Sending...' : 'Send Verification Code'} <ArrowRight size={16} />

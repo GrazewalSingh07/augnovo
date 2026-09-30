@@ -641,8 +641,8 @@ const validateLeadFields = (fields) => {
     }
     if (/phone|mobile|whatsapp|tel\b/.test(k)) {
       const digits = v.replace(/[\s\-().]/g, '');
-      if (!/^\+?\d{7,15}$/.test(digits)) {
-        const err = new Error('Please enter a valid phone number (7 to 15 digits)');
+      if (!/^\+?\d{7,14}$/.test(digits)) {
+        const err = new Error('Please enter a valid phone number (7 to 14 digits)');
         err.status = 400;
         throw err;
       }

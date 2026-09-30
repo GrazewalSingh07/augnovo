@@ -36,7 +36,7 @@ const str = (value, label, { max = 200, min = 0, required = false, multiline = f
 };
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-const email = (value, label = 'Email', { required = false, max = 200 } = {}) => {
+const email = (value, label = 'Email', { required = false, max = 100 } = {}) => {
   const v = str(value, label, { max, required });
   if (v === undefined) return undefined;
   if (!v) return v;
@@ -76,13 +76,13 @@ const hostname = (value, label = 'Domain', { required = false } = {}) => {
   return v;
 };
 
-const PHONE_RE = /^\+?\d{7,15}$/;
+const PHONE_RE = /^\+?\d{7,14}$/;
 const phone = (value, label = 'Phone', { required = false } = {}) => {
   const v = str(value, label, { max: 30, required });
   if (v === undefined) return undefined;
   if (!v) return v;
   const digits = v.replace(/[\s\-().]/g, '');
-  if (!PHONE_RE.test(digits)) throw bad(`${label} must be 7 to 15 digits`);
+  if (!PHONE_RE.test(digits)) throw bad(`${label} must be 7 to 14 digits`);
   return v;
 };
 
@@ -123,6 +123,16 @@ const strArray = (value, label, { maxItems = 20, maxLen = 60, itemFn = null } = 
   return out;
 };
 
+// A link that may point inside the app ("/billing?scrollToPlans=1") or out
+// to the web. Relative paths must start with a single "/" so "//evil.com"
+// (protocol-relative, goes off-site) is refused.
+const link = (value, label = 'Link', { required = false, max = 500 } = {}) => {
+  const v = str(value, label, { max, required });
+  if (v === undefined || !v) return v;
+  if (v.startsWith('/') && !v.startsWith('//')) return v;
+  return url(v, label, { max });
+};
+
 // An image reference: an https URL, or the picture itself as a data: URI
 // (that is what the avatar/icon uploader stores). Anything else — including
 // javascript: and non-image data URIs — is refused.
@@ -142,4 +152,4 @@ const imageRef = (value, label = 'Image', { required = false, maxBytes = 500000 
   return url(v, label, { max: 2000 });
 };
 
-module.exports = { bad, str, email, url, imageRef, hexColor, hostname, phone, int, oneOf, bool, strArray, EMAIL_RE, HOST_RE };
+module.exports = { bad, str, email, url, link, imageRef, hexColor, hostname, phone, int, oneOf, bool, strArray, EMAIL_RE, HOST_RE };

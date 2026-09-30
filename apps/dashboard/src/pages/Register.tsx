@@ -10,6 +10,21 @@ import { useResendCooldown } from '@/hooks/useResendCooldown';
 
 // Sent every time a code goes out — keeps the user from spamming Resend
 // even before the backend rate-limits them.
+// Keep only phone characters, and never more than 14 digits (the server
+// enforces the same) — spaces, +, dashes and brackets stay for readability.
+const capPhone = (raw: string) => {
+  let digits = 0;
+  let out = '';
+  for (const ch of raw.replace(/[^\d+\-\s()]/g, '')) {
+    if (/\d/.test(ch)) {
+      if (digits >= 14) continue;
+      digits += 1;
+    }
+    out += ch;
+  }
+  return out;
+};
+
 const RESEND_COOLDOWN_SECONDS = 30;
 
 // Two-step registration: details → OTP verify + create. The OTP step also
@@ -105,8 +120,8 @@ export default function Register() {
             )}
 
             <form onSubmit={(e) => { e.preventDefault(); if (detailsValid) sendCode(); }} className="flex flex-col gap-4">
-              <LightInput icon={User} label="Full Name" placeholder="Enter your full name" value={form.name} onChange={set('name')} required />
-              <LightInput icon={Mail} label="Email" type="email" placeholder="name@company.com"
+              <LightInput icon={User} label="Full Name" placeholder="Enter your full name" value={form.name} onChange={set('name')} maxLength={80} required />
+              <LightInput icon={Mail} label="Email" type="email" placeholder="name@company.com" maxLength={100}
                 value={form.email}
                 onChange={(e) => { set('email')(e); setEmailTaken(false); setError(''); }}
                 onBlur={async () => {
@@ -124,9 +139,9 @@ export default function Register() {
                 type="tel"
                 placeholder="+91 98765 43210"
                 value={form.phone}
-                onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value.replace(/[^\d+\-\s()]/g, '') }))}
+                onChange={(e) => setForm((f) => ({ ...f, phone: capPhone(e.target.value) }))}
                 pattern="[\d\s+\-()]{6,20}"
-                title="Enter a valid phone number"
+                title="Enter a valid phone number (7 to 14 digits)"
               />
 
               <PasswordField value={form.password} onChange={set('password')} />

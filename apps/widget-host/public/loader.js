@@ -79,7 +79,12 @@
   // ── iframe — fixed size, hidden via scale(0) so transitions are GPU-smooth ──
   // Only covers the chat panel corner → parent page stays fully interactive.
   var iframe = document.createElement('iframe');
-  iframe.src = host + '/embed';
+  // Cache-buster: visitors who loaded the widget before /embed was served
+  // as no-cache still hold that old document, and a normal page reload does
+  // not replace a cached iframe. The stamp changes each deploy (see
+  // deploy.sh), so everyone lands on the current build without clearing
+  // anything; it stays constant between deploys so /embed is still cached.
+  iframe.src = host + '/embed?v=' + (window.__AUGNOVO_BUILD__ || 'BUILD_STAMP');
   var _initDim = calcDimensions();
   iframe.style.cssText = [
     'position:fixed',

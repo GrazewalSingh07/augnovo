@@ -181,6 +181,11 @@ deploy_internal_dashboard() {
 deploy_widget() {
   echo "▶ Building widget-host..."
   cd apps/widget-host && npm install --silent && npm run build && cd ../..
+  # Stamp the loader so every deploy points the iframe at a fresh /embed URL —
+  # visitors holding a cached copy of the old one get replaced automatically.
+  STAMP=$(date -u +%Y%m%d%H%M)
+  sed -i '' "s/BUILD_STAMP/${STAMP}/g" apps/widget-host/dist/loader.js 2>/dev/null || sed -i "s/BUILD_STAMP/${STAMP}/g" apps/widget-host/dist/loader.js
+  echo "  loader stamped ${STAMP}"
 
   echo "▶ Syncing to S3..."
   aws s3 sync apps/widget-host/dist s3://augnovo-widget-host --delete --region $REGION 2>&1 | tail -3

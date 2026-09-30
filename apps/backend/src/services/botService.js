@@ -32,7 +32,7 @@ const cleanTheme = (theme) => {
   if (theme.botName !== undefined) out.botName = V.str(theme.botName, 'Bot name', { max: 40 });
   if (theme.welcomeMessage !== undefined) out.welcomeMessage = V.str(theme.welcomeMessage, 'Welcome message', { max: 300, multiline: true });
   if (theme.pwaName !== undefined) out.pwaName = V.str(theme.pwaName, 'App name', { max: 40 });
-  if (theme.avatarUrl !== undefined) out.avatarUrl = V.url(theme.avatarUrl, 'Avatar URL');
+  if (theme.avatarUrl !== undefined) out.avatarUrl = V.imageRef(theme.avatarUrl, 'Avatar');
   if (theme.position !== undefined) out.position = V.oneOf(theme.position, 'Position', ['bottom-right', 'bottom-left', 'top-right', 'top-left']);
   for (const k of ['primaryColor', 'backgroundColor', 'textColor', 'userBubbleColor', 'botBubbleColor', 'headerColor', 'accentColor']) {
     if (theme[k] !== undefined) out[k] = V.hexColor(theme[k], 'Colour');

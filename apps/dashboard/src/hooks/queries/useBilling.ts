@@ -109,7 +109,9 @@ export const useMarkOnboarded = () =>
 
 // ── Add-ons ──────────────────────────────────────────────────────────────────
 export interface AddonState {
-  key: 'connectors' | 'customDomain';
+  key: string;                       // the record actually sold (may be a £1 test clone)
+  featureKey: 'connectors' | 'customDomain';  // what it grants — match on this, not `key`
+  isTest: boolean;
   name: string;
   description: string;
   scope: 'account' | 'project';

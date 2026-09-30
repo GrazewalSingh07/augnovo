@@ -157,7 +157,8 @@ router.post('/links/:linkId/custom-domain', portalGate, async (req, res, next) =
     if (taken) return res.status(400).json({ message: 'That domain is already connected to another portal' });
 
     if (!(await projectHasAddon(req.user._id, projectId))) {
-      await billing.addAddon(req.user._id, 'customDomain', { projectId, returnTo: req.body?.returnTo });
+      const addonKey = await billing.resolveAddonKey(req.user._id, 'customDomain');
+      await billing.addAddon(req.user._id, addonKey, { projectId, returnTo: req.body?.returnTo });
       charged = true;
     }
     const updated = await portalDomainService.setCustomDomain(req.params.linkId, req.user._id, domain);
@@ -165,7 +166,7 @@ router.post('/links/:linkId/custom-domain', portalGate, async (req, res, next) =
   } catch (e) {
     if (charged && projectId) {
       // Attach failed right after the charge: undo it with a credit.
-      await billing.revertAddon(req.user._id, 'customDomain', { projectId }).catch((err) =>
+      await billing.revertAddon(req.user._id, await billing.resolveAddonKey(req.user._id, 'customDomain'), { projectId }).catch((err) =>
         console.error('[portal-domain] add-on revert after failed attach:', err.message));
     }
     next(e);
@@ -186,7 +187,8 @@ router.delete('/links/:linkId/custom-domain', portalGate, async (req, res, next)
     const link = await portalDomainService.removeCustomDomain(req.params.linkId, req.user._id);
     // No domain → nothing to pay for: the add-on ends at period end (no refund).
     if (link?.project) {
-      await billing.removeAddon(req.user._id, 'customDomain', { projectId: link.project }).catch((err) => {
+      const addonKey = await billing.resolveAddonKey(req.user._id, 'customDomain');
+      await billing.removeAddon(req.user._id, addonKey, { projectId: link.project }).catch((err) => {
         // "not on your plan" just means there was nothing to cancel
         if (err?.status !== 400) console.error('[portal-domain] add-on cancel after disconnect:', err.message);
       });

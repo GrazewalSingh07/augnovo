@@ -43,12 +43,13 @@ export default function PortalCustomDomainModal({ open, onClose, linkId, linkNam
   const { hasProjectAddon } = useEntitlements();
   const alreadyPaid = hasProjectAddon(projectId);
   const { data: addons } = useAddons(open && !current && !alreadyPaid);
-  const price = addons?.addons.find((a) => a.key === 'customDomain')?.price ?? 20;
+  const domainAddon = addons?.addons.find((a) => a.featureKey === 'customDomain');
+  const price = domainAddon?.price ?? 20;
   const preview = usePreviewAddon();
   useEffect(() => {
-    if (open && !current && !alreadyPaid) preview.mutate({ key: 'customDomain', projectId });
+    if (open && !current && !alreadyPaid && domainAddon) preview.mutate({ key: domainAddon.key, projectId });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, current, alreadyPaid, projectId]);
+  }, [open, current, alreadyPaid, projectId, domainAddon?.key]);
   const quote = preview.data;
   const previewErr = (preview.error as any)?.response?.data;
   const needsCard = previewErr?.code === 'PAYMENT_METHOD_REQUIRED' && typeof previewErr?.setupUrl === 'string';

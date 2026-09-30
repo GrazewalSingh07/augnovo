@@ -1,5 +1,7 @@
 import { create } from 'zustand';
 
+// The FEATURE a click is about. Which add-on record fulfils it (the real one
+// or its £1 test clone) is resolved from the catalog at render time.
 export type AddonKey = 'connectors' | 'customDomain';
 
 interface AddonModalState {

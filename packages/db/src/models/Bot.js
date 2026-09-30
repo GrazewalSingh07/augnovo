@@ -11,7 +11,10 @@ const themeSchema = new mongoose.Schema({
   botName:         { type: String, maxlength: 40, default: '' },
   welcomeMessage:  { type: String, maxlength: 300, default: 'Hi! How can I help you today?' },
   position:        { type: String, enum: ['bottom-right', 'bottom-left', 'top-right', 'top-left'], default: 'bottom-right' },
-  avatarUrl:       { type: String, maxlength: 500, default: null },
+  // Either an https URL or an inline data: image (the uploader stores the
+  // picture itself). 500 KB covers a generous avatar; the upload route caps
+  // the file at 5 MB before encoding.
+  avatarUrl:       { type: String, maxlength: 500000, default: null },
   pwaName:         { type: String, maxlength: 40, default: null },
   pwaIconUrl:      { type: String, default: null },
 }, { _id: false });

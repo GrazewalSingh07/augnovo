@@ -30,6 +30,9 @@ const subPeriods = (s) => {
 // (prices stamped with metadata.addon by seeds/addons.js). Plan swaps must
 // only ever touch the plan item — never assume items.data[0] is the plan.
 const isAddonItem = (item) => !!item?.price?.metadata?.addon;
+// Test plans (test-starter, test-pro, test) are the only ones that may hold
+// £1 test add-ons.
+const isTestPlan = (slug) => !!slug && String(slug).startsWith('test');
 const planItemOf = (stripeSub) => (stripeSub?.items?.data || []).find((i) => !isAddonItem(i)) || stripeSub?.items?.data?.[0];
 const addonItemsOf = (stripeSub) => (stripeSub?.items?.data || []).filter(isAddonItem);
 
@@ -583,12 +586,27 @@ class StripeProvider extends PaymentProvider {
     if (sub.status === 'past_due') {
       throw Object.assign(new Error('Settle the outstanding invoice before adding add-ons.'), { status: 402, code: 'PAYMENT_PAST_DUE' });
     }
+    const planDoc = await Plan.findById(sub.plan).select('features slug').lean();
+    // £1 test clones exist only to exercise the flow — they stay on test plans
+    // so a real customer can never buy the cheap version of a real add-on.
+    if (addon.isTest && !isTestPlan(planDoc?.slug)) {
+      throw Object.assign(new Error('Test add-ons are only available on a test plan.'), { status: 403 });
+    }
     // A custom domain only exists on a client portal, which Business and
-    // Enterprise include — the add-on can't be bought below that.
-    if (addon.key === 'customDomain') {
-      const planDoc = await Plan.findById(sub.plan).select('features slug').lean();
+    // Enterprise include — the add-on can't be bought below that. Test plans
+    // are exempt: the whole point is to exercise the flow cheaply.
+    if (addon.featureKey === 'customDomain' && !addon.isTest) {
       if (!planDoc?.features?.clientPortal) {
         throw Object.assign(new Error('The Custom domain add-on needs the Business or Enterprise plan (it runs on the client portal).'), { status: 402, code: 'PLAN_REQUIRED', requiredPlan: 'business' });
+      }
+    }
+    // Never hold the real and the test version of the same feature at once —
+    // two Stripe items granting one thing, billed twice.
+    const rival = (sub.addons || []).find((a) => a.key !== key && a.status === 'active');
+    if (rival) {
+      const rivalAddon = await Addon.findOne({ key: rival.key }).select('featureKey name').lean();
+      if (rivalAddon?.featureKey === addon.featureKey) {
+        throw Object.assign(new Error(`"${rivalAddon.name}" already provides this — cancel it first.`), { status: 409 });
       }
     }
     const priceId = sub.interval === 'yearly' ? addon.stripe?.yearlyPriceId : addon.stripe?.monthlyPriceId;
@@ -688,6 +706,18 @@ class StripeProvider extends PaymentProvider {
     return project;
   }
 
+  // Which add-on record grants `featureKey` for this account: the £1 test
+  // clone on a test plan, the real one otherwise. Callers that know only the
+  // feature (the portal's "attach a domain" flow) go through this.
+  async resolveAddonKey(userId, featureKey) {
+    const sub = await Subscription.findOne({ user: userId, status: { $in: ['active', 'trialing', 'past_due'] } }).select('plan').lean();
+    const planDoc = sub ? await Plan.findById(sub.plan).select('slug').lean() : null;
+    const wantTest = isTestPlan(planDoc?.slug);
+    const options = await Addon.find({ featureKey, isActive: true }).lean();
+    const hit = options.find((a) => !!a.isTest === wantTest) || options.find((a) => !a.isTest);
+    return hit?.key || featureKey;
+  }
+
   async getAddons(userId) {
     const [catalog, sub, projects] = await Promise.all([
       Addon.find({ isActive: true }).sort({ sortOrder: 1 }).lean(),
@@ -698,19 +728,26 @@ class StripeProvider extends PaymentProvider {
     const interval = sub?.interval || 'monthly';
     const planDoc = sub ? await Plan.findById(sub.plan).select('features slug').lean() : null;
     const hasPortal = !!planDoc?.features?.clientPortal;
+    const onTestPlan = isTestPlan(planDoc?.slug);
+    // Exactly ONE record per feature is offered: the £1 clone on a test plan,
+    // the real one everywhere else. Showing both would let the page pick
+    // whichever sorted first.
+    const held = new Set((sub?.addons || []).map((x) => x.key));
+    const visible = catalog.filter((a) => held.has(a.key) || (!!a.isTest === onTestPlan));
     return {
       planSlug: planDoc?.slug || 'free',
       eligible: !!sub?.stripe?.subscriptionId,
       pastDue: sub?.status === 'past_due',
       interval,
       renewsAt: sub?.currentPeriodEnd || null,
-      addons: catalog.map((a) => {
+      addons: visible.map((a) => {
         const state = (sub?.addons || []).find((x) => x.key === a.key) || null;
+        const needsPortal = a.featureKey === 'customDomain' && !a.isTest;
         return {
-          key: a.key, name: a.name, description: a.description, scope: a.scope,
+          key: a.key, featureKey: a.featureKey, name: a.name, description: a.description, scope: a.scope, isTest: !!a.isTest,
           // customDomain rides on the client portal → Business/Enterprise only
-          requiresPlan: a.key === 'customDomain' ? 'business' : null,
-          available: a.key === 'customDomain' ? hasPortal : true,
+          requiresPlan: needsPortal ? 'business' : null,
+          available: needsPortal ? hasPortal : true,
           price: a.price, pricePerInterval: interval === 'yearly' ? a.price * 12 : a.price,
           status: state ? state.status : 'none',
           quantity: state?.quantity || 0,

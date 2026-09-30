@@ -36,16 +36,18 @@ export default function AddonModal() {
   const preview = usePreviewAddon();
   const add = useAddAddon();
 
-  const addon = addons?.addons.find((a) => a.key === addonKey) || null;
+  // `addonKey` is the feature; the catalog decides which record sells it.
+  const addon = addons?.addons.find((a) => a.featureKey === addonKey) || null;
+  const sellKey = addon?.key || addonKey || '';
   const eligible = !!addons?.eligible;
   const projects: any[] = Array.isArray((projectsData as any)?.projects) ? (projectsData as any).projects : Array.isArray(projectsData) ? (projectsData as any) : [];
   const project = projectId ? projects.find((p) => p._id === projectId) : null;
 
   useEffect(() => {
-    const blocked = addons?.addons.find((a) => a.key === addonKey)?.available === false;
-    if (open && addonKey && eligible && !blocked) preview.mutate({ key: addonKey, projectId });
+    const blocked = addon?.available === false;
+    if (open && addonKey && eligible && !blocked && addon) preview.mutate({ key: addon.key, projectId });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, addonKey, projectId, eligible]);
+  }, [open, addonKey, projectId, eligible, addon?.key]);
 
   if (!open || !addonKey) return null;
   const copy = COPY[addonKey];
@@ -58,7 +60,7 @@ export default function AddonModal() {
   const needsCard = previewErr?.code === 'PAYMENT_METHOD_REQUIRED' && typeof previewErr?.setupUrl === 'string';
 
   const confirm = () => {
-    add.mutate({ key: addonKey, projectId }, {
+    add.mutate({ key: sellKey, projectId }, {
       onSuccess: () => {
         toast(`${copy.title} added to your plan`, 'success');
         closeAddon();
@@ -74,6 +76,11 @@ export default function AddonModal() {
   return (
     <Modal open={open} onClose={closeAddon} title={copy.title} size="md">
       <div className="space-y-5 mt-2">
+        {addon?.isTest && (
+          <p className="text-[11px] font-semibold text-yellow-300 bg-yellow-500/10 border border-yellow-500/20 rounded-lg px-3 py-1.5">
+            TEST ADD-ON — £{addon.price}/month, only on test plans. Grants exactly what the real add-on does.
+          </p>
+        )}
         <div className="flex items-start gap-3 bg-accent/5 border border-accent/20 rounded-xl px-4 py-3">
           <Icon size={18} className="text-accent shrink-0 mt-0.5" />
           <div>

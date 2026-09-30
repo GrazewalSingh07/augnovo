@@ -33,6 +33,9 @@ export default function PortalJoin() {
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState('');
+  // Set when the address already has a portal login — we show a sign-in link
+  // instead of letting them retry a password they can't set.
+  const [alreadyRegistered, setAlreadyRegistered] = useState(false);
   const [loading, setLoading] = useState(false);
   const [done, setDone] = useState(false);
 
@@ -51,7 +54,7 @@ export default function PortalJoin() {
 
   const handleSetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError('');
+    setError(''); setAlreadyRegistered(false);
     if (password !== confirm) { setError('Passwords do not match'); return; }
     if (password.length < 8) { setError('Password must be at least 8 characters'); return; }
     setLoading(true);
@@ -59,7 +62,12 @@ export default function PortalJoin() {
       const { data } = await axios.post(`${BASE}/client-auth/set-password`, { inviteToken, name, password });
       finish(data);
     } catch (e: any) {
-      setError(e.response?.data?.message || 'Failed to set up access');
+      if (e.response?.status === 409 && e.response?.data?.code === 'ALREADY_REGISTERED') {
+        setAlreadyRegistered(true);
+        setError(e.response?.data?.message || 'This email already has portal access.');
+      } else {
+        setError(e.response?.data?.message || 'Failed to set up access');
+      }
     } finally { setLoading(false); }
   };
 
@@ -109,7 +117,14 @@ export default function PortalJoin() {
             Continuing as <span className="font-semibold">{info.email}</span>
           </div>
 
-          {error && <div className="bg-red-50 border border-red-200 text-red-600 text-sm px-4 py-3 rounded-xl mb-5">{error}</div>}
+          {error && (
+            <div className="bg-red-50 border border-red-200 text-red-600 text-sm px-4 py-3 rounded-xl mb-5">
+              {error}
+              {alreadyRegistered && (
+                <> <button type="button" onClick={() => navigate(to('/login'))} className="font-semibold underline hover:text-red-700">Sign in instead</button></>
+              )}
+            </div>
+          )}
 
           <GradientButton type="button" loading={loading} onClick={handleAcceptLinked}>
             Open the portal <ArrowRight size={16} />

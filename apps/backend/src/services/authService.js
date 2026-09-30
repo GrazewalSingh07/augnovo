@@ -165,7 +165,7 @@ const updateProfile = async (userId, { name, phone, accountType, orgName, orgLog
   if (phone !== undefined) user.phone = V.phone(phone, 'Phone') || '';
   if (accountType !== undefined) user.accountType = V.oneOf(accountType, 'Account type', ['individual', 'organisation']);
   if (orgName !== undefined) user.orgName = V.str(orgName, 'Organisation name', { max: 80 });
-  if (orgLogo !== undefined) user.orgLogo = V.url(orgLogo, 'Logo URL');
+  if (orgLogo !== undefined) user.orgLogo = V.imageRef(orgLogo, 'Logo');
   if (orgWebsite !== undefined) user.orgWebsite = V.url(orgWebsite, 'Website');
   if (orgAccentColor !== undefined) user.orgAccentColor = V.hexColor(orgAccentColor, 'Accent colour');
   if (orgDescription !== undefined) user.orgDescription = V.str(orgDescription, 'Description', { max: 300, multiline: true });

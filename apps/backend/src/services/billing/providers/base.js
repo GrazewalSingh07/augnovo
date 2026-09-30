@@ -48,6 +48,7 @@ class PaymentProvider {
 
   /** Add-ons: catalog + current state, quote, enable, cancel-at-period-end */
   async getAddons(_userId) { throw this._unsupported('getAddons'); }
+  async resolveAddonKey(_userId, featureKey) { return featureKey; }
   async previewAddon(_userId, _key, _opts) { throw this._unsupported('previewAddon'); }
   async addAddon(_userId, _key, _opts) { throw this._unsupported('addAddon'); }
   async removeAddon(_userId, _key, _opts) { throw this._unsupported('removeAddon'); }

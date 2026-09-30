@@ -1,4 +1,4 @@
-const { Subscription, Plan, Project, Bot, Document, CrawledPage, TeamMember } = require('@augnovo/db');
+const { Subscription, Plan, Project, Bot, Document, CrawledPage, TeamMember, Addon } = require('@augnovo/db');
 
 // Free-tier defaults used as a safety net. If the Free plan is missing from the
 // DB (fresh install, seed skipped, DB unreachable at boot), the app still works
@@ -81,12 +81,20 @@ const addonIsLive = (a) => !!a && (a.status === 'active' || (a.status === 'cance
 
 const _resolveAddons = async (userId) => {
   try {
-    const sub = await Subscription.findOne({ user: userId, status: { $in: ['active', 'trialing', 'past_due'] } }).select('addons').lean();
-    const list = (sub?.addons || []).filter(addonIsLive);
+    const [sub, catalog] = await Promise.all([
+      Subscription.findOne({ user: userId, status: { $in: ['active', 'trialing', 'past_due'] } }).select('addons').lean(),
+      Addon.find({}).select('key featureKey').lean(),
+    ]);
+    // What an add-on GRANTS is its featureKey, never its key — that is what
+    // lets a £1 test clone behave exactly like the real one.
+    const grants = Object.fromEntries(catalog.map((a) => [a.key, a.featureKey]));
+    const live = (sub?.addons || []).filter(addonIsLive);
+    const byFeature = (feature) => live.find((a) => (grants[a.key] || a.key) === feature) || null;
     const projects = await Project.find({ owner: userId, 'customDomainAddon.status': { $in: ['active', 'cancelling'] } })
       .select('customDomainAddon').lean();
+    const conn = byFeature('connectors');
     return {
-      connectors: list.find((a) => a.key === 'connectors') ? { status: list.find((a) => a.key === 'connectors').status, endsAt: list.find((a) => a.key === 'connectors').endsAt || null } : null,
+      connectors: conn ? { status: conn.status, endsAt: conn.endsAt || null } : null,
       customDomainProjects: projects.filter((p) => addonIsLive(p.customDomainAddon)).map((p) => String(p._id)),
     };
   } catch (e) {
@@ -110,6 +118,8 @@ const _resolvePlanShape = async (userId) => {
 };
 
 // Live (uncached) per-project check for the custom-domain add-on.
+// Per-project add-on check. `key` is the FEATURE ("customDomain"), so a £1
+// test clone satisfies it exactly like the real add-on does.
 const projectHasAddon = async (userId, projectId, key = 'customDomain') => {
   if (key !== 'customDomain') return false;
   const project = await Project.findOne({ _id: projectId, owner: userId }).select('customDomainAddon').lean();

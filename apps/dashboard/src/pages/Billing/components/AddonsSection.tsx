@@ -16,13 +16,15 @@ export default function AddonsSection() {
   const { toast } = useToast();
   const navigate = useNavigate();
 
-  const connectors = data?.addons.find((a) => a.key === 'connectors');
-  const domain = data?.addons.find((a) => a.key === 'customDomain');
+  // Match on what an add-on GRANTS — on a test plan these resolve to the £1
+  // clones and the whole section works unchanged.
+  const connectors = data?.addons.find((a) => a.featureKey === 'connectors');
+  const domain = data?.addons.find((a) => a.featureKey === 'customDomain');
   const projects = data?.projects || [];
   const activeDomains = projects.filter((p) => p.status === 'active').length;
   const per = data?.interval === 'yearly' ? 'year' : 'month';
 
-  const cancel = (key: 'connectors' | 'customDomain', projectId?: string, label?: string) => {
+  const cancel = (key: string, projectId?: string, label?: string) => {
     if (!window.confirm(`Cancel ${label || 'this add-on'}? It stays active until ${data?.renewsAt ? formatDate(data.renewsAt) : 'the end of the paid period'} and is not renewed. No refund for the current period.`)) return;
     remove.mutate({ key, projectId }, {
       onSuccess: () => toast('Add-on will end at the period end', 'success'),
@@ -47,7 +49,7 @@ export default function AddonsSection() {
               <div className="flex items-start gap-3 min-w-0">
                 <div className="w-9 h-9 rounded-lg bg-accent/10 border border-accent/20 flex items-center justify-center shrink-0"><Sparkles size={16} className="text-accent" /></div>
                 <div className="min-w-0">
-                  <p className="text-white font-semibold text-sm">{connectors?.name || 'Google Sheets connector'}</p>
+                  <p className="text-white font-semibold text-sm">{connectors?.name || 'Google Sheets connector'}{connectors?.isTest && <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded bg-yellow-500/15 text-yellow-300 font-medium">TEST</span>}</p>
                   <p className="text-muted text-xs mt-0.5">{connectors?.description || 'Live spreadsheets for every bot on your account.'}</p>
                 </div>
               </div>
@@ -63,7 +65,7 @@ export default function AddonsSection() {
                 {(!connectors || connectors.status === 'none') && <span className="text-dim">Not added</span>}
               </div>
               {connectors?.status === 'active' ? (
-                <Button size="sm" variant="outline" onClick={() => cancel('connectors', undefined, 'the Google Sheets connector')} disabled={remove.isPending}><X size={13} /> Cancel</Button>
+                <Button size="sm" variant="outline" onClick={() => cancel(connectors!.key, undefined, 'the Google Sheets connector')} disabled={remove.isPending}><X size={13} /> Cancel</Button>
               ) : (
                 <Button size="sm" onClick={() => openAddon({ key: 'connectors' })}><Plus size={13} /> {connectors?.status === 'cancelling' ? 'Keep it' : 'Add'}</Button>
               )}
@@ -76,7 +78,7 @@ export default function AddonsSection() {
               <div className="flex items-start gap-3 min-w-0">
                 <div className="w-9 h-9 rounded-lg bg-accent/10 border border-accent/20 flex items-center justify-center shrink-0"><Globe size={16} className="text-accent" /></div>
                 <div className="min-w-0">
-                  <p className="text-white font-semibold text-sm">{domain?.name || 'Custom domain'}</p>
+                  <p className="text-white font-semibold text-sm">{domain?.name || 'Custom domain'}{domain?.isTest && <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded bg-yellow-500/15 text-yellow-300 font-medium">TEST</span>}</p>
                   <p className="text-muted text-xs mt-0.5">{domain?.description || 'Your own domain on a project\'s client portal, with SSL.'}</p>
                 </div>
               </div>
@@ -107,7 +109,7 @@ export default function AddonsSection() {
                         {p.status === 'active' && <Badge variant="green" dot>Active</Badge>}
                       </div>
                       {p.status === 'active' ? (
-                        <Button size="sm" variant="ghost" onClick={() => cancel('customDomain', p._id, `the custom domain for ${p.name}`)} disabled={remove.isPending}><X size={13} /></Button>
+                        <Button size="sm" variant="ghost" onClick={() => cancel(domain!.key, p._id, `the custom domain for ${p.name}`)} disabled={remove.isPending}><X size={13} /></Button>
                       ) : (
                         <Button size="sm" variant="outline" onClick={() => openAddon({ key: 'customDomain', projectId: p._id })}>Keep it</Button>
                       )}

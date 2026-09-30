@@ -123,4 +123,23 @@ const strArray = (value, label, { maxItems = 20, maxLen = 60, itemFn = null } = 
   return out;
 };
 
-module.exports = { bad, str, email, url, hexColor, hostname, phone, int, oneOf, bool, strArray, EMAIL_RE, HOST_RE };
+// An image reference: an https URL, or the picture itself as a data: URI
+// (that is what the avatar/icon uploader stores). Anything else — including
+// javascript: and non-image data URIs — is refused.
+const DATA_IMAGE_RE = /^data:image\/(png|jpe?g|webp|gif|svg\+xml);base64,[A-Za-z0-9+/=\s]+$/i;
+const imageRef = (value, label = 'Image', { required = false, maxBytes = 500000 } = {}) => {
+  if (value === undefined || value === null) {
+    if (required) throw bad(`${label} is required`);
+    return undefined;
+  }
+  const v = String(value).trim();
+  if (!v) return v;
+  if (v.startsWith('data:')) {
+    if (!DATA_IMAGE_RE.test(v)) throw bad(`${label} must be a PNG, JPEG, WebP or GIF image`);
+    if (v.length > maxBytes) throw bad(`${label} is too large — use a smaller image (max ${Math.round((maxBytes * 3) / 4 / 1024)} KB)`);
+    return v;
+  }
+  return url(v, label, { max: 2000 });
+};
+
+module.exports = { bad, str, email, url, imageRef, hexColor, hostname, phone, int, oneOf, bool, strArray, EMAIL_RE, HOST_RE };

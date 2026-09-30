@@ -35,6 +35,30 @@ const ADDONS = [
     featureKey: 'customDomain',
     sortOrder: 2,
   },
+  // ── Test clones ───────────────────────────────────────────────────────────
+  // Same featureKey as the real add-on, so entitlements behave identically,
+  // but £1 and only offered to accounts on a test plan (see isTestPlan in the
+  // Stripe provider). Lets a full purchase be exercised for pennies.
+  {
+    key: 'test-connectors',
+    name: 'Google Sheets connector (Test)',
+    description: 'TEST — identical to the Google Sheets connector, billed at £1/month. Only available on test plans.',
+    scope: 'account',
+    price: 1,
+    featureKey: 'connectors',
+    isTest: true,
+    sortOrder: 90,
+  },
+  {
+    key: 'test-customDomain',
+    name: 'Custom domain (Test)',
+    description: 'TEST — identical to the Custom domain add-on, billed at £1/project/month. Only available on test plans.',
+    scope: 'project',
+    price: 1,
+    featureKey: 'customDomain',
+    isTest: true,
+    sortOrder: 91,
+  },
 ];
 
 async function ensureStripe(addon) {

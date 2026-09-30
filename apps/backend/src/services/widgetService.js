@@ -203,16 +203,19 @@ const verifyWidgetAuth = async (botId, apiKey, req) => {
     throw err;
   }
   const isLocal = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(hostname);
-  // Our own surfaces only: the dashboard preview, this bot's PWA host and
-  // client portals. A wildcard on augnovo.com let anyone bill a bot with a
-  // forged Origin header.
+  // Our own surfaces only — narrower than the old *.augnovo.com wildcard,
+  // but it must include the widget host itself: the embed iframe is served
+  // from chat.augnovo.com (slugless bots) or <slug>.chat.augnovo.com, so
+  // that IS the origin every embedded widget reports.
   const ownHost = hostname === 'app.augnovo.com'
+    || hostname === 'chat.augnovo.com'
     || (bot.slug && hostname === `${bot.slug}.chat.augnovo.com`)
     || hostname.endsWith('.portal.augnovo.com');
   const allowed = ownHost
     || (isLocal && bot.allowLocalhost)
     || bot.allowedDomains?.some((d) => hostname === d.domain || hostname.endsWith('.' + d.domain));
   if (!allowed) {
+    console.warn(`[widget] origin "${hostname}" rejected for bot ${bot._id} (allowed: ${(bot.allowedDomains || []).map((d) => d.domain).join(', ') || 'none'})`);
     const err = new Error('This domain is not authorized for this chatbot');
     err.status = 403;
     throw err;

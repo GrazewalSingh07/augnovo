@@ -17,6 +17,10 @@ const addonSchema = new mongoose.Schema({
   price:       { type: Number, required: true },  // GBP per month (per unit for project scope)
   featureKey:  { type: String, required: true },  // entitlement it unlocks (Plan.features key)
   isActive:    { type: Boolean, default: true },
+  // A £1 clone of a real add-on, for exercising the purchase flow end to end.
+  // Only offered to accounts on a test plan, and it grants exactly what its
+  // featureKey says — so entitlements behave identically to the real one.
+  isTest:      { type: Boolean, default: false },
   sortOrder:   { type: Number, default: 0 },
   stripe: {
     productId:      { type: String, default: null },

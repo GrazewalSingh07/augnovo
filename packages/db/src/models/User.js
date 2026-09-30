@@ -16,7 +16,7 @@ const userSchema = new mongoose.Schema({
   // Account type & branding — collected during onboarding, editable in settings
   accountType:    { type: String, enum: ['individual', 'organisation'], default: 'individual' },
   orgName:        { type: String, maxlength: 80, trim: true, default: '' },
-  orgLogo:        { type: String, maxlength: 500, trim: true, default: '' },  // URL (upload in settings)
+  orgLogo:        { type: String, maxlength: 500000, trim: true, default: '' },  // URL (upload in settings)
   orgWebsite:     { type: String, maxlength: 500, trim: true, default: '' },
   orgAccentColor: { type: String, maxlength: 9, trim: true, default: '' },  // hex e.g. #7C3AED
   orgDescription: { type: String, maxlength: 300, trim: true, default: '' },

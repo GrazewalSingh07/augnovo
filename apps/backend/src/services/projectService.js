@@ -1,4 +1,4 @@
-const { Project, Bot, Document, Message, Session, TokenUsage, Lead, CrawledPage, CrawlJob, PortalLink, ClientAccount, ClientInvite } = require('@augnovo/db');
+const { Project, Bot, Document, Message, Session, TokenUsage, Lead, CrawledPage, CrawlJob, PortalLink, ClientAccount, ClientInvite, PortalIssue, TeamMember, TeamInvite, Connector, BotAnalyticsSnapshot, DailyAnalytics } = require('@augnovo/db');
 const { sendBrandedEmail, escapeHtml } = require('../utils/email');
 const { DASHBOARD_URL } = require('../config');
 
@@ -248,27 +248,69 @@ const remove = async (projectId, userId) => {
   const project = await getById(projectId, userId);
   const botIds = await Bot.distinct('_id', { project: project._id });
 
-  // Cascade in parallel — nothing here depends on anything else surviving.
-  // TokenUsage is retained (historical billing/analytics record).
+  // Custom portal domain FIRST: releasing it deletes the CloudFront tenant we
+  // pay for and stops the customer's CNAME resolving. Doing it after the
+  // PortalLink row is gone would leave the tenant live with nothing pointing
+  // at it. Cancelling the add-on stops billing the customer for it too.
+  const domainLinks = await PortalLink.find({
+    project: project._id,
+    'customDomain.domain': { $exists: true, $nin: [null, ''] },
+  }).select('_id').lean();
+  if (domainLinks.length) {
+    const { removeCustomDomain } = require('./portalDomainService');
+    for (const link of domainLinks) {
+      await removeCustomDomain(link._id, userId)
+        .catch((e) => console.error('[project-delete] custom domain release failed:', e.message));
+    }
+  }
+  if (project.customDomainAddon?.status === 'active') {
+    const billing = require('./billing');
+    await billing
+      .removeAddon(userId, await billing.resolveAddonKey(userId, 'customDomain'), { projectId: project._id })
+      .catch((e) => console.error('[project-delete] custom domain add-on cancel failed:', e.message));
+  }
+
+  // Knowledge is purged everywhere it lives (record, S3 file, AI index),
+  // same as deleting a single document. Copies are removed best-effort
+  // after the records go, so the delete never fails on a storage hiccup.
   if (botIds.length) {
-    // Knowledge is purged everywhere it lives (record, S3 file, AI index),
-    // same as deleting a single document. Copies are removed best-effort
-    // after the records go, so the delete never fails on a storage hiccup.
     const docs = await Document.find({ bot: { $in: botIds } }).select('bot s3Key aiDocId').lean();
     const { purgeStoredCopies } = require('./documentService');
     Promise.all(docs.map((d) => purgeStoredCopies(d))).catch(() => {});
-    await Promise.all([
+  }
+
+  // Portal clients lose access to this project; an account left with no
+  // projects at all is removed (it exists only to reach a portal).
+  const affectedClients = await ClientAccount.distinct('_id', { projects: project._id });
+
+  // TokenUsage is retained (historical billing/analytics record).
+  await Promise.all([
+    ...(botIds.length ? [
       Document.deleteMany({ bot: { $in: botIds } }),
       Message.deleteMany({ bot: { $in: botIds } }),
       Session.deleteMany({ bot: { $in: botIds } }),
       Lead.deleteMany({ bot: { $in: botIds } }),
       CrawledPage.deleteMany({ bot: { $in: botIds } }),
       CrawlJob.deleteMany({ bot: { $in: botIds } }),
-    ]);
-    await Bot.deleteMany({ _id: { $in: botIds } });
+      Connector.deleteMany({ bot: { $in: botIds } }),
+      BotAnalyticsSnapshot.deleteMany({ bot: { $in: botIds } }),
+      DailyAnalytics.deleteMany({ bot: { $in: botIds } }),
+    ] : []),
+    PortalIssue.deleteMany({ project: project._id }),
+    PortalLink.deleteMany({ project: project._id }),
+    ClientInvite.deleteMany({ project: project._id }),
+    TeamInvite.deleteMany({ project: project._id }),
+    TeamMember.deleteMany({ project: project._id }),
+    ClientAccount.updateMany({ projects: project._id }, { $pull: { projects: project._id } }),
+  ]);
+  if (affectedClients.length) {
+    await ClientAccount.deleteMany({ _id: { $in: affectedClients }, projects: { $size: 0 } });
   }
+
+  if (botIds.length) await Bot.deleteMany({ _id: { $in: botIds } });
   await project.deleteOne();
 };
+
 
 const listBots = async (projectId, userId) => {
   await getById(projectId, userId);

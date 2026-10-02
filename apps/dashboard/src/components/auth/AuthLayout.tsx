@@ -17,12 +17,15 @@ export default function AuthLayout({ children, left }: { children: React.ReactNo
           wrapper stays min-h-full so content vertically centers when it fits
           and top-aligns naturally when it doesn't. */}
       <div className="flex-1 h-screen bg-white overflow-y-auto">
-        {/* Mobile-only brand bar — the left panel (which carries the logo) is hidden below md */}
-        <div className="md:hidden sticky top-0 z-10 flex items-center justify-center px-5 py-4 bg-white/90 backdrop-blur border-b border-gray-100 text-gray-900">
-          <Link to="/" aria-label="Augnovo"><Logo size="md" className="text-gray-900" /></Link>
-        </div>
         <div className="min-h-full flex items-center justify-center px-5 sm:px-8 md:px-10 py-6 md:py-8">
-          <div className="w-full max-w-lg">{children}</div>
+          <div className="w-full max-w-lg">
+            {/* The left panel carries the logo from md up; below that it sits
+                with the form, aligned to the same left edge as the heading. */}
+            <Link to="/" aria-label="Augnovo" className="md:hidden inline-block mb-8">
+              <Logo size="lg" className="text-gray-900" />
+            </Link>
+            {children}
+          </div>
         </div>
       </div>
     </div>

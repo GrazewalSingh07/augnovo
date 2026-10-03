@@ -6,6 +6,8 @@ import { useSubscription, usePaymentMethods, useCancelSubscription, useResumeSub
 import { fmtCreditCount } from '@/utils/formatters';
 import { CANCEL_REASONS } from '@/constants/settings';
 
+const when = (d: string | Date) => new Date(d).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
 export default function CurrentPlanCard() {
   const { data: sub, isLoading } = useSubscription();
   const { data: methods = [] } = usePaymentMethods();
@@ -210,9 +212,28 @@ export default function CurrentPlanCard() {
               <div className="flex items-center gap-2">
                 <AlertTriangle size={14} className="text-red-400 shrink-0" />
                 <p className="text-red-400/90 text-sm flex-1">
-                  Your last charge was not completed — your subscription is past due. Press Pay now; if your bank asks you to confirm the charge, the secure payment page opens so you can do that with the same card. Your bots stay live for 24 hours from the failed charge.
+                  {sub.pastDue ? (
+                    <>Your renewal charge on {when(sub.pastDue.since)} was not completed. {sub.pastDue.retried
+                      ? 'We retried your card and it failed again — this subscription is being cancelled.'
+                      : <>We will retry your card once, at <b>{when(sub.pastDue.retryAt)}</b>. If that fails, your subscription is cancelled immediately.</>}</>
+                  ) : (
+                    <>Your last charge was not completed — your subscription is past due.</>
+                  )}
                 </p>
               </div>
+              {sub.pastDue && (
+                <div className="mt-2.5 ml-6 text-xs text-red-300/90 space-y-1">
+                  <p>Your bots keep answering until <b>{when(sub.pastDue.botsStopAt)}</b>. On cancellation you lose:</p>
+                  <ul className="list-disc ml-5 space-y-0.5">
+                    <li>the <b>{sub.pastDue.removes.plan}</b> plan — the account drops to Free limits</li>
+                    <li><b>{sub.pastDue.removes.bots}</b> AI bot{sub.pastDue.removes.bots === 1 ? '' : 's'} stop answering on your sites</li>
+                    {sub.pastDue.removes.portals > 0 && <li><b>{sub.pastDue.removes.portals}</b> client portal{sub.pastDue.removes.portals === 1 ? '' : 's'} go offline for your clients</li>}
+                    {sub.pastDue.removes.addons.length > 0 && <li>add-ons: <b>{sub.pastDue.removes.addons.join(', ')}</b></li>}
+                    {sub.pastDue.removes.customDomains.length > 0 && <li>custom domains disconnected: <b>{sub.pastDue.removes.customDomains.join(', ')}</b></li>}
+                  </ul>
+                  <p>Press Pay now to keep everything. If your bank asks you to confirm the charge, the secure payment page opens so you can do that with the same card.</p>
+                </div>
+              )}
               <div className="flex items-center gap-3 mt-2.5 ml-6">
                 <button
                   onClick={() => retryPayment.mutate()}

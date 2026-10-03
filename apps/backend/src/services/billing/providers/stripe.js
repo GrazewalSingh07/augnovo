@@ -33,6 +33,11 @@ const isAddonItem = (item) => !!item?.price?.metadata?.addon;
 // Test plans (test-starter, test-pro, test) are the only ones that may hold
 // £1 test add-ons.
 const isTestPlan = (slug) => !!slug && String(slug).startsWith('test');
+
+// Renewal non-payment: bots keep answering this long after the first failed
+// charge; the one automatic retry runs at the end of it; failure cancels.
+// Mirrored in widgetService (chat gate) and jobs/addonLifecycle (retry).
+const PAST_DUE_GRACE_HOURS = 24;
 const planItemOf = (stripeSub) => (stripeSub?.items?.data || []).find((i) => !isAddonItem(i)) || stripeSub?.items?.data?.[0];
 const addonItemsOf = (stripeSub) => (stripeSub?.items?.data || []).filter(isAddonItem);
 
@@ -66,8 +71,21 @@ class StripeProvider extends PaymentProvider {
     ]);
 
     const { enterprise, stripe: stripeIds, razorpay, usageBilledTokens, usageBilledWindowStart, ...safe } = sub;
+    let pastDue = null;
+    if (sub.status === 'past_due' && sub.pastDueSince) {
+      const since = new Date(sub.pastDueSince);
+      const deadline = new Date(since.getTime() + PAST_DUE_GRACE_HOURS * 3600 * 1000);
+      pastDue = {
+        since,
+        botsStopAt: deadline,
+        retryAt: deadline,
+        retried: (sub.paymentRetries?.count || 0) > 0,
+        removes: await this.whatCancellationRemoves(userId, sub),
+      };
+    }
     return {
       ...safe,
+      pastDue,
       // Internal-only fields stay internal (billing notes, who assigned it, gateway ids)
       enterprise: enterprise ? { customBotLimit: enterprise.customBotLimit, customCreditLimit: enterprise.customCreditLimit, customStorageMBLimit: enterprise.customStorageMBLimit, customTeamLimit: enterprise.customTeamLimit } : undefined,
       cancelAtPeriodEnd: sub.cancelAtPeriodEnd || false,
@@ -1081,6 +1099,49 @@ class StripeProvider extends PaymentProvider {
     return { message: 'Subscription resumed' };
   }
 
+  // ── Non-payment ──────────────────────────────────────────────────────────────
+  // Renewal policy: the first failed charge opens a 24-hour window (bots keep
+  // answering); one automatic retry runs at the end of it; if that fails the
+  // subscription is cancelled at once — plan, add-ons, portals, domains.
+  // The unpaid renewal invoice is voided: the period was never delivered.
+
+  async whatCancellationRemoves(userId, sub) {
+    const [plan, bots, projectIds, addonDocs] = await Promise.all([
+      Plan.findById(sub.plan).select('name').lean(),
+      Bot.countDocuments({ owner: userId, deletedAt: null, isActive: true }),
+      Project.find({ owner: userId }).distinct('_id'),
+      Addon.find({ key: { $in: (sub.addons || []).filter((a) => a.status === 'active' && !a.pendingPayment).map((a) => a.key) } }).select('name').lean(),
+    ]);
+    const links = await PortalLink.find({ project: { $in: projectIds }, isActive: true }).select('customDomain.domain').lean();
+    return {
+      plan: plan?.name || 'your plan',
+      bots,
+      portals: links.length,
+      addons: addonDocs.map((a) => a.name),
+      customDomains: links.map((l) => l.customDomain?.domain).filter(Boolean),
+    };
+  }
+
+  async cancelForNonPayment(userId) {
+    const sub = await Subscription.findOne({ user: userId, status: 'past_due', 'stripe.subscriptionId': { $ne: null } });
+    if (!sub) return { cancelled: false };
+    let cancelled;
+    try {
+      cancelled = await stripe.subscriptions.cancel(sub.stripe.subscriptionId, { invoice_now: false, prorate: false });
+    } catch (err) {
+      const gone = err?.code === 'resource_missing' || err?.statusCode === 404;
+      if (!gone) throw err;
+      cancelled = { id: sub.stripe.subscriptionId };
+    }
+    const open = await stripe.invoices.list({ subscription: sub.stripe.subscriptionId, status: 'open', limit: 10 }).catch(() => ({ data: [] }));
+    for (const inv of open.data) {
+      await stripe.invoices.voidInvoice(inv.id).catch((e) => console.error('[billing] void after non-payment cancel failed:', e.message));
+    }
+    await this._onSubscriptionDeleted(cancelled);
+    console.log(`[billing] subscription ${sub._id} cancelled for non-payment`);
+    return { cancelled: true };
+  }
+
   // ── Retry a failed renewal payment ───────────────────────────────────────────
   // Tries to pay the open invoice with the saved card. If that fails (or no
   // card), returns Stripe's hosted invoice page URL so the customer can pay
@@ -1314,9 +1375,11 @@ class StripeProvider extends PaymentProvider {
   }
 
   async _onSubscriptionDeleted(s) {
+    // Only the first caller (webhook or cancelForNonPayment) runs the
+    // cascade; a second delivery finds it already cancelled and does nothing.
     const sub = await Subscription.findOneAndUpdate(
-      { 'stripe.subscriptionId': s.id },
-      { status: 'cancelled', cancelledAt: new Date() },
+      { 'stripe.subscriptionId': s.id, status: { $ne: 'cancelled' } },
+      { status: 'cancelled', cancelledAt: new Date(), pastDueSince: null },
       { new: true },
     );
     if (sub) {
@@ -1689,6 +1752,9 @@ class StripeProvider extends PaymentProvider {
 
   async _onPaymentFailed(invoice) {
     if (!invoice.subscription) return;
+    // An add-on proration that failed is held by Stripe as a pending update
+    // (nothing applied, subscription still active) — not a renewal failure.
+    if (invoice.billing_reason === 'subscription_update') return;
     const sub = await Subscription.findOne({ 'stripe.subscriptionId': invoice.subscription });
     if (!sub) return;
 

@@ -4,15 +4,17 @@
  *     the past) are removed. For the custom-domain add-on the project's
  *     portal domain and its CloudFront tenant are torn down — we pay AWS per
  *     tenant, so nothing may keep serving once the customer stopped paying.
- *  2. Failed renewals: two automatic charge retries inside the 24-hour grace
- *     window (at ~12h and ~24h after the first failure). Bots stop at 24h
- *     regardless (see widgetService PAST_DUE_GRACE_HOURS).
+ *  2. Failed renewals: bots keep answering for 24 hours after the first
+ *     failed charge (widgetService PAST_DUE_GRACE_HOURS); ONE automatic
+ *     retry runs at the end of that window; if it fails the subscription is
+ *     cancelled immediately — plan, add-ons, portals and domains go
+ *     (stripe.js cancelForNonPayment).
  */
 const { Subscription, Project, PortalLink } = require('@augnovo/db');
 const { invalidateEntitlements } = require('../services/entitlementsService');
 const portalDomainService = require('../services/portalDomainService');
 
-const RETRY_AFTER_HOURS = [12, 24];
+const RETRY_AFTER_HOURS = [24];
 
 const expireAddons = async () => {
   const now = new Date();
@@ -59,11 +61,18 @@ const retryFailedPayments = async () => {
     if (now < dueAt) continue;
     await Subscription.updateOne({ _id: sub._id }, { $set: { 'paymentRetries.count': count + 1, 'paymentRetries.lastAt': new Date() } });
     attempted++;
+    let paid = false;
     try {
       const result = await billing.retryPayment(sub.user);
-      console.log(`[billing] auto-retry ${count + 1}/${RETRY_AFTER_HOURS.length} for sub ${sub._id}: ${result?.paid ? 'paid' : 'still unpaid'}`);
+      paid = !!result?.paid;
+      console.log(`[billing] auto-retry ${count + 1}/${RETRY_AFTER_HOURS.length} for sub ${sub._id}: ${paid ? 'paid' : 'still unpaid'}`);
     } catch (e) {
       console.error(`[billing] auto-retry ${count + 1} for sub ${sub._id} failed:`, e.message);
+    }
+    // Last retry failed → the subscription ends now.
+    if (!paid && count + 1 >= RETRY_AFTER_HOURS.length && typeof billing.cancelForNonPayment === 'function') {
+      await billing.cancelForNonPayment(sub.user)
+        .catch((e) => console.error(`[billing] cancel for non-payment failed for sub ${sub._id}:`, e.message));
     }
   }
   return attempted;

@@ -2,7 +2,8 @@ import { Sparkles, Globe, Loader2, Plus, X, FolderKanban } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import Badge from '@/components/ui/Badge';
 import { useToast } from '@/components/ui/Toast';
-import { useAddons, useRemoveAddon } from '@/hooks/queries/useBilling';
+import { useQueryClient } from '@tanstack/react-query';
+import { useAddons, useRemoveAddon, type AddonsResponse } from '@/hooks/queries/useBilling';
 import { useAddonModal } from '@/store/addonModalStore';
 import { useNavigate } from 'react-router-dom';
 import { formatDate } from '@/utils/formatters';
@@ -13,6 +14,7 @@ import { formatDate } from '@/utils/formatters';
 // paid plan is needed.
 export default function AddonsSection() {
   const { data, isLoading } = useAddons();
+  const qc = useQueryClient();
   const remove = useRemoveAddon();
   const openAddon = useAddonModal((s) => s.openAddon);
   const { toast, confirm } = useToast();
@@ -32,7 +34,31 @@ export default function AddonsSection() {
   const cancel = async (key: string, projectId?: string, label?: string) => {
     if (!(await confirm(`Cancel ${label || 'this add-on'}? It stays active until ${data?.renewsAt ? formatDate(data.renewsAt) : 'the end of the paid period'} and is not renewed. No refund for the current period.`))) return;
     remove.mutate({ key, projectId }, {
-      onSuccess: (d: any) => toast(d?.message || 'Add-on will end at the period end', 'success'),
+      onSuccess: (d: any) => {
+        // Reflect the server's answer in the tile at once; the refetch the
+        // hook triggers confirms it a moment later.
+        qc.setQueryData<AddonsResponse>(['addons'], (old) => {
+          if (!old) return old;
+          const ended = d?.status === 'none';
+          return {
+            ...old,
+            addons: old.addons.map((a) => (a.key !== key ? a : {
+              ...a,
+              status: projectId ? a.status : (ended ? 'none' : 'cancelling'),
+              endsAt: ended ? null : (d?.endsAt || a.endsAt),
+              quantity: projectId ? Math.max(0, (a.quantity || 1) - (ended ? 1 : 0)) : (ended ? 0 : a.quantity),
+              pendingPayment: false,
+              payUrl: null,
+            })),
+            projects: projectId
+              ? old.projects
+                .map((p) => (p._id !== projectId ? p : { ...p, status: 'cancelling' as const, endsAt: d?.endsAt || p.endsAt, pendingPayment: false, payUrl: null }))
+                .filter((p) => !(p._id === projectId && ended))
+              : old.projects,
+          };
+        });
+        toast(d?.message || 'Add-on will end at the period end', 'success');
+      },
       onError: (e: any) => toast(e?.response?.data?.message || 'Could not cancel the add-on', 'error'),
     });
   };

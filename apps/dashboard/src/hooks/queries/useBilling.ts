@@ -158,7 +158,9 @@ export const useAddons = (enabled = true) =>
   });
 
 const invalidateAddonState = (qc: ReturnType<typeof useQueryClient>) => {
-  qc.invalidateQueries({ queryKey: ['addons'] });
+  // 'all': the modals hold a disabled observer on the same key; refetch
+  // regardless of which observer is currently enabled.
+  qc.invalidateQueries({ queryKey: ['addons'], refetchType: 'all' });
   qc.invalidateQueries({ queryKey: ['subscription'] });
   qc.invalidateQueries({ queryKey: ['auth', 'me'] });
   qc.invalidateQueries({ queryKey: ['portal-links'] });

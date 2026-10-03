@@ -69,8 +69,11 @@ export default function AddonModal() {
         // The add-on is on the plan, but the bank wants the cardholder to
         // confirm the prorated charge — send them to Stripe's secure page.
         if (data?.paymentRequired && data?.payUrl) {
-          toast(data.message || 'Confirm the charge with your bank to finish adding this add-on', 'info');
-          window.location.href = data.payUrl;
+          // Stripe's page opens in a new tab; this tab keeps the dashboard
+          // and shows the add-on as "payment not completed" until it is.
+          window.open(data.payUrl, '_blank', 'noopener');
+          toast(data.message || 'Confirm the charge with your bank in the new tab to finish adding this add-on', 'info');
+          closeAddon();
           return;
         }
         toast(`${copy.title} added to your plan`, 'success');

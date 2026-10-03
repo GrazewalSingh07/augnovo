@@ -81,7 +81,7 @@ export default function AddonsSection() {
               {connectors?.status === 'active' ? (
                 <div className="flex items-center gap-2">
                   {connectors.pendingPayment && connectors.payUrl && (
-                    <Button size="sm" onClick={() => { window.location.href = connectors.payUrl!; }}>Complete payment</Button>
+                    <Button size="sm" onClick={() => { window.open(connectors.payUrl!, '_blank', 'noopener'); }}>Complete payment</Button>
                   )}
                   <Button size="sm" variant="outline" onClick={() => cancel(connectors!.key, undefined, 'the Google Sheets connector')} disabled={remove.isPending}><X size={13} /> Cancel</Button>
                 </div>
@@ -130,7 +130,7 @@ export default function AddonsSection() {
                       </div>
                       {p.status === 'active' ? (
                         <div className="flex items-center gap-1">
-                          {p.pendingPayment && p.payUrl && <Button size="sm" onClick={() => { window.location.href = p.payUrl!; }}>Complete payment</Button>}
+                          {p.pendingPayment && p.payUrl && <Button size="sm" onClick={() => { window.open(p.payUrl!, '_blank', 'noopener'); }}>Complete payment</Button>}
                           <Button size="sm" variant="ghost" onClick={() => cancel(domain!.key, p._id, `the custom domain for ${p.name}`)} disabled={remove.isPending}><X size={13} /></Button>
                         </div>
                       ) : (

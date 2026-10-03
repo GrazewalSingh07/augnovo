@@ -65,8 +65,9 @@ export default function PortalCustomDomainModal({ open, onClose, linkId, linkNam
       if (data?.paymentRequired && data?.payUrl) {
         // Nothing before payment: the domain is not attached yet. The bank
         // wants the cardholder to confirm the charge first.
-        toast(data.message || 'Confirm the charge with your bank, then connect the domain', 'info');
-        window.location.href = data.payUrl;
+        window.open(data.payUrl, '_blank', 'noopener');
+        toast(data.message || 'Confirm the charge with your bank in the new tab, then connect the domain', 'info');
+        queryClient.invalidateQueries({ queryKey: ['addons'] });
         return;
       }
       toast(willCharge ? 'Domain connected and add-on started — add the CNAME record, then press Check status' : 'Domain saved — add the CNAME record, then press Check status', 'success');

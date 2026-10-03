@@ -7,6 +7,7 @@ Connector configs arrive per-request from the backend (which owns the CRUD
 and ownership checks); this module only knows how to fetch and fence them.
 """
 import asyncio
+import contextvars
 import csv
 import io
 import json
@@ -18,6 +19,7 @@ import time
 import google_auth_httplib2
 import httplib2
 from google.oauth2 import service_account
+from google.oauth2.credentials import Credentials as OAuthCredentials
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 
@@ -71,6 +73,13 @@ _sheets_service = None
 _creds = None
 HTTP_TIMEOUT_SECONDS = 20
 
+# The customer's own Google access token for the connector being read, set
+# by the tool entry points from the connector payload (the backend mints it
+# from the owner's OAuth connection). Context-local, so concurrent chats for
+# different owners never share a token; asyncio.to_thread copies it into the
+# worker thread. Empty = legacy connector read with the service account.
+_oauth_token: contextvars.ContextVar = contextvars.ContextVar("sheets_oauth_token", default="")
+
 
 def _get_service():
     global _sheets_service, _creds
@@ -90,15 +99,19 @@ def _get_service():
     elif api_key:
         _sheets_service = build("sheets", "v4", developerKey=api_key, cache_discovery=False)
     else:
-        raise ConnectorFetchError(
-            "Google Sheets is not configured on the server — set GOOGLE_SERVICE_ACCOUNT_JSON (or GOOGLE_SHEETS_API_KEY)"
-        )
+        # No shared credentials at all: every call must carry the owner's
+        # OAuth token (see _http). The discovery object itself needs none.
+        _sheets_service = build("sheets", "v4", http=httplib2.Http(timeout=HTTP_TIMEOUT_SECONDS), cache_discovery=False)
     return _sheets_service
 
 
 def _http():
-    """A fresh, per-call HTTP transport (see note above)."""
+    """A fresh, per-call HTTP transport (see note above). The owner's OAuth
+    token, when the connector has one, wins over the shared service account."""
     base = httplib2.Http(timeout=HTTP_TIMEOUT_SECONDS)
+    token = _oauth_token.get()
+    if token:
+        return google_auth_httplib2.AuthorizedHttp(OAuthCredentials(token=token), http=base)
     if _creds is not None:
         return google_auth_httplib2.AuthorizedHttp(_creds, http=base)
     return base
@@ -242,12 +255,15 @@ async def _cached(key: tuple, fn, *args):
     hit = _cache.get(key) if CACHE_TTL_SECONDS > 0 else None
     if hit and hit[0] > now:
         return hit[1]
-    pending = _inflight.get(key)
+    # Single-flight is per credential: two owners asking for the same sheet
+    # at the same instant must each read it with their OWN token.
+    flight_key = key + (_oauth_token.get()[:16],)
+    pending = _inflight.get(flight_key)
     if pending is not None:
         return await pending
     loop = asyncio.get_running_loop()
     fut = loop.create_future()
-    _inflight[key] = fut
+    _inflight[flight_key] = fut
     try:
         value = await _fetch_with_quota_handling(key, fn, *args)
         fut.set_result(value)
@@ -256,7 +272,7 @@ async def _cached(key: tuple, fn, *args):
         fut.set_exception(e)
         raise
     finally:
-        _inflight.pop(key, None)
+        _inflight.pop(flight_key, None)
 
 
 async def _fetch_with_quota_handling(key: tuple, fn, *args):
@@ -718,6 +734,7 @@ async def execute_connector_tool(connectors: list, args: dict) -> str:
         return json.dumps({"error": f"Unknown source: {name}"})
     if conn.get("type") != "google_sheets":
         return json.dumps({"error": f"Unsupported connector type: {conn.get('type')}"})
+    _oauth_token.set(conn.get("access_token") or "")
 
     spreadsheet_id = conn.get("spreadsheet_id", "")
     pinned = (conn.get("tab_name") or "").strip()  # owner limited the connector to one tab
@@ -823,6 +840,7 @@ async def execute_connector_query(connectors: list, args: dict) -> str:
     conn = next((c for c in connectors if c.get("name") == name), None)
     if conn is None:
         return json.dumps({"error": f"Unknown source: {name}"})
+    _oauth_token.set(conn.get("access_token") or "")
     try:
         spreadsheet_id, tab = await _resolve_tab(conn, args)
         values = await get_values(spreadsheet_id, tab)

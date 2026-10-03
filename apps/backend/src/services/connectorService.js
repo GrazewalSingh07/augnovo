@@ -7,8 +7,25 @@ const { fetchGoogleDoc, parseDocumentId, DOC_URL_RE } = require('../utils/google
 const { uploadToS3 } = require('../utils/s3');
 const { getForUser } = require('./entitlementsService');
 const { containsInjection } = require('../utils/guardRails');
+const googleOAuth = require('../utils/googleOAuth');
 
 const MAX_CONNECTORS_PER_BOT = 5;
+
+// Which Google credentials a connector reads with. `auth: 'oauth'` (the
+// sold path) means the owner's own connected Google account — the file was
+// picked in Google's dialog; the shared service account is the legacy path
+// (sheet shared with our address). Returns { type, client }.
+const authFor = async (userId, body) => {
+  const wantOAuth = body?.auth === 'oauth' || (!body?.auth && googleOAuth.isConfigured() && !!(await googleOAuth.getConnection(userId)));
+  if (!wantOAuth) return { type: 'service_account', client: null };
+  return { type: 'oauth', client: await googleOAuth.authedClientFor(userId) };
+};
+const authForConnector = async (connector) => {
+  if (connector.config?.auth?.type === 'oauth') {
+    return { type: 'oauth', client: await googleOAuth.authedClientFor(connector.config.auth.user) };
+  }
+  return { type: 'service_account', client: null };
+};
 
 const ensureBotOwnership = async (botId, userId) => {
   const bot = await Bot.findOne({ _id: botId, owner: userId, deletedAt: null });
@@ -74,10 +91,11 @@ const list = async (botId, userId) => {
 
 const testConfig = async (botId, userId, body) => {
   await ensureBotOwnership(botId, userId);
-  if ((body.type || 'google_sheets') === 'google_docs') return testDocConfig(body);
+  const auth = await authFor(userId, body);
+  if ((body.type || 'google_sheets') === 'google_docs') return testDocConfig(body, auth);
   const { sheet, tabName } = body;
   const spreadsheetId = parseSpreadsheetId(sheet);
-  const structure = await inspectSpreadsheet(spreadsheetId, tabName);
+  const structure = await inspectSpreadsheet(spreadsheetId, tabName, { auth: auth.client });
   guardStructure(structure);
   return previewFromStructure(structure);
 };
@@ -94,11 +112,12 @@ const create = async (botId, userId, body) => {
   const duplicate = await Connector.findOne({ bot: botId, name: new RegExp(`^${cleanName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') });
   if (duplicate) throw badRequest('A connector with that name already exists on this bot');
 
-  if ((body.type || 'google_sheets') === 'google_docs') return createDoc(botId, cleanName, body);
+  const auth = await authFor(userId, body);
+  if ((body.type || 'google_sheets') === 'google_docs') return createDoc(botId, cleanName, body, auth, userId);
   const { sheet, tabName, description } = body;
   const spreadsheetId = parseSpreadsheetId(sheet);
   // Verify access up-front so a broken link never gets saved silently
-  const structure = await inspectSpreadsheet(spreadsheetId, tabName);
+  const structure = await inspectSpreadsheet(spreadsheetId, tabName, { auth: auth.client });
   guardStructure(structure);
 
   const connector = await Connector.create({
@@ -109,6 +128,7 @@ const create = async (botId, userId, body) => {
     status: 'active',
     lastTestedAt: new Date(),
     config: {
+      auth: { type: auth.type, user: auth.type === 'oauth' ? userId : null },
       spreadsheetId,
       tabName: String(tabName || '').trim().slice(0, 100),
       sheetUrl: SHEET_URL_RE.test(String(sheet)) ? String(sheet).trim().slice(0, 500) : '',
@@ -129,7 +149,8 @@ const test = async (connectorId, botId, userId) => {
   }
   if (connector.type === 'google_docs') return syncDoc(connector);
   try {
-    const structure = await inspectSpreadsheet(connector.config.spreadsheetId, connector.config.tabName);
+    const auth = await authForConnector(connector);
+    const structure = await inspectSpreadsheet(connector.config.spreadsheetId, connector.config.tabName, { auth: auth.client });
     connector.status = 'active';
     connector.lastError = undefined;
     connector.lastTestedAt = new Date();
@@ -178,11 +199,36 @@ const payloadForBot = async (botId, ownerId) => {
   }
   // Only live sources become tools; google_docs are indexed documents.
   const connectors = await Connector.find({ bot: botId, type: 'google_sheets', status: { $ne: 'error' } }).lean();
-  return connectors.map((c) => ({
+  // OAuth connectors read with the owner's own Google account: mint one
+  // short-lived access token per owner for this answer. A revoked grant
+  // drops the connector from the tools for this answer (and flags it so
+  // the dashboard says "reconnect") rather than failing the chat.
+  const tokens = new Map();
+  const out = [];
+  for (const c of connectors) {
+    let accessToken = '';
+    if (c.config?.auth?.type === 'oauth') {
+      const uid = String(c.config.auth.user || ownerId || '');
+      if (!tokens.has(uid)) {
+        try {
+          tokens.set(uid, await googleOAuth.accessTokenFor(uid));
+        } catch (e) {
+          tokens.set(uid, null);
+          console.warn(`[connectors] no Google token for owner ${uid}: ${e.message}`);
+          await Connector.updateMany({ bot: botId, 'config.auth.type': 'oauth', 'config.auth.user': c.config.auth.user }, { $set: { status: 'error', lastError: e.message, lastTestedAt: new Date() } }).catch(() => {});
+        }
+      }
+      accessToken = tokens.get(uid);
+      if (!accessToken) continue;
+    }
+    out.push({ ...c, _accessToken: accessToken });
+  }
+  return out.map((c) => ({
     id: c._id.toString(),
     name: c.name,
     description: c.description || '',
     type: c.type,
+    access_token: c._accessToken || '',
     spreadsheet_id: c.config?.spreadsheetId || '',
     tab_name: c.config?.tabName || '',
     title: c.config?.title || '',
@@ -218,16 +264,16 @@ const storeMarkdown = async (botId, title, markdown) => {
 };
 
 // Dry run for the modal: proves access and shows what would be indexed
-const testDocConfig = async ({ doc }) => {
+const testDocConfig = async ({ doc }, auth = { type: 'service_account', client: null }) => {
   const documentId = parseDocumentId(doc);
-  const fetched = await fetchGoogleDoc(documentId);
+  const fetched = await fetchGoogleDoc(documentId, { auth: auth.client });
   guardDocText(fetched.title, fetched.markdown);
   return { title: fetched.title, wordCount: wordCount(fetched.markdown), images: fetched.images, preview: fetched.markdown.slice(0, 400) };
 };
 
-const createDoc = async (botId, cleanName, { doc, description }) => {
+const createDoc = async (botId, cleanName, { doc, description }, auth = { type: 'service_account', client: null }, userId = null) => {
   const documentId = parseDocumentId(doc);
-  const fetched = await fetchGoogleDoc(documentId);
+  const fetched = await fetchGoogleDoc(documentId, { auth: auth.client });
   guardDocText(fetched.title, fetched.markdown);
   const stored = await storeMarkdown(botId, fetched.title, fetched.markdown);
 
@@ -251,6 +297,7 @@ const createDoc = async (botId, cleanName, { doc, description }) => {
     status: 'active',
     lastTestedAt: new Date(),
     config: {
+      auth: { type: auth.type, user: auth.type === 'oauth' ? userId : null },
       documentId,
       docUrl: DOC_URL_RE.test(String(doc)) ? String(doc).trim().slice(0, 500) : '',
       title: fetched.title,
@@ -268,7 +315,8 @@ const createDoc = async (botId, cleanName, { doc, description }) => {
 // connector's Sync button. Docs don't change often enough to poll.
 const syncDoc = async (connector) => {
   try {
-    const fetched = await fetchGoogleDoc(connector.config.documentId);
+    const auth = await authForConnector(connector);
+    const fetched = await fetchGoogleDoc(connector.config.documentId, { auth: auth.client });
     const changed = fetched.revisionId !== connector.config.revisionId;
     if (changed) {
       guardDocText(fetched.title, fetched.markdown);
@@ -328,7 +376,7 @@ const syncDocsForBot = async (botId, userId) => {
 
 const meta = async (botId, userId) => {
   await ensureBotOwnership(botId, userId);
-  return connectorMeta();
+  return { ...connectorMeta(), oauthConfigured: googleOAuth.isConfigured() };
 };
 
 module.exports = { list, create, test, testConfig, remove, meta, payloadForBot, syncDocsForBot, MAX_CONNECTORS_PER_BOT };

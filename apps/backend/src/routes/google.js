@@ -1,0 +1,54 @@
+// Customer Google account connection (OAuth) for the Sheets / Docs connectors.
+//
+//   GET    /api/google/connection       — is a Google account connected, which one
+//   GET    /api/google/oauth/start      — URL to send the browser to (returnTo = dashboard path)
+//   GET    /api/google/oauth/callback   — Google redirects here; no bearer token (state JWT instead)
+//   DELETE /api/google/connection       — revoke and forget
+//   GET    /api/google/picker           — access token + keys for Google's file picker
+const express = require('express');
+const { protect } = require('../middleware/auth');
+const { wrapController } = require('../utils/controllerWrapper');
+const googleOAuth = require('../utils/googleOAuth');
+
+const router = express.Router();
+
+// Google lands here without our bearer token; the signed state says who.
+router.get('/oauth/callback', async (req, res) => {
+  const state = googleOAuth.parseState(req.query.state);
+  if (!state) return res.status(400).send('This Google sign-in link has expired. Go back to Augnovo and connect again.');
+  if (req.query.error) return res.redirect(googleOAuth.redirectAfter(state.returnTo, 'denied'));
+  try {
+    await googleOAuth.completeConnect(state.uid, String(req.query.code || ''));
+    return res.redirect(googleOAuth.redirectAfter(state.returnTo, 'connected'));
+  } catch (e) {
+    console.error('[google-oauth] callback failed:', e.message);
+    return res.redirect(googleOAuth.redirectAfter(state.returnTo, 'error'));
+  }
+});
+
+router.use(protect);
+
+router.get('/connection', wrapController('google', async (req, res) => {
+  const conn = await googleOAuth.getConnection(req.user._id);
+  res.json({
+    configured: googleOAuth.isConfigured(),
+    connected: !!conn && !conn.revokedAt,
+    needsReconnect: !!conn?.revokedAt,
+    email: conn?.googleEmail || null,
+    connectedAt: conn?.connectedAt || null,
+  });
+}));
+
+router.get('/oauth/start', wrapController('google', async (req, res) => {
+  res.json({ url: googleOAuth.authUrl(req.user._id, String(req.query.returnTo || '/')) });
+}));
+
+router.delete('/connection', wrapController('google', async (req, res) => {
+  res.json(await googleOAuth.disconnect(req.user._id));
+}));
+
+router.get('/picker', wrapController('google', async (req, res) => {
+  res.json(await googleOAuth.pickerConfig(req.user._id));
+}));
+
+module.exports = router;

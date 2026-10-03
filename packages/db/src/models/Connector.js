@@ -17,6 +17,13 @@ const connectorSchema = new mongoose.Schema({
   lastError:    { type: String },
   lastTestedAt: { type: Date },
   config: {
+    // How Google is read: the owner's own Google account (OAuth, file picked
+    // in Google's dialog) or the shared service account (sheet shared with
+    // our address). OAuth is the sold path; service_account is legacy.
+    auth: {
+      type: { type: String, enum: ['oauth', 'service_account'], default: 'service_account' },
+      user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    },
     // google_sheets
     spreadsheetId: { type: String },
     // Empty = the whole spreadsheet (every tab); set = pinned to one tab

@@ -33,6 +33,13 @@ export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
   const { toast, confirm } = useToast();
   const queryClient = useQueryClient();
 
+  // Back from Google sign-in (?connector=sheet&google=…): reopen the sheet
+  // modal so the owner lands exactly where they left off.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('connector') === 'sheet') setShowConnectorModal(true);
+  }, []);
+
   // Upload queue — feedback starts the instant a file is picked (the
   // documents table is far down the page, so a late toast alone read as
   // "did anything happen?"). Rows track uploading → indexing → ready.

@@ -10,6 +10,7 @@ export interface BotConnector {
   lastError?: string;
   lastTestedAt?: string;
   config: {
+    auth?: { type: 'oauth' | 'service_account'; user?: string | null };
     spreadsheetId?: string; tabName?: string; sheetUrl?: string; title?: string; tabs?: ConnectorTab[];
     // google_docs
     documentId?: string; docUrl?: string; revisionId?: string; document?: string; lastSyncedAt?: string; wordCount?: number;
@@ -36,6 +37,8 @@ export interface ConnectorPreview {
 export interface CreateConnectorInput {
   name: string;
   type?: 'google_sheets' | 'google_docs';
+  /** 'oauth' = read with the owner's connected Google account (file picked in the Google dialog) */
+  auth?: 'oauth' | 'service_account';
   sheet?: string; // full Google Sheets URL or bare spreadsheet ID
   tabName?: string;
   doc?: string;   // full Google Docs URL or bare document ID
@@ -53,6 +56,8 @@ export interface ConnectorMeta {
   configured: boolean;
   mode: 'service_account' | 'api_key' | null;
   serviceAccountEmail: string | null;
+  /** Google sign-in (per-customer OAuth) is set up on this server */
+  oauthConfigured?: boolean;
 }
 
 export const getConnectorMeta = (botId: string) =>
@@ -64,7 +69,7 @@ export const getConnectors = (botId: string) =>
 export const createConnector = (botId: string, data: CreateConnectorInput) =>
   api.post<{ connector: BotConnector; preview: ConnectorPreview }>(`/bots/${botId}/connectors`, data).then((r) => r.data);
 
-export const testConnectorConfig = (botId: string, data: { sheet: string; tabName?: string }) =>
+export const testConnectorConfig = (botId: string, data: { sheet: string; tabName?: string; auth?: 'oauth' | 'service_account' }) =>
   api.post<ConnectorPreview>(`/bots/${botId}/connectors/test`, data).then((r) => r.data);
 
 export const testDocConnectorConfig = (botId: string, data: { doc: string }) =>

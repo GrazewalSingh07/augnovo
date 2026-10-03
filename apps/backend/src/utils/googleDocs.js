@@ -151,8 +151,9 @@ const shareHint = () => {
 };
 
 /** Fetch a Google Doc and return { title, revisionId, markdown }. */
-const fetchGoogleDoc = async (documentId) => {
-  const client = getDocsClient();
+const fetchGoogleDoc = async (documentId, { auth = null } = {}) => {
+  // `auth`: the owner's own Google account (OAuth) — read as the customer
+  const client = auth ? google.docs({ version: 'v1', auth }) : getDocsClient();
   if (!client) {
     const err = new Error('Google Docs is not configured on the server — set GOOGLE_SERVICE_ACCOUNT_JSON');
     err.status = 503;

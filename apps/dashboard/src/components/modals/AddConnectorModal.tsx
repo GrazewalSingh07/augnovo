@@ -1,10 +1,13 @@
-import { useState } from 'react';
-import { FileSpreadsheet, PlugZap } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { FileSpreadsheet, PlugZap, LogIn, FolderOpen, CheckCircle2, Unlink } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
-import { useConnectorMeta, useCreateConnector } from '@/hooks/queries';
+import { useConnectorMeta, useCreateConnector, useGoogleConnection, useStartGoogleConnect, useDisconnectGoogle } from '@/hooks/queries';
 import { testConnectorConfig } from '@/services/connectorApi';
 import type { ConnectorPreview } from '@/services/connectorApi';
+import { getPickerConfig } from '@/services/googleApi';
+import { pickGoogleFile } from '@/utils/googlePicker';
 import { useToast } from '@/components/ui/Toast';
 
 interface AddConnectorModalProps {
@@ -13,31 +16,84 @@ interface AddConnectorModalProps {
   botId: string;
 }
 
+// Two ways in. The sold path: the owner signs in with Google once, then
+// picks the sheet in Google's own dialog — no sharing step, and the bot reads
+// the sheet with the owner's account (their own Google quota, not ours).
+// Legacy path, kept for servers without Google sign-in: share the sheet with
+// our address and paste the link.
 export default function AddConnectorModal({ open, onClose, botId }: AddConnectorModalProps) {
   const [name, setName] = useState('');
   const [sheet, setSheet] = useState('');
+  const [pickedName, setPickedName] = useState('');
   const [tabName, setTabName] = useState('');
   const [description, setDescription] = useState('');
   const [preview, setPreview] = useState<ConnectorPreview | null>(null);
   const [testing, setTesting] = useState(false);
+  const [picking, setPicking] = useState(false);
   const { data: meta } = useConnectorMeta(botId);
+  const oauthAvailable = !!meta?.oauthConfigured;
+  const { data: google } = useGoogleConnection(open && oauthAvailable);
+  const startConnect = useStartGoogleConnect();
+  const disconnect = useDisconnectGoogle();
   const createConnector = useCreateConnector();
-  const { toast } = useToast();
+  const { toast, confirm } = useToast();
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  const useOAuth = oauthAvailable && !!google?.connected;
+  const authMode: 'oauth' | 'service_account' = useOAuth ? 'oauth' : 'service_account';
+
+  // Back from Google: say so, and clean the flag out of the URL.
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const result = params.get('google');
+    if (!result) return;
+    if (result === 'connected') toast('Google account connected — now choose a sheet', 'success');
+    else if (result === 'denied') toast('Google sign-in was cancelled', 'error');
+    else toast('Could not connect your Google account — please try again', 'error');
+    params.delete('google');
+    navigate({ pathname: location.pathname, search: params.toString() ? `?${params}` : '' }, { replace: true });
+  }, [location.search]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const reset = () => {
     setName('');
     setSheet('');
+    setPickedName('');
     setTabName('');
     setDescription('');
     setPreview(null);
   };
 
+  const returnTo = `${location.pathname}?tab=knowledge&connector=sheet`;
+
+  const choose = async () => {
+    setPicking(true);
+    try {
+      const cfg = await getPickerConfig();
+      const file = await pickGoogleFile(cfg, 'spreadsheet');
+      if (!file) return;
+      setSheet(file.id);
+      setPickedName(file.name);
+      setPreview(null);
+      if (!name.trim()) setName(file.name.slice(0, 60));
+    } catch (e: any) {
+      const d = e?.response?.data;
+      if (d?.code === 'GOOGLE_RECONNECT' || d?.code === 'GOOGLE_NOT_CONNECTED') {
+        toast('Reconnect your Google account to choose a sheet', 'error');
+      } else {
+        toast(d?.message || e?.message || 'Could not open the Google file picker', 'error');
+      }
+    } finally {
+      setPicking(false);
+    }
+  };
+
   const handleTest = async () => {
-    if (!sheet.trim()) { toast('Paste the Google Sheet link first', 'error'); return; }
+    if (!sheet.trim()) { toast(useOAuth ? 'Choose a sheet first' : 'Paste the Google Sheet link first', 'error'); return; }
     setTesting(true);
     setPreview(null);
     try {
-      const result = await testConnectorConfig(botId, { sheet: sheet.trim(), tabName: tabName.trim() });
+      const result = await testConnectorConfig(botId, { sheet: sheet.trim(), tabName: tabName.trim(), auth: authMode });
       setPreview(result);
       toast('Connection works', 'success');
     } catch (e: any) {
@@ -49,11 +105,11 @@ export default function AddConnectorModal({ open, onClose, botId }: AddConnector
 
   const handleSave = async () => {
     if (!name.trim()) { toast('Name is required', 'error'); return; }
-    if (!sheet.trim()) { toast('Google Sheet link is required', 'error'); return; }
+    if (!sheet.trim()) { toast(useOAuth ? 'Choose a sheet first' : 'Google Sheet link is required', 'error'); return; }
     try {
       await createConnector.mutateAsync({
         botId,
-        data: { name: name.trim(), sheet: sheet.trim(), tabName: tabName.trim(), description: description.trim() },
+        data: { name: name.trim(), sheet: sheet.trim(), tabName: tabName.trim(), description: description.trim(), auth: authMode },
       });
       toast('Google Sheet connected', 'success');
       reset();
@@ -63,6 +119,8 @@ export default function AddConnectorModal({ open, onClose, botId }: AddConnector
     }
   };
 
+  const inputCls = 'w-full bg-input-bg border border-input-border rounded-xl px-4 py-3 text-sm text-white placeholder:text-dim outline-none focus:border-accent transition-colors';
+
   return (
     <Modal open={open} onClose={onClose} title="" size="lg">
       <div className="-mt-4 -mx-6 -mb-2 px-6">
@@ -70,18 +128,89 @@ export default function AddConnectorModal({ open, onClose, botId }: AddConnector
           <FileSpreadsheet size={18} className="text-muted" />
           <h2 className="text-white text-lg font-semibold">Connect Google Sheet</h2>
         </div>
-        <p className="text-muted text-xs mb-6">
-          The bot fetches the sheet live whenever a question needs its data — no re-upload when the sheet changes.{' '}
-          {meta?.mode === 'service_account' && meta.serviceAccountEmail ? (
-            <>Share the sheet with <span className="text-white font-medium break-all">{meta.serviceAccountEmail}</span> (Viewer) first.</>
-          ) : meta?.configured ? (
-            <>Share the sheet as "Anyone with the link" (Viewer) first.</>
-          ) : (
-            <span className="text-red-400">Google Sheets access is not configured on the server yet — contact support.</span>
-          )}
+        <p className="text-muted text-xs mb-5">
+          The bot reads the sheet live, every time a question needs its data — edits show up immediately, nothing to re-upload.
         </p>
 
+        {/* Google account */}
+        {oauthAvailable && (
+          <div className="rounded-xl border border-border bg-input-bg px-4 py-3 mb-5">
+            {google?.connected ? (
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2 min-w-0">
+                  <CheckCircle2 size={16} className="text-green-400 shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-white text-sm font-medium truncate">Google account connected{google.email ? ` · ${google.email}` : ''}</p>
+                    <p className="text-dim text-xs">The bot reads sheets with this account. Only the sheets you choose below are shared.</p>
+                  </div>
+                </div>
+                <button
+                  onClick={async () => {
+                    if (!(await confirm('Disconnect your Google account? Sheets connected through it stop working until you connect again.'))) return;
+                    await disconnect.mutateAsync();
+                    toast('Google account disconnected', 'success');
+                  }}
+                  disabled={disconnect.isPending}
+                  className="text-dim hover:text-red-300 text-xs inline-flex items-center gap-1 shrink-0"
+                >
+                  <Unlink size={12} /> Disconnect
+                </button>
+              </div>
+            ) : (
+              <div className="flex items-center justify-between gap-3 flex-wrap">
+                <div className="min-w-0">
+                  <p className="text-white text-sm font-medium">
+                    {google?.needsReconnect ? 'Reconnect your Google account' : 'Sign in with Google to choose a sheet'}
+                  </p>
+                  <p className="text-dim text-xs">
+                    {google?.needsReconnect
+                      ? 'Google ended the previous connection. Sign in again to keep your sheets working.'
+                      : 'You pick the sheet in Google\'s own dialog. Nothing else in your Drive is visible to us.'}
+                  </p>
+                </div>
+                <Button size="sm" onClick={() => startConnect.mutate(returnTo)} loading={startConnect.isPending}>
+                  <LogIn size={14} /> {google?.needsReconnect ? 'Reconnect Google' : 'Connect Google'}
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
+
         <div className="flex flex-col gap-5">
+          {/* Sheet */}
+          <div className="flex flex-col gap-2">
+            <label className="text-muted text-sm font-medium">Google Sheet</label>
+            {useOAuth ? (
+              <div className="flex items-center gap-3 flex-wrap">
+                <Button variant="outline" onClick={choose} loading={picking}>
+                  <FolderOpen size={14} /> {sheet ? 'Choose a different sheet' : 'Choose from Google Drive'}
+                </Button>
+                {pickedName && <span className="text-white text-sm truncate">{pickedName}</span>}
+              </div>
+            ) : (
+              <>
+                <input
+                  maxLength={200}
+                  value={sheet}
+                  onChange={(e) => { setSheet(e.target.value); setPreview(null); }}
+                  placeholder="https://docs.google.com/spreadsheets/d/..."
+                  className={inputCls}
+                />
+                <p className="text-dim text-xs">
+                  {meta?.mode === 'service_account' && meta.serviceAccountEmail ? (
+                    <>Share the sheet with <span className="text-white font-medium break-all">{meta.serviceAccountEmail}</span> (Viewer) first.</>
+                  ) : meta?.configured ? (
+                    <>Share the sheet as "Anyone with the link" (Viewer) first.</>
+                  ) : oauthAvailable ? (
+                    <>Connect your Google account above to choose a sheet.</>
+                  ) : (
+                    <span className="text-red-400">Google Sheets access is not configured on the server yet — contact support.</span>
+                  )}
+                </p>
+              </>
+            )}
+          </div>
+
           <div className="flex flex-col gap-2">
             <label className="text-muted text-sm font-medium">Name</label>
             <input
@@ -89,17 +218,7 @@ export default function AddConnectorModal({ open, onClose, botId }: AddConnector
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g., Product Price List"
               maxLength={60}
-              className="w-full bg-input-bg border border-input-border rounded-xl px-4 py-3 text-sm text-white placeholder:text-dim outline-none focus:border-accent transition-colors"
-            />
-          </div>
-
-          <div className="flex flex-col gap-2">
-            <label className="text-muted text-sm font-medium">Google Sheet link or ID</label>
-            <input maxLength={200}
-              value={sheet}
-              onChange={(e) => { setSheet(e.target.value); setPreview(null); }}
-              placeholder="https://docs.google.com/spreadsheets/d/..."
-              className="w-full bg-input-bg border border-input-border rounded-xl px-4 py-3 text-sm text-white placeholder:text-dim outline-none focus:border-accent transition-colors"
+              className={inputCls}
             />
           </div>
 
@@ -110,7 +229,7 @@ export default function AddConnectorModal({ open, onClose, botId }: AddConnector
               onChange={(e) => { setTabName(e.target.value); setPreview(null); }}
               placeholder="e.g., Sheet1"
               maxLength={100}
-              className="w-full bg-input-bg border border-input-border rounded-xl px-4 py-3 text-sm text-white placeholder:text-dim outline-none focus:border-accent transition-colors"
+              className={inputCls}
             />
             <p className="text-dim text-xs">Only fill this in to restrict the bot to a single tab.</p>
           </div>
@@ -122,7 +241,7 @@ export default function AddConnectorModal({ open, onClose, botId }: AddConnector
               onChange={(e) => setDescription(e.target.value)}
               placeholder="e.g., Current prices and stock for all products"
               maxLength={300}
-              className="w-full bg-input-bg border border-input-border rounded-xl px-4 py-3 text-sm text-white placeholder:text-dim outline-none focus:border-accent transition-colors"
+              className={inputCls}
             />
             <p className="text-dim text-xs">Helps the bot decide when to look at this sheet.</p>
           </div>

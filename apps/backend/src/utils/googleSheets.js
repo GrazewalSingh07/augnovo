@@ -64,8 +64,12 @@ const shareHint = () => {
 // internal quotes double per A1 notation
 const tabRange = (tabName) => `'${String(tabName).replace(/'/g, "''")}'`;
 
-const requireClient = () => {
-  const client = getSheetsClient();
+// With `auth` (an OAuth2 client for the owner's own Google account) the read
+// is made as the customer; otherwise the shared service account is used.
+const clientFor = (auth) => (auth ? { sheets: google.sheets({ version: 'v4', auth }), mode: 'oauth' } : null);
+
+const requireClient = (auth) => {
+  const client = clientFor(auth) || getSheetsClient();
   if (!client) {
     const err = new Error('Google Sheets is not configured on the server — set GOOGLE_SERVICE_ACCOUNT_JSON (or GOOGLE_SHEETS_API_KEY)');
     err.status = 503;
@@ -74,11 +78,11 @@ const requireClient = () => {
   return client;
 };
 
-const translateError = (e, tabName) => {
+const translateError = (e, tabName, viaOAuth = false) => {
   if (e.status && !e.code) return e; // our own 503 / 400 above
   const code = e.code || e.response?.status;
   const err = new Error(
-    code === 403 ? `Google denied access to the sheet — ${shareHint()}`
+    code === 403 ? (viaOAuth ? 'Google denied access to this sheet with your account — pick it again in the Google dialog, or check you still have access to it' : `Google denied access to the sheet — ${shareHint()}`)
     : code === 404 ? 'Spreadsheet not found — check the link/ID'
     : code === 400 ? (tabName ? `Tab "${tabName}" was not found in the sheet — check the tab name` : 'Google rejected the request — check the spreadsheet link')
     : 'Could not reach Google Sheets — please try again',
@@ -88,8 +92,8 @@ const translateError = (e, tabName) => {
 };
 
 // Returns the tab's rows as an array of arrays of strings
-const fetchSheetValues = async (spreadsheetId, tabName) => {
-  const client = requireClient();
+const fetchSheetValues = async (spreadsheetId, tabName, { auth = null } = {}) => {
+  const client = requireClient(auth);
   try {
     let range = String(tabName || '').trim();
     if (!range) {
@@ -108,8 +112,8 @@ const MAX_HEADER_COLS = 30;
 // Structure snapshot: spreadsheet title plus every tab (or just `tabName`
 // when pinned) with its row count and header row. Two API calls regardless of
 // tab count — one for properties, one batchGet for all header rows.
-const inspectSpreadsheet = async (spreadsheetId, tabName) => {
-  const client = requireClient();
+const inspectSpreadsheet = async (spreadsheetId, tabName, { auth = null } = {}) => {
+  const client = requireClient(auth);
   const pinned = String(tabName || '').trim();
   try {
     const meta = await client.sheets.spreadsheets.get({
@@ -157,7 +161,7 @@ const inspectSpreadsheet = async (spreadsheetId, tabName) => {
       })),
     };
   } catch (e) {
-    throw translateError(e, pinned);
+    throw translateError(e, pinned, !!auth);
   }
 };
 

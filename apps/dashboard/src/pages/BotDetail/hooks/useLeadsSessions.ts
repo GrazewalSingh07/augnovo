@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '@/services/client';
+import { useToast } from '@/components/ui/Toast';
 import type { Session } from '@/types/bot';
 
 export function useLeadsSessions(botId: string) {
@@ -13,6 +14,7 @@ export function useLeadsSessions(botId: string) {
   const [newTag, setNewTag] = useState('');
   const [summarizing, setSummarizing] = useState(false);
   const qc = useQueryClient();
+  const { toast } = useToast();
 
   // Opening a conversation marks it read — locally at once so the row and the
   // tab badge update without waiting, then on the server.
@@ -37,7 +39,7 @@ export function useLeadsSessions(botId: string) {
         setSelectedSession({ ...session, summary: data.summary });
       }
     } catch {
-      alert('Failed to generate summary. Please try again.');
+      toast('Could not generate the summary. Please try again.', 'error');
     } finally {
       setSummarizing(false);
     }

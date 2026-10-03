@@ -15,7 +15,7 @@ export default function AddonsSection() {
   const { data, isLoading } = useAddons();
   const remove = useRemoveAddon();
   const openAddon = useAddonModal((s) => s.openAddon);
-  const { toast } = useToast();
+  const { toast, confirm } = useToast();
   const navigate = useNavigate();
 
   // Match on what an add-on GRANTS — on a test plan these resolve to the £1
@@ -29,8 +29,8 @@ export default function AddonsSection() {
   const activeDomains = projects.filter((p) => p.status === 'active').length;
   const per = data?.interval === 'yearly' ? 'year' : 'month';
 
-  const cancel = (key: string, projectId?: string, label?: string) => {
-    if (!window.confirm(`Cancel ${label || 'this add-on'}? It stays active until ${data?.renewsAt ? formatDate(data.renewsAt) : 'the end of the paid period'} and is not renewed. No refund for the current period.`)) return;
+  const cancel = async (key: string, projectId?: string, label?: string) => {
+    if (!(await confirm(`Cancel ${label || 'this add-on'}? It stays active until ${data?.renewsAt ? formatDate(data.renewsAt) : 'the end of the paid period'} and is not renewed. No refund for the current period.`))) return;
     remove.mutate({ key, projectId }, {
       onSuccess: () => toast('Add-on will end at the period end', 'success'),
       onError: (e: any) => toast(e?.response?.data?.message || 'Could not cancel the add-on', 'error'),

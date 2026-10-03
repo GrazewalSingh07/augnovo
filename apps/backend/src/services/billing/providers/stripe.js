@@ -1,6 +1,6 @@
 const Stripe = require('stripe');
 const PaymentProvider = require('./base');
-const { Plan, Subscription, Payment, User, Bot, Message, Addon, Project } = require('@augnovo/db');
+const { Plan, Subscription, Payment, User, Bot, Message, Addon, Project, PortalLink } = require('@augnovo/db');
 const { STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, DASHBOARD_URL } = require('../../../config');
 const { sendBrandedEmail, escapeHtml } = require('../../../utils/email');
 const { invalidateEntitlements } = require('../../entitlementsService');
@@ -833,35 +833,33 @@ class StripeProvider extends PaymentProvider {
     }
   }
 
-  // The proration invoice for an add-on is charged off-session the moment the
-  // item is created. Some banks — Indian cards in particular — refuse an
-  // off-session charge and ask the cardholder to authenticate (3-D Secure), so
-  // Stripe leaves the invoice open and flips the subscription to past_due.
-  // We never saw that before: the add-on was reported as added and the
-  // customer met a "payment failed" banner instead. This checks the invoice
-  // and, if the bank wants the customer, returns Stripe's hosted invoice page
-  // where they authenticate and pay with the same card.
-  async _prorationOutcome(subscriptionId) {
-    try {
-      const list = await stripe.invoices.list({ subscription: subscriptionId, limit: 1, expand: ['data.payment_intent'] });
-      const inv = list.data[0];
-      if (!inv || inv.billing_reason !== 'subscription_update') return { paid: true };
-      if (inv.status === 'paid' || inv.amount_due === 0) return { paid: true };
-      const pi = inv.payment_intent;
-      const piStatus = typeof pi === 'object' ? pi?.status : null;
-      const needsCustomer = ['requires_action', 'requires_payment_method', 'requires_confirmation'].includes(piStatus) || inv.status === 'open';
-      if (!needsCustomer) return { paid: true };
-      return {
-        paid: false,
-        payUrl: inv.hosted_invoice_url || null,
-        amountDue: (inv.amount_due || 0) / 100,
-        currency: inv.currency,
-        reason: piStatus === 'requires_action' ? 'authentication_required' : 'charge_failed',
-      };
-    } catch (err) {
-      console.error('[billing] proration outcome check failed:', err.message);
-      return { paid: true };
-    }
+  // Adds (or bumps) an add-on item with Stripe's pending-update behaviour.
+  // The prorated invoice is charged at once; if the bank wants the cardholder
+  // (3-D Secure — Indian cards in particular) or the card fails, Stripe does
+  // NOT apply the change: the item stays off the subscription, the
+  // subscription stays active (no past_due, bots untouched), and the invoice
+  // waits on Stripe's hosted page. Paid within 23 hours → Stripe applies the
+  // item and fires customer.subscription.pending_update_applied; not paid →
+  // customer.subscription.pending_update_expired and the invoice is voided.
+  // So nothing is ever usable before it is paid, and the retry window is
+  // Stripe's, not ours — our 24h grace + retries are for renewals only.
+  async _applyAddonChange(stripeSub, { priceId, item, quantity }) {
+    const params = { proration_behavior: 'always_invoice', payment_behavior: 'pending_if_incomplete' };
+    const result = item
+      ? await stripe.subscriptionItems.update(item.id, { quantity, ...params })
+      : await stripe.subscriptionItems.create({ subscription: stripeSub.id, price: priceId, quantity, ...params });
+    const fresh = await stripe.subscriptions.retrieve(stripeSub.id, { expand: ['latest_invoice.payment_intent'] });
+    if (!fresh.pending_update) return { applied: true, itemId: result.id };
+    const inv = fresh.latest_invoice;
+    const pi = inv && typeof inv.payment_intent === 'object' ? inv.payment_intent : null;
+    return {
+      applied: false,
+      payUrl: inv?.hosted_invoice_url || null,
+      amountDue: (inv?.amount_due || 0) / 100,
+      currency: inv?.currency || 'gbp',
+      reason: pi?.status === 'requires_action' ? 'authentication_required' : 'charge_failed',
+      expiresAt: fresh.pending_update.expires_at ? new Date(fresh.pending_update.expires_at * 1000) : null,
+    };
   }
 
   async _addAddonLocked(userId, key, { projectId, returnTo } = {}) {
@@ -877,13 +875,12 @@ class StripeProvider extends PaymentProvider {
         const created = await stripe.subscriptionItems.create({ subscription: stripeSub.id, price: priceId, quantity: 1, proration_behavior: 'none' });
         await Subscription.updateOne({ _id: sub._id, 'addons.key': key }, { $set: { 'addons.$.status': 'active', 'addons.$.endsAt': null, 'addons.$.stripeItemId': created.id } });
       } else {
-        const created = await stripe.subscriptionItems.create({ subscription: stripeSub.id, price: priceId, quantity: 1, proration_behavior: 'always_invoice' });
-        const outcome = await this._prorationOutcome(stripeSub.id);
-        // Not collected → on the subscription but locked (grants nothing)
-        // until invoice.payment_succeeded clears pendingPayment.
-        await Subscription.updateOne({ _id: sub._id }, { $push: { addons: { key, quantity: 1, stripeItemId: created.id, status: 'active', startedAt: now, endsAt: null, pendingPayment: !outcome.paid, pendingInvoiceUrl: outcome.paid ? null : outcome.payUrl || null } } });
+        const r = await this._applyAddonChange(stripeSub, { priceId, item: null, quantity: 1 });
+        // Not paid yet → recorded as pending: grants nothing, no Stripe item
+        // until the webhook says the pending update was applied.
+        await Subscription.updateOne({ _id: sub._id }, { $push: { addons: { key, quantity: 1, stripeItemId: r.applied ? r.itemId : null, status: 'active', startedAt: now, endsAt: null, pendingPayment: !r.applied, pendingInvoiceUrl: r.applied ? null : r.payUrl } } });
         invalidateEntitlements(userId);
-        if (!outcome.paid) return { ok: true, key, status: 'active', paymentRequired: true, ...outcome, message: this._paymentRequiredMessage(outcome) };
+        if (!r.applied) return { ok: true, key, status: 'active', paymentRequired: true, ...r, message: this._paymentRequiredMessage(r) };
       }
       invalidateEntitlements(userId);
       return { ok: true, key, status: 'active' };
@@ -892,40 +889,47 @@ class StripeProvider extends PaymentProvider {
     const project = await this._projectForAddon(userId, projectId);
     if (project.customDomainAddon?.status === 'active') throw Object.assign(new Error('This project already has the add-on'), { status: 400 });
     const reactivation = project.customDomainAddon?.status === 'cancelling';
-    const proration = reactivation ? 'none' : 'always_invoice';
-    let itemId;
-    let quantity;
-    if (item) {
-      quantity = (item.quantity || 0) + 1;
-      const updated = await stripe.subscriptionItems.update(item.id, { quantity, proration_behavior: proration });
-      itemId = updated.id;
-    } else {
-      quantity = 1;
-      const created = await stripe.subscriptionItems.create({ subscription: stripeSub.id, price: priceId, quantity: 1, proration_behavior: proration });
-      itemId = created.id;
-    }
     const hasEntry = (sub.addons || []).some((a) => a.key === key);
-    if (hasEntry) {
-      await Subscription.updateOne({ _id: sub._id, 'addons.key': key }, { $set: { 'addons.$.quantity': quantity, 'addons.$.stripeItemId': itemId, 'addons.$.status': 'active', 'addons.$.endsAt': null } });
-    } else {
-      await Subscription.updateOne({ _id: sub._id }, { $push: { addons: { key, quantity, stripeItemId: itemId, status: 'active', startedAt: now, endsAt: null } } });
+
+    if (reactivation) {
+      // Still inside the paid period: put the quantity back with no charge.
+      const quantity = (item?.quantity || 0) + 1;
+      const r = item
+        ? await stripe.subscriptionItems.update(item.id, { quantity, proration_behavior: 'none' })
+        : await stripe.subscriptionItems.create({ subscription: stripeSub.id, price: priceId, quantity: 1, proration_behavior: 'none' });
+      if (hasEntry) await Subscription.updateOne({ _id: sub._id, 'addons.key': key }, { $set: { 'addons.$.quantity': quantity, 'addons.$.stripeItemId': r.id, 'addons.$.status': 'active', 'addons.$.endsAt': null } });
+      else await Subscription.updateOne({ _id: sub._id }, { $push: { addons: { key, quantity, stripeItemId: r.id, status: 'active', startedAt: now, endsAt: null } } });
+      project.customDomainAddon = { status: 'active', startedAt: project.customDomainAddon?.startedAt || now, endsAt: null, pendingPayment: false, pendingInvoiceUrl: null };
+      await project.save();
+      invalidateEntitlements(userId);
+      return { ok: true, key, status: 'active', projectId: project._id };
     }
-    const outcome = reactivation ? { paid: true } : await this._prorationOutcome(stripeSub.id);
+
+    const quantity = (item?.quantity || 0) + 1;
+    const r = await this._applyAddonChange(stripeSub, { priceId, item, quantity });
+    if (r.applied) {
+      if (hasEntry) await Subscription.updateOne({ _id: sub._id, 'addons.key': key }, { $set: { 'addons.$.quantity': quantity, 'addons.$.stripeItemId': r.itemId, 'addons.$.status': 'active', 'addons.$.endsAt': null } });
+      else await Subscription.updateOne({ _id: sub._id }, { $push: { addons: { key, quantity, stripeItemId: r.itemId, status: 'active', startedAt: now, endsAt: null } } });
+    } else if (!hasEntry) {
+      // First project on this add-on and unpaid: the entry exists only to
+      // show "awaiting payment"; quantity/item arrive with the webhook.
+      await Subscription.updateOne({ _id: sub._id }, { $push: { addons: { key, quantity: 0, stripeItemId: null, status: 'active', startedAt: now, endsAt: null, pendingPayment: true, pendingInvoiceUrl: r.payUrl } } });
+    }
     project.customDomainAddon = {
       status: 'active', startedAt: project.customDomainAddon?.startedAt || now, endsAt: null,
-      pendingPayment: !outcome.paid, pendingInvoiceUrl: outcome.paid ? null : outcome.payUrl || null,
+      pendingPayment: !r.applied, pendingInvoiceUrl: r.applied ? null : r.payUrl,
     };
     await project.save();
     invalidateEntitlements(userId);
-    if (!outcome.paid) return { ok: true, key, status: 'active', projectId: project._id, paymentRequired: true, ...outcome, message: this._paymentRequiredMessage(outcome) };
+    if (!r.applied) return { ok: true, key, status: 'active', projectId: project._id, paymentRequired: true, ...r, message: this._paymentRequiredMessage(r) };
     return { ok: true, key, status: 'active', projectId: project._id };
   }
 
   _paymentRequiredMessage(outcome) {
     const amount = outcome.amountDue != null ? `${outcome.currency === 'gbp' ? '£' : ''}${outcome.amountDue.toFixed(2)}` : 'the prorated amount';
     return outcome.reason === 'authentication_required'
-      ? `Your bank needs you to confirm the ${amount} charge. Finish the payment on the secure page to keep the add-on active.`
-      : `We could not charge your saved card for ${amount}. Pay on the secure page to keep the add-on active.`;
+      ? `Your bank needs you to confirm the ${amount} charge. The add-on switches on the moment the payment completes; the request lapses after 23 hours if it is not paid.`
+      : `We could not charge your saved card for ${amount}. Pay on the secure page and the add-on switches on at once; the request lapses after 23 hours if it is not paid.`;
   }
 
   // Cancel at period end, no refund: the Stripe item goes now (so the next
@@ -965,14 +969,15 @@ class StripeProvider extends PaymentProvider {
   async removeAddon(userId, key, { projectId } = {}) {
     const { addon, sub, stripeSub, item, priceId } = await this._addonContext(userId, key, { removing: true });
     const endsAt = subPeriods(stripeSub).end || sub.currentPeriodEnd || new Date();
-    // Never paid for → ends now, invoice voided, nothing owed.
-    const unpaid = item ? await this._voidUnpaidProration(stripeSub.id, priceId) : false;
+    // Never paid for → ends now, invoice voided, nothing owed. Voiding also
+    // cancels a Stripe pending update, so a later payment can't re-add it.
+    const unpaid = await this._voidUnpaidProration(stripeSub.id, priceId);
 
     if (addon.scope === 'account') {
       const state = (sub.addons || []).find((a) => a.key === key);
       if (!state || state.status !== 'active') throw Object.assign(new Error('This add-on is not on your plan'), { status: 400 });
       if (item) await stripe.subscriptionItems.del(item.id, { proration_behavior: 'none' });
-      if (unpaid) {
+      if (unpaid || state.pendingPayment) {
         await Subscription.updateOne({ _id: sub._id }, { $pull: { addons: { key } } });
         invalidateEntitlements(userId);
         return { ok: true, key, status: 'none', endedNow: true, message: 'Add-on removed. The unpaid charge for it has been cancelled — nothing is owed.' };
@@ -995,8 +1000,8 @@ class StripeProvider extends PaymentProvider {
         await Subscription.updateOne({ _id: sub._id, 'addons.key': key }, { $set: { 'addons.$.quantity': remaining } });
       }
     }
-    if (unpaid) {
-      project.customDomainAddon = { status: 'none', startedAt: null, endsAt: null };
+    if (unpaid || project.customDomainAddon?.pendingPayment) {
+      project.customDomainAddon = { status: 'none', startedAt: null, endsAt: null, pendingPayment: false, pendingInvoiceUrl: null };
       await project.save();
       const left = await Project.countDocuments({ owner: userId, 'customDomainAddon.status': { $in: ['active', 'cancelling'] } });
       if (left === 0) await Subscription.updateOne({ _id: sub._id }, { $pull: { addons: { key } } });
@@ -1174,6 +1179,13 @@ class StripeProvider extends PaymentProvider {
       case 'customer.subscription.created':
       case 'customer.subscription.updated':
         await this._onSubscriptionUpdated(event.data.object); break;
+      case 'customer.subscription.pending_update_applied': {
+        const sub = await Subscription.findOne({ 'stripe.subscriptionId': event.data.object.id }).select('_id stripe').lean();
+        if (sub) await this._settlePendingAddons(sub, event.data.object);
+        break;
+      }
+      case 'customer.subscription.pending_update_expired':
+        await this._onPendingUpdateExpired(event.data.object); break;
       case 'customer.subscription.deleted':
         await this._onSubscriptionDeleted(event.data.object); break;
       case 'invoice.payment_succeeded':
@@ -1244,10 +1256,6 @@ class StripeProvider extends PaymentProvider {
     const set = { status, cancelAtPeriodEnd: s.cancel_at_period_end };
     if (status === 'active') set.pastDueSince = null;
     else if (status === 'past_due' && !sub.pastDueSince) set.pastDueSince = new Date();
-    // Active again (invoice paid or voided) → nothing is waiting on payment.
-    // A voided invoice means the add-on was dropped by cancel already; if it
-    // somehow still sits pending, it is unlocked rather than stuck forever.
-    if (status === 'active') await this._settlePendingAddons(sub);
 
     // Enterprise tail billing at the moment the period ADVANCES. For
     // invoice-billed subs, invoice.payment_succeeded arrives only when the
@@ -1512,22 +1520,50 @@ class StripeProvider extends PaymentProvider {
     }
   }
 
-  // Money arrived (or the subscription is active again): every add-on that
-  // was waiting on its charge is unlocked.
-  async _settlePendingAddons(sub) {
+  // Stripe applied a pending add-on (invoice paid): unlock whatever our
+  // record holds as pending — but only what is actually on the Stripe
+  // subscription now, and with the real item id and quantity.
+  async _settlePendingAddons(sub, stripeSub = null) {
     if (!sub) return;
-    const r1 = await Subscription.updateOne(
-      { _id: sub._id, 'addons.pendingPayment': true },
-      { $set: { 'addons.$[a].pendingPayment': false, 'addons.$[a].pendingInvoiceUrl': null } },
-      { arrayFilters: [{ 'a.pendingPayment': true }] },
-    );
-    const r2 = await Project.updateMany(
-      { owner: sub.user, 'customDomainAddon.pendingPayment': true },
-      { $set: { 'customDomainAddon.pendingPayment': false, 'customDomainAddon.pendingInvoiceUrl': null } },
-    );
-    if (r1.modifiedCount || r2.modifiedCount) {
+    const fresh = stripeSub || await stripe.subscriptions.retrieve(sub.stripe.subscriptionId);
+    if (fresh.pending_update) return; // still waiting on payment
+    const items = addonItemsOf(fresh);
+    const current = await Subscription.findById(sub._id).select('user addons').lean();
+    let changed = false;
+    for (const a of current?.addons || []) {
+      if (!a.pendingPayment) continue;
+      const it = items.find((i) => i.price.metadata.addon === a.key);
+      if (!it) continue; // not applied (yet)
+      await Subscription.updateOne({ _id: sub._id, 'addons.key': a.key }, { $set: { 'addons.$.pendingPayment': false, 'addons.$.pendingInvoiceUrl': null, 'addons.$.stripeItemId': it.id, 'addons.$.quantity': it.quantity || 1 } });
+      const r = await Project.updateMany({ owner: current.user, 'customDomainAddon.pendingPayment': true }, { $set: { 'customDomainAddon.pendingPayment': false, 'customDomainAddon.pendingInvoiceUrl': null } });
+      changed = true;
+      console.log(`[billing] add-on ${a.key} applied for sub ${sub._id}${r.modifiedCount ? ` (${r.modifiedCount} project(s))` : ''}`);
+    }
+    if (changed) invalidateEntitlements(current.user);
+  }
+
+  // Stripe gave up on an unpaid pending add-on (23h, or its invoice was
+  // voided): drop what we recorded as pending and release any domain that
+  // was attached on the strength of it.
+  async _onPendingUpdateExpired(s) {
+    const sub = await Subscription.findOne({ 'stripe.subscriptionId': s.id }).select('user addons').lean();
+    if (!sub) return;
+    const pending = (sub.addons || []).filter((a) => a.pendingPayment);
+    if (pending.length) {
+      await Subscription.updateOne({ _id: sub._id }, { $pull: { addons: { pendingPayment: true } } });
+    }
+    const projects = await Project.find({ owner: sub.user, 'customDomainAddon.pendingPayment': true }).select('_id name').lean();
+    for (const p of projects) {
+      await Project.updateOne({ _id: p._id }, { $set: { customDomainAddon: { status: 'none', startedAt: null, endsAt: null, pendingPayment: false, pendingInvoiceUrl: null } } });
+      const links = await PortalLink.find({ project: p._id, 'customDomain.domain': { $exists: true, $nin: [null, ''] } }).select('_id').lean();
+      for (const l of links) {
+        await require('../../portalDomainService').removeCustomDomain(l._id, sub.user)
+          .catch((e) => console.error('[billing] domain release after expired add-on failed:', e.message));
+      }
+    }
+    if (pending.length || projects.length) {
       invalidateEntitlements(sub.user);
-      console.log(`[billing] unlocked pending add-ons for sub ${sub._id}`);
+      console.log(`[billing] pending add-on expired unpaid for sub ${sub._id}: ${pending.map((a) => a.key).join(', ') || projects.length + ' project(s)'}`);
     }
   }
 
@@ -1536,9 +1572,9 @@ class StripeProvider extends PaymentProvider {
 
     const sub = await Subscription.findOne({ 'stripe.subscriptionId': invoice.subscription });
     if (!sub) return;
-    await this._settlePendingAddons(sub);
 
     const stripeSub = await stripe.subscriptions.retrieve(invoice.subscription);
+    if (invoice.billing_reason === 'subscription_update') await this._settlePendingAddons(sub, stripeSub);
 
     // All subscription-doc changes are collected into one atomic $set —
     // customer.subscription.updated and checkout.session.completed can run

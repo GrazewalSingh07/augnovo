@@ -63,8 +63,9 @@ export default function PortalCustomDomainModal({ open, onClose, linkId, linkNam
     try {
       const { data } = await api.post(`/portal/links/${linkId}/custom-domain`, { domain: domainInput.trim(), returnTo: hereForReturn() });
       if (data?.paymentRequired && data?.payUrl) {
-        // Domain is attached; the bank wants the cardholder to confirm the charge.
-        toast(data.message || 'Confirm the charge with your bank to keep the custom domain active', 'info');
+        // Nothing before payment: the domain is not attached yet. The bank
+        // wants the cardholder to confirm the charge first.
+        toast(data.message || 'Confirm the charge with your bank, then connect the domain', 'info');
         window.location.href = data.payUrl;
         return;
       }

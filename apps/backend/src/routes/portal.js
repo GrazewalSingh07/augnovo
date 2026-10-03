@@ -157,17 +157,22 @@ router.post('/links/:linkId/custom-domain', portalGate, async (req, res, next) =
     const taken = await PortalLink.findOne({ 'customDomain.domain': domain, _id: { $ne: link._id } }).select('_id').lean();
     if (taken) return res.status(400).json({ message: 'That domain is already connected to another portal' });
 
-    let payment = null;
     if (!(await projectHasAddon(req.user._id, projectId))) {
       const addonKey = await billing.resolveAddonKey(req.user._id, 'customDomain');
       const result = await billing.addAddon(req.user._id, addonKey, { projectId, returnTo: req.body?.returnTo });
       charged = true;
-      // The bank may want the cardholder to confirm the prorated charge —
-      // the domain still attaches; the modal sends them to pay.
-      if (result?.paymentRequired) payment = { payUrl: result.payUrl, amountDue: result.amountDue, message: result.message };
+      // The bank wants the cardholder to confirm the charge. Nothing is
+      // usable before it is paid, so the domain is NOT attached yet: the
+      // modal sends them to pay, and they attach it once the add-on is on.
+      if (result?.paymentRequired) {
+        return res.json({
+          paymentRequired: true, attached: false, payUrl: result.payUrl, amountDue: result.amountDue,
+          message: `${result.message} Come back and connect ${domain} once the payment has gone through.`,
+        });
+      }
     }
     const updated = await portalDomainService.setCustomDomain(req.params.linkId, req.user._id, domain);
-    res.json(payment ? { ...updated.toObject(), paymentRequired: true, ...payment } : updated);
+    res.json(updated);
   } catch (e) {
     if (charged && projectId) {
       // Attach failed right after the charge: undo it with a credit.

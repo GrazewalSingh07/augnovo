@@ -987,12 +987,21 @@ class StripeProvider extends PaymentProvider {
   async removeAddon(userId, key, { projectId } = {}) {
     const { addon, sub, stripeSub, item, priceId } = await this._addonContext(userId, key, { removing: true });
     const endsAt = subPeriods(stripeSub).end || sub.currentPeriodEnd || new Date();
+    const state = (sub.addons || []).find((a) => a.key === key);
     // Never paid for → ends now, invoice voided, nothing owed. Voiding also
     // cancels a Stripe pending update, so a later payment can't re-add it.
-    const unpaid = await this._voidUnpaidProration(stripeSub.id, priceId);
+    // Account scope: one item per add-on, so an open proration on this price
+    // can only be this purchase. Project scope: several projects share one
+    // price, so only void when THIS project is the one awaiting payment.
+    let unpaid = false;
+    if (addon.scope === 'account') {
+      unpaid = await this._voidUnpaidProration(stripeSub.id, priceId);
+    } else if (projectId) {
+      const p = await Project.findOne({ _id: projectId, owner: userId }).select('customDomainAddon').lean();
+      if (p?.customDomainAddon?.pendingPayment) unpaid = await this._voidUnpaidProration(stripeSub.id, priceId);
+    }
 
     if (addon.scope === 'account') {
-      const state = (sub.addons || []).find((a) => a.key === key);
       if (!state || state.status !== 'active') throw Object.assign(new Error('This add-on is not on your plan'), { status: 400 });
       if (item) await stripe.subscriptionItems.del(item.id, { proration_behavior: 'none' });
       if (unpaid || state.pendingPayment) {
@@ -1365,10 +1374,16 @@ class StripeProvider extends PaymentProvider {
         status: 'active',
         startedAt: prev?.startedAt || new Date(),
         endsAt: null,
+        // Cleared by _settlePendingAddons once Stripe confirms the payment
+        pendingPayment: !!prev?.pendingPayment,
+        pendingInvoiceUrl: prev?.pendingPayment ? prev.pendingInvoiceUrl || null : null,
       });
     }
     for (const a of local) {
       if (next.some((n) => n.key === a.key)) continue;
+      // Awaiting payment: Stripe holds it as a pending update, so there is no
+      // item yet — keep our entry or the paid add-on can never be settled.
+      if (a.pendingPayment) { next.push(a); continue; }
       if (a.status === 'cancelling' && a.endsAt && new Date(a.endsAt).getTime() > now) next.push(a);
     }
     return next;
@@ -1592,15 +1607,22 @@ class StripeProvider extends PaymentProvider {
     if (fresh.pending_update) return; // still waiting on payment
     const items = addonItemsOf(fresh);
     const current = await Subscription.findById(sub._id).select('user addons').lean();
+    if (!current) return;
     let changed = false;
-    for (const a of current?.addons || []) {
+    for (const a of current.addons || []) {
       if (!a.pendingPayment) continue;
       const it = items.find((i) => i.price.metadata.addon === a.key);
       if (!it) continue; // not applied (yet)
       await Subscription.updateOne({ _id: sub._id, 'addons.key': a.key }, { $set: { 'addons.$.pendingPayment': false, 'addons.$.pendingInvoiceUrl': null, 'addons.$.stripeItemId': it.id, 'addons.$.quantity': it.quantity || 1 } });
-      const r = await Project.updateMany({ owner: current.user, 'customDomainAddon.pendingPayment': true }, { $set: { 'customDomainAddon.pendingPayment': false, 'customDomainAddon.pendingInvoiceUrl': null } });
       changed = true;
-      console.log(`[billing] add-on ${a.key} applied for sub ${sub._id}${r.modifiedCount ? ` (${r.modifiedCount} project(s))` : ''}`);
+      console.log(`[billing] add-on ${a.key} applied for sub ${sub._id}`);
+    }
+    // Project flags are settled on the strength of the Stripe item alone —
+    // the sub entry may already have been rebuilt from items by then.
+    const domainKeys = (await Addon.find({ featureKey: 'customDomain' }).select('key').lean()).map((a) => a.key);
+    if (items.some((i) => domainKeys.includes(i.price.metadata.addon))) {
+      const r = await Project.updateMany({ owner: current.user, 'customDomainAddon.pendingPayment': true }, { $set: { 'customDomainAddon.pendingPayment': false, 'customDomainAddon.pendingInvoiceUrl': null } });
+      if (r.modifiedCount) { changed = true; console.log(`[billing] custom-domain add-on applied for ${r.modifiedCount} project(s) of sub ${sub._id}`); }
     }
     if (changed) invalidateEntitlements(current.user);
   }

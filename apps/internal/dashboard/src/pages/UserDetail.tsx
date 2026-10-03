@@ -89,7 +89,7 @@ export default function UserDetail() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-white text-2xl font-bold">{user.name}{user.deletedAt && <span className="ml-2 align-middle text-[10px] px-2 py-0.5 rounded-full bg-red-500/15 text-red-400 font-medium">Account deleted {new Date(user.deletedAt).toLocaleDateString()}</span>}</h1>
+          <h1 className="text-white text-2xl font-bold">{user.name}{user.deletedAt && <span className="ml-2 align-middle text-[10px] px-2 py-0.5 rounded-full bg-red-500/15 text-red-400 font-medium">Account deleted {new Date(user.deletedAt).toLocaleDateString()}</span>}{!user.deletedAt && user.deactivatedAt && <span className="ml-2 align-middle text-[10px] px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 font-medium">Deactivated {new Date(user.deactivatedAt).toLocaleDateString()}</span>}</h1>
           <p className="text-gray-400 text-sm">{user.email}</p>
         </div>
         <button

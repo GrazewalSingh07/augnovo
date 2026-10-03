@@ -2,12 +2,14 @@ import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { loginUser, registerUser } from '@/services/authApi';
 import { useAuthStore } from '@/store/authStore';
+import { useToast } from '@/components/ui/Toast';
 import type { LoginPayload, RegisterPayload } from '@/types/auth';
 
 export function useLogin() {
   const [loading, setLoading] = useState(false);
   const [error, setError]     = useState('');
   const { setAuth }           = useAuthStore();
+  const { toast }             = useToast();
   const navigate              = useNavigate();
   const [params]              = useSearchParams();
 
@@ -17,6 +19,9 @@ export function useLogin() {
     try {
       const data = await loginUser(payload);
       setAuth(data.token, data.user);
+      if (data.reactivated) {
+        toast('Welcome back — your account is active again and your bots are back online.', 'success');
+      }
       const redirect = params.get('redirect');
       if (redirect) {
         navigate(redirect, { replace: true });

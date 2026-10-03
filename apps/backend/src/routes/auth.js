@@ -4,7 +4,10 @@ const { protect } = require('../middleware/auth');
 const authController = require('../controllers/authController');
 const otpService = require('../services/otpService');
 const { User } = require('@augnovo/db');
-const { deleteAccount, DELETED_EMAIL_MESSAGE } = require('../services/accountDeletionService');
+const { deactivateAccount, DELETED_EMAIL_MESSAGE, DEACTIVATED_EMAIL_MESSAGE } = require('../services/accountDeletionService');
+
+const takenMessage = (existing, fallback) =>
+  existing.deletedAt ? DELETED_EMAIL_MESSAGE : existing.deactivatedAt ? DEACTIVATED_EMAIL_MESSAGE : fallback;
 const { wrapController } = require('../utils/controllerWrapper');
 
 const router = express.Router();
@@ -80,8 +83,8 @@ const accountProbeLimiter = rateLimit({
 router.post('/check-email', accountProbeLimiter, wrapController('auth', async (req, res) => {
   const { email } = req.body;
   if (!email) return res.status(400).json({ message: 'Email is required' });
-  const existing = await User.findOne({ email: email.trim().toLowerCase() }).select('deletedAt').lean();
-  if (existing) return res.status(409).json({ message: existing.deletedAt ? DELETED_EMAIL_MESSAGE : 'An account with this email already exists.' });
+  const existing = await User.findOne({ email: email.trim().toLowerCase() }).select('deletedAt deactivatedAt').lean();
+  if (existing) return res.status(409).json({ message: takenMessage(existing, 'An account with this email already exists.') });
   res.json({ available: true });
 }));
 
@@ -107,17 +110,18 @@ router.post('/profile-setup', protect, wrapController('auth', async (req, res) =
   res.json({ profileSetupCompleted: true, accountType: user.accountType, orgName: user.orgName });
 }));
 
-// DELETE /auth/account — deletes everything the user built and soft-deletes
-// the user (email + billing records retained; see accountDeletionService).
+// DELETE /auth/account — DEACTIVATES the account: bots and portals stop
+// serving, the subscription stops renewing, and every piece of data stays so
+// logging in again brings it all back (see accountDeletionService).
 router.delete('/account', protect, wrapController('auth', async (req, res) => {
-  // A leaked bearer token must not be enough to erase everything.
+  // A leaked bearer token must not be enough to take the account offline.
   const user = await User.findById(req.user._id).select('+password password');
   const pw = req.body?.currentPassword;
   if (!user || typeof pw !== 'string' || !(await user.matchPassword(pw))) {
-    return res.status(400).json({ message: 'Enter your current password to delete the account' });
+    return res.status(400).json({ message: 'Enter your current password to deactivate the account' });
   }
-  await deleteAccount(req.user._id);
-  res.json({ message: 'Account deleted' });
+  await deactivateAccount(req.user._id);
+  res.json({ message: 'Account deactivated. Log in again at any time to reactivate it.' });
 }));
 
 // Send OTP
@@ -132,8 +136,8 @@ router.post('/send-otp', otpLimiter, wrapController('auth', async (req, res) => 
   // For registration, block OTP if email is already taken — no point sending a code
   // that will fail at the register step anyway.
   if (purpose === 'register' && type === 'email') {
-    const existing = await User.findOne({ email: target.toLowerCase() }).select('deletedAt').lean();
-    if (existing) return res.status(409).json({ message: existing.deletedAt ? DELETED_EMAIL_MESSAGE : 'An account with this email already exists. Log in instead.' });
+    const existing = await User.findOne({ email: target.toLowerCase() }).select('deletedAt deactivatedAt').lean();
+    if (existing) return res.status(409).json({ message: takenMessage(existing, 'An account with this email already exists. Log in instead.') });
   }
 
   const result = await otpService.sendOtp(target, type, purpose);

@@ -32,6 +32,12 @@ const userSchema = new mongoose.Schema({
   // included) so the address can never register again and deletion can be
   // proven; all personal fields are scrubbed by accountDeletionService.
   deletedAt: { type: Date, default: null, index: true },
+  // Set when the owner deactivates the account from Settings. Nothing is
+  // removed: projects, bots, knowledge, conversations and leads all stay, the
+  // bots and portals just stop serving and the dashboard refuses the login
+  // until the owner signs in again — which clears this and brings everything
+  // back (accountDeletionService.deactivateAccount / authService.login).
+  deactivatedAt: { type: Date, default: null, index: true },
   // 90% / 100% account-credit alerts already sent this window (see creditAlerts.js)
   creditAlerts: {
     window:  { type: String, default: '' },

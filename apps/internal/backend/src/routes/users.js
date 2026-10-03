@@ -14,7 +14,8 @@ router.get('/', async (req, res) => {
   // Soft-deleted accounts stay listed (email + name kept for revenue
   // reporting); `status=deleted` shows only those, `status=active` hides them.
   if (status === 'deleted') filter.deletedAt = { $ne: null };
-  else if (status === 'active') filter.deletedAt = null;
+  else if (status === 'deactivated') filter.deactivatedAt = { $ne: null };
+  else if (status === 'active') { filter.deletedAt = null; filter.deactivatedAt = null; }
 
   // Resolve plan filter to a user ID set BEFORE paginating, so counts and pages are correct
   // All users have a Subscription doc (even free plan), so filter by plan.slug for every case.

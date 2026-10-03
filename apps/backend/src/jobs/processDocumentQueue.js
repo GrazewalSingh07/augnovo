@@ -6,6 +6,7 @@ const FormData = require('form-data');
 const { Document, Bot, TokenUsage } = require('@augnovo/db');
 const { aiPost, aiGet } = require('../services/aiServiceClient');
 const { guardDocumentContent } = require('../utils/guardRails');
+const { inactiveOwnerBotIds } = require('../services/ownerStatus');
 
 const uploadDir = path.join(__dirname, '../../uploads');
 
@@ -54,9 +55,11 @@ let inFlight = 0;
 const processNext = async () => {
   // Claim a doc for every eligible bot up to the cap — a slow doc from one
   // user must never leave another user's doc sitting queued
+  // Deactivated owners' queued documents wait, untouched, until they return.
+  const skipBots = await inactiveOwnerBotIds().catch(() => []);
   while (inFlight < MAX_CONCURRENT_DOCS) {
     const doc = await Document.findOneAndUpdate(
-      { status: 'queued', bot: { $nin: [...processingBots] } },
+      { status: 'queued', bot: { $nin: [...processingBots, ...skipBots] } },
       { status: 'processing' },
       { sort: { createdAt: 1 }, new: true },
     );

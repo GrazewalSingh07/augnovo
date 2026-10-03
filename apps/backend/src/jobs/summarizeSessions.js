@@ -1,5 +1,6 @@
 const { Session, Message } = require('@augnovo/db');
 const { aiPost } = require('../services/aiServiceClient');
+const { inactiveOwnerBotIds } = require('../services/ownerStatus');
 
 const IDLE_MINUTES = 15;      // consider a session "ended" once idle this long
 const MAX_MESSAGES = 40;      // don't send massive histories to /summarize
@@ -16,7 +17,9 @@ const formatConversation = (messages) =>
  */
 const summarizeIdleSessions = async () => {
   const cutoff = new Date(Date.now() - IDLE_MINUTES * 60 * 1000);
+  const skipBots = await inactiveOwnerBotIds().catch(() => []);
   const candidates = await Session.find({
+    ...(skipBots.length ? { bot: { $nin: skipBots } } : {}),
     summary: { $in: ['', null] },
     messageCount: { $gte: 2 },
     endedAt: { $lte: cutoff },

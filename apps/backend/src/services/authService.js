@@ -3,7 +3,7 @@ const { User, Plan, Subscription } = require('@augnovo/db');
 const { JWT_SECRET } = require('../config');
 const V = require('../utils/validate');
 const otpService = require('./otpService');
-const { DELETED_EMAIL_MESSAGE } = require('./accountDeletionService');
+const { DELETED_EMAIL_MESSAGE, DEACTIVATED_EMAIL_MESSAGE, reactivateAccount } = require('./accountDeletionService');
 const { sendBrandedEmail, escapeHtml } = require('../utils/email');
 
 const ADMIN_EMAIL = 'augnovo.com@gmail.com';
@@ -47,11 +47,15 @@ const register = async ({ name, email, phone, password, otp }) => {
     err.status = 400;
     throw err;
   }
-  const existing = await User.findOne({ email: normalizedEmail }).select('deletedAt').lean();
+  const existing = await User.findOne({ email: normalizedEmail }).select('deletedAt deactivatedAt').lean();
   if (existing) {
-    // A deleted account keeps its email on purpose — the address is retired for good.
-    const err = new Error(existing.deletedAt ? DELETED_EMAIL_MESSAGE : 'Email already registered');
-    err.status = existing.deletedAt ? 409 : 400;
+    // A deleted account keeps its email on purpose — the address is retired
+    // for good. A deactivated one just needs its owner to log in again.
+    const message = existing.deletedAt ? DELETED_EMAIL_MESSAGE
+      : existing.deactivatedAt ? DEACTIVATED_EMAIL_MESSAGE
+      : 'Email already registered';
+    const err = new Error(message);
+    err.status = existing.deletedAt || existing.deactivatedAt ? 409 : 400;
     throw err;
   }
 
@@ -118,10 +122,18 @@ const login = async ({ email, password, rememberMe }) => {
     err.status = 401;
     throw err;
   }
+  // A deactivated owner signing in is the reactivation: everything they
+  // built is still there and starts serving again the moment this returns.
+  let reactivated = false;
+  if (user.deactivatedAt) {
+    await reactivateAccount(user);
+    reactivated = true;
+  }
   const expiresIn = rememberMe ? REMEMBERED_EXPIRY : DEFAULT_EXPIRY;
   return {
     token: signToken(user._id, expiresIn),
     user: { id: user._id, name: user.name, email: user.email, phone: user.phone, onboardingCompleted: !!user.onboardingCompleted },
+    reactivated,
   };
 };
 

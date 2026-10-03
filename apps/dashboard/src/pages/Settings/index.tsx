@@ -41,7 +41,7 @@ export default function Settings() {
       navigate('/login', { replace: true });
     } catch (err: any) {
       // Surface the real reason instead of silently re-enabling the button.
-      setDeleteError(err?.response?.data?.message || err?.message || 'Could not delete your account. Please try again or email support@augnovo.com.');
+      setDeleteError(err?.response?.data?.message || err?.message || 'Could not deactivate your account. Please try again or email support@augnovo.com.');
       setDeleting(false);
     }
   };
@@ -148,12 +148,12 @@ export default function Settings() {
       {/* Danger Zone */}
       <div className="bg-card border border-red-500/20 rounded-xl p-8">
         <h2 className="text-red-400 text-lg font-bold mb-2">Danger Zone</h2>
-        <p className="text-muted text-sm mb-4">Permanently delete your account and all associated data. This action cannot be undone.</p>
+        <p className="text-muted text-sm mb-4">Deactivate your account. Your bots and client portals go offline and your subscription stops renewing. Everything you built is kept — log in again at any time to reactivate it.</p>
         <button
           onClick={() => { setShowDeleteModal(true); setDeleteConfirm(''); setDeleteError(''); }}
           className="bg-red-500/10 text-red-400 hover:bg-red-500/20 px-4 py-2.5 rounded-xl text-sm font-medium transition-colors"
         >
-          Delete Account
+          Deactivate Account
         </button>
       </div>
 
@@ -162,20 +162,20 @@ export default function Settings() {
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
           <div className="bg-card border border-red-500/30 rounded-2xl w-full max-w-[420px] p-6">
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-white text-lg font-semibold">Delete Account</h3>
+              <h3 className="text-white text-lg font-semibold">Deactivate Account</h3>
               <button onClick={() => setShowDeleteModal(false)} className="text-muted hover:text-white"><X size={18} /></button>
             </div>
             <div className="bg-red-500/10 border border-red-500/20 rounded-xl px-4 py-3 mb-5 flex items-start gap-3">
               <AlertTriangle size={16} className="text-red-400 shrink-0 mt-0.5" />
-              <p className="text-red-400 text-sm">This permanently deletes your account, all bots, projects, conversations, and data. This cannot be undone, and this email address cannot be used to open a new account afterwards.</p>
+              <p className="text-red-400 text-sm">Your chatbots stop answering and your client portals stop opening the moment you confirm. Your paid plan stops renewing at the end of the current period.</p>
             </div>
-            <p className="text-muted text-xs mb-4">We keep your billing and subscription records for accounting, and a record of your email so we can confirm the account was deleted.</p>
-            <p className="text-muted text-sm mb-2">Type <span className="text-white font-mono">DELETE</span> to confirm:</p>
-            <input maxLength={10}
+            <p className="text-muted text-xs mb-4">Nothing is deleted: projects, bots, knowledge, conversations and leads are all kept. Logging in again with your password reactivates the account and brings everything back online. To erase your data permanently, email support@augnovo.com.</p>
+            <p className="text-muted text-sm mb-2">Type <span className="text-white font-mono">DEACTIVATE</span> to confirm:</p>
+            <input maxLength={12}
               type="text"
               value={deleteConfirm}
               onChange={e => setDeleteConfirm(e.target.value)}
-              placeholder="DELETE"
+              placeholder="DEACTIVATE"
               className="w-full bg-surface border border-border rounded-xl px-4 py-2.5 text-white text-sm outline-none focus:border-red-500/50 mb-4"
             />
             <p className="text-muted text-sm mb-2">Confirm with your password:</p>
@@ -195,7 +195,7 @@ export default function Settings() {
               <Button variant="outline" onClick={() => setShowDeleteModal(false)}>Cancel</Button>
               <button
                 onClick={handleDeleteAccount}
-                disabled={deleteConfirm !== 'DELETE' || !deletePassword || deleting}
+                disabled={deleteConfirm !== 'DEACTIVATE' || !deletePassword || deleting}
                 className="bg-red-500 hover:bg-red-600 disabled:opacity-40 text-white px-5 py-2 rounded-xl text-sm font-semibold transition-colors"
               >
                 {deleting ? 'Deleting...' : 'Delete my account'}

@@ -14,16 +14,26 @@ const { maybeSendCreditAlerts } = require('./creditAlerts');
 const { JWT_SECRET } = require('../config');
 const { guardChatMessage } = require('../utils/guardRails');
 const connectorService = require('./connectorService');
+const { isOwnerActive } = require('./ownerStatus');
+
+// A deactivated owner's bots are offline: no config, no chat, nothing.
+const assertOwnerActive = async (bot) => {
+  if (await isOwnerActive(bot?.owner)) return;
+  const err = new Error('This chatbot is currently unavailable');
+  err.status = 403;
+  throw err;
+};
 
 const MAGIC_LINK_TTL_MINUTES = 15;
 
 const lookupBotForChatAuth = async (slug) => {
-  const bot = await Bot.findOne({ slug, isActive: true }).select('chatAuth name theme');
+  const bot = await Bot.findOne({ slug, isActive: true }).select('chatAuth name theme owner');
   if (!bot) {
     const err = new Error('Bot not found');
     err.status = 404;
     throw err;
   }
+  await assertOwnerActive(bot);
   if (!bot.chatAuth?.enabled) {
     const err = new Error('Chat auth is not enabled for this bot');
     err.status = 400;
@@ -193,6 +203,7 @@ const verifyWidgetAuth = async (botId, apiKey, req) => {
     err.status = 401;
     throw err;
   }
+  await assertOwnerActive(bot);
 
   const src = req?.get?.('origin') || req?.get?.('referer') || '';
   let hostname = null;
@@ -401,7 +412,8 @@ const streamWidgetChat = async (botId, body, res, req) => {
   const graceExpired = ownerSub?.status === 'past_due'
     && ownerSub.pastDueSince
     && (Date.now() - new Date(ownerSub.pastDueSince).getTime()) > PAST_DUE_GRACE_HOURS * 60 * 60 * 1000;
-  if (ownerSub && (['cancelled', 'expired'].includes(ownerSub.status) || graceExpired)) {
+  const ownerActive = await isOwnerActive(bot.owner);
+  if (!ownerActive || (ownerSub && (['cancelled', 'expired'].includes(ownerSub.status) || graceExpired))) {
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache');
     res.setHeader('Connection', 'keep-alive');
@@ -741,6 +753,7 @@ const validateEmbed = async (apiKey, origin) => {
     err.status = 401;
     throw err;
   }
+  await assertOwnerActive(bot);
 
   // Bot must have been deployed at least once
   if (!bot.publishedAt) {
@@ -801,6 +814,7 @@ const getWidgetConfigBySlug = async (slug) => {
     err.status = 404;
     throw err;
   }
+  await assertOwnerActive(bot);
   if (!bot.publishedAt) {
     const err = new Error('Bot has not been deployed yet');
     err.status = 403;

@@ -72,7 +72,7 @@ export default function Privacy() {
 
       <Section id="retention" title="7. How long we keep it">
         <UL>
-          <li><b>Account data</b>: for as long as your account exists, then deleted within 30 days of a deletion request or account closure. After deletion we keep your billing and subscription records for accounting and revenue reporting (typically 7 years) and a record of your name and email address so we can confirm the account was deleted and prevent the address being reused to open a new account.</li>
+          <li><b>Account data</b>: for as long as your account exists, including while it is deactivated (deactivating from Settings takes your bots and portals offline but keeps your data so you can reactivate by logging in). Data is deleted within 30 days of a permanent-deletion request to support. After permanent deletion we keep your billing and subscription records for accounting and revenue reporting (typically 7 years) and a record of your name and email address so we can confirm the account was deleted and prevent the address being reused to open a new account.</li>
           <li><b>Customer content and indexes</b>: until you delete the file, page or connector, or close your account.</li>
           <li><b>Conversations, sessions and leads</b>: until the customer deletes them, deletes the bot, or closes the account. Customers can delete an individual end user's data at any time (section 9).</li>
           <li><b>One-time codes and magic links</b>: minutes to hours; deleted automatically on expiry.</li>
@@ -88,7 +88,7 @@ export default function Privacy() {
       <Section id="rights" title="9. Your rights">
         <p>Under the UK GDPR you have the right to access, correct, export, restrict or delete your personal data, to object to certain processing, and to withdraw consent where processing relies on it. If you are outside the UK, the equivalent rights under your local law (for example the EU GDPR) apply. You can complain to the Information Commissioner's Office at <a href="https://ico.org.uk" target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">ico.org.uk</a>, though we would appreciate the chance to resolve any concern first.</p>
         <UL>
-          <li><b>Customers</b>: most account data can be edited in Settings, and you can delete your account from Settings. For a copy of your data, email <a href="mailto:support@augnovo.com" className="text-accent hover:underline">support@augnovo.com</a>. We acknowledge requests within 72 hours and respond within one month, as the UK GDPR requires.</li>
+          <li><b>Customers</b>: most account data can be edited in Settings, you can deactivate your account from Settings, and you can ask for permanent deletion by email. For a copy of your data, email <a href="mailto:support@augnovo.com" className="text-accent hover:underline">support@augnovo.com</a>. We acknowledge requests within 72 hours and respond within one month, as the UK GDPR requires.</li>
           <li><b>End users</b>: contact the operator of the website or portal you used; they control your data. Customers have tools in each bot's Privacy tab to look up, export and delete an end user's conversations and leads by email or session, and we will assist them with any request. If you cannot reach the operator, email us and we will forward your request.</li>
         </UL>
       </Section>

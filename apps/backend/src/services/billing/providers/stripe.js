@@ -648,8 +648,14 @@ class StripeProvider extends PaymentProvider {
     // Use the exact price the customer was on (previousPriceId), never the
     // Plan doc's current IDs, which may have been rotated by a price edit.
     if (stripe && sub.pendingPlanChange.scheduleId) {
-      await stripe.subscriptionSchedules.release(sub.pendingPlanChange.scheduleId).catch((e) =>
-        console.error('[billing] schedule release failed:', e.message));
+      // If Stripe will not release the schedule, the downgrade is still
+      // going to happen at period end — say so instead of pretending it is gone.
+      try {
+        await stripe.subscriptionSchedules.release(sub.pendingPlanChange.scheduleId);
+      } catch (e) {
+        const gone = e?.code === 'resource_missing' || /released|canceled|completed/i.test(e?.message || '');
+        if (!gone) throw Object.assign(new Error(`Could not cancel the scheduled plan change: ${e.message}`), { status: 502 });
+      }
       await Subscription.findByIdAndUpdate(sub._id, { $unset: { pendingPlanChange: 1 } });
       return { message: 'Plan change cancelled — your current plan will continue' };
     }
@@ -729,7 +735,10 @@ class StripeProvider extends PaymentProvider {
     }
     const priceId = sub.interval === 'yearly' ? addon.stripe?.yearlyPriceId : addon.stripe?.monthlyPriceId;
     if (!priceId) throw Object.assign(new Error('Add-on price not configured'), { status: 500 });
-    const stripeSub = await stripe.subscriptions.retrieve(sub.stripe.subscriptionId);
+    let stripeSub = await stripe.subscriptions.retrieve(sub.stripe.subscriptionId);
+    // A subscription-level coupon (pre-2026-09-29 checkouts) would discount
+    // the add-on proration too — move it onto the plan item before selling.
+    if (!removing) stripeSub = await this._isolatePlanDiscount(stripeSub);
     const item = addonItemsOf(stripeSub).find((i) => i.price.metadata.addon === key) || null;
     return { addon, sub, stripeSub, priceId, item };
   }

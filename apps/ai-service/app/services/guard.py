@@ -36,7 +36,7 @@ DRAFT RESPONSE:
 Your verdict (one line only):"""
 
 
-async def validate_response(draft: str) -> str:
+async def validate_response(draft: str, usage: dict = None) -> str:
     if not draft or not draft.strip():
         return draft
 
@@ -49,6 +49,10 @@ async def validate_response(draft: str) -> str:
             # Tagged so the indexing token tracker ignores this call
             metadata={"scope": "guard"},
         )
+        ru = getattr(result, "usage", None)
+        if usage is not None and ru is not None:
+            usage["input"] += getattr(ru, "prompt_tokens", 0) or 0
+            usage["output"] += getattr(ru, "completion_tokens", 0) or 0
         verdict = result.choices[0].message.content.strip()
         logger.debug("Guard verdict: %s", verdict)
 

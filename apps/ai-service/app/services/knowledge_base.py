@@ -54,7 +54,17 @@ def _ensure_kb_structure(bot_id: str) -> Path:
     return kb
 
 
-async def compile_document(bot_id: str, doc_name: str, doc_content: str, is_long: bool = False, doc_id: str = None):
+def _count_kb(usage: dict, response) -> None:
+    ru = getattr(response, "usage", None)
+    if usage is None or ru is None:
+        return
+    usage["input"] += getattr(ru, "prompt_tokens", 0) or 0
+    usage["output"] += getattr(ru, "completion_tokens", 0) or 0
+    if "calls" in usage:
+        usage["calls"] += 1
+
+
+async def compile_document(bot_id: str, doc_name: str, doc_content: str, is_long: bool = False, doc_id: str = None, usage: dict = None):
     """
     Compile a document into the wiki knowledge base.
     For short docs: generates summary, concepts, entities.
@@ -86,6 +96,7 @@ async def compile_document(bot_id: str, doc_name: str, doc_content: str, is_long
                 temperature=0.3,
                 metadata=_LLM_SCOPE,
             )
+            _count_kb(usage, response)
             summary = response.choices[0].message.content
         else:
             # Short doc — store full content
@@ -101,6 +112,7 @@ async def compile_document(bot_id: str, doc_name: str, doc_content: str, is_long
                 temperature=0.3,
                 metadata=_LLM_SCOPE,
             )
+            _count_kb(usage, response)
             summary = response.choices[0].message.content
 
         # Write summary
@@ -121,6 +133,7 @@ Summary:
             temperature=0,
             metadata=_LLM_SCOPE,
         )
+        _count_kb(usage, response)
         concepts_text = response.choices[0].message.content.strip()
         if concepts_text.startswith("```"):
             concepts_text = concepts_text.split("\n", 1)[1].rsplit("```", 1)[0]

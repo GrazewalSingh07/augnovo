@@ -208,7 +208,19 @@ async def chat_stream(
     kb_context = get_kb_context(bot_id, question)
 
     # ── Step 3: Get conversation history from CTree ──────────────────────
-    relevant_history = await get_relevant_history(bot_id, session_id, question)
+    # Every model call in this request is counted — history navigation,
+    # retrieval, the answer, the guard and the conversation-tree write — so
+    # the customer pays for all of it and the budget can stop all of it.
+    side_usage = {"input": 0, "output": 0}
+    if token_budget is not None and token_budget < BUDGET_MIN_COMPLETION_TOKENS:
+        logger.info("chat budget exhausted before any call (budget=%s)", token_budget)
+        yield BUDGET_EXHAUSTED_MESSAGE
+        yield f"\n[TOKENS]{json.dumps({'input': 0, 'output': 0, 'total': 0, 'model': NAVIGATION_MODEL, 'budget_exhausted': True})}"
+        return
+    relevant_history = await get_relevant_history(bot_id, session_id, question, usage=side_usage)
+    total_input_tokens += side_usage["input"]
+    total_output_tokens += side_usage["output"]
+    side_usage = {"input": 0, "output": 0}
 
     # ── Step 4: Build messages ───────────────────────────────────────────
     # Helper: build history messages (limited count, truncate long ones)
@@ -371,7 +383,7 @@ async def chat_stream(
         return
 
     # Run the guard on the buffered draft
-    validated = await validate_response(full_answer)
+    validated = await validate_response(full_answer, usage=side_usage)
 
     # Re-stream validated answer word-by-word so the client gets a typing effect
     words = validated.split(" ")
@@ -379,9 +391,12 @@ async def chat_stream(
         yield word if i == len(words) - 1 else word + " "
         await asyncio.sleep(0)  # yield control to the event loop between words
 
+    # Save the validated exchange to CTree for future conversation memory —
+    # before the usage marker, so its calls are in the bill.
+    if validated:
+        add_exchange(bot_id, session_id, question, validated, usage=side_usage)
+    total_input_tokens += side_usage["input"]
+    total_output_tokens += side_usage["output"]
+
     # Send exact token usage as final marker
     yield f"\n[TOKENS]{json.dumps({'input': total_input_tokens, 'output': total_output_tokens, 'total': total_input_tokens + total_output_tokens, 'model': answer_model})}"
-
-    # Save the validated exchange to CTree for future conversation memory
-    if validated:
-        add_exchange(bot_id, session_id, question, validated)

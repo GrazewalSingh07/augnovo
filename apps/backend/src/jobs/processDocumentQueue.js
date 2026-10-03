@@ -7,6 +7,12 @@ const { Document, Bot, TokenUsage } = require('@augnovo/db');
 const { aiPost, aiGet } = require('../services/aiServiceClient');
 const { guardDocumentContent } = require('../utils/guardRails');
 const { inactiveOwnerBotIds } = require('../services/ownerStatus');
+const { tokensToCredits } = require('../utils/credits');
+
+// Indexing cost is roughly proportional to the file: the model reads the
+// text once to build the tree and again for the wiki summary. ~1 token per
+// 3 bytes of file is a conservative estimate for text/PDF.
+const estimateIndexTokens = (bytes) => Math.ceil((bytes || 0) / 3) * 2;
 
 const uploadDir = path.join(__dirname, '../../uploads');
 
@@ -79,6 +85,26 @@ const processOne = async (doc) => {
 
   try {
     if (!doc.fileUrl) throw new Error('No file URL — cannot process');
+
+    // The upload passed the credit gate when it was queued; the account may
+    // have spent everything since (or ten uploads passed the same gate). Check
+    // again now, sized to this file, so indexing cannot overshoot the cap.
+    const bot = await Bot.findById(doc.bot).select('owner').lean();
+    if (bot?.owner) {
+      const { checkTokenLimit } = require('../services/widgetService');
+      const check = await checkTokenLimit(bot.owner);
+      const needCredits = tokensToCredits(estimateIndexTokens(doc.size));
+      if (!check.allowed || (typeof check.remaining === 'number' && check.remaining < needCredits)) {
+        await Document.findByIdAndUpdate(doc._id, {
+          status: 'failed',
+          errorMessage: !check.allowed
+            ? 'Not indexed: your credits for this period are used up. Top up or upgrade, then reprocess this file.'
+            : `Not indexed: this file needs about ${needCredits.toLocaleString()} credits and ${Math.floor(check.remaining).toLocaleString()} are left. Top up or upgrade, then reprocess.`,
+        });
+        console.log(`[queue] doc ${doc._id} not indexed — credits (${check.remaining ?? 'n/a'} left, ~${needCredits} needed)`);
+        return;
+      }
+    }
 
     // Download from S3
     await new Promise((resolve, reject) => {

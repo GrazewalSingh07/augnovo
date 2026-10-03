@@ -29,8 +29,12 @@ connectDB();
 // does not light up as hundreds of unread chats on the first deploy. New
 // sessions are created with readAt: null and show as unread. Idempotent —
 // after the first run nothing matches.
-const { mongoose: _mongoose, Session: _Session } = require('@augnovo/db');
+const { mongoose: _mongoose, Session: _Session, Subscription: _Subscription } = require('@augnovo/db');
 _mongoose.connection.once('open', () => {
+  // In-flight chat reservations are process-local; a restart orphans them.
+  _Subscription.updateMany({ reservedTokens: { $ne: 0 } }, { $set: { reservedTokens: 0 } })
+    .then((r) => { if (r.modifiedCount) console.log(`[startup] cleared ${r.modifiedCount} stale token reservation(s)`); })
+    .catch((e) => console.error('[startup] reservation reset failed:', e.message));
   const Session = _Session;
   Session.updateMany(
     { readAt: { $exists: false } },

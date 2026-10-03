@@ -74,13 +74,27 @@ def clear_bot_conversations(bot_id: str) -> int:
     return removed
 
 
-def add_exchange(bot_id: str, session_id: str, user_msg: str, assistant_msg: str):
-    """Add a user+assistant message pair to the conversation tree."""
+def _count(usage: dict, response_usage) -> None:
+    """Fold an LLM response's usage into a {"input","output"} accumulator."""
+    if usage is None or response_usage is None:
+        return
+    usage["input"] += getattr(response_usage, "prompt_tokens", 0) or 0
+    usage["output"] += getattr(response_usage, "completion_tokens", 0) or 0
+
+
+def add_exchange(bot_id: str, session_id: str, user_msg: str, assistant_msg: str, usage: dict = None):
+    """Add a user+assistant message pair to the conversation tree. The
+    tree's own LLM calls (summaries, re-balancing) are counted into `usage`
+    so the customer is billed for them."""
+    from chatindex_lib.ctree import utils as ctree_utils
     tree = get_tree(bot_id, session_id)
     messages = [
         {"role": "user", "content": user_msg},
         {"role": "assistant", "content": assistant_msg},
     ]
+    listener = (lambda u: _count(usage, u)) if usage is not None else None
+    if listener:
+        ctree_utils.usage_listeners.append(listener)
     try:
         tree.add(messages)
         logger.info(f"Added exchange to tree {bot_id}:{session_id} (now {len(tree.conversation)} messages)")
@@ -88,10 +102,17 @@ def add_exchange(bot_id: str, session_id: str, user_msg: str, assistant_msg: str
         logger.warning(f"Failed to add exchange to tree: {e}")
         # Fallback: just append to conversation list without tree indexing
         tree.conversation.extend(messages)
+    finally:
+        if listener:
+            try:
+                ctree_utils.usage_listeners.remove(listener)
+            except ValueError:
+                pass
 
 
 async def get_relevant_history(
-    bot_id: str, session_id: str, question: str, max_messages: int = CTREE_MAX_HISTORY_MESSAGES
+    bot_id: str, session_id: str, question: str, max_messages: int = CTREE_MAX_HISTORY_MESSAGES,
+    usage: dict = None,
 ) -> List[Dict]:
     """
     Retrieve relevant conversation history using CTree agentic navigation.
@@ -171,6 +192,7 @@ Start by viewing the root node, drill into relevant topics, then retrieve messag
         except Exception as e:
             logger.warning(f"CTree retrieval LLM error: {e}")
             break
+        _count(usage, getattr(response, "usage", None))
 
         choice = response.choices[0]
 

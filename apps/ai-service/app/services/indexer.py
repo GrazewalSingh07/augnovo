@@ -205,6 +205,7 @@ async def index_document(bot_id: str, file_path: str, filename: str) -> dict:
             doc_content=content_preview[:KB_PREVIEW_INPUT_MAX_CHARS],
             is_long=(page_count >= LONG_DOC_PAGE_THRESHOLD),
             doc_id=doc_id,
+            usage=index_tokens,  # the wiki compile is part of indexing — billed with it
         )
     except Exception as e:
         logger.warning(f"KB compilation skipped: {e}")

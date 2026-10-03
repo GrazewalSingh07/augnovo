@@ -340,7 +340,7 @@ const checkTokenLimit = async (userId) => {
   }
 
   const planLimit = sub.plan.limits?.creditsPerMonth;
-  if (!planLimit || planLimit >= 999999999) return { allowed: true };
+  if (!planLimit || planLimit >= 999999999) return { allowed: true, subId: sub._id || null };
 
   const totalLimit = planLimit + (sub.bonusCredits || 0);
 
@@ -353,8 +353,52 @@ const checkTokenLimit = async (userId) => {
     { $group: { _id: null, total: { $sum: '$credits' } } },
   ]);
   const used = usage[0]?.total || 0;
+  // Credits already promised to chats still running count as spent.
+  const reservedTokens = sub.reservedTokens || 0;
+  const reservedCredits = tokensToCredits(reservedTokens);
+  const remaining = Math.max(0, totalLimit - used - reservedCredits);
 
-  return { allowed: used < totalLimit, used, limit: totalLimit, planLimit, bonusCredits: sub.bonusCredits || 0, remaining: Math.max(0, totalLimit - used) };
+  return { allowed: used + reservedCredits < totalLimit, used, limit: totalLimit, planLimit, bonusCredits: sub.bonusCredits || 0, remaining, subId: sub._id || null, reservedTokens };
+};
+
+// The most one request may spend. Bounds what a single chat can burn and
+// what it reserves — without it the first of two parallel requests would
+// reserve the whole remaining allowance and starve the second.
+const PER_REQUEST_MAX_TOKENS = 90_000; // 150 credits
+
+// Reserve this request's token budget on the subscription row BEFORE the
+// model is called. Compare-and-set on the reserved total we observed, so two
+// requests racing for the last credits cannot both get them; the loser
+// re-reads once and takes what is left. Returns { allowed, tokenBudget,
+// tokenCheck, projectCheck, release }. release() must run exactly once after
+// the usage row is written (or the call failed).
+const reserveTokenBudget = async (bot) => {
+  const noop = () => Promise.resolve();
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const tokenCheck = await checkTokenLimit(bot.owner);
+    const projectCheck = tokenCheck.allowed ? await checkProjectCreditLimit(bot) : { allowed: true };
+    if (!tokenCheck.allowed || !projectCheck.allowed) return { allowed: false, tokenBudget: 0, tokenCheck, projectCheck, release: noop };
+    const pool = tokenBudgetFrom(tokenCheck, projectCheck);
+    const tokenBudget = pool === null ? PER_REQUEST_MAX_TOKENS : Math.min(pool, PER_REQUEST_MAX_TOKENS);
+    if (pool !== null && tokenBudget <= 0) return { allowed: false, tokenBudget: 0, tokenCheck, projectCheck, release: noop };
+    // Unlimited / enterprise / no row: nothing to reserve against.
+    if (pool === null || !tokenCheck.subId) return { allowed: true, tokenBudget, tokenCheck, projectCheck, release: noop };
+    const claimed = await Subscription.findOneAndUpdate(
+      { _id: tokenCheck.subId, reservedTokens: tokenCheck.reservedTokens || 0 },
+      { $inc: { reservedTokens: tokenBudget } },
+    );
+    if (claimed) {
+      let released = false;
+      const release = async () => {
+        if (released) return; released = true;
+        await Subscription.updateOne({ _id: tokenCheck.subId }, { $inc: { reservedTokens: -tokenBudget } }).catch(() => {});
+        await Subscription.updateOne({ _id: tokenCheck.subId, reservedTokens: { $lt: 0 } }, { $set: { reservedTokens: 0 } }).catch(() => {});
+      };
+      return { allowed: true, tokenBudget, tokenCheck, projectCheck, release };
+    }
+    // Someone else reserved in between — loop re-reads with their claim counted.
+  }
+  return { allowed: false, tokenBudget: 0, tokenCheck: { allowed: false }, projectCheck: { allowed: true }, release: noop };
 };
 
 const syncDocsWithAI = async (botId, docs) => {
@@ -456,9 +500,9 @@ const streamWidgetChat = async (botId, body, res, req) => {
 
   // Check token limit — stream a user-facing message instead of throwing
   // so the visitor sees a proper chat bubble rather than a silent failure.
-  const tokenCheck = await checkTokenLimit(bot.owner);
-  const projectCheck = tokenCheck.allowed ? await checkProjectCreditLimit(bot) : { allowed: true };
-  if (!tokenCheck.allowed || !projectCheck.allowed) {
+  const reservation = await reserveTokenBudget(bot);
+  const { tokenCheck, projectCheck } = reservation;
+  if (!reservation.allowed) {
     maybeSendCreditAlerts(bot); // make sure the 100% email went out even if usage jumped past it
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache');
@@ -502,7 +546,7 @@ const streamWidgetChat = async (botId, body, res, req) => {
         custom_instructions: bot.customInstructions,
         chat_model,
         connectors,
-        token_budget: tokenBudgetFrom(tokenCheck, projectCheck),
+        token_budget: reservation.tokenBudget,
       },
       { responseType: 'stream', timeout: 120000 },
     );
@@ -519,6 +563,9 @@ const streamWidgetChat = async (botId, body, res, req) => {
     aiRes.data.on('data', processChunk);
     aiRes.data.on('end', async () => {
       const latencyMs = Date.now() - startTime;
+      // Billing is written below; the reservation is released right after it
+      // (see the finally at the end of this handler) so the credits never
+      // double count — reserved AND spent — for longer than the write takes.
 
       // If AI returned nothing, send a fallback so the widget never shows an empty bubble
       if (!fullAnswer) {
@@ -608,14 +655,17 @@ const streamWidgetChat = async (botId, body, res, req) => {
       } catch (e) {
         console.error('[widget-chat] post-stream persistence failed:', e.message);
       }
+      await reservation.release();
     });
     aiRes.data.on('error', () => {
       res.write(`data: ${JSON.stringify({ error: 'Stream error' })}\n\n`);
       res.end();
+      reservation.release().catch(() => {});
     });
   } catch {
     res.write(`data: ${JSON.stringify({ error: 'AI service unavailable' })}\n\n`);
     res.end();
+    await reservation.release().catch(() => {});
   }
 };
 
@@ -882,4 +932,5 @@ const submitFeedback = async (botId, { messageId, sessionId, feedback, apiKey },
   return { success: true, feedback };
 };
 
-module.exports = { streamWidgetChat, saveLead, validateEmbed, getWidgetConfigBySlug, submitFeedback, requestMagicLink, verifyMagicLink, logoutChatSession, checkTokenLimit, checkProjectCreditLimit, tokenBudgetFor, tokenBudgetFrom };
+module.exports = {
+  reserveTokenBudget, PER_REQUEST_MAX_TOKENS, streamWidgetChat, saveLead, validateEmbed, getWidgetConfigBySlug, submitFeedback, requestMagicLink, verifyMagicLink, logoutChatSession, checkTokenLimit, checkProjectCreditLimit, tokenBudgetFor, tokenBudgetFrom };

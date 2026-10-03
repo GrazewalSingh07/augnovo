@@ -52,12 +52,20 @@ const streamChat = async (bot, { question, sessionId = 'preview' }, res) => {
   let fullAnswer = '';
   let tokenData = null;
   const startTime = Date.now();
+  let reservation;
   try {
     const chat_model = await chatModelForUser(bot.owner);
     const connectors = await connectorService.payloadForBot(bot._id, bot.owner);
     // Same hard spend ceiling as the widget path (lazy require: widgetService
     // is the heavier module and this avoids a load-order cycle).
-    const { tokenBudget } = await require('./widgetService').tokenBudgetFor(bot);
+    reservation = await require('./widgetService').reserveTokenBudget(bot);
+    if (!reservation.allowed) {
+      res.write(`data: ${JSON.stringify({ content: "Your account has used all of its credits for this period. Top up or upgrade to keep chatting." })}\n\n`);
+      res.write('data: [DONE]\n\n');
+      res.end();
+      return;
+    }
+    const tokenBudget = reservation.tokenBudget;
     // Client-supplied history is intentionally NOT forwarded — same rule as
     // the widget path: it would be an unguarded prompt channel (only
     // `question` passes guardChatMessage) and an unbounded token-cost vector.
@@ -140,14 +148,17 @@ const streamChat = async (bot, { question, sessionId = 'preview' }, res) => {
           console.error('Failed to save messages:', e.message);
         }
       }
+      await reservation.release();
     });
     aiRes.data.on('error', () => {
       res.write(`data: ${JSON.stringify({ error: 'Stream error' })}\n\n`);
       res.end();
+      reservation.release().catch(() => {});
     });
   } catch {
     res.write(`data: ${JSON.stringify({ error: 'AI service unavailable' })}\n\n`);
     res.end();
+    if (reservation) await reservation.release().catch(() => {});
   }
 };
 

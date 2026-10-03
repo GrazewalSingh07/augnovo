@@ -77,6 +77,12 @@ const subscriptionSchema = new mongoose.Schema({
     pendingInvoiceUrl: { type: String, default: null },
   }],
 
+  // Tokens handed to chats that are still in flight. Each request reserves
+  // its budget before the model is called and releases it after the usage
+  // row is written, so parallel requests cannot all spend the same remaining
+  // credits (widgetService.reserveTokenBudget). Reset to 0 at server start.
+  reservedTokens: { type: Number, default: 0 },
+
   // Failed-renewal handling: 24h grace from the first failure with two
   // automatic charge retries inside it, then bots stop until it's paid.
   paymentRetries: {

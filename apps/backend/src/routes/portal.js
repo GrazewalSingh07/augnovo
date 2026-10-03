@@ -398,8 +398,14 @@ router.get('/:token/usage', clientProtect, async (req, res) => {
     { $match: { bot: { $in: botIds }, createdAt: { $gte: windowStart } } },
     { $group: { _id: '$bot', credits: { $sum: '$credits' }, requests: { $sum: 1 } } },
   ]);
-
-  const used = perBotAgg.reduce((sum, b) => sum + b.credits, 0);
+  // The project total is what the cap enforces (widgetService
+  // checkProjectCreditLimit): every bot in the project, deleted or paused
+  // ones included — not only the bots listed on the portal.
+  const projectAgg = await TokenUsage.aggregate([
+    { $match: { project: result.project._id, createdAt: { $gte: windowStart } } },
+    { $group: { _id: null, credits: { $sum: '$credits' } } },
+  ]);
+  const used = projectAgg[0]?.credits || 0;
   const limit = result.project.monthlyCreditLimit > 0 ? result.project.monthlyCreditLimit : null;
   const percent = limit ? Math.min(Math.round((used / limit) * 1000) / 10, 100) : null;
 

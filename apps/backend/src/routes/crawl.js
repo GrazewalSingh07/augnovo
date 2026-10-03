@@ -252,6 +252,23 @@ router.post('/:botId/crawl/index', crawlLimiter, requireCredits, async (req, res
     throw e;
   }
 
+  // Credits, sized to what will be indexed — the request gate only knew the
+  // account had SOME credits left.
+  {
+    const { checkTokenLimit } = require('../services/widgetService');
+    const { tokensToCredits } = require('../utils/credits');
+    const check = await checkTokenLimit(req.user._id);
+    const needCredits = tokensToCredits(Math.ceil(siteBytes / 3) * 2);
+    if (!check.allowed || (typeof check.remaining === 'number' && check.remaining < needCredits)) {
+      return res.status(402).json({
+        code: 'CREDITS_EXHAUSTED',
+        message: !check.allowed
+          ? 'Your credits for this period are used up. Top up or upgrade to index these pages.'
+          : `Indexing these pages needs about ${needCredits.toLocaleString()} credits and ${Math.floor(check.remaining).toLocaleString()} are left. Index fewer pages, or top up.`,
+      });
+    }
+  }
+
   // Site URL = the base of the first selected page's URL (host + scheme)
   const sample = new URL(usable[0].url);
   const siteUrl = `${sample.protocol}//${sample.host}`;

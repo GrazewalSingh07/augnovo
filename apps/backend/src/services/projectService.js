@@ -157,7 +157,13 @@ const update = async (projectId, userId, updates) => {
       err.status = 400;
       throw err;
     }
-    project.monthlyCreditLimit = Math.min(Math.floor(n), 10_000_000);
+    // Clamp to the account's own monthly allowance: a portal showing more
+    // headroom than the account cap will ever grant is a lie to the client.
+    const { getForUser } = require('./entitlementsService');
+    const ent = await getForUser(userId).catch(() => null);
+    const accountCap = ent?.limits?.creditsPerMonth;
+    const ceiling = accountCap && accountCap < 999999999 ? accountCap : 10_000_000;
+    project.monthlyCreditLimit = Math.min(Math.floor(n), ceiling);
   }
   await project.save();
   return project;

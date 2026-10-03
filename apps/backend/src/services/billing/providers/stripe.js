@@ -586,7 +586,13 @@ class StripeProvider extends PaymentProvider {
     if (sub.status === 'past_due') {
       throw Object.assign(new Error('Settle the outstanding invoice before adding add-ons.'), { status: 402, code: 'PAYMENT_PAST_DUE' });
     }
-    const planDoc = await Plan.findById(sub.plan).select('features slug').lean();
+    const planDoc = await Plan.findById(sub.plan).select('features slug availableAddons').lean();
+    // The plan decides which add-ons it sells. One already held may still be
+    // changed (cancelled, reactivated, quantity) even if the plan dropped it.
+    const alreadyHeld = (sub.addons || []).some((a) => a.key === key);
+    if (!alreadyHeld && !(planDoc?.availableAddons || []).includes(key)) {
+      throw Object.assign(new Error('This add-on is not available on your plan.'), { status: 403, code: 'ADDON_NOT_ON_PLAN' });
+    }
     // £1 test clones exist only to exercise the flow — they stay on test plans
     // so a real customer can never buy the cheap version of a real add-on.
     if (addon.isTest && !isTestPlan(planDoc?.slug)) {
@@ -711,10 +717,14 @@ class StripeProvider extends PaymentProvider {
   // feature (the portal's "attach a domain" flow) go through this.
   async resolveAddonKey(userId, featureKey) {
     const sub = await Subscription.findOne({ user: userId, status: { $in: ['active', 'trialing', 'past_due'] } }).select('plan').lean();
-    const planDoc = sub ? await Plan.findById(sub.plan).select('slug').lean() : null;
+    const planDoc = sub ? await Plan.findById(sub.plan).select('slug availableAddons').lean() : null;
     const wantTest = isTestPlan(planDoc?.slug);
+    const allowed = new Set(planDoc?.availableAddons || []);
     const options = await Addon.find({ featureKey, isActive: true }).lean();
-    const hit = options.find((a) => !!a.isTest === wantTest) || options.find((a) => !a.isTest);
+    const hit = options.find((a) => allowed.has(a.key) && !!a.isTest === wantTest)
+      || options.find((a) => allowed.has(a.key))
+      || options.find((a) => !!a.isTest === wantTest)
+      || options.find((a) => !a.isTest);
     return hit?.key || featureKey;
   }
 
@@ -726,14 +736,16 @@ class StripeProvider extends PaymentProvider {
         .select('name clientName customDomainAddon').lean(),
     ]);
     const interval = sub?.interval || 'monthly';
-    const planDoc = sub ? await Plan.findById(sub.plan).select('features slug').lean() : null;
+    const planDoc = sub ? await Plan.findById(sub.plan).select('features slug availableAddons').lean() : null;
     const hasPortal = !!planDoc?.features?.clientPortal;
     const onTestPlan = isTestPlan(planDoc?.slug);
-    // Exactly ONE record per feature is offered: the £1 clone on a test plan,
-    // the real one everywhere else. Showing both would let the page pick
-    // whichever sorted first.
+    // Only add-ons the plan lists (internal dashboard → plan form) are
+    // offered, and exactly ONE record per feature: the £1 clone on a test
+    // plan, the real one everywhere else. Anything already held stays
+    // visible so it can be cancelled.
     const held = new Set((sub?.addons || []).map((x) => x.key));
-    const visible = catalog.filter((a) => held.has(a.key) || (!!a.isTest === onTestPlan));
+    const allowed = new Set(planDoc?.availableAddons || []);
+    const visible = catalog.filter((a) => held.has(a.key) || (allowed.has(a.key) && !!a.isTest === onTestPlan));
     return {
       planSlug: planDoc?.slug || 'free',
       eligible: !!sub?.stripe?.subscriptionId,

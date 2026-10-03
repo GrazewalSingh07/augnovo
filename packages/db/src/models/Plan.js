@@ -34,6 +34,10 @@ const planSchema = new mongoose.Schema({
     // Live data connectors (Google Sheets) — Business and Enterprise
     connectors:             { type: Boolean, default: false },
   },
+  // Add-on keys customers on this plan may buy (internal dashboard → plan
+  // form). An add-on not listed here is neither offered nor sellable on the
+  // plan, however active it is in the catalog. Empty = no add-ons.
+  availableAddons: { type: [String], default: [] },
   // Enterprise safety: pause bots once UNBILLED overage cost reaches this
   // many GBP in the current window (null = uncapped). Bounds credit risk on
   // invoice-billed accounts without capping paying customers' usage.

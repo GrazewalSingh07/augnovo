@@ -9,6 +9,7 @@ import Overview from '@/pages/Overview';
 import Users from '@/pages/Users';
 import UserDetail from '@/pages/UserDetail';
 import Plans from '@/pages/Plans';
+import Addons from '@/pages/Addons';
 import Subscriptions from '@/pages/Subscriptions';
 import Payments from '@/pages/Payments';
 import SalesLeads from '@/pages/SalesLeads';
@@ -38,6 +39,7 @@ function App() {
             <Route path="users/:id" element={<UserDetail />} />
             <Route path="users/:userId/bots/:botId" element={<BotDetail />} />
             <Route path="plans" element={<Plans />} />
+            <Route path="addons" element={<Addons />} />
             <Route path="subscriptions" element={<Subscriptions />} />
             <Route path="payments" element={<Payments />} />
             <Route path="sales-leads" element={<SalesLeads />} />

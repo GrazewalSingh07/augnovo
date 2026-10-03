@@ -1,11 +1,12 @@
 import { NavLink, Outlet } from 'react-router-dom';
-import { LayoutDashboard, Users, CreditCard, Package, Receipt, LogOut, UserCheck, Tag, Megaphone, Sparkles, Building2 } from 'lucide-react';
+import { LayoutDashboard, Users, CreditCard, Package, Receipt, LogOut, UserCheck, Tag, Megaphone, Sparkles, Building2, Puzzle } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 
 const NAV = [
   { to: '/', icon: LayoutDashboard, label: 'Overview', end: true },
   { to: '/users', icon: Users, label: 'Users' },
   { to: '/plans', icon: Package, label: 'Plans' },
+  { to: '/addons', icon: Puzzle, label: 'Add-ons' },
   { to: '/subscriptions', icon: CreditCard, label: 'Subscriptions' },
   { to: '/payments', icon: Receipt, label: 'Payments' },
   { to: '/coupons', icon: Tag, label: 'Coupons' },

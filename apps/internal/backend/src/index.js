@@ -34,6 +34,7 @@ app.use(require('../../../backend/src/middleware/sanitizeInput').sanitizeInput);
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/users', require('./routes/users'));
 app.use('/api/plans', require('./routes/plans'));
+app.use('/api/addons', require('./routes/addons'));
 app.use('/api/subscriptions', require('./routes/subscriptions'));
 app.use('/api/payments', require('./routes/payments'));
 app.use('/api/overview', require('./routes/overview'));

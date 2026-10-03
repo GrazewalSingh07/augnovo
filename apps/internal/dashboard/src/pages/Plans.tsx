@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Plus, Pencil, Trash2, X } from 'lucide-react';
+import { Plus, Pencil, Trash2, X, Copy } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import api from '@/services/api';
 
 const EMPTY_PLAN = {
@@ -15,6 +16,9 @@ const EMPTY_PLAN = {
     slaGuarantee: false, customBranding: false,
     customDomain: false, clientPortal: false, teamEnabled: false, connectors: false,
   },
+  // Add-on keys customers on this plan may buy. Add-ons are never included
+  // in a plan (Enterprise too) — this only says which ones are for sale.
+  availableAddons: [] as string[],
   tokenRate: '',
   overageCapGBP: '',
 };
@@ -36,7 +40,7 @@ const ENTERPRISE_DEFAULTS = {
   features: {
     model: 'flash', analytics: 'advanced', support: 'email',
     slaGuarantee: false, customBranding: true,
-    customDomain: true, clientPortal: true, teamEnabled: true, connectors: true,
+    customDomain: false, clientPortal: true, teamEnabled: true, connectors: false,
   },
 };
 
@@ -68,10 +72,10 @@ const BOOL_FEATURES: { key: keyof typeof EMPTY_PLAN.features; label: string; hin
   { key: 'clientPortal', label: 'Client Portal', hint: 'Portal pages + client invites' },
   { key: 'teamEnabled', label: 'Team Enabled', hint: 'Team invites on projects' },
   { key: 'customBranding', label: 'Custom Branding', hint: 'Removes the "Powered by" badge; unlocks PWA' },
-  { key: 'connectors', label: 'Live Data Connectors', hint: 'SOLD AS A £20/mo ADD-ON — leave off' },
-  { key: 'customDomain', label: 'Custom Domain', hint: 'NO EFFECT — now a £20/project/mo add-on' },
   { key: 'slaGuarantee', label: 'SLA Guarantee', hint: 'Display only, nothing is enforced' },
 ];
+// Live Data Connectors and Custom Domain are add-ons, sold on top of a plan,
+// never included — they are picked in the "Add-ons for sale" list below.
 
 export default function Plans() {
   const qc = useQueryClient();
@@ -80,6 +84,16 @@ export default function Plans() {
   const { data: plans = [], isLoading } = useQuery({
     queryKey: ['plans'],
     queryFn: () => api.get('/plans').then((r) => r.data),
+  });
+  const { data: addons = [] } = useQuery<any[]>({
+    queryKey: ['addons'],
+    queryFn: () => api.get('/addons').then((r) => r.data),
+  });
+
+  const duplicateTest = useMutation({
+    mutationFn: (id: string) => api.post(`/plans/${id}/duplicate-test`).then((r) => r.data),
+    onSuccess: (plan: any) => { qc.invalidateQueries({ queryKey: ['plans'] }); alert(`Created "${plan.name}" (${plan.slug}) at £1 — inactive until you tick Active.`); },
+    onError: (err: any) => alert(`Duplicate failed: ${err.response?.data?.message || err.message}`),
   });
 
   // Convert '' → 0 for numeric fields so Mongoose validation doesn't reject
@@ -132,6 +146,7 @@ export default function Plans() {
       sortOrder: num(plan.sortOrder),
       tokenRate: num(plan.tokenRate),
       overageCapGBP: num(plan.overageCapGBP),
+      availableAddons: Array.isArray(plan.availableAddons) ? plan.availableAddons : [],
       limits: {
         ...EMPTY_PLAN.limits, ...plan.limits,
         projects: num(plan.limits?.projects),
@@ -172,10 +187,21 @@ export default function Plans() {
                     {plan.isFree && <span className="text-[10px] px-1.5 py-0.5 rounded bg-green-500/20 text-green-400">Free</span>}
                     {plan.isEnterprise && <span className="text-[10px] px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-400">Enterprise</span>}
                     {!plan.isActive && <span className="text-[10px] px-1.5 py-0.5 rounded bg-red-500/20 text-red-400">Inactive</span>}
+                    {String(plan.slug).startsWith('test') && <span className="text-[10px] px-1.5 py-0.5 rounded bg-yellow-500/20 text-yellow-300">Test</span>}
                   </div>
                   <p className="text-gray-500 text-xs font-mono">{plan.slug}</p>
                 </div>
                 <div className="flex gap-2">
+                  {!plan.isFree && !String(plan.slug).startsWith('test') && (
+                    <button
+                      onClick={() => { if (confirm(`Create "${plan.name} (Test)" at £1 with the same limits and features?`)) duplicateTest.mutate(plan._id); }}
+                      disabled={duplicateTest.isPending}
+                      title="Duplicate as a £1 test plan"
+                      className="text-gray-400 hover:text-yellow-300 disabled:opacity-50"
+                    >
+                      <Copy size={14} />
+                    </button>
+                  )}
                   <button onClick={() => openEdit(plan)} className="text-gray-400 hover:text-white"><Pencil size={14} /></button>
                   <button onClick={() => { if (confirm('Deactivate this plan?')) remove.mutate(plan._id); }} className="text-gray-400 hover:text-red-400"><Trash2 size={14} /></button>
                 </div>
@@ -193,6 +219,11 @@ export default function Plans() {
                 <p>Model: {plan.features?.model}</p>
               </div>
               {plan.tokenRate && <p className="text-xs text-purple-400 mt-2">£{plan.tokenRate}/1M tokens</p>}
+              <p className="text-xs text-gray-500 mt-2">
+                Add-ons for sale: {(plan.availableAddons || []).length
+                  ? (plan.availableAddons as string[]).map((k) => addons.find((a) => a.key === k)?.name || k).join(', ')
+                  : <span className="text-gray-600">none</span>}
+              </p>
             </div>
           ))
         }
@@ -319,6 +350,35 @@ export default function Plans() {
                   </div>
                 ))}
               </div>
+
+              {/* Add-ons for sale on this plan */}
+              <p className="text-gray-500 text-xs uppercase tracking-wider mt-3">Add-ons for sale</p>
+              <p className="text-[10px] text-gray-500 -mt-1">Never included in the plan — ticked ones are offered to customers on it at the add-on's own price. Test plans should list the £1 test clones. Manage the catalog under <Link to="/addons" className="text-indigo-400 hover:underline">Add-ons</Link>.</p>
+              {addons.length === 0 ? (
+                <p className="text-xs text-gray-500">No add-ons in the catalog yet.</p>
+              ) : (
+                <div className="grid grid-cols-2 gap-x-3 gap-y-2 pt-1">
+                  {addons.map((a) => {
+                    const checked = (editing.availableAddons || []).includes(a.key);
+                    const portalNeeded = a.featureKey === 'customDomain' && !a.isTest && !editing.features.clientPortal;
+                    return (
+                      <div key={a.key}>
+                        <Check
+                          label={`${a.name} — £${a.price}/${a.scope === 'project' ? 'project/' : ''}mo${a.isTest ? ' (test)' : ''}${!a.isActive ? ' (inactive)' : ''}`}
+                          value={checked}
+                          onChange={(v) => setEditing({
+                            ...editing,
+                            availableAddons: v
+                              ? [...(editing.availableAddons || []), a.key]
+                              : (editing.availableAddons || []).filter((k: string) => k !== a.key),
+                          })}
+                        />
+                        {portalNeeded && checked && <p className="text-[10px] text-yellow-400 mt-0.5 ml-6">Needs Client Portal on — the domain is served from the portal</p>}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
 
               {/* Stripe (read-only) */}
               {editing._id && editing.stripe?.productId && (

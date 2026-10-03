@@ -1,6 +1,6 @@
 const express = require('express');
 const Stripe = require('stripe');
-const { Plan } = require('@augnovo/db');
+const { Plan, Addon } = require('@augnovo/db');
 const { protect } = require('../middleware/auth');
 const { STRIPE_SECRET_KEY } = require('../config');
 
@@ -18,6 +18,11 @@ const pickPlanFields = (body) => {
   const out = {};
   for (const key of ['name', 'slug', 'price', 'interval', 'sortOrder', 'tokenRate', 'overageCapGBP', 'isActive', 'isFree', 'isEnterprise', 'limits', 'features']) {
     if (body[key] !== undefined) out[key] = body[key];
+  }
+  if (body.availableAddons !== undefined) {
+    out.availableAddons = Array.isArray(body.availableAddons)
+      ? [...new Set(body.availableAddons.filter((k) => typeof k === 'string' && /^[a-zA-Z0-9-]{1,40}$/.test(k)))]
+      : [];
   }
   // The form edits credits; tokensPerMonth (used by enterprise overage
   // billing) is derived from it: 1 credit = 600 tokens (see utils/credits.js).
@@ -83,6 +88,45 @@ router.post('/', async (req, res) => {
     if (productId) {
       await stripe.products.update(productId, { active: false }).catch(() => {});
     }
+    throw err;
+  }
+  res.status(201).json(plan);
+});
+
+// One click: a £1 copy of a plan for exercising checkout, add-ons and
+// upgrades for pennies. Same limits and features; slug "test-<slug>" is what
+// the billing provider keys test behaviour on (isTestPlan). Created INACTIVE
+// so it never shows on the public pricing page by accident — tick Active on
+// the card while testing, untick after.
+router.post('/:id/duplicate-test', async (req, res) => {
+  const source = await Plan.findById(req.params.id).lean();
+  if (!source) return res.status(404).json({ message: 'Plan not found' });
+  if (source.isFree) return res.status(400).json({ message: 'The free plan has nothing to pay for — no test copy needed' });
+  if (String(source.slug).startsWith('test')) return res.status(400).json({ message: 'That is already a test plan' });
+  const slug = `test-${source.slug}`;
+  if (await Plan.exists({ slug })) return res.status(409).json({ message: `"${slug}" already exists` });
+
+  const stripe = getStripe();
+  const { _id, createdAt, updatedAt, __v, stripe: _s, razorpay: _r, ...rest } = source;
+  const data = {
+    ...rest,
+    name: `${source.name} (Test)`,
+    slug,
+    price: 1,
+    isActive: false,
+    sortOrder: 90 + (source.sortOrder || 0),
+    // The plan's add-ons, swapped for their £1 test clones where one exists
+    availableAddons: await Promise.all((source.availableAddons || []).map(async (k) =>
+      (await Addon.exists({ key: `test-${k}` })) ? `test-${k}` : k)),
+  };
+  const product = await stripe.products.create({ name: data.name, metadata: { slug, test: 'true', clonedFrom: source.slug } });
+  const { monthlyPrice, yearlyPrice } = await createStripePrices(stripe, product.id, 1);
+  data.stripe = { productId: product.id, monthlyPriceId: monthlyPrice.id, yearlyPriceId: yearlyPrice.id };
+  let plan;
+  try {
+    plan = await Plan.create(data);
+  } catch (err) {
+    await stripe.products.update(product.id, { active: false }).catch(() => {});
     throw err;
   }
   res.status(201).json(plan);

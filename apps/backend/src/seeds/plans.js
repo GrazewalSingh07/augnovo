@@ -32,6 +32,8 @@ const PLANS = [
   {
     name: 'Starter',
     slug: 'starter',
+    // Add-ons for sale on this plan (never included) — see internal dashboard
+    availableAddons: ['connectors'],
     price: 39,
     isFree: false,
     sortOrder: 1,
@@ -50,6 +52,8 @@ const PLANS = [
   {
     name: 'Pro',
     slug: 'pro',
+    // Add-ons for sale on this plan (never included) — see internal dashboard
+    availableAddons: ['connectors'],
     price: 59,
     isFree: false,
     sortOrder: 2,
@@ -69,6 +73,8 @@ const PLANS = [
   {
     name: 'Business',
     slug: 'business',
+    // Add-ons for sale on this plan (never included) — see internal dashboard
+    availableAddons: ['connectors', 'customDomain'],
     price: 149,
     isFree: false,
     sortOrder: 3,
@@ -93,6 +99,8 @@ const PLANS = [
     // deal by cloning this plan).
     name: 'Enterprise',
     slug: 'enterprise',
+    // Add-ons for sale on this plan (never included) — see internal dashboard
+    availableAddons: ['connectors', 'customDomain'],
     price: 499,
     isFree: false,
     isEnterprise: true,
@@ -119,6 +127,8 @@ const PLANS = [
   {
     name: 'Starter (Test)',
     slug: 'test-starter',
+    // Add-ons for sale on this plan (never included) — see internal dashboard
+    availableAddons: ['test-connectors'],
     price: 1,
     isFree: false,
     isActive: false,
@@ -138,6 +148,8 @@ const PLANS = [
   {
     name: 'Pro (Test)',
     slug: 'test-pro',
+    // Add-ons for sale on this plan (never included) — see internal dashboard
+    availableAddons: ['test-connectors'],
     price: 1,
     isFree: false,
     isActive: false,

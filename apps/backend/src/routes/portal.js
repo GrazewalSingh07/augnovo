@@ -9,7 +9,7 @@ const { projectHasAddon } = require('../services/entitlementsService');
 const billing = require('../services/billing');
 const { ensureSubdomain } = require('../utils/portalSubdomain');
 const portalDomainService = require('../services/portalDomainService');
-const { isOwnerActive } = require('../services/ownerStatus');
+const { isOwnerServing } = require('../services/ownerStatus');
 
 // Data routes require a logged-in portal client WITH access to the link's
 // project. The bare portal token stopped being sufficient once guessable
@@ -247,8 +247,9 @@ async function resolvePortalToken(token, res) {
     res.status(404).json({ message: 'Project not found' });
     return null;
   }
-  // A deactivated owner's portals are offline until they log back in.
-  if (!(await isOwnerActive(project.owner))) {
+  // A deactivated owner's portals are offline until they log back in; a
+  // lapsed subscriber's until they subscribe again.
+  if (!(await isOwnerServing(project.owner))) {
     res.status(404).json({ message: 'This portal is currently unavailable' });
     return null;
   }

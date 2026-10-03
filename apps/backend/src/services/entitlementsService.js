@@ -36,7 +36,20 @@ const _cacheGet = (k) => {
   return e.value;
 };
 const _cacheSet = (k, v) => _cache.set(k, { value: v, at: Date.now() });
-const invalidateEntitlements = (userId) => _cache.delete(String(userId));
+const invalidateEntitlements = (userId) => {
+  _cache.delete(String(userId));
+  // Serving state (bots/portals) follows the subscription — clear it too.
+  try { require('./ownerStatus').invalidateOwnerStatus(userId); } catch {}
+};
+
+// Everything off: the account's paid plan ended and nothing is granted until
+// a plan is bought again (bots, portals, uploads, crawls, team, connectors).
+const SUSPENDED_SHAPE = (lastPlan) => ({
+  plan: { slug: 'suspended', name: 'Subscription ended', price: 0, isEnterprise: false, previous: { slug: lastPlan.slug, name: lastPlan.name } },
+  limits: { projects: 0, bots: 0, creditsPerMonth: 0, knowledgeSources: 0, storageMB: 0, pagesPerCrawl: 0, teamMembers: 0 },
+  features: { ...FREE_DEFAULTS.features, analytics: 'none', slaGuarantee: false, customBranding: false, customDomain: false, clientPortal: false, teamEnabled: false, connectors: false },
+  suspended: true,
+});
 
 const _resolvePlanForUser = async (userId) => {
   try {
@@ -44,6 +57,13 @@ const _resolvePlanForUser = async (userId) => {
     if (sub) {
       const plan = await Plan.findById(sub.plan).lean();
       if (plan) return plan;
+    }
+    // No live subscription. If the most recent one was a PAID plan that
+    // ended, the account is paused — not a Free account.
+    const last = await Subscription.findOne({ user: userId }).sort({ createdAt: -1 }).select('plan').lean();
+    if (last?.plan) {
+      const lastPlan = await Plan.findById(last.plan).select('slug name isFree').lean();
+      if (lastPlan && !lastPlan.isFree) return { __suspended: true, lastPlan };
     }
     // Fall back to the Free plan in DB
     const free = await Plan.findOne({ slug: 'free', isActive: true }).lean();
@@ -109,6 +129,11 @@ const _resolveAddons = async (userId) => {
 
 const _resolvePlanShape = async (userId) => {
   const [planDoc, addons] = await Promise.all([_resolvePlanForUser(userId), _resolveAddons(userId)]);
+  if (planDoc?.__suspended) {
+    const shape = SUSPENDED_SHAPE(planDoc.lastPlan);
+    shape.addons = { connectors: null, customDomainProjects: [], pendingPayment: false };
+    return shape;
+  }
   const shape = planDoc
     ? {
       plan: { slug: planDoc.slug, name: planDoc.name, price: planDoc.price, isEnterprise: !!planDoc.isEnterprise },

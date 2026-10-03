@@ -14,12 +14,13 @@ const { maybeSendCreditAlerts } = require('./creditAlerts');
 const { JWT_SECRET } = require('../config');
 const { guardChatMessage } = require('../utils/guardRails');
 const connectorService = require('./connectorService');
-const { isOwnerActive } = require('./ownerStatus');
+const { isOwnerServing, isOwnerPaused } = require('./ownerStatus');
 const { enterpriseTerms } = require('../utils/enterpriseTerms');
 
-// A deactivated owner's bots are offline: no config, no chat, nothing.
+// A deactivated owner's bots are offline, and so are a lapsed (unpaid /
+// cancelled) subscriber's — nothing serves until they subscribe again.
 const assertOwnerActive = async (bot) => {
-  if (await isOwnerActive(bot?.owner)) return;
+  if (await isOwnerServing(bot?.owner)) return;
   const err = new Error('This chatbot is currently unavailable');
   err.status = 403;
   throw err;
@@ -312,8 +313,9 @@ const checkTokenLimit = async (userId) => {
   // grace period, so it must be capped by the same limit — not uncapped.
   let sub = await Subscription.findOne({ user: userId, status: { $in: ['active', 'trialing', 'past_due'] } }).populate('plan');
   if (!sub?.plan) {
-    // A cancelled subscriber (or a legacy account with no row) is a Free
-    // user, not an uncapped one — entitlements resolve the same way.
+    // A paid plan that ended pauses the account: nothing is spent until a
+    // plan is bought again. Only a never-paid account resolves to Free.
+    if (await isOwnerPaused(userId)) return { allowed: false, used: 0, limit: 0, remaining: 0, suspended: true };
     const { Plan } = require('@augnovo/db');
     const free = await Plan.findOne({ slug: 'free', isActive: true }).lean();
     if (!free) return { allowed: true };
@@ -455,7 +457,7 @@ const streamWidgetChat = async (botId, body, res, req) => {
   const graceExpired = ownerSub?.status === 'past_due'
     && ownerSub.pastDueSince
     && (Date.now() - new Date(ownerSub.pastDueSince).getTime()) > PAST_DUE_GRACE_HOURS * 60 * 60 * 1000;
-  const ownerActive = await isOwnerActive(bot.owner);
+  const ownerActive = await isOwnerServing(bot.owner);
   if (!ownerActive || (ownerSub && (['cancelled', 'expired'].includes(ownerSub.status) || graceExpired))) {
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache');

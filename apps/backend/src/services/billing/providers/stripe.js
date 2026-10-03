@@ -2025,7 +2025,7 @@ class StripeProvider extends PaymentProvider {
       cancelled: {
         subject: 'Your Augnovo subscription has ended',
         heading: 'Subscription ended',
-        intro: `${hi} your Augnovo subscription has been cancelled and is no longer active. You can resubscribe at any time from the billing page.`,
+        intro: `${hi} your Augnovo subscription has ended. Your chatbots, client portals and knowledge uploads are paused until you choose a plan again — nothing is deleted, and everything comes back the moment you resubscribe from the billing page.`,
         cta: { label: 'View plans', url: portalUrl },
       },
     };

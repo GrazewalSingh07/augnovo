@@ -4,12 +4,14 @@ import Badge from '@/components/ui/Badge';
 import ProgressBar from '@/components/ui/ProgressBar';
 import { useSubscription, usePaymentMethods, useCancelSubscription, useResumeSubscription, useTokenUsage, usePortal, useCancelPlanChange, useBuyCredits, useValidateCreditCoupon, useRetryPayment } from '@/hooks/queries';
 import { fmtCreditCount } from '@/utils/formatters';
+import { useEntitlements } from '@/hooks/useEntitlements';
 import { CANCEL_REASONS } from '@/constants/settings';
 
 const when = (d: string | Date) => new Date(d).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 export default function CurrentPlanCard() {
   const { data: sub, isLoading } = useSubscription();
+  const { entitlements } = useEntitlements();
   const { data: methods = [] } = usePaymentMethods();
   const { data: tokenUsage } = useTokenUsage();
   const cancel = useCancelSubscription();
@@ -54,9 +56,20 @@ export default function CurrentPlanCard() {
   }
 
   if (!sub) {
+    const paused = !!(entitlements as any)?.suspended;
     return (
-      <div className="bg-card border border-border rounded-xl p-6">
-        <p className="text-muted text-sm">No active subscription. Choose a plan below to get started.</p>
+      <div className={`bg-card border rounded-xl p-6 ${paused ? 'border-red-500/30' : 'border-border'}`}>
+        {paused ? (
+          <>
+            <div className="flex items-center gap-2">
+              <AlertTriangle size={16} className="text-red-400 shrink-0" />
+              <p className="text-red-300 text-sm font-semibold">Your subscription has ended — everything is paused</p>
+            </div>
+            <p className="text-muted text-sm mt-2">Your chatbots are not answering, client portals are offline and uploads are blocked until you choose a plan below. Nothing has been deleted; it all comes back the moment you subscribe.</p>
+          </>
+        ) : (
+          <p className="text-muted text-sm">No active subscription. Choose a plan below to get started.</p>
+        )}
       </div>
     );
   }
@@ -225,7 +238,7 @@ export default function CurrentPlanCard() {
                 <div className="mt-2.5 ml-6 text-xs text-red-300/90 space-y-1">
                   <p>Your bots keep answering until <b>{when(sub.pastDue.botsStopAt)}</b>. On cancellation you lose:</p>
                   <ul className="list-disc ml-5 space-y-0.5">
-                    <li>the <b>{sub.pastDue.removes.plan}</b> plan — the account drops to Free limits</li>
+                    <li>the <b>{sub.pastDue.removes.plan}</b> plan — the account is paused until you subscribe again</li>
                     <li><b>{sub.pastDue.removes.bots}</b> AI bot{sub.pastDue.removes.bots === 1 ? '' : 's'} stop answering on your sites</li>
                     {sub.pastDue.removes.addons.length > 0 && <li>add-ons: <b>{sub.pastDue.removes.addons.join(', ')}</b></li>}
                     {sub.pastDue.removes.customDomains.length > 0 && <li>custom domains disconnected: <b>{sub.pastDue.removes.customDomains.join(', ')}</b></li>}

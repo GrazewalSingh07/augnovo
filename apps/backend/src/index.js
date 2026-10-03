@@ -24,6 +24,21 @@ const app = express();
 
 connectDB();
 
+// Sessions from before read-tracking existed have no readAt field at all.
+// Treat them as read once (as of their last message) so the owner's history
+// does not light up as hundreds of unread chats on the first deploy. New
+// sessions are created with readAt: null and show as unread. Idempotent —
+// after the first run nothing matches.
+const { mongoose: _mongoose, Session: _Session } = require('@augnovo/db');
+_mongoose.connection.once('open', () => {
+  const Session = _Session;
+  Session.updateMany(
+    { readAt: { $exists: false } },
+    [{ $set: { readAt: { $ifNull: ['$endedAt', '$updatedAt'] } } }],
+  ).then((r) => { if (r.modifiedCount) console.log(`[startup] marked ${r.modifiedCount} pre-existing session(s) as read`); })
+    .catch((e) => console.error('[startup] session readAt backfill failed:', e.message));
+});
+
 // Behind a reverse proxy/ALB, set TRUST_PROXY to the number of hops so
 // req.ip (and every rate limiter keyed on it) sees the real client address.
 // Off by default — enabling it without a proxy makes X-Forwarded-For spoofable.

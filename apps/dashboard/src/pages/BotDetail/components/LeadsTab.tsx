@@ -24,6 +24,7 @@ export default function LeadsTab({ botId }: { botId: string }) {
   const {
     selectedSession,
     setSelectedSession,
+    openSession,
     searchQuery,
     setSearchQuery,
     tagFilter,
@@ -173,6 +174,8 @@ export default function LeadsTab({ botId }: { botId: string }) {
     );
   }
 
+  const unreadCount = sessions.filter(s => s.unread).length;
+
   // Sessions list view
   return (
     <div>
@@ -184,6 +187,11 @@ export default function LeadsTab({ botId }: { botId: string }) {
               <MessageSquare size={14} className="text-accent" />
               <span className="text-white text-sm font-semibold">Conversations</span>
               <span className="text-dim text-xs">({sessions.length})</span>
+              {unreadCount > 0 && (
+                <span className="ml-1 inline-flex items-center px-2 py-0.5 rounded-full bg-accent/20 text-accent text-[10px] font-semibold">
+                  {unreadCount} new
+                </span>
+              )}
             </div>
             <div className="relative">
               <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
@@ -267,10 +275,13 @@ export default function LeadsTab({ botId }: { botId: string }) {
           filtered.map((session) => (
             <button
               key={session.sessionId}
-              onClick={() => setSelectedSession(session)}
-              className="w-full flex items-center gap-4 px-5 py-3.5 border-b border-border last:border-b-0 hover:bg-white/[0.02] transition-colors text-left"
+              onClick={() => openSession(session)}
+              className={`w-full flex items-center gap-4 px-5 py-3.5 border-b border-border last:border-b-0 hover:bg-white/[0.02] transition-colors text-left border-l-2 ${
+                session.unread ? 'border-l-accent bg-accent/[0.06]' : 'border-l-transparent'
+              }`}
             >
-              <div className="w-9 h-9 rounded-full bg-accent/20 flex items-center justify-center shrink-0">
+              <div className="relative w-9 h-9 rounded-full bg-accent/20 flex items-center justify-center shrink-0">
+                {session.unread && <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-accent ring-2 ring-card" aria-label="Unread" />}
                 {session.lead ? (
                   <User size={14} className="text-accent" />
                 ) : (
@@ -279,9 +290,12 @@ export default function LeadsTab({ botId }: { botId: string }) {
               </div>
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2">
-                  <span className="text-white text-sm font-medium truncate">
+                  <span className={`text-white text-sm truncate ${session.unread ? 'font-semibold' : 'font-medium'}`}>
                     {session.lead?.name || 'Anonymous visitor'}
                   </span>
+                  {session.unread && (
+                    <span className="px-1.5 py-0.5 rounded-full bg-accent text-white text-[9px] font-semibold uppercase tracking-wide">New</span>
+                  )}
                   {session.lead?.email && (
                     <span className="text-dim text-xs truncate">{session.lead.email}</span>
                   )}
@@ -290,7 +304,7 @@ export default function LeadsTab({ botId }: { botId: string }) {
                   )}
                   {session.tags.map(t => <TagBadge key={t} tag={t} />)}
                 </div>
-                <p className="text-muted text-xs truncate mt-0.5">
+                <p className={`text-xs truncate mt-0.5 ${session.unread ? 'text-white/80' : 'text-muted'}`}>
                   {session.summary || (
                     <>
                       {session.lastRole === 'user' ? 'User: ' : 'Bot: '}

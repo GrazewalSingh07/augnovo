@@ -6,6 +6,9 @@ const sessionSchema = new mongoose.Schema({
   tags:            [{ type: String, trim: true, lowercase: true }],
   source:          { type: String, enum: ['widget', 'preview', 'api'], default: 'widget' },
   summary:         { type: String, default: '' },
+  // When the owner last opened this conversation in the dashboard. Unread =
+  // never opened, or a message (endedAt) arrived after it was last opened.
+  readAt:          { type: Date, default: null },
 
   // Analytics fields
   endedAt:         { type: Date, default: null },

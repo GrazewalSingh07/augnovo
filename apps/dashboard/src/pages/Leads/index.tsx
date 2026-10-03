@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Mail, Phone, User, MessageSquare, ChevronLeft, ChevronRight, Bot, Lock } from 'lucide-react';
 import api from '@/services/client';
@@ -11,6 +12,7 @@ interface Lead {
   sessionId: string;
   fields: Record<string, string>;
   createdAt: string;
+  unread?: boolean;
 }
 
 interface LeadsResponse {
@@ -30,7 +32,11 @@ function fieldValue(fields: Record<string, string>, ...keys: string[]) {
 
 export default function Leads() {
   const [page, setPage] = useState(1);
+  const navigate = useNavigate();
   const { can, promptUpgrade } = useEntitlements();
+  // A lead's conversation is opened (and marked read) from its bot's
+  // "Leads & Chats" tab; rows here just take you there.
+  const openLead = (lead: Lead) => navigate(`/bots/${lead.bot}?tab=leads`);
   const hasLeads = can('analytics');
 
   const { data, isLoading } = useQuery<LeadsResponse>({
@@ -81,6 +87,11 @@ export default function Leads() {
             <User size={14} className="text-accent" />
             <span className="text-white text-sm font-semibold">All Leads</span>
             {data && <span className="text-dim text-xs">({data.total})</span>}
+            {leads.some(l => l.unread) && (
+              <span className="ml-1 inline-flex items-center px-2 py-0.5 rounded-full bg-accent/20 text-accent text-[10px] font-semibold">
+                {leads.filter(l => l.unread).length} new
+              </span>
+            )}
           </div>
         </div>
 
@@ -113,13 +124,23 @@ export default function Leads() {
                     const email = fieldValue(lead.fields, 'email', 'email address');
                     const phone = fieldValue(lead.fields, 'phone', 'phone number', 'mobile');
                     return (
-                      <tr key={lead._id} className="border-b border-border last:border-0 hover:bg-white/[0.02] transition-colors">
+                      <tr
+                        key={lead._id}
+                        onClick={() => openLead(lead)}
+                        className={`border-b border-border last:border-0 hover:bg-white/[0.02] transition-colors cursor-pointer border-l-2 ${
+                          lead.unread ? 'border-l-accent bg-accent/[0.06]' : 'border-l-transparent'
+                        }`}
+                      >
                         <td className="px-5 py-3.5">
                           <div className="flex items-center gap-2.5">
-                            <div className="w-7 h-7 rounded-full bg-accent/20 flex items-center justify-center shrink-0">
+                            <div className="relative w-7 h-7 rounded-full bg-accent/20 flex items-center justify-center shrink-0">
+                              {lead.unread && <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-accent ring-2 ring-card" aria-label="Unread" />}
                               <User size={12} className="text-accent" />
                             </div>
-                            <span className="text-white font-medium">{name || <span className="text-dim">—</span>}</span>
+                            <span className={`text-white ${lead.unread ? 'font-semibold' : 'font-medium'}`}>{name || <span className="text-dim">—</span>}</span>
+                            {lead.unread && (
+                              <span className="px-1.5 py-0.5 rounded-full bg-accent text-white text-[9px] font-semibold uppercase tracking-wide">New</span>
+                            )}
                           </div>
                         </td>
                         <td className="px-5 py-3.5">
@@ -161,12 +182,20 @@ export default function Leads() {
                 const email = fieldValue(lead.fields, 'email', 'email address');
                 const phone = fieldValue(lead.fields, 'phone', 'phone number', 'mobile');
                 return (
-                  <div key={lead._id} className="px-4 py-3.5 flex items-start gap-3">
-                    <div className="w-8 h-8 rounded-full bg-accent/20 flex items-center justify-center shrink-0 mt-0.5">
+                  <div
+                    key={lead._id}
+                    onClick={() => openLead(lead)}
+                    className={`px-4 py-3.5 flex items-start gap-3 cursor-pointer border-l-2 ${lead.unread ? 'border-l-accent bg-accent/[0.06]' : 'border-l-transparent'}`}
+                  >
+                    <div className="relative w-8 h-8 rounded-full bg-accent/20 flex items-center justify-center shrink-0 mt-0.5">
+                      {lead.unread && <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-accent ring-2 ring-card" aria-label="Unread" />}
                       <User size={13} className="text-accent" />
                     </div>
                     <div className="flex-1 min-w-0 space-y-0.5">
-                      <p className="text-white text-sm font-medium">{name || 'Anonymous'}</p>
+                      <p className={`text-white text-sm ${lead.unread ? 'font-semibold' : 'font-medium'}`}>
+                        {name || 'Anonymous'}
+                        {lead.unread && <span className="ml-2 px-1.5 py-0.5 rounded-full bg-accent text-white text-[9px] font-semibold uppercase tracking-wide align-middle">New</span>}
+                      </p>
                       {email && <p className="text-accent text-xs">{email}</p>}
                       {phone && <p className="text-muted text-xs">{phone}</p>}
                       <p className="text-dim text-[11px]">{lead.botName} · {new Date(lead.createdAt).toLocaleDateString()}</p>

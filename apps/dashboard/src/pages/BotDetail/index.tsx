@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import api from '@/services/client';
 import { useBot, useDocuments } from '@/hooks/queries';
 import { useBotDetailTabs } from './hooks/useBotDetailTabs';
 import BotHeader from './components/BotHeader';
@@ -20,6 +22,15 @@ export default function BotDetail() {
   const isPwa = bot?.deploymentMode === 'pwa';
   const { TABS, activeTab, setActiveTab } = useBotDetailTabs(isPwa);
   const [cloneOpen, setCloneOpen] = useState(false);
+  // Unread conversations — shown on the "Leads & Chats" tab so new chats are
+  // visible without opening it. Polled gently; opening a chat updates it at once.
+  const { data: unreadData } = useQuery<{ unread: number }>({
+    queryKey: ['unread', id],
+    queryFn: () => api.get(`/bots/${id}/sessions/unread-count`).then(r => r.data),
+    enabled: !!id,
+    refetchInterval: 60_000,
+  });
+  const unread = unreadData?.unread ?? 0;
 
   if (isLoading) {
     return (
@@ -53,6 +64,11 @@ export default function BotDetail() {
               }`}
             >
               {tab.label}
+              {tab.id === 'leads' && unread > 0 && (
+                <span className="ml-1.5 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1.5 rounded-full bg-accent text-white text-[10px] font-semibold align-middle">
+                  {unread > 99 ? '99+' : unread}
+                </span>
+              )}
               {activeTab === tab.id && (
                 <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574] rounded-full" />
               )}

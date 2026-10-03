@@ -133,6 +133,8 @@ export interface Session {
   source: string;
   summary: string;
   lead: Record<string, string> | null;
+  readAt: string | null;
+  unread: boolean;
 }
 
 export interface Message {

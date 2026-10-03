@@ -51,6 +51,35 @@ const getLeads = wrapController('bot', async (req, res) => {
   res.json({ leads: results, total, page, pages: Math.ceil(total / limit) });
 });
 
+// A conversation is unread until the owner opens it, and again whenever a
+// message arrives after that. The owner's own test chats never count.
+const isUnread = (source, readAt, lastMessageAt) =>
+  source !== 'preview' && (!readAt || (lastMessageAt && new Date(lastMessageAt) > new Date(readAt)));
+
+// Live count for the "Leads & Chats" tab badge. endedAt is bumped on every
+// message, so it doubles as last-message time.
+const UNREAD_MATCH = {
+  source: { $ne: 'preview' },
+  $expr: { $or: [{ $eq: ['$readAt', null] }, { $gt: ['$endedAt', '$readAt'] }] },
+};
+
+const getUnreadCount = wrapController('bot', async (req, res) => {
+  await botService.getById(req.params.id, req.user._id);
+  const count = await Session.countDocuments({ bot: req.params.id, ...UNREAD_MATCH });
+  res.json({ unread: count });
+});
+
+const markSessionRead = wrapController('bot', async (req, res) => {
+  await botService.getById(req.params.id, req.user._id);
+  const session = await Session.findOneAndUpdate(
+    { bot: req.params.id, sessionId: req.params.sessionId },
+    { $set: { readAt: new Date() } },
+    { new: true },
+  );
+  if (!session) return res.status(404).json({ message: 'Session not found' });
+  res.json({ readAt: session.readAt });
+});
+
 const getSessions = wrapController('bot', async (req, res) => {
   await botService.getById(req.params.id, req.user._id);
   const { tag, from, to, sort = 'newest' } = req.query;
@@ -86,18 +115,24 @@ const getSessions = wrapController('bot', async (req, res) => {
   const leadMap = Object.fromEntries(leads.map(l => [l.sessionId, l]));
   const sessionMap = Object.fromEntries(sessionDocs.map(s => [s.sessionId, s]));
 
-  let results = sessions.map(s => ({
-    sessionId: s._id,
-    messageCount: s.messageCount,
-    firstMessage: s.firstMessage,
-    lastMessage: s.lastMessage,
-    lastContent: s.lastContent,
-    lastRole: s.lastRole,
-    tags: sessionMap[s._id]?.tags || (s._id === 'preview' ? ['test'] : []),
-    source: sessionMap[s._id]?.source || (s._id === 'preview' ? 'preview' : 'widget'),
-    summary: sessionMap[s._id]?.summary || '',
-    lead: leadMap[s._id] ? leadMap[s._id].fields || {} : null,
-  }));
+  let results = sessions.map(s => {
+    const doc = sessionMap[s._id];
+    const source = doc?.source || (s._id === 'preview' ? 'preview' : 'widget');
+    return {
+      sessionId: s._id,
+      messageCount: s.messageCount,
+      firstMessage: s.firstMessage,
+      lastMessage: s.lastMessage,
+      lastContent: s.lastContent,
+      lastRole: s.lastRole,
+      tags: doc?.tags || (s._id === 'preview' ? ['test'] : []),
+      source,
+      summary: doc?.summary || '',
+      lead: leadMap[s._id] ? leadMap[s._id].fields || {} : null,
+      readAt: doc?.readAt || null,
+      unread: isUnread(source, doc?.readAt, s.lastMessage),
+    };
+  });
 
   // Filter by tag
   if (tag) {
@@ -172,4 +207,4 @@ const deploy = wrapController('bot', async (req, res) => {
   res.json(bot);
 });
 
-module.exports = { list, create, getById, update, remove, regenerateKey, getLeads, getSessions, updateSession, generateSummary, addDomain, removeDomain, deploy };
+module.exports = { list, create, getById, update, remove, regenerateKey, getLeads, getSessions, getUnreadCount, markSessionRead, updateSession, generateSummary, addDomain, removeDomain, deploy, isUnread, UNREAD_MATCH };

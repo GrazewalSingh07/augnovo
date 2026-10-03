@@ -14,6 +14,20 @@ export function useLeadsSessions(botId: string) {
   const [summarizing, setSummarizing] = useState(false);
   const qc = useQueryClient();
 
+  // Opening a conversation marks it read — locally at once so the row and the
+  // tab badge update without waiting, then on the server.
+  const openSession = (session: Session) => {
+    setSelectedSession(session);
+    if (!session.unread) return;
+    const now = new Date().toISOString();
+    qc.setQueryData<Session[]>(['sessions', botId, tagFilter, dateFrom, dateTo, sortBy], (old) =>
+      old?.map(s => (s.sessionId === session.sessionId ? { ...s, unread: false, readAt: now } : s)));
+    qc.setQueryData<{ unread: number }>(['unread', botId], (old) => ({ unread: Math.max(0, (old?.unread ?? 1) - 1) }));
+    api.put(`/bots/${botId}/sessions/${encodeURIComponent(session.sessionId)}/read`)
+      .catch(() => {})
+      .finally(() => qc.invalidateQueries({ queryKey: ['unread', botId] }));
+  };
+
   const generateSummary = async (session: Session) => {
     setSummarizing(true);
     try {
@@ -74,6 +88,7 @@ export function useLeadsSessions(botId: string) {
     // States
     selectedSession,
     setSelectedSession,
+    openSession,
     searchQuery,
     setSearchQuery,
     tagFilter,

@@ -1,5 +1,5 @@
 const express = require('express');
-const { TokenUsage, Message, BotTemplate, Bot, Lead, ChatSession } = require('@augnovo/db');
+const { TokenUsage, Message, BotTemplate, Bot, Lead, ChatSession, Session } = require('@augnovo/db');
 const { protect } = require('../middleware/auth');
 const { requireQuota } = require('../middleware/entitlements');
 const botController = require('../controllers/botController');
@@ -23,10 +23,21 @@ router.get('/leads/all', async (req, res) => {
     Lead.countDocuments({ bot: { $in: botIds } }),
   ]);
 
-  const result = leads.map(l => ({
-    ...l,
-    botName: botNameMap[l.bot?.toString()] || 'Unknown',
-  }));
+  // Unread = the owner has not opened that conversation since its last message
+  const { isUnread } = botController;
+  const sessionDocs = await Session.find({ bot: { $in: botIds }, sessionId: { $in: leads.map(l => l.sessionId) } })
+    .select('bot sessionId source readAt endedAt').lean();
+  const sessionKey = (bot, sid) => `${bot}:${sid}`;
+  const sessionMap = Object.fromEntries(sessionDocs.map(s => [sessionKey(s.bot, s.sessionId), s]));
+
+  const result = leads.map(l => {
+    const sess = sessionMap[sessionKey(l.bot, l.sessionId)];
+    return {
+      ...l,
+      botName: botNameMap[l.bot?.toString()] || 'Unknown',
+      unread: sess ? isUnread(sess.source, sess.readAt, sess.endedAt || l.createdAt) : false,
+    };
+  });
 
   res.json({ leads: result, total, page, pages: Math.ceil(total / limit) });
 });
@@ -123,6 +134,8 @@ router.post('/:id/icon', iconUpload.single('icon'), async (req, res) => {
 });
 router.get('/:id/leads', botController.getLeads);
 router.get('/:id/sessions', botController.getSessions);
+router.get('/:id/sessions/unread-count', botController.getUnreadCount);
+router.put('/:id/sessions/:sessionId/read', botController.markSessionRead);
 router.put('/:id/sessions/:sessionId', botController.updateSession);
 router.post('/:id/sessions/:sessionId/summary', botController.generateSummary);
 router.post('/:id/deploy', botController.deploy);

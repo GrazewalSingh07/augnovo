@@ -155,9 +155,14 @@ const remove = async (connectorId, botId, userId) => {
     err.status = 404;
     throw err;
   }
-  // A Docs connector owns its indexed copy — remove that too
+  // A Docs connector owns its indexed copy — remove that everywhere it
+  // lives (record, S3 file, AI index), same as deleting the document itself.
   if (deleted.type === 'google_docs' && deleted.config?.document) {
-    await Document.deleteOne({ _id: deleted.config.document, bot: botId });
+    const doc = await Document.findOneAndDelete({ _id: deleted.config.document, bot: botId });
+    if (doc) {
+      const { purgeStoredCopies } = require('./documentService');
+      await purgeStoredCopies(doc);
+    }
   }
 };
 

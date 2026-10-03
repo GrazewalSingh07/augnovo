@@ -274,9 +274,8 @@ const remove = async (projectId, userId) => {
   // same as deleting a single document. Copies are removed best-effort
   // after the records go, so the delete never fails on a storage hiccup.
   if (botIds.length) {
-    const docs = await Document.find({ bot: { $in: botIds } }).select('bot s3Key aiDocId').lean();
-    const { purgeStoredCopies } = require('./documentService');
-    Promise.all(docs.map((d) => purgeStoredCopies(d))).catch(() => {});
+    const { purgeBotKnowledge } = require('./documentService');
+    for (const botId of botIds) await purgeBotKnowledge(botId);
   }
 
   // Portal clients lose access to this project; an account left with no

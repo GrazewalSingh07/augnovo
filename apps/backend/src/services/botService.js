@@ -165,6 +165,11 @@ const update = async (botId, userId, updates) => {
   return bot;
 };
 
+// The bot row is kept (soft delete) so conversations, leads and analytics
+// history still resolve — but its knowledge is removed for good: documents,
+// S3 files, AI index, connectors and crawl data. A deleted bot can never be
+// reopened, so there is nothing to keep that knowledge for, and leaving it
+// would keep counting against the owner's storage quota.
 const remove = async (botId, userId) => {
   const bot = await Bot.findOneAndUpdate(
     { _id: botId, owner: userId, deletedAt: null },
@@ -172,6 +177,8 @@ const remove = async (botId, userId) => {
     { new: true },
   );
   if (!bot) notFound();
+  const { purgeBotKnowledge } = require('./documentService');
+  await purgeBotKnowledge(bot._id);
 };
 
 const regenerateKey = async (botId, userId) => {

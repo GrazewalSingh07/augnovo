@@ -16,7 +16,7 @@ from app.constants import (
     MIN_CHARS_PER_PAGE,
     VISION_PAGE_MAX_TOKENS,
 )
-from app.services.condb_store import delete_tree, query_tree, store_tree
+from app.services.condb_store import delete_tree, forget_bot, query_tree, store_tree
 from app.services.knowledge_base import compile_document
 from app.services.site_assembler import PageInput, build_site_markdown
 from app.utils import safe_slug
@@ -441,4 +441,27 @@ def delete_document(bot_id: str, doc_id: str) -> bool:
         clear_bot_conversations(bot_id)
     except Exception as e:
         logger.warning(f"conversation reset after delete failed for {bot_id}: {e}")
+    return found
+
+
+def purge_bot(bot_id: str) -> bool:
+    """Remove EVERYTHING this service holds for a bot: every indexed document,
+    the ConDB sqlite store, the compiled knowledge-base wiki, uploaded files
+    and all conversation memory. Called when the bot (or its project) is
+    deleted — the per-document delete only reaches documents the backend
+    still has a record of, and a half-indexed or orphaned copy would otherwise
+    stay on disk forever."""
+    found = False
+    _clients.pop(bot_id, None)
+    forget_bot(bot_id)
+    try:
+        from app.services.conversation import clear_bot_conversations
+        clear_bot_conversations(bot_id)
+    except Exception as e:
+        logger.warning(f"conversation reset during purge failed for {bot_id}: {e}")
+    workspace = WORKSPACE_ROOT / bot_id
+    if workspace.exists():
+        shutil.rmtree(workspace, ignore_errors=True)
+        found = True
+    logger.info(f"Purged bot workspace {bot_id} (existed={found})")
     return found

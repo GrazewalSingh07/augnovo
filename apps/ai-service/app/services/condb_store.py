@@ -102,6 +102,17 @@ def query_tree(bot_id: str, doc_id: str, question: str) -> list:
         return []
 
 
+def forget_bot(bot_id: str):
+    """Drop the cached ConDB handle so the bot's sqlite file can be removed."""
+    db = _dbs.pop(bot_id, None)
+    try:
+        close = getattr(db, "close", None)
+        if callable(close):
+            close()
+    except Exception:
+        pass
+
+
 def delete_tree(bot_id: str, doc_id: str):
     """Delete a tree from ConDB."""
     db = _get_db(bot_id)

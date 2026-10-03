@@ -13,6 +13,7 @@ from app.services.indexer import (
     delete_document,
     index_document,
     list_documents,
+    purge_bot,
     sync_documents,
 )
 from app.services.knowledge_base import get_kb_context, list_kb_concepts, list_kb_docs
@@ -135,6 +136,14 @@ async def remove_document(bot_id: str, doc_id: str):
     if delete_document(bot_id, doc_id):
         return {"status": "deleted"}
     raise HTTPException(404, "Document not found")
+
+
+@router.delete("/bots/{bot_id}")
+async def remove_bot(bot_id: str):
+    """The bot is gone from the backend: drop every indexed document, the
+    ConDB store, the knowledge-base wiki and all conversation memory."""
+    _require_valid_bot_id(bot_id)
+    return {"status": "purged", "existed": purge_bot(bot_id)}
 
 
 @router.post("/sync")

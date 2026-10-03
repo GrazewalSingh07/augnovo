@@ -1,7 +1,7 @@
 const path = require('path');
 const fs = require('fs');
 const FormData = require('form-data');
-const { Bot, Document, TokenUsage } = require('@augnovo/db');
+const { Bot, Document, TokenUsage, Connector, CrawledPage, CrawlJob } = require('@augnovo/db');
 const { aiPost } = require('./aiServiceClient');
 const { uploadToS3 } = require('../utils/s3');
 
@@ -128,9 +128,36 @@ const remove = async (docId, botId, userId) => {
   // A connector-sourced doc (Google Docs) would just be re-synced back —
   // deleting the copy means disconnecting the source.
   if (doc.connector) {
-    const { Connector } = require('@augnovo/db');
     await Connector.deleteOne({ _id: doc.connector, bot: botId });
   }
+  // A website document was built from crawled pages that are flagged
+  // "indexed" and point at its AI doc id. Those pages are no longer indexed.
+  if (doc.aiDocId) {
+    await CrawledPage.updateMany(
+      { bot: botId, aiDocId: doc.aiDocId },
+      { $set: { status: 'crawled', aiDocId: null } },
+    ).catch((e) => console.error(`[documents] crawl page reset failed for ${doc._id}:`, e.message));
+  }
+};
+
+// Everything a bot knows, gone everywhere it lives: Document rows, their S3
+// files and AI index copies, connectors, crawled pages and crawl jobs, and
+// finally the bot's whole workspace on the AI service (which also catches
+// half-indexed or orphaned copies the per-document path can't see). Used when
+// a bot or its project is deleted. Best-effort on the remote copies — the
+// records go regardless, so a storage hiccup never blocks the delete.
+const purgeBotKnowledge = async (botId) => {
+  const docs = await Document.find({ bot: botId }).select('bot s3Key aiDocId').lean();
+  await Promise.all(docs.map((d) => purgeStoredCopies(d))).catch(() => {});
+  await Promise.all([
+    Document.deleteMany({ bot: botId }),
+    Connector.deleteMany({ bot: botId }),
+    CrawledPage.deleteMany({ bot: botId }),
+    CrawlJob.deleteMany({ bot: botId }),
+  ]);
+  const { aiDelete } = require('./aiServiceClient');
+  await aiDelete(`/bots/${botId}`, { timeout: 30000 })
+    .catch((e) => console.error(`[documents] AI workspace purge failed for bot ${botId}:`, e.response?.data?.message || e.message));
 };
 
 // Best-effort removal of the file and the index; failures are logged, never
@@ -173,4 +200,4 @@ const reprocess = async (docId, botId, userId) => {
 };
 
 module.exports = {
-  purgeStoredCopies, list, create, remove, reprocess, uploadDir };
+  purgeStoredCopies, purgeBotKnowledge, list, create, remove, reprocess, uploadDir };

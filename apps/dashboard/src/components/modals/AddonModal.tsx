@@ -61,7 +61,14 @@ export default function AddonModal() {
 
   const confirm = () => {
     add.mutate({ key: sellKey, projectId }, {
-      onSuccess: () => {
+      onSuccess: (data: any) => {
+        // The add-on is on the plan, but the bank wants the cardholder to
+        // confirm the prorated charge — send them to Stripe's secure page.
+        if (data?.paymentRequired && data?.payUrl) {
+          toast(data.message || 'Confirm the charge with your bank to finish adding this add-on', 'info');
+          window.location.href = data.payUrl;
+          return;
+        }
         toast(`${copy.title} added to your plan`, 'success');
         closeAddon();
       },

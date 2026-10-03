@@ -61,7 +61,13 @@ export default function PortalCustomDomainModal({ open, onClose, linkId, linkNam
     if (!domainInput.trim()) return;
     setSaving(true);
     try {
-      await api.post(`/portal/links/${linkId}/custom-domain`, { domain: domainInput.trim(), returnTo: hereForReturn() });
+      const { data } = await api.post(`/portal/links/${linkId}/custom-domain`, { domain: domainInput.trim(), returnTo: hereForReturn() });
+      if (data?.paymentRequired && data?.payUrl) {
+        // Domain is attached; the bank wants the cardholder to confirm the charge.
+        toast(data.message || 'Confirm the charge with your bank to keep the custom domain active', 'info');
+        window.location.href = data.payUrl;
+        return;
+      }
       toast(willCharge ? 'Domain connected and add-on started — add the CNAME record, then press Check status' : 'Domain saved — add the CNAME record, then press Check status', 'success');
       setDomainInput('');
       onChanged();

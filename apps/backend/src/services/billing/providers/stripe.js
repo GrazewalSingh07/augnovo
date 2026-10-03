@@ -813,6 +813,37 @@ class StripeProvider extends PaymentProvider {
     }
   }
 
+  // The proration invoice for an add-on is charged off-session the moment the
+  // item is created. Some banks — Indian cards in particular — refuse an
+  // off-session charge and ask the cardholder to authenticate (3-D Secure), so
+  // Stripe leaves the invoice open and flips the subscription to past_due.
+  // We never saw that before: the add-on was reported as added and the
+  // customer met a "payment failed" banner instead. This checks the invoice
+  // and, if the bank wants the customer, returns Stripe's hosted invoice page
+  // where they authenticate and pay with the same card.
+  async _prorationOutcome(subscriptionId) {
+    try {
+      const list = await stripe.invoices.list({ subscription: subscriptionId, limit: 1, expand: ['data.payment_intent'] });
+      const inv = list.data[0];
+      if (!inv || inv.billing_reason !== 'subscription_update') return { paid: true };
+      if (inv.status === 'paid' || inv.amount_due === 0) return { paid: true };
+      const pi = inv.payment_intent;
+      const piStatus = typeof pi === 'object' ? pi?.status : null;
+      const needsCustomer = ['requires_action', 'requires_payment_method', 'requires_confirmation'].includes(piStatus) || inv.status === 'open';
+      if (!needsCustomer) return { paid: true };
+      return {
+        paid: false,
+        payUrl: inv.hosted_invoice_url || null,
+        amountDue: (inv.amount_due || 0) / 100,
+        currency: inv.currency,
+        reason: piStatus === 'requires_action' ? 'authentication_required' : 'charge_failed',
+      };
+    } catch (err) {
+      console.error('[billing] proration outcome check failed:', err.message);
+      return { paid: true };
+    }
+  }
+
   async _addAddonLocked(userId, key, { projectId, returnTo } = {}) {
     const { addon, sub, stripeSub, priceId, item } = await this._addonContext(userId, key);
     await this._requirePaymentMethod(stripeSub, returnTo);
@@ -828,6 +859,9 @@ class StripeProvider extends PaymentProvider {
       } else {
         const created = await stripe.subscriptionItems.create({ subscription: stripeSub.id, price: priceId, quantity: 1, proration_behavior: 'always_invoice' });
         await Subscription.updateOne({ _id: sub._id }, { $push: { addons: { key, quantity: 1, stripeItemId: created.id, status: 'active', startedAt: now, endsAt: null } } });
+        const outcome = await this._prorationOutcome(stripeSub.id);
+        invalidateEntitlements(userId);
+        if (!outcome.paid) return { ok: true, key, status: 'active', paymentRequired: true, ...outcome, message: this._paymentRequiredMessage(outcome) };
       }
       invalidateEntitlements(userId);
       return { ok: true, key, status: 'active' };
@@ -857,7 +891,18 @@ class StripeProvider extends PaymentProvider {
     project.customDomainAddon = { status: 'active', startedAt: project.customDomainAddon?.startedAt || now, endsAt: null };
     await project.save();
     invalidateEntitlements(userId);
+    if (!reactivation) {
+      const outcome = await this._prorationOutcome(stripeSub.id);
+      if (!outcome.paid) return { ok: true, key, status: 'active', projectId: project._id, paymentRequired: true, ...outcome, message: this._paymentRequiredMessage(outcome) };
+    }
     return { ok: true, key, status: 'active', projectId: project._id };
+  }
+
+  _paymentRequiredMessage(outcome) {
+    const amount = outcome.amountDue != null ? `${outcome.currency === 'gbp' ? '£' : ''}${outcome.amountDue.toFixed(2)}` : 'the prorated amount';
+    return outcome.reason === 'authentication_required'
+      ? `Your bank needs you to confirm the ${amount} charge. Finish the payment on the secure page to keep the add-on active.`
+      : `We could not charge your saved card for ${amount}. Pay on the secure page to keep the add-on active.`;
   }
 
   // Cancel at period end, no refund: the Stripe item goes now (so the next

@@ -210,7 +210,7 @@ export default function CurrentPlanCard() {
               <div className="flex items-center gap-2">
                 <AlertTriangle size={14} className="text-red-400 shrink-0" />
                 <p className="text-red-400/90 text-sm flex-1">
-                  Payment failed — your subscription is past due. Your bots stay live for 5 days from the failed charge; pay now to keep everything running.
+                  Your last charge was not completed — your subscription is past due. Press Pay now; if your bank asks you to confirm the charge, the secure payment page opens so you can do that with the same card. Your bots stay live for 24 hours from the failed charge.
                 </p>
               </div>
               <div className="flex items-center gap-3 mt-2.5 ml-6">

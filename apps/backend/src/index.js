@@ -206,17 +206,6 @@ app.listen(PORT, () => {
     try { await processNext(); } catch (e) { console.error('[queue] error:', e.message); }
   });
 
-  // Daily credit usage alerts (50%, 90%, 100%) — runs at 9am UTC
-  cron.schedule('0 9 * * *', async () => {
-    try {
-      const billing = require('./services/billing');
-      await billing.sendCreditAlerts();
-      console.log('[cron] Credit alerts checked');
-    } catch (e) {
-      console.error('[cron] Credit alert failed:', e.message);
-    }
-  });
-
   // Enterprise metered billing — pushes unbilled token usage to Stripe as
   // pending invoice items daily at 03:15 UTC; Stripe sweeps them into the
   // next monthly platform-fee invoice.

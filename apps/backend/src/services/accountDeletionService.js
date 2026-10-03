@@ -40,7 +40,14 @@ const deactivateAccount = async (userId) => {
   // being charged for an account they cannot reach.
   try {
     const billing = require('./billing');
-    await billing.cancelSubscription(userId);
+    const current = await Subscription.findOne({ user: userId, status: { $in: ['active', 'trialing', 'past_due'] }, 'stripe.subscriptionId': { $ne: null } }).select('status').lean();
+    if (current?.status === 'past_due' && typeof billing.cancelForNonPayment === 'function') {
+      // Unpaid already: end it now (open invoice voided) rather than leave
+      // the automatic retry to charge an account nobody can reach.
+      await billing.cancelForNonPayment(userId);
+    } else {
+      await billing.cancelSubscription(userId);
+    }
   } catch (err) {
     if (err?.status !== 404 && err?.status !== 500) {
       console.error('[account-deactivate] subscription cancel failed:', err.message);

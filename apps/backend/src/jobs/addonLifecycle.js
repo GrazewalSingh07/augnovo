@@ -67,12 +67,33 @@ const retryFailedPayments = async () => {
       paid = !!result?.paid;
       console.log(`[billing] auto-retry ${count + 1}/${RETRY_AFTER_HOURS.length} for sub ${sub._id}: ${paid ? 'paid' : 'still unpaid'}`);
     } catch (e) {
-      console.error(`[billing] auto-retry ${count + 1} for sub ${sub._id} failed:`, e.message);
+      // Not a card decline (retryPayment only throws for network / Stripe
+      // errors): give the attempt back and try again next tick — never
+      // cancel a customer for our own failure.
+      console.error(`[billing] auto-retry ${count + 1} for sub ${sub._id} could not run:`, e.message);
+      await Subscription.updateOne({ _id: sub._id }, { $set: { 'paymentRetries.count': count, 'paymentRetries.lastAt': sub.paymentRetries?.lastAt || null } });
+      continue;
     }
     // Last retry failed → the subscription ends now.
     if (!paid && count + 1 >= RETRY_AFTER_HOURS.length && typeof billing.cancelForNonPayment === 'function') {
       await billing.cancelForNonPayment(sub.user)
         .catch((e) => console.error(`[billing] cancel for non-payment failed for sub ${sub._id}:`, e.message));
+    }
+  }
+
+  // Sweep: rows that used their retry but are still past due (the cancel
+  // threw, or the process died between the attempt and the cancel). Checked
+  // every tick; cancelForNonPayment is idempotent and recovers a paid one.
+  if (typeof billing.cancelForNonPayment === 'function') {
+    const lastRetryHours = RETRY_AFTER_HOURS[RETRY_AFTER_HOURS.length - 1];
+    const stranded = await Subscription.find({
+      status: 'past_due', 'stripe.subscriptionId': { $ne: null },
+      'paymentRetries.count': { $gte: RETRY_AFTER_HOURS.length },
+      pastDueSince: { $lte: new Date(now - (lastRetryHours + 1) * 3600 * 1000) },
+    }).select('user').lean();
+    for (const sub of stranded) {
+      await billing.cancelForNonPayment(sub.user)
+        .catch((e) => console.error(`[billing] sweep cancel for sub ${sub._id} failed:`, e.message));
     }
   }
   return attempted;

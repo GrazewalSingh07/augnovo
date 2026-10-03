@@ -51,11 +51,6 @@ function CustomerDetail({ userId }: { userId: string }) {
     queryFn: () => api.get(`/enterprise/customers/${userId}/invoices`).then(r => r.data),
   });
 
-  const reportOverages = useMutation({
-    mutationFn: () => api.post(`/enterprise/customers/${userId}/report-overages`).then(r => r.data),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['enterprise-summary', userId] }),
-  });
-
   const saveLimits = useMutation({
     mutationFn: () => api.patch(`/enterprise/customers/${userId}/limits`, limitsForm).then(r => r.data),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['enterprise-summary', userId] }); setShowLimits(false); },
@@ -89,10 +84,6 @@ function CustomerDetail({ userId }: { userId: string }) {
           </button>
           <button onClick={() => setShowLimits(true)} className="flex items-center gap-1.5 text-xs bg-white/5 border border-white/10 hover:border-white/20 text-white px-3 py-1.5 rounded-lg transition-colors">
             <Settings size={11} /> Custom limits
-          </button>
-          <button onClick={() => reportOverages.mutate()} disabled={reportOverages.isPending}
-            className="flex items-center gap-1.5 text-xs bg-indigo-600/20 border border-indigo-500/30 hover:bg-indigo-600/30 text-indigo-300 px-3 py-1.5 rounded-lg transition-colors">
-            <RefreshCw size={11} className={reportOverages.isPending ? 'animate-spin' : ''} /> Report overages
           </button>
         </div>
       </div>

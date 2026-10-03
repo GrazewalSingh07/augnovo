@@ -113,7 +113,9 @@ const subscriptionSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 subscriptionSchema.index({ user: 1, status: 1 });
-subscriptionSchema.index({ 'stripe.subscriptionId': 1 }, { sparse: true });
+// One local row per Stripe subscription — confirm() and the webhook can race
+// to create it; the loser falls back to the winner's row.
+subscriptionSchema.index({ 'stripe.subscriptionId': 1 }, { unique: true, partialFilterExpression: { 'stripe.subscriptionId': { $type: 'string' } } });
 subscriptionSchema.index({ 'razorpay.subscriptionId': 1 }, { sparse: true });
 
 module.exports = mongoose.models.Subscription || mongoose.model('Subscription', subscriptionSchema);

@@ -1,3 +1,4 @@
+const { enterpriseTerms, TOKENS_PER_CREDIT } = require('../utils/enterpriseTerms');
 /**
  * Enterprise billing service.
  *
@@ -133,53 +134,6 @@ const assignEnterprise = async (targetUserId, adminUserId, options = {}) => {
   };
 };
 
-// ── Report metered overages to Stripe ─────────────────────────────────────────
-// Called at end of billing period (or by cron).
-// Stripe will include these in the upcoming invoice automatically.
-const reportOverages = async (subscriptionId) => {
-  if (!stripe) return;
-
-  const sub = await Subscription.findOne({ 'stripe.subscriptionId': subscriptionId }).populate('plan user');
-  if (!sub || !sub.enterprise?.platformItemId) return;
-
-  const plan = sub.plan;
-  const limits = getEffectiveLimits(sub, plan);
-  const usage = await computeUsage(sub.user._id, sub);
-
-  const now = Math.floor(Date.now() / 1000);
-
-  // Token overage
-  const tokenOverage = Math.max(0, usage.credits - limits.credits);
-  if (tokenOverage > 0 && sub.enterprise.tokenItemId) {
-    const qty = Math.ceil(tokenOverage / 1000); // per 1K credits
-    await stripe.subscriptionItems.createUsageRecord(sub.enterprise.tokenItemId, {
-      quantity: qty, timestamp: now, action: 'set',
-    });
-    console.log(`[enterprise] ${sub.user.email}: token overage = ${qty}K credits`);
-  }
-
-  // Storage overage
-  const storageOverageGB = Math.max(0, Math.ceil((usage.storageMB - limits.storageMB) / 1024));
-  if (storageOverageGB > 0 && sub.enterprise.storageItemId) {
-    await stripe.subscriptionItems.createUsageRecord(sub.enterprise.storageItemId, {
-      quantity: storageOverageGB, timestamp: now, action: 'set',
-    });
-    console.log(`[enterprise] ${sub.user.email}: storage overage = ${storageOverageGB} GB`);
-  }
-
-  // Bot overage
-  const botOverage = Math.max(0, usage.bots - limits.bots);
-  if (botOverage > 0 && sub.enterprise.botItemId) {
-    await stripe.subscriptionItems.createUsageRecord(sub.enterprise.botItemId, {
-      quantity: botOverage, timestamp: now, action: 'set',
-    });
-    console.log(`[enterprise] ${sub.user.email}: bot overage = ${botOverage} extra bots`);
-  }
-
-  return { tokenOverage, storageOverageGB, botOverage, usage, limits };
-};
-
-// ── Get invoices for a user ───────────────────────────────────────────────────
 const getInvoices = async (userId) => {
   if (!stripe) return [];
   const user = await User.findById(userId);
@@ -222,8 +176,10 @@ const getSummary = async (userId) => {
   const limits = getEffectiveLimits(sub, plan);
   const usage  = await computeUsage(userId, sub);
 
+  // Token terms come from the same resolver billing uses (utils/enterpriseTerms)
+  const { ratePer1M } = enterpriseTerms(sub, plan);
   const overageRates = {
-    tokenRatePer1KCredits: sub.enterprise?.tokenRatePer1KCredits ?? plan.overage?.tokenRatePer1KCredits ?? 0.01,
+    tokenRatePer1KCredits: Math.round(ratePer1M * 0.6 * 10000) / 10000, // £ per 1K credits (= 600K tokens), display only
     storageRatePerGB:      sub.enterprise?.storageRatePerGB      ?? plan.overage?.storageRatePerGB      ?? 0.50,
     botRatePerBot:         sub.enterprise?.botRatePerBot         ?? plan.overage?.botRatePerBot          ?? 15.00,
   };
@@ -233,7 +189,7 @@ const getSummary = async (userId) => {
   const botOverage           = Math.max(0, usage.bots - limits.bots);
 
   const estimatedOverage = (
-    (tokenOverageCredits / 1000) * overageRates.tokenRatePer1KCredits +
+    (tokenOverageCredits * TOKENS_PER_CREDIT / 1_000_000) * ratePer1M +
     storageOverageGB              * overageRates.storageRatePerGB +
     botOverage                    * overageRates.botRatePerBot
   );
@@ -251,4 +207,4 @@ const getSummary = async (userId) => {
   };
 };
 
-module.exports = { assignEnterprise, reportOverages, getInvoices, addInvoiceItem, getSummary, computeUsage, getEffectiveLimits };
+module.exports = { assignEnterprise, getInvoices, addInvoiceItem, getSummary, computeUsage, getEffectiveLimits };

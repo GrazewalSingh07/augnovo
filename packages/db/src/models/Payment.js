@@ -29,6 +29,9 @@ const paymentSchema = new mongoose.Schema({
     refundId:        { type: String, default: null }, // set on refund records
   },
 
+  // Coupon redeemed on this payment (credit top-ups) — one use per customer
+  coupon:       { type: mongoose.Schema.Types.ObjectId, ref: 'Coupon', default: null },
+
   // Billing period this payment covers
   periodStart:  { type: Date, default: null },
   periodEnd:    { type: Date, default: null },

@@ -55,14 +55,6 @@ router.patch('/customers/:userId/limits', async (req, res) => {
   res.json(sub.enterprise);
 });
 
-// POST /api/enterprise/customers/:userId/report-overages — manually trigger overage report
-router.post('/customers/:userId/report-overages', async (req, res) => {
-  const sub = await Subscription.findOne({ user: req.params.userId, status: 'active' });
-  if (!sub?.stripe?.subscriptionId) return res.status(404).json({ message: 'No Stripe subscription' });
-  const result = await enterprise.reportOverages(sub.stripe.subscriptionId);
-  res.json(result);
-});
-
 // GET /api/enterprise/customers/:userId/invoices — list Stripe invoices
 router.get('/customers/:userId/invoices', async (req, res) => {
   const invoices = await enterprise.getInvoices(req.params.userId);

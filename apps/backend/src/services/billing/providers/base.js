@@ -52,7 +52,6 @@ class PaymentProvider {
   async previewAddon(_userId, _key, _opts) { throw this._unsupported('previewAddon'); }
   async addAddon(_userId, _key, _opts) { throw this._unsupported('addAddon'); }
   async removeAddon(_userId, _key, _opts) { throw this._unsupported('removeAddon'); }
-  async revertAddon(_userId, _key, _opts) { throw this._unsupported('revertAddon'); }
 
   /** Preview proration for an upgrade without executing it */
   async previewUpgrade(_userId, _planId, _interval) { throw this._unsupported('previewUpgrade'); }

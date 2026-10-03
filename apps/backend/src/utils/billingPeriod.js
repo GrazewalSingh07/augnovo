@@ -17,10 +17,11 @@ function addMonthsClamped(date, months) {
   return d;
 }
 
-function monthlyWindowStart(sub) {
+function monthlyWindowStart(sub, asOf = null) {
   const start = sub?.currentPeriodStart ? new Date(sub.currentPeriodStart) : null;
   if (!start || Number.isNaN(start.getTime())) {
-    return new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+    const n = asOf ? new Date(asOf) : new Date();
+    return new Date(n.getFullYear(), n.getMonth(), 1);
   }
 
   // Step monthly for EVERY interval, not just yearly. For a healthy monthly
@@ -28,7 +29,7 @@ function monthlyWindowStart(sub) {
   // renewal webhook is ever missed and currentPeriodStart goes stale, the
   // window still rolls forward — otherwise months of usage would be compared
   // against a single month's allowance (billing/blocking customers wrongly).
-  const now = new Date();
+  const now = asOf ? new Date(asOf) : new Date();
   const monthsElapsed = (now.getFullYear() - start.getFullYear()) * 12 + (now.getMonth() - start.getMonth());
   let window = addMonthsClamped(start, Math.max(0, monthsElapsed));
   if (window > now) window = addMonthsClamped(start, Math.max(0, monthsElapsed - 1));

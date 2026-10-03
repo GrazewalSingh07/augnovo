@@ -6,7 +6,7 @@ const { Coupon, Plan } = require('@augnovo/db');
 //
 // Accepts either a code or a couponId. Returns { coupon } on success, or
 // throws an Error with .status = 400/404 and a user-facing message.
-async function validateCoupon({ code = null, couponId = null, userId, planId = null }) {
+async function validateCoupon({ code = null, couponId = null, userId, planId = null, forTopUp = false }) {
   let coupon = null;
   if (couponId) {
     coupon = await Coupon.findById(couponId);
@@ -26,9 +26,14 @@ async function validateCoupon({ code = null, couponId = null, userId, planId = n
   if (userId && coupon.usedBy.some((id) => id.toString() === userId.toString())) {
     // A use is reserved at checkout; only a checkout that actually produced a
     // subscription counts as "used" — an abandoned one may be retried.
-    const { Subscription } = require('@augnovo/db');
-    const paid = await Subscription.exists({ user: userId, couponUsed: coupon._id });
+    const { Subscription, Payment } = require('@augnovo/db');
+    const paid = await Subscription.exists({ user: userId, couponUsed: coupon._id })
+      || await Payment.exists({ user: userId, coupon: coupon._id, status: 'succeeded' });
     if (paid) throw Object.assign(new Error('You have already used this coupon'), { status: 400 });
+  }
+  // A coupon scoped to plans is for plans — it is not a credit discount.
+  if (forTopUp && coupon.appliesTo.length > 0) {
+    throw Object.assign(new Error('This coupon applies to plans, not credit top-ups'), { status: 400 });
   }
 
   if (planId && coupon.appliesTo.length > 0) {

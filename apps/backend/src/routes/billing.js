@@ -226,7 +226,7 @@ router.post('/validate-credit-coupon', couponLimiter, async (req, res) => {
   // Same validation + discount math as the charge path (buyCredits) — the
   // old inline copy skipped the cent re-rounding, so the quoted credits
   // could disagree with the credits actually granted by the webhook.
-  const { coupon } = await validateCoupon({ code, userId: req.user._id });
+  const { coupon } = await validateCoupon({ code, userId: req.user._id, forTopUp: true });
   const { discountAmount, finalPrice } = computeDiscount(coupon, basePrice);
   const credits = Math.floor(finalPrice * CREDITS_PER_DOLLAR);
 

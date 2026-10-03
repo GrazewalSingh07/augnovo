@@ -174,10 +174,11 @@ router.post('/links/:linkId/custom-domain', portalGate, async (req, res, next) =
     const updated = await portalDomainService.setCustomDomain(req.params.linkId, req.user._id, domain);
     res.json(updated);
   } catch (e) {
+    // No refunds: if the attach failed after the add-on was bought, the
+    // add-on stays on the project (paid) and the customer retries the attach
+    // — projectHasAddon is true now, so nothing is charged again.
     if (charged && projectId) {
-      // Attach failed right after the charge: undo it with a credit.
-      await billing.revertAddon(req.user._id, await billing.resolveAddonKey(req.user._id, 'customDomain'), { projectId }).catch((err) =>
-        console.error('[portal-domain] add-on revert after failed attach:', err.message));
+      e.message = `${e.message} The custom-domain add-on is active on this project; try connecting the domain again.`;
     }
     next(e);
   }

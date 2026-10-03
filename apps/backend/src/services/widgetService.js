@@ -15,6 +15,7 @@ const { JWT_SECRET } = require('../config');
 const { guardChatMessage } = require('../utils/guardRails');
 const connectorService = require('./connectorService');
 const { isOwnerActive } = require('./ownerStatus');
+const { enterpriseTerms } = require('../utils/enterpriseTerms');
 
 // A deactivated owner's bots are offline: no config, no chat, nothing.
 const assertOwnerActive = async (bot) => {
@@ -325,7 +326,7 @@ const checkTokenLimit = async (userId) => {
   // bots pause until the invoice cycle clears it. Cap null/0 = uncapped.
   if (sub.plan.isEnterprise) {
     const cap = sub.plan.overageCapGBP;
-    const rate = sub.plan.tokenRate;
+    const { includedTokens, ratePer1M: rate } = enterpriseTerms(sub, sub.plan);
     if (!cap || !(rate > 0)) return { allowed: true };
 
     const windowStart = monthlyWindowStart(sub);
@@ -334,8 +335,6 @@ const checkTokenLimit = async (userId) => {
       { $group: { _id: null, tokens: { $sum: '$totalTokens' } } },
     ]);
     const usedTokens = agg[0]?.tokens || 0;
-    const includedTokens = sub.plan.limits?.tokensPerMonth
-      ?? (sub.plan.limits?.creditsPerMonth ? sub.plan.limits.creditsPerMonth * 600 : 0);
     const overageCost = Math.max(0, usedTokens - includedTokens) / 1_000_000 * rate;
     return { allowed: overageCost < cap, used: usedTokens, limit: null, overageCost, overageCapGBP: cap };
   }

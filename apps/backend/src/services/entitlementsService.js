@@ -77,7 +77,9 @@ const _usageForUser = async (userId) => {
 // endsAt). Account-scoped add-ons flip the matching plan feature on;
 // project-scoped ones (custom domain) are checked per project via
 // projectHasAddon() because the plan feature alone says nothing.
-const addonIsLive = (a) => !!a && (a.status === 'active' || (a.status === 'cancelling' && a.endsAt && new Date(a.endsAt).getTime() > Date.now()));
+// An add-on whose charge was never collected (pendingPayment) grants nothing
+// until Stripe reports it paid — see stripe.js _settlePendingAddons.
+const addonIsLive = (a) => !!a && !a.pendingPayment && (a.status === 'active' || (a.status === 'cancelling' && a.endsAt && new Date(a.endsAt).getTime() > Date.now()));
 
 const _resolveAddons = async (userId) => {
   try {
@@ -95,6 +97,8 @@ const _resolveAddons = async (userId) => {
     const conn = byFeature('connectors');
     return {
       connectors: conn ? { status: conn.status, endsAt: conn.endsAt || null } : null,
+      // Surfaced so the UI can say "awaiting payment" instead of "not added"
+      pendingPayment: (sub?.addons || []).some((a) => a.pendingPayment) || projects.some((p) => p.customDomainAddon?.pendingPayment),
       customDomainProjects: projects.filter((p) => addonIsLive(p.customDomainAddon)).map((p) => String(p._id)),
     };
   } catch (e) {

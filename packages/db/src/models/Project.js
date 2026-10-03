@@ -32,6 +32,9 @@ const projectSchema = new mongoose.Schema({
     status:    { type: String, enum: ['none', 'active', 'cancelling'], default: 'none' },
     startedAt: { type: Date, default: null },
     endsAt:    { type: Date, default: null },
+    // Charge not collected yet — grants nothing until the invoice is paid
+    pendingPayment:    { type: Boolean, default: false },
+    pendingInvoiceUrl: { type: String, default: null },
   },
   // 90% / 100% allocation alerts already sent this window (see creditAlerts.js)
   creditAlerts: {

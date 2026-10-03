@@ -65,12 +65,18 @@ export default function AddonsSection() {
             </div>
             <div className="flex items-center justify-between gap-3 pt-1 border-t border-white/[0.06]">
               <div className="text-xs">
-                {connectors?.status === 'active' && <Badge variant="green" dot>Active{data?.renewsAt ? ` · renews ${formatDate(data.renewsAt)}` : ''}</Badge>}
+                {connectors?.status === 'active' && connectors.pendingPayment && <Badge variant="yellow" dot>Awaiting payment — not active yet</Badge>}
+                {connectors?.status === 'active' && !connectors.pendingPayment && <Badge variant="green" dot>Active{data?.renewsAt ? ` · renews ${formatDate(data.renewsAt)}` : ''}</Badge>}
                 {connectors?.status === 'cancelling' && <Badge variant="yellow">Ends {connectors.endsAt ? formatDate(connectors.endsAt) : 'at period end'}</Badge>}
                 {(!connectors || connectors.status === 'none') && <span className="text-dim">Not added</span>}
               </div>
               {connectors?.status === 'active' ? (
-                <Button size="sm" variant="outline" onClick={() => cancel(connectors!.key, undefined, 'the Google Sheets connector')} disabled={remove.isPending}><X size={13} /> Cancel</Button>
+                <div className="flex items-center gap-2">
+                  {connectors.pendingPayment && connectors.payUrl && (
+                    <Button size="sm" onClick={() => { window.location.href = connectors.payUrl!; }}>Pay now</Button>
+                  )}
+                  <Button size="sm" variant="outline" onClick={() => cancel(connectors!.key, undefined, 'the Google Sheets connector')} disabled={remove.isPending}><X size={13} /> Cancel</Button>
+                </div>
               ) : (
                 <Button size="sm" onClick={() => openAddon({ key: 'connectors' })}><Plus size={13} /> {connectors?.status === 'cancelling' ? 'Keep it' : 'Add'}</Button>
               )}
@@ -111,10 +117,14 @@ export default function AddonsSection() {
                         <FolderKanban size={13} className="text-accent shrink-0" />
                         <span className="text-white text-sm truncate">{p.name}</span>
                         {p.status === 'cancelling' && <Badge variant="yellow">Ends {p.endsAt ? formatDate(p.endsAt) : 'at period end'}</Badge>}
-                        {p.status === 'active' && <Badge variant="green" dot>Active</Badge>}
+                        {p.status === 'active' && p.pendingPayment && <Badge variant="yellow" dot>Awaiting payment</Badge>}
+                        {p.status === 'active' && !p.pendingPayment && <Badge variant="green" dot>Active</Badge>}
                       </div>
                       {p.status === 'active' ? (
-                        <Button size="sm" variant="ghost" onClick={() => cancel(domain!.key, p._id, `the custom domain for ${p.name}`)} disabled={remove.isPending}><X size={13} /></Button>
+                        <div className="flex items-center gap-1">
+                          {p.pendingPayment && p.payUrl && <Button size="sm" onClick={() => { window.location.href = p.payUrl!; }}>Pay now</Button>}
+                          <Button size="sm" variant="ghost" onClick={() => cancel(domain!.key, p._id, `the custom domain for ${p.name}`)} disabled={remove.isPending}><X size={13} /></Button>
+                        </div>
                       ) : (
                         <Button size="sm" variant="outline" onClick={() => openAddon({ key: 'customDomain', projectId: p._id })}>Keep it</Button>
                       )}

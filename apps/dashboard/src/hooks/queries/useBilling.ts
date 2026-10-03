@@ -123,10 +123,13 @@ export interface AddonState {
   quantity: number;
   endsAt: string | null;
   startedAt: string | null;
+  pendingPayment: boolean;  // charge not collected yet — grants nothing until paid
+  payUrl: string | null;    // Stripe hosted page to finish paying
 }
 export interface AddonProject {
   _id: string; name: string; clientName?: string;
   status: 'active' | 'cancelling'; endsAt: string | null; startedAt: string | null;
+  pendingPayment?: boolean; payUrl?: string | null;
 }
 export interface AddonsResponse {
   planSlug: string;

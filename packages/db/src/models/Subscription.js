@@ -71,6 +71,10 @@ const subscriptionSchema = new mongoose.Schema({
     status:       { type: String, enum: ['active', 'cancelling'], default: 'active' },
     startedAt:    { type: Date, default: Date.now },
     endsAt:       { type: Date, default: null },   // set when cancelling
+    // The proration charge was not collected (bank wants the cardholder).
+    // The add-on grants nothing until Stripe reports the invoice paid.
+    pendingPayment:    { type: Boolean, default: false },
+    pendingInvoiceUrl: { type: String, default: null },
   }],
 
   // Failed-renewal handling: 24h grace from the first failure with two

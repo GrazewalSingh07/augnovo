@@ -32,7 +32,7 @@ export default function AddonsSection() {
   const cancel = async (key: string, projectId?: string, label?: string) => {
     if (!(await confirm(`Cancel ${label || 'this add-on'}? It stays active until ${data?.renewsAt ? formatDate(data.renewsAt) : 'the end of the paid period'} and is not renewed. No refund for the current period.`))) return;
     remove.mutate({ key, projectId }, {
-      onSuccess: () => toast('Add-on will end at the period end', 'success'),
+      onSuccess: (d: any) => toast(d?.message || 'Add-on will end at the period end', 'success'),
       onError: (e: any) => toast(e?.response?.data?.message || 'Could not cancel the add-on', 'error'),
     });
   };

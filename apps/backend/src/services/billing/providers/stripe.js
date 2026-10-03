@@ -923,14 +923,53 @@ class StripeProvider extends PaymentProvider {
 
   // Cancel at period end, no refund: the Stripe item goes now (so the next
   // invoice excludes it) and local access runs to the end of the paid period.
+  // An add-on whose proration invoice was never collected (the bank wanted
+  // the cardholder, who never came back) is being cancelled: nothing was paid,
+  // so nothing is owed and nothing is kept. Voids that open invoice — the
+  // subscription returns to active in Stripe and the webhook clears past_due
+  // — and tells the caller to end the add-on now rather than at period end.
+  async _voidUnpaidProration(subscriptionId, priceId) {
+    try {
+      const open = await stripe.invoices.list({ subscription: subscriptionId, status: 'open', limit: 10 });
+      let voided = false;
+      for (const inv of open.data) {
+        if (inv.billing_reason !== 'subscription_update') continue;
+        const forThis = (inv.lines?.data || []).some((l) => l.proration && (l.price?.id === priceId || l.pricing?.price_details?.price === priceId));
+        if (!forThis) continue;
+        await stripe.invoices.voidInvoice(inv.id);
+        voided = true;
+        console.log(`[billing] voided unpaid add-on invoice ${inv.id} on cancel`);
+      }
+      if (voided) {
+        // Stripe drops the subscription back to active once nothing is open;
+        // reflect it now rather than waiting for the webhook.
+        const fresh = await stripe.subscriptions.retrieve(subscriptionId);
+        if (fresh.status === 'active') {
+          await Subscription.updateOne({ 'stripe.subscriptionId': subscriptionId, status: 'past_due' }, { $set: { status: 'active', pastDueSince: null, 'paymentRetries.count': 0 } });
+        }
+      }
+      return voided;
+    } catch (err) {
+      console.error('[billing] could not void unpaid add-on invoice:', err.message);
+      return false;
+    }
+  }
+
   async removeAddon(userId, key, { projectId } = {}) {
-    const { addon, sub, stripeSub, item } = await this._addonContext(userId, key, { removing: true });
+    const { addon, sub, stripeSub, item, priceId } = await this._addonContext(userId, key, { removing: true });
     const endsAt = subPeriods(stripeSub).end || sub.currentPeriodEnd || new Date();
+    // Never paid for → ends now, invoice voided, nothing owed.
+    const unpaid = item ? await this._voidUnpaidProration(stripeSub.id, priceId) : false;
 
     if (addon.scope === 'account') {
       const state = (sub.addons || []).find((a) => a.key === key);
       if (!state || state.status !== 'active') throw Object.assign(new Error('This add-on is not on your plan'), { status: 400 });
       if (item) await stripe.subscriptionItems.del(item.id, { proration_behavior: 'none' });
+      if (unpaid) {
+        await Subscription.updateOne({ _id: sub._id }, { $pull: { addons: { key } } });
+        invalidateEntitlements(userId);
+        return { ok: true, key, status: 'none', endedNow: true, message: 'Add-on removed. The unpaid charge for it has been cancelled — nothing is owed.' };
+      }
       await Subscription.updateOne({ _id: sub._id, 'addons.key': key }, { $set: { 'addons.$.status': 'cancelling', 'addons.$.endsAt': endsAt, 'addons.$.stripeItemId': null } });
       invalidateEntitlements(userId);
       return { ok: true, key, status: 'cancelling', endsAt };
@@ -948,6 +987,14 @@ class StripeProvider extends PaymentProvider {
       } else {
         await Subscription.updateOne({ _id: sub._id, 'addons.key': key }, { $set: { 'addons.$.quantity': remaining } });
       }
+    }
+    if (unpaid) {
+      project.customDomainAddon = { status: 'none', startedAt: null, endsAt: null };
+      await project.save();
+      const left = await Project.countDocuments({ owner: userId, 'customDomainAddon.status': { $in: ['active', 'cancelling'] } });
+      if (left === 0) await Subscription.updateOne({ _id: sub._id }, { $pull: { addons: { key } } });
+      invalidateEntitlements(userId);
+      return { ok: true, key, status: 'none', endedNow: true, projectId: project._id, message: 'Add-on removed. The unpaid charge for it has been cancelled — nothing is owed.' };
     }
     project.customDomainAddon = { status: 'cancelling', startedAt: project.customDomainAddon.startedAt, endsAt };
     await project.save();

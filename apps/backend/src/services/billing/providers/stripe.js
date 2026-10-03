@@ -575,40 +575,44 @@ class StripeProvider extends PaymentProvider {
   // remainder of the current period immediately; removing takes the item off
   // Stripe at once with no credit and keeps access until the period ends.
 
-  async _addonContext(userId, key) {
+  // `removing`: the caller is cancelling/reverting, not buying. A past-due
+  // account must still be able to drop an add-on (it only reduces what they
+  // owe), and an add-on the plan no longer lists or the catalog deactivated
+  // must still be cancellable.
+  async _addonContext(userId, key, { removing = false } = {}) {
     if (!stripe) throw Object.assign(new Error('Stripe not configured'), { status: 500 });
-    const addon = await Addon.findOne({ key, isActive: true }).lean();
+    const addon = await Addon.findOne(removing ? { key } : { key, isActive: true }).lean();
     if (!addon) throw Object.assign(new Error('Unknown add-on'), { status: 404 });
     const sub = await Subscription.findOne({ user: userId, status: { $in: ['active', 'trialing', 'past_due'] } });
     if (!sub?.stripe?.subscriptionId) {
       throw Object.assign(new Error('Add-ons need a paid plan. Upgrade to Starter or above first.'), { status: 402, code: 'PAID_PLAN_REQUIRED' });
     }
-    if (sub.status === 'past_due') {
+    if (sub.status === 'past_due' && !removing) {
       throw Object.assign(new Error('Settle the outstanding invoice before adding add-ons.'), { status: 402, code: 'PAYMENT_PAST_DUE' });
     }
     const planDoc = await Plan.findById(sub.plan).select('features slug availableAddons').lean();
     // The plan decides which add-ons it sells. One already held may still be
     // changed (cancelled, reactivated, quantity) even if the plan dropped it.
     const alreadyHeld = (sub.addons || []).some((a) => a.key === key);
-    if (!alreadyHeld && !(planDoc?.availableAddons || []).includes(key)) {
+    if (!removing && !alreadyHeld && !(planDoc?.availableAddons || []).includes(key)) {
       throw Object.assign(new Error('This add-on is not available on your plan.'), { status: 403, code: 'ADDON_NOT_ON_PLAN' });
     }
     // £1 test clones exist only to exercise the flow — they stay on test plans
     // so a real customer can never buy the cheap version of a real add-on.
-    if (addon.isTest && !isTestPlan(planDoc?.slug)) {
+    if (!removing && addon.isTest && !isTestPlan(planDoc?.slug)) {
       throw Object.assign(new Error('Test add-ons are only available on a test plan.'), { status: 403 });
     }
     // A custom domain only exists on a client portal, which Business and
     // Enterprise include — the add-on can't be bought below that. Test plans
     // are exempt: the whole point is to exercise the flow cheaply.
-    if (addon.featureKey === 'customDomain' && !addon.isTest) {
+    if (!removing && addon.featureKey === 'customDomain' && !addon.isTest) {
       if (!planDoc?.features?.clientPortal) {
         throw Object.assign(new Error('The Custom domain add-on needs the Business or Enterprise plan (it runs on the client portal).'), { status: 402, code: 'PLAN_REQUIRED', requiredPlan: 'business' });
       }
     }
     // Never hold the real and the test version of the same feature at once —
     // two Stripe items granting one thing, billed twice.
-    const rival = (sub.addons || []).find((a) => a.key !== key && a.status === 'active');
+    const rival = removing ? null : (sub.addons || []).find((a) => a.key !== key && a.status === 'active');
     if (rival) {
       const rivalAddon = await Addon.findOne({ key: rival.key }).select('featureKey name').lean();
       if (rivalAddon?.featureKey === addon.featureKey) {
@@ -920,7 +924,7 @@ class StripeProvider extends PaymentProvider {
   // Cancel at period end, no refund: the Stripe item goes now (so the next
   // invoice excludes it) and local access runs to the end of the paid period.
   async removeAddon(userId, key, { projectId } = {}) {
-    const { addon, sub, stripeSub, item } = await this._addonContext(userId, key);
+    const { addon, sub, stripeSub, item } = await this._addonContext(userId, key, { removing: true });
     const endsAt = subPeriods(stripeSub).end || sub.currentPeriodEnd || new Date();
 
     if (addon.scope === 'account') {
@@ -955,7 +959,7 @@ class StripeProvider extends PaymentProvider {
   // failed right after the charge). Unlike removeAddon this credits the
   // prorated amount back and clears the project state immediately.
   async revertAddon(userId, key, { projectId } = {}) {
-    const { addon, sub, item } = await this._addonContext(userId, key);
+    const { addon, sub, item } = await this._addonContext(userId, key, { removing: true });
     if (addon.scope !== 'project') throw Object.assign(new Error('revertAddon is for project add-ons'), { status: 400 });
     const project = await this._projectForAddon(userId, projectId);
     if (item) {

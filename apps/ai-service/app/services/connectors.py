@@ -43,15 +43,12 @@ MAX_LIMIT = 200
 # Short in-process cache so paging/search calls within one answer don't
 # re-hit Google for the same tab. Values, not answers — edits still show
 # within a minute.
-# How long a fetched sheet is served from memory before Google is asked
-# again. Every chat that touches the sheet inside this window costs no API
-# call, so a customer's traffic — however busy — costs at most one read per
-# tab per window. Google's quota is per minute per service account, shared
-# by every customer, so this is what keeps 100+ customers inside it.
-CACHE_TTL_SECONDS = 300
-# After the TTL a stale copy is still kept this long, to serve if Google is
-# rate-limiting or down — a slightly old answer beats "source unavailable".
-STALE_GRACE_SECONDS = 3600
+# LIVE DATA: every lookup reads the sheet from Google. No TTL cache - the
+# whole point of the connector is that the answer reflects the sheet as it
+# is right now. Concurrent identical fetches in the same instant share one
+# call (single-flight), and quota errors are retried with backoff.
+CACHE_TTL_SECONDS = 0
+STALE_GRACE_SECONDS = 0
 QUOTA_RETRIES = 3
 
 SPREADSHEET_ID_RE = re.compile(r"^[A-Za-z0-9_-]{10,100}$")
@@ -242,7 +239,7 @@ async def _cached(key: tuple, fn, *args):
         served rather than failing the customer's chat;
       - Google errors translated into ConnectorFetchError."""
     now = time.monotonic()
-    hit = _cache.get(key)
+    hit = _cache.get(key) if CACHE_TTL_SECONDS > 0 else None
     if hit and hit[0] > now:
         return hit[1]
     pending = _inflight.get(key)
@@ -264,7 +261,7 @@ async def _cached(key: tuple, fn, *args):
 
 async def _fetch_with_quota_handling(key: tuple, fn, *args):
     now = time.monotonic()
-    stale = _cache.get(key)
+    stale = _cache.get(key) if STALE_GRACE_SECONDS > 0 else None
     stale_value = stale[1] if stale and stale[0] > now - STALE_GRACE_SECONDS else None
     delay = 1.0
     for attempt in range(QUOTA_RETRIES):
@@ -305,7 +302,8 @@ async def _fetch_with_quota_handling(key: tuple, fn, *args):
     if len(_cache) > 512:
         for k in [k for k, v in _cache.items() if v[0] <= now - STALE_GRACE_SECONDS]:
             _cache.pop(k, None)
-    _cache[key] = (now + CACHE_TTL_SECONDS, value)
+    if CACHE_TTL_SECONDS > 0:
+        _cache[key] = (now + CACHE_TTL_SECONDS, value)
     return value
 
 

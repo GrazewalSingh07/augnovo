@@ -43,7 +43,16 @@ MAX_LIMIT = 200
 # Short in-process cache so paging/search calls within one answer don't
 # re-hit Google for the same tab. Values, not answers — edits still show
 # within a minute.
-CACHE_TTL_SECONDS = 60
+# How long a fetched sheet is served from memory before Google is asked
+# again. Every chat that touches the sheet inside this window costs no API
+# call, so a customer's traffic — however busy — costs at most one read per
+# tab per window. Google's quota is per minute per service account, shared
+# by every customer, so this is what keeps 100+ customers inside it.
+CACHE_TTL_SECONDS = 300
+# After the TTL a stale copy is still kept this long, to serve if Google is
+# rate-limiting or down — a slightly old answer beats "source unavailable".
+STALE_GRACE_SECONDS = 3600
+QUOTA_RETRIES = 3
 
 SPREADSHEET_ID_RE = re.compile(r"^[A-Za-z0-9_-]{10,100}$")
 SCOPES = ["https://www.googleapis.com/auth/spreadsheets.readonly"]
@@ -221,35 +230,80 @@ def _values_sync(spreadsheet_id: str, tab_name: str) -> list:
 _cache: dict = {}  # key -> (expires_at, value)
 
 
+_inflight: dict = {}
+
+
 async def _cached(key: tuple, fn, *args):
-    """Run a sync Sheets call in a worker thread with a short TTL cache and
-    translate Google errors into ConnectorFetchError."""
+    """Run a sync Sheets call in a worker thread behind a TTL cache, with:
+      - single-flight: concurrent requests for the same sheet/tab share ONE
+        Google call instead of each making their own;
+      - quota handling: 429 / 5xx are retried with backoff, and if Google
+        still refuses, the last good copy (up to STALE_GRACE_SECONDS old) is
+        served rather than failing the customer's chat;
+      - Google errors translated into ConnectorFetchError."""
     now = time.monotonic()
     hit = _cache.get(key)
     if hit and hit[0] > now:
         return hit[1]
+    pending = _inflight.get(key)
+    if pending is not None:
+        return await pending
+    loop = asyncio.get_running_loop()
+    fut = loop.create_future()
+    _inflight[key] = fut
     try:
-        value = await asyncio.to_thread(fn, *args)
-    except ConnectorFetchError:
+        value = await _fetch_with_quota_handling(key, fn, *args)
+        fut.set_result(value)
+        return value
+    except BaseException as e:
+        fut.set_exception(e)
         raise
-    except HttpError as e:
-        status = e.resp.status if e.resp else 0
-        logger.warning("Sheet fetch failed for %s: HTTP %s", key, status)
-        if status == 403:
-            who = GOOGLE_SHEETS_SHARE_EMAIL or "the service account"
-            raise ConnectorFetchError(f"Google denied access to the sheet — it is not shared with {who}")
-        if status == 404:
-            raise ConnectorFetchError("Spreadsheet not found")
-        if status == 400:
-            tab = args[1] if len(args) > 1 else ""
-            raise ConnectorFetchError(f"Tab '{tab}' was not found in the sheet" if tab else "Google rejected the request")
-        raise ConnectorFetchError(f"Google Sheets returned HTTP {status}")
-    except Exception as e:
-        logger.warning("Sheet fetch failed for %s: %s", key, e)
-        raise ConnectorFetchError("Could not reach Google Sheets")
-    # Bounded cache: drop expired entries opportunistically
-    if len(_cache) > 256:
-        for k in [k for k, v in _cache.items() if v[0] <= now]:
+    finally:
+        _inflight.pop(key, None)
+
+
+async def _fetch_with_quota_handling(key: tuple, fn, *args):
+    now = time.monotonic()
+    stale = _cache.get(key)
+    stale_value = stale[1] if stale and stale[0] > now - STALE_GRACE_SECONDS else None
+    delay = 1.0
+    for attempt in range(QUOTA_RETRIES):
+        try:
+            value = await asyncio.to_thread(fn, *args)
+            break
+        except ConnectorFetchError:
+            raise
+        except HttpError as e:
+            status = e.resp.status if e.resp else 0
+            if status in (429, 500, 502, 503) and attempt < QUOTA_RETRIES - 1:
+                logger.warning("Sheets HTTP %s for %s — retry %d in %.1fs", status, key, attempt + 1, delay)
+                await asyncio.sleep(delay)
+                delay *= 2
+                continue
+            if status in (429, 500, 502, 503) and stale_value is not None:
+                logger.warning("Sheets HTTP %s for %s — serving the cached copy", status, key)
+                return stale_value
+            logger.warning("Sheet fetch failed for %s: HTTP %s", key, status)
+            if status == 403:
+                who = GOOGLE_SHEETS_SHARE_EMAIL or "the service account"
+                raise ConnectorFetchError(f"Google denied access to the sheet — it is not shared with {who}")
+            if status == 404:
+                raise ConnectorFetchError("Spreadsheet not found")
+            if status == 400:
+                tab = args[1] if len(args) > 1 else ""
+                raise ConnectorFetchError(f"Tab '{tab}' was not found in the sheet" if tab else "Google rejected the request")
+            if status == 429:
+                raise ConnectorFetchError("Google Sheets is rate-limiting requests right now — please try again in a moment")
+            raise ConnectorFetchError(f"Google Sheets returned HTTP {status}")
+        except Exception as e:
+            if stale_value is not None:
+                logger.warning("Sheet fetch failed for %s (%s) — serving the cached copy", key, e)
+                return stale_value
+            logger.warning("Sheet fetch failed for %s: %s", key, e)
+            raise ConnectorFetchError("Could not reach Google Sheets")
+    # Bounded cache: drop entries past their stale grace opportunistically
+    if len(_cache) > 512:
+        for k in [k for k, v in _cache.items() if v[0] <= now - STALE_GRACE_SECONDS]:
             _cache.pop(k, None)
     _cache[key] = (now + CACHE_TTL_SECONDS, value)
     return value

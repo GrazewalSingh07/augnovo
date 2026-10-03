@@ -44,6 +44,12 @@ const expireAddons = async () => {
     invalidateEntitlements(project.owner);
     expired++;
   }
+  // Bank confirmations nobody completed: dropped after an hour
+  const billing = require('../services/billing');
+  if (typeof billing.expireStalePendingAddons === 'function') {
+    const dropped = await billing.expireStalePendingAddons().catch((e) => { console.error('[addons] stale pending sweep failed:', e.message); return 0; });
+    expired += dropped;
+  }
   return expired;
 };
 

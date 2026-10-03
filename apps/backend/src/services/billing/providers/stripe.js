@@ -968,14 +968,38 @@ class StripeProvider extends PaymentProvider {
     if (!fresh.pending_update) return { applied: true, itemId: result.id };
     const inv = fresh.latest_invoice;
     const pi = inv && typeof inv.payment_intent === 'object' ? inv.payment_intent : null;
+    const needsCustomer = pi?.status === 'requires_action' || pi?.status === 'requires_confirmation';
+    if (!needsCustomer) {
+      // The card was declined outright. Nothing to wait for: void the
+      // invoice (which drops Stripe's pending change) and report a failure
+      // the customer can retry at once with the same or another card.
+      if (inv?.id) await stripe.invoices.voidInvoice(inv.id).catch((e) => console.error('[billing] void after declined add-on failed:', e.message));
+      return {
+        applied: false, failed: true,
+        amountDue: (inv?.amount_due || 0) / 100, currency: inv?.currency || 'gbp',
+        declineMessage: pi?.last_payment_error?.message || null,
+      };
+    }
     return {
       applied: false,
       payUrl: inv?.hosted_invoice_url || null,
       amountDue: (inv?.amount_due || 0) / 100,
       currency: inv?.currency || 'gbp',
-      reason: pi?.status === 'requires_action' ? 'authentication_required' : 'charge_failed',
+      reason: 'authentication_required',
       expiresAt: fresh.pending_update.expires_at ? new Date(fresh.pending_update.expires_at * 1000) : null,
     };
+  }
+
+  // A declined add-on charge: 402 with everything the modal needs to show a
+  // failed state and let the customer try again or change the card.
+  async _addonPaymentFailed(stripeSub, r, returnTo) {
+    let setupUrl = null;
+    try { setupUrl = await this._cardSetupUrl(stripeSub.customer, returnTo); } catch (e) { console.error('[billing] card setup url failed:', e.message); }
+    const amount = r.amountDue != null ? `${r.currency === 'gbp' ? '£' : ''}${Number(r.amountDue).toFixed(2)}` : 'the add-on';
+    return Object.assign(
+      new Error(`Payment of ${amount} failed${r.declineMessage ? ` — ${r.declineMessage}` : ''}. Nothing was added. Try again, or update your card.`),
+      { status: 402, code: 'ADDON_PAYMENT_FAILED', setupUrl, amountDue: r.amountDue },
+    );
   }
 
   async _addAddonLocked(userId, key, { projectId, returnTo } = {}) {
@@ -992,8 +1016,9 @@ class StripeProvider extends PaymentProvider {
         await Subscription.updateOne({ _id: sub._id, 'addons.key': key }, { $set: { 'addons.$.status': 'active', 'addons.$.endsAt': null, 'addons.$.stripeItemId': created.id } });
       } else {
         const r = await this._applyAddonChange(stripeSub, { priceId, item: null, quantity: 1 });
-        // Not paid yet → recorded as pending: grants nothing, no Stripe item
-        // until the webhook says the pending update was applied.
+        if (r.failed) throw await this._addonPaymentFailed(stripeSub, r, returnTo);
+        // Bank wants the cardholder → recorded as pending: grants nothing, no
+        // Stripe item until the webhook says the pending update was applied.
         await Subscription.updateOne({ _id: sub._id }, { $push: { addons: { key, quantity: 1, stripeItemId: r.applied ? r.itemId : null, status: 'active', startedAt: now, endsAt: null, pendingPayment: !r.applied, pendingInvoiceUrl: r.applied ? null : r.payUrl } } });
         invalidateEntitlements(userId);
         if (!r.applied) return { ok: true, key, status: 'active', paymentRequired: true, ...r, message: this._paymentRequiredMessage(r) };
@@ -1023,6 +1048,7 @@ class StripeProvider extends PaymentProvider {
 
     const quantity = (item?.quantity || 0) + 1;
     const r = await this._applyAddonChange(stripeSub, { priceId, item, quantity });
+    if (r.failed) throw await this._addonPaymentFailed(stripeSub, r, returnTo);
     if (r.applied) {
       if (hasEntry) await Subscription.updateOne({ _id: sub._id, 'addons.key': key }, { $set: { 'addons.$.quantity': quantity, 'addons.$.stripeItemId': r.itemId, 'addons.$.status': 'active', 'addons.$.endsAt': null } });
       else await Subscription.updateOne({ _id: sub._id }, { $push: { addons: { key, quantity, stripeItemId: r.itemId, status: 'active', startedAt: now, endsAt: null } } });
@@ -1737,9 +1763,38 @@ class StripeProvider extends PaymentProvider {
     if (changed) invalidateEntitlements(current.user);
   }
 
-  // Stripe gave up on an unpaid pending add-on (23h, or its invoice was
-  // voided): drop what we recorded as pending and release any domain that
-  // was attached on the strength of it.
+  // Pending add-ons whose bank confirmation was never completed: after this
+  // long we stop waiting (Stripe would wait 23h) — the open invoice is
+  // voided, which also drops Stripe's pending change, and the entry goes.
+  // The customer simply buys again when they are ready.
+  async expireStalePendingAddons({ maxAgeMs = 60 * 60 * 1000 } = {}) {
+    const cutoff = new Date(Date.now() - maxAgeMs);
+    const subs = await Subscription.find({
+      'stripe.subscriptionId': { $ne: null },
+      $or: [
+        { addons: { $elemMatch: { pendingPayment: true, startedAt: { $lte: cutoff } } } },
+      ],
+    }).select('_id user stripe addons').lean();
+    const projects = await Project.find({ 'customDomainAddon.pendingPayment': true, 'customDomainAddon.startedAt': { $lte: cutoff } }).select('owner').lean();
+    const owners = new Set([...subs.map((x) => String(x.user)), ...projects.map((p) => String(p.owner))]);
+    let dropped = 0;
+    for (const owner of owners) {
+      const sub = subs.find((x) => String(x.user) === owner)
+        || await Subscription.findOne({ user: owner, 'stripe.subscriptionId': { $ne: null }, status: { $in: ['active', 'trialing', 'past_due'] } }).select('_id user stripe addons').lean();
+      if (!sub) continue;
+      const open = await stripe.invoices.list({ subscription: sub.stripe.subscriptionId, status: 'open', limit: 10 }).catch(() => ({ data: [] }));
+      for (const inv of open.data) {
+        if (inv.billing_reason === 'subscription_update') await stripe.invoices.voidInvoice(inv.id).catch(() => {});
+      }
+      await this._onPendingUpdateExpired({ id: sub.stripe.subscriptionId });
+      dropped++;
+    }
+    return dropped;
+  }
+
+  // Stripe gave up on an unpaid pending add-on (or its invoice was voided):
+  // drop what we recorded as pending and release any domain that was
+  // attached on the strength of it.
   async _onPendingUpdateExpired(s) {
     const sub = await Subscription.findOne({ 'stripe.subscriptionId': s.id }).select('user addons').lean();
     if (!sub) return;
@@ -1892,9 +1947,12 @@ class StripeProvider extends PaymentProvider {
 
   async _onPaymentFailed(invoice) {
     if (!invoice.subscription) return;
-    // An add-on proration that failed is held by Stripe as a pending update
-    // (nothing applied, subscription still active) — not a renewal failure.
-    if (invoice.billing_reason === 'subscription_update') return;
+    // Only a RENEWAL of an already-paid subscription opens the 24-hour grace
+    // window (bots keep answering, one retry, then cancellation). A first
+    // payment that fails activates nothing — the customer stays on Free —
+    // and an add-on or upgrade proration that fails is held by Stripe as a
+    // pending update or voided outright, never a past-due subscription.
+    if (invoice.billing_reason !== 'subscription_cycle') return;
     const sub = await Subscription.findOne({ 'stripe.subscriptionId': invoice.subscription });
     if (!sub) return;
     // Deliveries are unordered: this failure may already have been paid.

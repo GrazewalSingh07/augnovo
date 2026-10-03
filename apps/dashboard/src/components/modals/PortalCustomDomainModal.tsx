@@ -77,6 +77,10 @@ export default function PortalCustomDomainModal({ open, onClose, linkId, linkNam
     } catch (e: any) {
       const d = e.response?.data;
       if (d?.code === 'PAYMENT_METHOD_REQUIRED' && d?.setupUrl) { window.location.href = d.setupUrl; return; }
+      if (d?.code === 'ADDON_PAYMENT_FAILED') {
+        toast(`${d.message}${d.setupUrl ? ' Use "Update card" on the Billing page, then try again.' : ''}`, 'error');
+        return;
+      }
       toast(d?.message || 'Failed to save domain', 'error');
     } finally {
       setSaving(false);

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Sparkles, Globe, ArrowRight, Loader2, Check, CreditCard } from 'lucide-react';
@@ -59,7 +60,10 @@ export default function AddonModal() {
   const previewErr = (preview.error as any)?.response?.data;
   const needsCard = previewErr?.code === 'PAYMENT_METHOD_REQUIRED' && typeof previewErr?.setupUrl === 'string';
 
+  const [payError, setPayError] = useState<{ message: string; setupUrl?: string | null } | null>(null);
+
   const confirm = () => {
+    setPayError(null);
     add.mutate({ key: sellKey, projectId }, {
       onSuccess: (data: any) => {
         // The add-on is on the plan, but the bank wants the cardholder to
@@ -75,6 +79,12 @@ export default function AddonModal() {
       onError: (e: any) => {
         const d = e?.response?.data;
         if (d?.code === 'PAYMENT_METHOD_REQUIRED' && d?.setupUrl) { window.location.href = d.setupUrl; return; }
+        if (d?.code === 'ADDON_PAYMENT_FAILED') {
+          // Declined on the spot: nothing was added. Stay here so the
+          // customer can try again or change the card.
+          setPayError({ message: d.message, setupUrl: d.setupUrl });
+          return;
+        }
         toast(d?.message || 'Could not add the add-on', 'error');
       },
     });
@@ -145,6 +155,18 @@ export default function AddonModal() {
           </div>
         )}
 
+        {payError && (
+          <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3">
+            <p className="text-red-300 text-sm font-medium">Payment failed</p>
+            <p className="text-muted text-xs mt-1">{payError.message}</p>
+            {payError.setupUrl && (
+              <button onClick={() => { window.location.href = payError.setupUrl!; }} className="text-accent text-xs mt-2 hover:underline inline-flex items-center gap-1">
+                <CreditCard size={12} /> Update card
+              </button>
+            )}
+          </div>
+        )}
+
         <div className="flex justify-end gap-2 pt-1">
           <Button variant="outline" onClick={closeAddon}>Not now</Button>
           {!eligible || needsPlan ? (
@@ -153,7 +175,7 @@ export default function AddonModal() {
             <Button onClick={() => { window.location.href = previewErr.setupUrl; }}><CreditCard size={14} /> Add a card</Button>
           ) : (
             <Button onClick={confirm} disabled={add.isPending || preview.isPending || preview.isError || needsProject || !!addons?.pastDue}>
-              {add.isPending ? 'Adding…' : `Add for £${perMonth}/month`}
+              {add.isPending ? (payError ? 'Retrying…' : 'Adding…') : payError ? 'Try again' : `Add for £${perMonth}/month`}
             </Button>
           )}
         </div>

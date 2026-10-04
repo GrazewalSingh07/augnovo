@@ -211,16 +211,21 @@ def remove_document_from_kb(bot_id: str, doc_names: list) -> int:
 
 
 def get_kb_context(bot_id: str, question: str) -> str:
+    return get_kb_context_detail(bot_id, question)[0]
+
+
+def get_kb_context_detail(bot_id: str, question: str) -> tuple:
     """
-    Get relevant knowledge base context for a question.
-    Only loads KB content when the question has meaningful word overlap with
-    the index — avoids injecting ~1500 tokens of summaries into every message.
+    (context, document slugs whose summaries were included). Only loads KB
+    content when the question has meaningful word overlap with the index —
+    avoids injecting ~1500 tokens of summaries into every message.
     """
     kb = _kb_dir(bot_id)
     wiki_dir = kb / "wiki"
+    used: list = []
 
     if not wiki_dir.exists():
-        return ""
+        return "", used
 
     # Quick relevance gate: only proceed if the question shares meaningful words
     # with the KB index. Stops irrelevant 1,500-token injections.
@@ -229,9 +234,9 @@ def get_kb_context(bot_id: str, question: str) -> str:
         index_text = index_path.read_text().lower()
         q_words = {w for w in question.lower().split() if len(w) > 4}
         if not any(w in index_text for w in q_words):
-            return ""
+            return "", used
     else:
-        return ""
+        return "", used
 
     context_parts = []
     total_chars = 0
@@ -251,8 +256,9 @@ def get_kb_context(bot_id: str, question: str) -> str:
                 break
             context_parts.append(text)
             total_chars += len(text)
+            used.append(f.stem)
 
-    return "\n\n---\n\n".join(context_parts) if context_parts else ""
+    return ("\n\n---\n\n".join(context_parts) if context_parts else ""), used
 
 
 def list_kb_docs(bot_id: str) -> list:

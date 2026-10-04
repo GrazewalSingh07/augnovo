@@ -17,7 +17,8 @@ from app.services.guard import validate_response
 from app.services.indexer import get_client
 from app.services.conversation import get_relevant_history, add_exchange
 from app.services.condb_store import query_tree as condb_query
-from app.services.knowledge_base import get_kb_context
+from app.services.knowledge_base import get_kb_context_detail
+from app.utils import safe_slug
 from app.services.prompts import build_system_prompt, wrap_untrusted
 from app.services.connectors import (
     new_answer_memo,
@@ -236,7 +237,7 @@ async def chat_stream(
             _add_source(sources, _source_entry(client, doc_id, "matching passages"))
 
     # ── Step 2: Get knowledge base wiki context ──────────────────────────
-    kb_context = get_kb_context(bot_id, question)
+    kb_context, kb_doc_slugs = get_kb_context_detail(bot_id, question)
 
     # ── Step 3: Get conversation history from CTree ──────────────────────
     # Every model call in this request is counted — history navigation,
@@ -439,6 +440,17 @@ async def chat_stream(
         add_exchange(bot_id, session_id, question, validated, usage=side_usage)
     total_input_tokens += side_usage["input"]
     total_output_tokens += side_usage["output"]
+
+    # An answer given straight from the compiled knowledge summaries (no
+    # document opened, no sheet queried) still has sources: the documents
+    # whose summaries were in the prompt.
+    if not sources and kb_context and kb_doc_slugs:
+        by_slug = {safe_slug(str(d.get("doc_name") or ""), fallback="document"): (doc_id, d) for doc_id, d in client.documents.items()}
+        for slug in kb_doc_slugs:
+            doc_id, d = by_slug.get(slug, (slug, {}))
+            name = str(d.get("doc_name") or slug.replace("-", " "))
+            kind = "website" if name.endswith("(website)") or name.startswith("site-") else "document"
+            _add_source(sources, {"type": kind, "id": doc_id, "name": name, "detail": "summary"})
 
     # Send exact token usage (and the sources consulted) as final marker
     yield f"\n[TOKENS]{json.dumps({'input': total_input_tokens, 'output': total_output_tokens, 'total': total_input_tokens + total_output_tokens, 'model': answer_model, 'sources': sources[:12]})}"

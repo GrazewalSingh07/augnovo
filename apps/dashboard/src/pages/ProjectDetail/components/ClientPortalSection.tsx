@@ -35,10 +35,11 @@ interface Props {
   projectId: string;
 }
 
+// Gate first, hooks second: entitlements load async, so the plan check can
+// flip between renders. Keeping the hook-bearing body in its own component
+// stops React's "rendered fewer hooks than expected" crash on that flip.
 export default function ClientPortalSection({ projectId }: Props) {
   const { can } = useEntitlements();
-  const [copiedId, setCopiedId] = useState<string | null>(null);
-
   if (!can('clientPortal')) {
     return (
       <div className="rounded-2xl border border-border bg-card p-6 flex flex-col items-center gap-3 text-center">
@@ -55,6 +56,11 @@ export default function ClientPortalSection({ projectId }: Props) {
       </div>
     );
   }
+  return <ClientPortalSectionBody projectId={projectId} />;
+}
+
+function ClientPortalSectionBody({ projectId }: Props) {
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [showInvite, setShowInvite] = useState(false);
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteName, setInviteName] = useState('');

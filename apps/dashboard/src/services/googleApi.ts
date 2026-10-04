@@ -7,7 +7,8 @@ import api from './client';
 export interface GoogleConnection {
   configured: boolean;     // server has an OAuth client set up
   connected: boolean;
-  needsReconnect: boolean; // Google revoked the grant — connect again
+  needsReconnect: boolean; // Google revoked the grant, or it lacks file access — connect again
+  missingScope: boolean;   // signed in, but the Drive-files permission was left unticked
   email: string | null;
   connectedAt: string | null;
 }

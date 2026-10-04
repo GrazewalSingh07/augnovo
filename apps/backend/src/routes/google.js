@@ -21,6 +21,7 @@ router.get('/oauth/callback', async (req, res) => {
     await googleOAuth.completeConnect(state.uid, String(req.query.code || ''));
     return res.redirect(googleOAuth.redirectAfter(state.returnTo, 'connected'));
   } catch (e) {
+    if (e.code === 'GOOGLE_SCOPE_MISSING') return res.redirect(googleOAuth.redirectAfter(state.returnTo, 'noscope'));
     console.error('[google-oauth] callback failed:', e.message);
     return res.redirect(googleOAuth.redirectAfter(state.returnTo, 'error'));
   }
@@ -30,10 +31,12 @@ router.use(protect);
 
 router.get('/connection', wrapController('google', async (req, res) => {
   const conn = await googleOAuth.getConnection(req.user._id);
+  const missingScope = !!conn && !conn.revokedAt && !googleOAuth.hasFileAccess(conn);
   res.json({
     configured: googleOAuth.isConfigured(),
-    connected: !!conn && !conn.revokedAt,
-    needsReconnect: !!conn?.revokedAt,
+    connected: !!conn && !conn.revokedAt && !missingScope,
+    needsReconnect: !!conn?.revokedAt || missingScope,
+    missingScope,
     email: conn?.googleEmail || null,
     connectedAt: conn?.connectedAt || null,
   });

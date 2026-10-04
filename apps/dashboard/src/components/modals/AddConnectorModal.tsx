@@ -30,6 +30,7 @@ export default function AddConnectorModal({ open, onClose, botId }: AddConnector
   const [preview, setPreview] = useState<ConnectorPreview | null>(null);
   const [testing, setTesting] = useState(false);
   const [picking, setPicking] = useState(false);
+  const [scopeMissed, setScopeMissed] = useState(false); // came back from Google without the Drive-files box ticked
   const { data: meta } = useConnectorMeta(botId);
   const oauthAvailable = !!meta?.oauthConfigured;
   const { data: google } = useGoogleConnection(open && oauthAvailable);
@@ -50,6 +51,7 @@ export default function AddConnectorModal({ open, onClose, botId }: AddConnector
     if (!result) return;
     if (result === 'connected') toast('Google account connected — now choose a sheet', 'success');
     else if (result === 'denied') toast('Google sign-in was cancelled', 'error');
+    else if (result === 'noscope') { setScopeMissed(true); toast('Google did not give file access — see the note below', 'error'); }
     else toast('Could not connect your Google account — please try again', 'error');
     params.delete('google');
     navigate({ pathname: location.pathname, search: params.toString() ? `?${params}` : '' }, { replace: true });
@@ -79,7 +81,8 @@ export default function AddConnectorModal({ open, onClose, botId }: AddConnector
     } catch (e: any) {
       const d = e?.response?.data;
       if (d?.code === 'GOOGLE_RECONNECT' || d?.code === 'GOOGLE_NOT_CONNECTED') {
-        toast('Reconnect your Google account to choose a sheet', 'error');
+        if (d?.reason === 'scope') setScopeMissed(true);
+        toast(d?.reason === 'scope' ? 'Google did not give file access — reconnect and tick the Drive files box' : 'Reconnect your Google account to choose a sheet', 'error');
       } else {
         toast(d?.message || e?.message || 'Could not open the Google file picker', 'error');
       }
@@ -157,20 +160,27 @@ export default function AddConnectorModal({ open, onClose, botId }: AddConnector
                 </button>
               </div>
             ) : (
-              <div className="flex items-center justify-between gap-3 flex-wrap">
-                <div className="min-w-0">
-                  <p className="text-white text-sm font-medium">
-                    {google?.needsReconnect ? 'Reconnect your Google account' : 'Sign in with Google to choose a sheet'}
-                  </p>
-                  <p className="text-dim text-xs">
-                    {google?.needsReconnect
-                      ? 'Google ended the previous connection. Sign in again to keep your sheets working.'
-                      : 'You pick the sheet in Google\'s own dialog. Nothing else in your Drive is visible to us.'}
-                  </p>
+              <div className="flex flex-col gap-3">
+                <div className="flex items-center justify-between gap-3 flex-wrap">
+                  <div className="min-w-0">
+                    <p className="text-white text-sm font-medium">
+                      {google?.needsReconnect ? 'Reconnect your Google account' : 'Sign in with Google to choose a sheet'}
+                    </p>
+                    <p className="text-dim text-xs">
+                      {google?.missingScope || scopeMissed
+                        ? 'Google signed you in but did not give file access, so no sheet can be chosen.'
+                        : google?.needsReconnect
+                          ? 'Google ended the previous connection. Sign in again to keep your sheets working.'
+                          : 'You pick the sheet in Google\'s own dialog. Nothing else in your Drive is visible to us.'}
+                    </p>
+                  </div>
+                  <Button size="sm" onClick={() => startConnect.mutate(returnTo)} loading={startConnect.isPending}>
+                    <LogIn size={14} /> {google?.needsReconnect ? 'Reconnect Google' : 'Connect Google'}
+                  </Button>
                 </div>
-                <Button size="sm" onClick={() => startConnect.mutate(returnTo)} loading={startConnect.isPending}>
-                  <LogIn size={14} /> {google?.needsReconnect ? 'Reconnect Google' : 'Connect Google'}
-                </Button>
+                <p className={`text-xs rounded-lg px-3 py-2 border ${google?.missingScope || scopeMissed ? 'border-amber-500/40 bg-amber-500/10 text-amber-200' : 'border-border text-dim'}`}>
+                  On Google's permission screen, tick the box <span className="text-white">“See, edit, create and delete only the specific Google Drive files that you use with this app”</span>. Google leaves it unticked by default, and without it no sheet can be read.
+                </p>
               </div>
             )}
           </div>

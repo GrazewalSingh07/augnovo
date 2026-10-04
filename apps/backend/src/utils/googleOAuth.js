@@ -30,6 +30,12 @@ const SCOPES = [
   'https://www.googleapis.com/auth/userinfo.email',
 ];
 
+const DRIVE_FILE_SCOPE = SCOPES[0];
+
+// Google's consent screen lists the Drive-files permission as a checkbox the
+// user can leave unticked; without it the picker and every read 403.
+const hasFileAccess = (conn) => Array.isArray(conn?.scopes) && conn.scopes.includes(DRIVE_FILE_SCOPE);
+
 const isConfigured = () => !!(CLIENT_ID && CLIENT_SECRET);
 
 const httpError = (message, status, extra = {}) => Object.assign(new Error(message), { status, ...extra });
@@ -73,6 +79,13 @@ const completeConnect = async (userId, code) => {
     // this means something odd happened; the user can retry.
     throw httpError('Google did not return a long-lived token — please connect again', 400);
   }
+  const granted = String(tokens.scope || '').split(' ').filter(Boolean);
+  if (granted.length && !granted.includes(DRIVE_FILE_SCOPE)) {
+    // Partial grant — the Drive-files box was left unticked. Drop the token so
+    // Google asks afresh next time instead of silently reusing this grant.
+    await newClient().revokeToken(tokens.refresh_token).catch(() => {});
+    throw httpError('Google file access was not granted', 400, { code: 'GOOGLE_SCOPE_MISSING' });
+  }
   client.setCredentials(tokens);
   let email = '';
   let sub = '';
@@ -83,7 +96,6 @@ const completeConnect = async (userId, code) => {
   } catch (e) {
     console.warn('[google-oauth] userinfo failed:', e.message);
   }
-  const granted = String(tokens.scope || '').split(' ').filter(Boolean);
   await GoogleConnection.findOneAndUpdate(
     { user: userId },
     {
@@ -125,6 +137,7 @@ const authedClientFor = async (userId) => {
   const conn = await GoogleConnection.findOne({ user: userId }).lean();
   if (!conn) throw httpError('Connect your Google account first', 400, { code: 'GOOGLE_NOT_CONNECTED' });
   if (conn.revokedAt) throw httpError('Your Google connection was revoked — reconnect your Google account', 401, { code: 'GOOGLE_RECONNECT' });
+  if (!hasFileAccess(conn)) throw httpError('Google file access was not granted — reconnect your Google account and tick the Drive files permission', 401, { code: 'GOOGLE_RECONNECT', reason: 'scope' });
   const refresh = botKey.decrypt(conn.refreshTokenEnc);
   if (!refresh) throw httpError('Stored Google credentials could not be read — reconnect your Google account', 401, { code: 'GOOGLE_RECONNECT' });
   const client = newClient();
@@ -181,4 +194,4 @@ const redirectAfter = (returnTo, result) => {
   return `${base}${returnTo}${sep}google=${result}`;
 };
 
-module.exports = { isConfigured, authUrl, parseState, completeConnect, getConnection, authedClientFor, accessTokenFor, disconnect, pickerConfig, redirectAfter, SCOPES };
+module.exports = { isConfigured, hasFileAccess, authUrl, parseState, completeConnect, getConnection, authedClientFor, accessTokenFor, disconnect, pickerConfig, redirectAfter, SCOPES };

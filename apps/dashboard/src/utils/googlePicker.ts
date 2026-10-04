@@ -45,7 +45,10 @@ export const pickGoogleFile = async (
   await loadGapi();
   const g = window.google;
   const viewId = kind === 'document' ? g.picker.ViewId.DOCUMENTS : g.picker.ViewId.SPREADSHEETS;
-  const view = new g.picker.DocsView(viewId).setIncludeFolders(true).setMode(g.picker.DocsViewMode.LIST);
+  // Native Google files only: the Sheets/Docs APIs cannot read uploaded
+  // .xlsx/.docx, so offering them would only lead to "Google rejected the request".
+  const mime = kind === 'document' ? 'application/vnd.google-apps.document' : 'application/vnd.google-apps.spreadsheet';
+  const view = new g.picker.DocsView(viewId).setIncludeFolders(true).setMimeTypes(mime).setMode(g.picker.DocsViewMode.LIST);
   return new Promise<PickedFile | null>((resolve) => {
     const builder = new g.picker.PickerBuilder()
       .setOAuthToken(accessToken)
@@ -54,6 +57,10 @@ export const pickGoogleFile = async (
       .setCallback((data: any) => {
         if (data.action === g.picker.Action.PICKED) {
           const f = data.docs?.[0];
+          if (f && f.mimeType && f.mimeType !== mime) {
+            resolve({ id: '', name: f.name, url: f.url, mimeType: f.mimeType });
+            return;
+          }
           resolve(f ? { id: f.id, name: f.name, url: f.url, mimeType: f.mimeType } : null);
         } else if (data.action === g.picker.Action.CANCEL) {
           resolve(null);

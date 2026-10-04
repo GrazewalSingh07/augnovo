@@ -74,6 +74,10 @@ export default function AddConnectorModal({ open, onClose, botId }: AddConnector
       const cfg = await getPickerConfig();
       const file = await pickGoogleFile(cfg, 'spreadsheet');
       if (!file) return;
+      if (!file.id) {
+        toast(`"${file.name}" is an Excel file, not a Google Sheet. Open it in Google Drive, choose File → Save as Google Sheets, then pick that copy.`, 'error');
+        return;
+      }
       setSheet(file.id);
       setPickedName(file.name);
       setPreview(null);

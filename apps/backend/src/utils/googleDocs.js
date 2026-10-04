@@ -182,8 +182,10 @@ const fetchGoogleDoc = async (documentId, { auth = null } = {}) => {
   } catch (e) {
     if (e.status && !e.code) throw e;
     const code = e.code || e.response?.status;
+    const gmsg = String(e.response?.data?.error?.message || e.message || '');
     const err = new Error(
-      code === 403 ? `Google denied access to the document — ${shareHint()}`
+      code === 400 && /not supported for this document/i.test(gmsg) ? 'This file is a Word document, not a Google Doc. In Google Drive open it, choose File → Save as Google Docs, then connect that copy.'
+      : code === 403 ? `Google denied access to the document — ${shareHint()}`
       : code === 404 ? 'Document not found — check the link/ID'
       : code === 400 ? 'Google rejected the request — check the document link'
       : 'Could not reach Google Docs — please try again',

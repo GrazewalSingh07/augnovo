@@ -78,11 +78,15 @@ const requireClient = (auth) => {
   return client;
 };
 
+const NOT_A_GOOGLE_SHEET = 'This file is an Excel workbook, not a Google Sheet. In Google Drive open it, choose File → Save as Google Sheets, then connect that copy.';
+
 const translateError = (e, tabName, viaOAuth = false) => {
   if (e.status && !e.code) return e; // our own 503 / 400 above
   const code = e.code || e.response?.status;
+  const gmsg = String(e.response?.data?.error?.message || e.message || '');
   const err = new Error(
-    code === 403 ? (viaOAuth ? 'Google denied access to this sheet with your account — pick it again in the Google dialog, or check you still have access to it' : `Google denied access to the sheet — ${shareHint()}`)
+    code === 400 && /not supported for this document/i.test(gmsg) ? NOT_A_GOOGLE_SHEET
+    : code === 403 ? (viaOAuth ? 'Google denied access to this sheet with your account — pick it again in the Google dialog, or check you still have access to it' : `Google denied access to the sheet — ${shareHint()}`)
     : code === 404 ? 'Spreadsheet not found — check the link/ID'
     : code === 400 ? (tabName ? `Tab "${tabName}" was not found in the sheet — check the tab name` : 'Google rejected the request — check the spreadsheet link')
     : 'Could not reach Google Sheets — please try again',

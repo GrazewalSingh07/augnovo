@@ -181,6 +181,12 @@ export default function AddonModal() {
                 <div className="flex justify-between"><span className="text-muted">Charged today (prorated)</span><span className="text-white font-semibold">{quote.reactivation ? '£0.00' : quote.amountDueNow == null ? '—' : `£${quote.amountDueNow.toFixed(2)}`}</span></div>
                 <div className="flex justify-between mt-1"><span className="text-muted">Then, each {quote.interval === 'yearly' ? 'year' : 'month'}</span><span className="text-white">£{quote.perInterval.toFixed(2)}</span></div>
                 {quote.renewsAt && <p className="text-dim text-xs mt-2">Next renewal {formatDate(quote.renewsAt)}. Cancel any time from Billing; access runs to the end of the paid period.</p>}
+                {quote.hasCard === false && (
+                  <p className="text-yellow-300/90 text-xs mt-2">
+                    No card on file. Nothing is charged today; after activation you will be asked for a card so the add-on can renew.
+                    {quote.setupUrl && <> Prefer to <button onClick={() => { window.open(quote.setupUrl!, '_blank', 'noopener'); }} className="underline hover:text-white">add a card first</button>?</>}
+                  </p>
+                )}
                 {quote.reactivation && <p className="text-green-400 text-xs mt-2">You already paid for this period, so there is nothing to charge today.</p>}
               </>
             ) : null}
@@ -218,14 +224,20 @@ export default function AddonModal() {
         )}
 
         <div className="flex justify-end gap-2 pt-1">
-          <Button variant="outline" onClick={closeAddon}>Not now</Button>
+          <Button variant="outline" onClick={closeAddon}>Cancel</Button>
           {!eligible || needsPlan ? (
             <Button onClick={() => { closeAddon(); navigate('/billing?scrollToPlans=1'); }}>Upgrade now <ArrowRight size={14} /></Button>
           ) : needsCard ? (
             <Button onClick={() => { window.location.href = previewErr.setupUrl; }}><CreditCard size={14} /> Add a card</Button>
           ) : (
             <Button onClick={confirm} disabled={add.isPending || preview.isPending || preview.isError || needsProject || !!addons?.pastDue}>
-              {add.isPending ? (payError ? 'Retrying…' : 'Adding…') : payError ? 'Try again' : `Add for £${perMonth}/month`}
+              {add.isPending
+                ? (payError ? 'Retrying…' : 'Adding…')
+                : payError
+                  ? 'Try again'
+                  : quote && quote.amountDueNow != null
+                    ? (quote.amountDueNow === 0 ? 'Confirm — £0.00 today' : `Confirm — £${quote.amountDueNow.toFixed(2)} today`)
+                    : `Add for £${perMonth}/month`}
             </Button>
           )}
         </div>

@@ -922,6 +922,9 @@ class StripeProvider extends PaymentProvider {
     // £0 plan checkout, the card is collected right after activation.
     const freeToday = !!coupon && coupon.type === 'percentage' && Number(coupon.value) >= 100;
     if (!freeToday) await this._requirePaymentMethod(stripeSub, returnTo);
+    // So the modal can say "no card on file, it is collected after activation"
+    const hasCard = await this._hasPaymentMethod(stripeSub);
+    const setupUrl = hasCard ? null : await this._cardSetupUrl(stripeSub.customer, returnTo).catch(() => null);
     let reactivation = false;
     let quantity = 1;
     if (addon.scope === 'account') {
@@ -942,7 +945,7 @@ class StripeProvider extends PaymentProvider {
     const perInterval = recurring ? computeDiscount(coupon, perIntervalFull).finalPrice : perIntervalFull;
     const couponInfo = coupon ? { code: coupon.code, type: coupon.type, value: coupon.value, duration: coupon.duration || 'once' } : null;
     if (reactivation) {
-      return { amountDueNow: 0, perInterval, interval: sub.interval, renewsAt: periodEnd, reactivation: true, coupon: couponInfo };
+      return { amountDueNow: 0, perInterval, interval: sub.interval, renewsAt: periodEnd, reactivation: true, coupon: couponInfo, hasCard, setupUrl };
     }
     let amountDueNow = null;
     try {
@@ -960,7 +963,7 @@ class StripeProvider extends PaymentProvider {
     } catch (err) {
       console.error('[billing] previewAddon proration failed:', err.message);
     }
-    return { amountDueNow, perInterval, interval: sub.interval, renewsAt: periodEnd, reactivation: false, coupon: couponInfo };
+    return { amountDueNow, perInterval, interval: sub.interval, renewsAt: periodEnd, reactivation: false, coupon: couponInfo, hasCard, setupUrl };
   }
 
   async addAddon(userId, key, { projectId, returnTo, couponCode = null } = {}) {

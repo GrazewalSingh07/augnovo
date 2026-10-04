@@ -149,6 +149,8 @@ export interface AddonPreview {
   renewsAt: string | null;
   reactivation: boolean;
   coupon?: { code: string; type: 'percentage' | 'fixed'; value: number; duration: 'once' | 'repeating' | 'forever' } | null;
+  hasCard?: boolean;          // a payment method is on file
+  setupUrl?: string | null;   // Stripe card-setup page when there is none
 }
 
 export const useAddons = (enabled = true) =>

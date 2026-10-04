@@ -42,9 +42,6 @@ logger = logging.getLogger(__name__)
 MAX_TOOL_CHARS = 12000
 DEFAULT_LIMIT = 50
 MAX_LIMIT = 200
-# Short in-process cache so paging/search calls within one answer don't
-# re-hit Google for the same tab. Values, not answers — edits still show
-# within a minute.
 # LIVE DATA: every lookup reads the sheet from Google. No TTL cache - the
 # whole point of the connector is that the answer reflects the sheet as it
 # is right now. Concurrent identical fetches in the same instant share one
@@ -133,9 +130,10 @@ def _overview_sync(spreadsheet_id: str) -> dict:
     http = _http()
     meta = service.spreadsheets().get(
         spreadsheetId=spreadsheet_id,
-        fields="properties.title,sheets.properties.title,sheets.charts.spec.title",
+        fields="properties.title,sheets.properties.title,sheets.properties.hidden,sheets.charts.spec.title",
     ).execute(http=http)
-    titles = [sh["properties"]["title"] for sh in meta.get("sheets", [])]
+    # A tab the owner hid is not for visitors (costs, margins, drafts).
+    titles = [sh["properties"]["title"] for sh in meta.get("sheets", []) if not sh.get("properties", {}).get("hidden")]
     charts = {
         sh["properties"]["title"]: [c.get("spec", {}).get("title", "") for c in sh.get("charts", []) if c.get("spec", {}).get("title")]
         for sh in meta.get("sheets", [])
@@ -239,6 +237,18 @@ def _values_sync(spreadsheet_id: str, tab_name: str) -> list:
 
 _cache: dict = {}  # key -> (expires_at, value)
 
+# One visitor question = one read per tab. The model may call the tools
+# several times while answering (overview, then a tab, then paging, then a
+# search across tabs, then a retry with a better column name): within ONE
+# answer those re-reads would be the same sheet seconds apart. The memo is
+# created per answer (retriever calls new_answer_memo) and dies with it, so
+# every new question still reads the sheet live.
+_answer_memo: contextvars.ContextVar = contextvars.ContextVar("sheets_answer_memo", default=None)
+
+
+def new_answer_memo() -> None:
+    _answer_memo.set({})
+
 
 _inflight: dict = {}
 
@@ -252,6 +262,9 @@ async def _cached(key: tuple, fn, *args):
         served rather than failing the customer's chat;
       - Google errors translated into ConnectorFetchError."""
     now = time.monotonic()
+    memo = _answer_memo.get()
+    if memo is not None and key in memo:
+        return memo[key]
     hit = _cache.get(key) if CACHE_TTL_SECONDS > 0 else None
     if hit and hit[0] > now:
         return hit[1]
@@ -266,6 +279,8 @@ async def _cached(key: tuple, fn, *args):
     _inflight[flight_key] = fut
     try:
         value = await _fetch_with_quota_handling(key, fn, *args)
+        if memo is not None:
+            memo[key] = value
         fut.set_result(value)
         return value
     except BaseException as e:
@@ -383,8 +398,10 @@ def _render_rows(tab: str, header: list, rows: list, start: int, total: int, not
     used = sum(len(l) + 1 for l in lines)
     included = 0
     for row in rows:
-        line = _csv_line(row)
-        if used + len(line) + 1 > MAX_TOOL_CHARS:
+        line = _csv_line(_clip_row(row))
+        # Always include at least one row: a single huge row must never
+        # produce "rows 1-0, call again with offset=0" forever.
+        if included and used + len(line) + 1 > MAX_TOOL_CHARS:
             break
         lines.append(line)
         used += len(line) + 1
@@ -396,6 +413,19 @@ def _render_rows(tab: str, header: list, rows: list, start: int, total: int, not
     elif end < total:
         summary += f" — more rows: call again with offset={end}"
     return summary + "\n" + "\n".join(lines)
+
+
+# A cell with a pasted email or a 10k-character note: keep the start, mark
+# the cut, so one cell cannot eat the whole tool budget.
+MAX_CELL_CHARS = 1500
+
+
+def _clip_row(row: list) -> list:
+    out = []
+    for c in row:
+        s = str(c)
+        out.append(s if len(s) <= MAX_CELL_CHARS else s[:MAX_CELL_CHARS] + "… [cell truncated]")
+    return out
 
 
 def _block_lines(b: Block) -> list:
@@ -419,7 +449,8 @@ def _render_document(tab: str, blocks: list, offset: int, limit: int) -> str:
     page = lines[offset:offset + limit]
     out, used = [], 0
     for l in page:
-        if used + len(l) + 1 > MAX_TOOL_CHARS:
+        l = l if len(l) <= MAX_TOOL_CHARS - 200 else l[:MAX_TOOL_CHARS - 200] + "… [truncated]"
+        if out and used + len(l) + 1 > MAX_TOOL_CHARS:
             break
         out.append(l)
         used += len(l) + 1
@@ -774,6 +805,8 @@ async def execute_connector_tool(connectors: list, args: dict) -> str:
                 return wrap_untrusted(f'No tab named "{tab}" (tabs: {names}); searched all tabs instead.\n' + text)
             return json.dumps({"error": f'No tab named "{tab}". Available tabs: {names}'})
         text = await read_tab(spreadsheet_id, resolved, offset=offset, limit=limit, search=search)
+        if resolved != tab:
+            text = f'(Tab "{tab}" matched "{resolved}".)\n' + text
     except ConnectorFetchError as e:
         return json.dumps({"error": str(e)})
     # Sheet cells are untrusted content — fence them so a cell can't inject instructions

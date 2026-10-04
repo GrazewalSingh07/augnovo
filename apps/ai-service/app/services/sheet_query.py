@@ -28,7 +28,8 @@ _SENTINEL = _dt.datetime(1900, 1, 1)
 # NOT a number: a wrong guess here corrupts every total.
 _CURRENCY_RE = re.compile(r"[₹$€£¥₩₽]|\b(?:INR|USD|GBP|EUR|Rs\.?|rs\.?)\b", re.I)
 _PLAIN_NUM_RE = re.compile(r"^[-+]?(?:\d+(?:,\d+)*|\d+)(?:\.\d+)?%?$|^[-+]?\.\d+%?$")
-_BLANKISH = {"", "-", "—", "–", "n/a", "na", "n.a.", "null", "none", "nil", "tbd", "tba", "#n/a", "#ref!", "#value!", "#div/0!"}
+_BLANKISH = {"", "-", "—", "–", "n/a", "na", "n.a.", "null", "none", "nil", "tbd", "tba",
+             "#n/a", "#ref!", "#value!", "#div/0!", "#name?", "#error!", "#num!", "#null!", "loading..."}
 _TRUE = {"true", "yes", "y", "done", "✓", "✔", "checked", "1"}
 _FALSE = {"false", "no", "n", "✗", "✘", "unchecked", "0"}
 
@@ -48,11 +49,12 @@ def to_number(s) -> float | None:
     if not t or t.lower() in _BLANKISH:
         return None
     neg = False
-    if t.startswith("(") and t.endswith(")"):
-        neg, t = True, t[1:-1]
     # Only the space between a currency mark and the digits is tolerated —
     # spaces inside the digits mean a phone number, an id, or a date.
     t = _CURRENCY_RE.sub("", t).replace("\u2212", "-").replace("\xa0", " ").strip()
+    # Accounting negatives: "(1,200)" and Google's "$ (1,200.00)" alike
+    if t.startswith("(") and t.endswith(")"):
+        neg, t = True, _CURRENCY_RE.sub("", t[1:-1]).strip()
     if not _PLAIN_NUM_RE.match(t):
         return None
     try:
@@ -73,27 +75,54 @@ _TOTAL_RE = re.compile(r"^(grand\s+)?(sub-?)?(totals?|sum|average|avg|mean)\s*:?
 
 def is_total_row(row: list) -> bool:
     """A footer row ("Total", "Grand total", "Subtotal", "Average") — never
-    data, and summing it doubles every total. Only when every other filled
-    cell in the row is a number, so a text row that merely starts with the
-    word stays."""
+    data, and summing it doubles every total. The label may sit in any cell;
+    the other filled cells must be numbers or short counts ("8 orders"), so
+    a text row that merely starts with the word stays."""
     cells = [str(c or "").strip() for c in row]
-    first = next((c for c in cells if c), "")
-    if not first or not _TOTAL_RE.match(first):
+    filled = [c for c in cells if c]
+    if not filled:
         return False
-    rest = [c for c in cells if c and c is not first]
-    return all(to_number(c) is not None for c in rest)
+    label = next((c for c in filled if _TOTAL_RE.match(c)), None)
+    if label is None:
+        return False
+    rest = [c for c in filled if c is not label]
+    return all(to_number(c) is not None or re.fullmatch(r"\d[\d,]*\s+[a-z]+", c, re.I) for c in rest)
+
+
+def _is_unlabelled_footer(row: list, above: list) -> bool:
+    """The LAST row of a table with its first cells blank and a number
+    further right is a sum line without a label ("", "", "21,550") — treat it
+    as a footer when it equals the sum of a numeric column above it."""
+    cells = [str(c or "").strip() for c in row]
+    if len(cells) < 2 or cells[0] or (len(cells) > 2 and cells[1]):
+        return False
+    for ci, c in enumerate(cells):
+        v = to_number(c)
+        if v is None:
+            continue
+        col = [to_number(r[ci]) for r in above if ci < len(r)]
+        nums = [x for x in col if x is not None]
+        if len(nums) >= 2 and abs(sum(nums) - v) < 0.01:
+            return True
+    return False
 
 
 def data_rows(data: list) -> tuple:
-    """(rows, dropped_totals) — blank rows removed, footer rows set aside."""
+    """(rows, dropped_totals) — blank rows removed, footer rows and withheld
+    placeholders set aside."""
     rows, totals = [], 0
     for r in data:
         if not any(str(c or "").strip() for c in r):
+            continue
+        if len(r) == 1 and str(r[0]).startswith("[row withheld"):
             continue
         if is_total_row(r):
             totals += 1
             continue
         rows.append(r)
+    if rows and _is_unlabelled_footer(rows[-1], rows[:-1]):
+        rows.pop()
+        totals += 1
     return rows, totals
 
 
@@ -111,7 +140,18 @@ def to_date(s) -> _dt.date | None:
         d = du_parser.parse(t, dayfirst=True, fuzzy=True, default=_SENTINEL)
     except (ValueError, OverflowError, TypeError):
         return None
-    return d.date()
+    out = d.date()
+    # Google's short formats ("5 Jun", "Jun 5") carry no year: that is this
+    # year's 5 June, or last year's if that would put it far in the future.
+    if out.year == _SENTINEL.year and "1900" not in t:
+        today = _dt.date.today()
+        try:
+            out = out.replace(year=today.year)
+        except ValueError:
+            out = out.replace(year=today.year, day=28)
+        if out > today + _dt.timedelta(days=45):
+            out = out.replace(year=today.year - 1)
+    return out
 
 
 def to_bool(s) -> bool | None:
@@ -123,23 +163,50 @@ def to_bool(s) -> bool | None:
     return None
 
 
+_MONTH_WORD_RE = re.compile(r"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\b", re.I)
+_QUARTER_RE = re.compile(r"\bq([1-4])\s*(\d{4})?\b", re.I)
+
+
 def parse_query_date(value: str) -> tuple:
-    """(date, has_year) from a natural-language value the model passed."""
+    """(date, has_year, granularity) from a natural-language value the model
+    passed. Granularity is "day" | "month" | "quarter" | "year": "June 2026"
+    means the whole month, "2026" the whole year, "Q2 2026" the quarter."""
     v = str(value or "").strip()
     m = _ISO_RE.search(v)
     if m:
         try:
-            return _dt.date(int(m.group(1)), int(m.group(2)), int(m.group(3))), True
+            return _dt.date(int(m.group(1)), int(m.group(2)), int(m.group(3))), True, "day"
         except ValueError:
-            return None, False
+            return None, False, "day"
+    qm = _QUARTER_RE.search(v)
+    if qm:
+        year = int(qm.group(2)) if qm.group(2) else _dt.date.today().year
+        return _dt.date(year, (int(qm.group(1)) - 1) * 3 + 1, 1), bool(qm.group(2)), "quarter"
+    if re.fullmatch(r"\d{4}", v):
+        return _dt.date(int(v), 1, 1), True, "year"
     try:
         d = dateparser.parse(v, languages=["en"], settings=_DP_SETTINGS)
     except Exception:
         d = None
     if not d:
-        return None, False
+        return None, False, "day"
     has_year = bool(re.search(r"\b\d{4}\b", v)) or not re.search(r"\d", v)  # "last monday" is fully specified
-    return d.date(), has_year
+    has_day = bool(re.search(r"\b\d{1,2}(st|nd|rd|th)?\b(?!\d)", re.sub(r"\b\d{4}\b", "", v))) or not re.search(r"\d", v)
+    gran = "day" if has_day or not _MONTH_WORD_RE.search(v) else "month"
+    return d.date(), has_year, gran
+
+
+def _period_end(d: _dt.date, gran: str) -> _dt.date:
+    if gran == "year":
+        return _dt.date(d.year, 12, 31)
+    if gran == "quarter":
+        m = d.month + 2
+        last = (_dt.date(d.year + (1 if m == 12 else 0), 1 if m == 12 else m + 1, 1) - _dt.timedelta(days=1))
+        return last
+    if gran == "month":
+        nxt = _dt.date(d.year + (1 if d.month == 12 else 0), 1 if d.month == 12 else d.month + 1, 1)
+        return nxt - _dt.timedelta(days=1)
+    return d
 
 
 # ── Column typing ───────────────────────────────────────────────────────────
@@ -160,11 +227,15 @@ def infer_types(header: list, data: list, sample: int = 300) -> list:
             continue
         n = len(vals)
         bools = sum(1 for v in vals if to_bool(v) is not None)
-        if bools == n:
+        all_digits = all(re.fullmatch(r"[01]", v.strip()) for v in vals)
+        if bools == n and not all_digits:
             types.append("bool")
             continue
         nums = sum(1 for v in vals if to_number(v) is not None and not _CELL_DATEISH.search(v))
-        if nums / n >= 0.8:
+        # "£9.50, £10, Call for price, POA, £25": still a price column — the
+        # odd text cell is skipped at filter time, not allowed to turn every
+        # numeric comparison into string comparison.
+        if nums / n >= 0.8 or (nums >= 3 and nums / n >= 0.5):
             types.append("number")
             continue
         dates = sum(1 for v in vals if to_date(v) is not None)
@@ -212,13 +283,17 @@ def _col_index(name: str, header: list) -> int | None:
     for i, h in enumerate(header):
         if str(h).strip() == n:
             return i
+    for i, h in enumerate(header):
+        if str(h).strip().casefold() == n.casefold():
+            return i
+    # A bare column letter ("C") or 1-based number ("3") means that column —
+    # before fuzzy matching, which would otherwise map "C" onto any header.
+    if re.fullmatch(r"[A-Za-z]", n) and ord(n.upper()) - 65 < len(header):
+        return ord(n.upper()) - 65
+    if n.isdigit() and 1 <= int(n) <= len(header):
+        return int(n) - 1
     hit = best_title(n, [str(h) for h in header])
     if hit is None:
-        # allow a 1-based column number ("column 3") or a letter ("C")
-        if n.isdigit() and 1 <= int(n) <= len(header):
-            return int(n) - 1
-        if re.fullmatch(r"[A-Za-z]", n) and ord(n.upper()) - 65 < len(header):
-            return ord(n.upper()) - 65
         return None
     return [str(h) for h in header].index(hit)
 
@@ -249,11 +324,11 @@ def _coerce_want(ctype: str, value, notes: list, label: str):
             notes.append(f'{label}: "{value}" is not a number')
         return v
     if ctype == "date":
-        d, has_year = parse_query_date(str(value))
+        d, has_year, gran = parse_query_date(str(value))
         if d is None:
             notes.append(f'{label}: could not read "{value}" as a date')
             return None
-        return (d, has_year)
+        return (d, has_year, gran)
     if ctype == "bool":
         b = to_bool(value)
         if b is None:
@@ -263,7 +338,12 @@ def _coerce_want(ctype: str, value, notes: list, label: str):
 
 
 def _date_eq(cell: _dt.date, want) -> bool:
-    d, has_year = want
+    d, has_year, gran = want
+    if gran == "year":
+        return cell.year == d.year
+    if gran in ("month", "quarter"):
+        end = _period_end(d, gran)
+        return (d <= cell <= end) if has_year else (d.month <= cell.month <= end.month)
     return (cell == d) if has_year else (cell.month == d.month and cell.day == d.day)
 
 
@@ -286,7 +366,23 @@ def _matches(ctype: str, raw: str, f: Filter, want, want2) -> bool:
             return w in c
         if op == "not_contains":
             return w not in c
-        # ordering on text falls back to lexical
+        # Ordering on a text column: compare as numbers when both sides are
+        # numbers (a price column with a few "POA" cells), else lexically.
+        cn, wn = to_number(raw), to_number(want)
+        w2n = to_number(want2) if want2 is not None else None
+        if wn is not None:
+            if cn is None:
+                return False  # "POA" is neither above nor below £10
+            if op == "gt":
+                return cn > wn
+            if op == "gte":
+                return cn >= wn
+            if op == "lt":
+                return cn < wn
+            if op == "lte":
+                return cn <= wn
+            if op == "between":
+                return w2n is not None and min(wn, w2n) <= cn <= max(wn, w2n)
         if op == "gt":
             return c > w
         if op == "gte":
@@ -306,7 +402,9 @@ def _matches(ctype: str, raw: str, f: Filter, want, want2) -> bool:
         if op in ("eq", "neq"):
             return _date_eq(cell, want) if op == "eq" else not _date_eq(cell, want)
         w = want[0]
-        w2 = want2[0] if want2 else None
+        w2 = _period_end(want2[0], want2[2]) if want2 else None
+        if op in ("lte", "lt") and want[2] != "day":
+            w = _period_end(want[0], want[2])
         if op == "contains":
             return _date_eq(cell, want)
     else:
@@ -444,7 +542,16 @@ def _aggregate(header: list, types: list, rows: list, spec: QuerySpec, res: Quer
     for r in rows:
         groups.setdefault(_cell(r, gi).strip() or "(blank)", []).append(r)
     lines = [f'{fn}{target} by "{header[gi]}" over {len(rows)} matching rows ({len(groups)} groups):']
-    items = sorted(groups.items(), key=lambda kv: -len(kv[1]))
+    def group_value(subset: list) -> float:
+        if fn == "count":
+            return float(len(subset))
+        nums = [v for v in (to_number(_cell(r, ai)) for r in subset) if v is not None]
+        if not nums:
+            return float("-inf")
+        return {"sum": sum(nums), "avg": sum(nums) / len(nums), "min": min(nums), "max": max(nums)}[fn]
+    items = sorted(groups.items(), key=lambda kv: -group_value(kv[1]))
+    if len(items) > MAX_GROUPS:
+        lines[0] += f" — showing the top {MAX_GROUPS} by {fn}"
     for k, subset in items[:MAX_GROUPS]:
         lines.append(f"- {k}: {compute(subset)}")
     if len(items) > MAX_GROUPS:

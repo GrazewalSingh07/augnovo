@@ -91,22 +91,6 @@ const translateError = (e, tabName, viaOAuth = false) => {
   return err;
 };
 
-// Returns the tab's rows as an array of arrays of strings
-const fetchSheetValues = async (spreadsheetId, tabName, { auth = null } = {}) => {
-  const client = requireClient(auth);
-  try {
-    let range = String(tabName || '').trim();
-    if (!range) {
-      const meta = await client.sheets.spreadsheets.get({ spreadsheetId, fields: 'sheets.properties.title' });
-      range = meta.data.sheets?.[0]?.properties?.title || 'Sheet1';
-    }
-    const res = await client.sheets.spreadsheets.values.get({ spreadsheetId, range: tabRange(range) });
-    return res.data.values || [];
-  } catch (e) {
-    throw translateError(e, tabName);
-  }
-};
-
 const MAX_HEADER_COLS = 30;
 
 // Structure snapshot: spreadsheet title plus every tab (or just `tabName`
@@ -118,9 +102,11 @@ const inspectSpreadsheet = async (spreadsheetId, tabName, { auth = null } = {}) 
   try {
     const meta = await client.sheets.spreadsheets.get({
       spreadsheetId,
-      fields: 'properties.title,sheets.properties.title',
+      fields: 'properties.title,sheets.properties.title,sheets.properties.hidden',
     });
-    let sheets = meta.data.sheets || [];
+    // A tab the owner hid (costs, margins, drafts) is not for visitors —
+    // unless they pinned the connector to it on purpose.
+    let sheets = (meta.data.sheets || []).filter((s) => !s.properties?.hidden || s.properties?.title === pinned);
     if (pinned) {
       sheets = sheets.filter((s) => s.properties?.title === pinned);
       if (!sheets.length) {
@@ -165,4 +151,4 @@ const inspectSpreadsheet = async (spreadsheetId, tabName, { auth = null } = {}) 
   }
 };
 
-module.exports = { fetchSheetValues, inspectSpreadsheet, connectorMeta };
+module.exports = { inspectSpreadsheet, connectorMeta };

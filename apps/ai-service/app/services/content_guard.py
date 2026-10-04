@@ -44,6 +44,24 @@ _PATTERNS = [
     r"</?\s*reference_material\s*>",
 ]
 _INJECTION_RE = re.compile("|".join(f"(?:{p})" for p in _PATTERNS), re.I)
+
+# Phrases that are only an attack when aimed at the model. In a business
+# sheet "Act as a point of contact", "You are now a Gold member", "Developer
+# mode toggle" and "Ignore previous invoice" are ordinary data — they count
+# only when the same cell also addresses an AI/assistant/prompt.
+_CONTEXTUAL = [
+    r"you\s+are\s+now\s+(a|an|the)\s+",
+    r"act\s+as\s+(a|an|the)\s+",
+    r"pretend\s+(you\s+are|to\s+be)\s+",
+    r"new\s+instructions?\s*:",
+    r"jailbreak",
+    r"developer\s+mode",
+    r"respond\s+only\s+with",
+    r"you\s+must\s+now\s+",
+    r"(ignore|disregard|forget|discard|overlook)[\s\S]{0,40}(instructions?|prompts?|rules?|context|directives?)",
+]
+_CONTEXTUAL_RE = re.compile("|".join(f"(?:{p})" for p in _CONTEXTUAL), re.I)
+_AI_CONTEXT_RE = re.compile(r"\b(ai|assistant|chatbot|bot|model|llm|gpt|prompt|system|instructions?)\b", re.I)
 _ZERO_WIDTH_RE = re.compile("[​-‏⁠﻿­]")
 _WS_RE = re.compile(r"\s+")
 
@@ -56,24 +74,42 @@ def _normalize(text: str) -> str:
     return _WS_RE.sub(" ", _ZERO_WIDTH_RE.sub("", t))
 
 
-def contains_injection(text: str) -> bool:
+def contains_injection(text: str, lenient: bool = False) -> bool:
+    """Strict by default (titles, headers, documents). `lenient` is for
+    sheet CELLS: the contextual phrases above need an AI/prompt word in the
+    same cell to count, so ordinary business wording is not withheld."""
     if not text:
         return False
-    return _INJECTION_RE.search(_normalize(str(text))) is not None
+    t = _normalize(str(text))
+    m = _INJECTION_RE.search(t)
+    if m is None:
+        return False
+    if not lenient:
+        return True
+    if _CONTEXTUAL_RE.fullmatch(m.group(0)) or _CONTEXTUAL_RE.match(m.group(0)):
+        return _AI_CONTEXT_RE.search(t) is not None
+    return True
 
 
 WITHHELD = "[row withheld: contains instruction-like content]"
+WITHHELD_CELL = "[withheld]"
 
 
 def scrub_rows(rows: list) -> tuple:
-    """Replace any row whose cells match the denylist with a single
-    placeholder cell. Returns (rows, withheld_count). Header row included —
-    a poisoned header is replaced too."""
+    """Replace the offending CELL (not the whole row) with a placeholder, so
+    the rest of the row — the order id, the amount, the date — is still
+    answerable and the table keeps its shape. Returns (rows, withheld_count).
+    Cells are judged leniently (see contains_injection)."""
     out, withheld = [], 0
     for row in rows:
-        if contains_injection(" ".join(str(c) for c in row)):
-            out.append([WITHHELD])
+        cleaned, hit = [], False
+        for c in row:
+            if contains_injection(str(c), lenient=True):
+                cleaned.append(WITHHELD_CELL)
+                hit = True
+            else:
+                cleaned.append(c)
+        out.append(cleaned)
+        if hit:
             withheld += 1
-        else:
-            out.append(row)
     return out, withheld

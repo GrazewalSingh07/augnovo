@@ -20,6 +20,7 @@ from app.services.condb_store import query_tree as condb_query
 from app.services.knowledge_base import get_kb_context
 from app.services.prompts import build_system_prompt, wrap_untrusted
 from app.services.connectors import (
+    new_answer_memo,
     build_connector_tools,
     build_connectors_context,
     CONNECTOR_TOOL_NAMES,
@@ -162,6 +163,7 @@ async def chat_stream(
     """
     client = get_client(bot_id)
     connectors = connectors or []
+    new_answer_memo()  # one live read per sheet tab for this answer
 
     # Token counters — exact from API responses
     total_input_tokens = 0
@@ -326,7 +328,14 @@ async def chat_stream(
                 messages.append(choice.message.model_dump())
                 for tool_call in choice.message.tool_calls:
                     fn_name = tool_call.function.name
-                    fn_args = json.loads(tool_call.function.arguments)
+                    try:
+                        fn_args = json.loads(tool_call.function.arguments or "{}")
+                        if not isinstance(fn_args, dict):
+                            raise ValueError("arguments must be an object")
+                    except (ValueError, TypeError) as e:
+                        messages.append({"role": "tool", "tool_call_id": tool_call.id,
+                                         "content": json.dumps({"error": f"Malformed tool arguments: {e}. Send a JSON object."})})
+                        continue
                     if fn_name in CONNECTOR_TOOL_NAMES:
                         result = await execute_connector_call(fn_name, connectors, fn_args)
                     else:

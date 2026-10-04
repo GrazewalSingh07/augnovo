@@ -45,7 +45,19 @@ _CELL_DATEISH = re.compile(
 _MONTH_IN = re.compile(rf"\b{_MONTH_WORD}\b|\d{{1,2}}[\-/.]\d{{1,2}}", re.I)
 _YEAR_IN = re.compile(r"\b\d{4}\b|[\-/.]\d{2}\b(?!\d)")
 _SENTINEL = _dt.datetime(1900, 1, 1)
-_WORD_RE = re.compile(r"[a-z0-9]+")
+# Any script, not only ASCII — Devanagari, CJK, accented Latin all search.
+_WORD_RE = re.compile(r"[^\W_]+")
+
+
+def fold(text) -> str:
+    """Accent- and case-insensitive form: "Müller" and "muller" agree. Every
+    mark (category M) is dropped, not only accents: Indic vowel signs are
+    marks too, and Python's \\w does not count them as word characters, so
+    leaving them in would split "राहुल" into single letters. Applied to both
+    the query and the cells, so matching stays exact."""
+    import unicodedata
+    t = unicodedata.normalize("NFKD", str(text or ""))
+    return "".join(ch for ch in t if not unicodedata.category(ch).startswith("M")).casefold()
 _ORDINAL_RE = re.compile(r"^(\d+)(st|nd|rd|th)$")
 
 _STOP = {
@@ -111,7 +123,7 @@ class Query:
 
 def parse_query(search: str) -> Query:
     q = Query()
-    text = (search or "").lower()
+    text = fold(search)
 
     # ISO dates first — dateparser (DMY) would misread 2026-06-05 as 6 May
     for m in list(_ISO_RE.finditer(text)):
@@ -193,7 +205,7 @@ def search_rows(header: list, data: list, search: str, dates: list | None = None
     res = SearchResult(invalid_date=query.invalid_date)
     if query.empty:
         return res
-    header_words = {w for h in header for w in _WORD_RE.findall(str(h).lower())}
+    header_words = {w for h in header for w in _WORD_RE.findall(fold(h))}
     tokens = [t for t in query.words if t not in header_words]
     if not tokens and not query.dates:
         return res
@@ -204,7 +216,7 @@ def search_rows(header: list, data: list, search: str, dates: list | None = None
         rd = dates[i] if dates is not None and i < len(dates) else row_dates(row)
         if not _date_ok(query, rd):
             continue
-        text = " ".join(str(c) for c in row).lower()
+        text = fold(" ".join(str(c) for c in row))
         words = _WORD_RE.findall(text)
         # "1200" must find "₹1,200" and "1,200.00": index each cell's plain number too
         from app.services.sheet_query import to_number  # lazy: sheet_query imports this module
@@ -256,11 +268,11 @@ def best_title(query: str, titles: list) -> str | None:
     for t in titles:
         if t.casefold() == q.casefold():
             return t
-    q_words = _WORD_RE.findall(q.lower())
+    q_words = _WORD_RE.findall(fold(q))
     if q_words:
-        best, best_cov = None, 0.0
+        best, best_cov, tied = None, 0.0, False
         for t in titles:
-            t_words = _WORD_RE.findall(t.lower())
+            t_words = _WORD_RE.findall(fold(t))
             covered = sum(
                 1 for qw in q_words
                 if any(tw == qw or (min(len(tw), len(qw)) >= 3 and (tw.startswith(qw) or qw.startswith(tw))) for tw in t_words)
@@ -269,12 +281,22 @@ def best_title(query: str, titles: list) -> str | None:
             # tie-break: prefer the title that is itself better covered by the query
             cov += 0.01 * (covered / max(1, len(t_words)))
             if covered and cov > best_cov:
-                best, best_cov = t, cov
-        if best and best_cov >= 0.5:
+                best, best_cov, tied = t, cov, False
+            elif covered and cov == best_cov:
+                tied = True
+        # "Orders" against "Orders 2025" and "Orders 2026": a tie is a
+        # question for the model, not a coin toss.
+        if best and best_cov >= 0.5 and not tied:
             return best
+        if tied:
+            return None
+    # Whole-title typo tolerance — but "Sheet3" is not "Sheet1" and "Q3" is
+    # not "Q1": a difference that touches a digit is a different thing.
     for t in titles:
-        if DamerauLevenshtein.distance(t.lower(), q.lower(), score_cutoff=2) <= 2:
-            return t
+        tl, ql = fold(t), fold(q)
+        if len(ql) >= 4 and DamerauLevenshtein.distance(tl, ql, score_cutoff=2) <= 2:
+            if re.sub(r"\D", "", tl) == re.sub(r"\D", "", ql):
+                return t
     # Abbreviations ("amt" → "Amount (₹)", "qty" → "Quantity"): the query's
     # letters appear in order inside one title's first word, and only one
     # title fits (the shortest wins when several do).

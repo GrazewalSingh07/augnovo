@@ -1,4 +1,4 @@
-const { S3Client, PutObjectCommand, DeleteObjectCommand } = require('@aws-sdk/client-s3');
+const { S3Client, PutObjectCommand, DeleteObjectCommand, GetObjectCommand } = require('@aws-sdk/client-s3');
 const fs = require('fs');
 const path = require('path');
 const { randomUUID } = require('crypto');
@@ -51,4 +51,37 @@ const deleteFromS3 = async (key) => {
   await s3.send(new DeleteObjectCommand({ Bucket: BUCKET, Key: key }));
 };
 
-module.exports = { uploadToS3, uploadBufferToS3, deleteFromS3, BUCKET };
+// Fetch an object to a local path with our credentials — the bucket is not
+// public, so the stored fileUrl cannot simply be GET'd any more.
+const downloadFromS3 = async (key, destPath) => {
+  const { Body } = await s3.send(new GetObjectCommand({ Bucket: BUCKET, Key: key }));
+  await new Promise((resolve, reject) => {
+    const out = fs.createWriteStream(destPath);
+    Body.on('error', reject);
+    out.on('error', reject);
+    out.on('finish', resolve);
+    Body.pipe(out);
+  });
+};
+
+// The S3 key behind a fileUrl we minted (legacy rows have no s3Key).
+const keyFromFileUrl = (fileUrl) => {
+  if (!fileUrl) return '';
+  try {
+    const u = new URL(fileUrl);
+    if (!u.hostname.startsWith(`${BUCKET}.s3`)) return '';
+    return decodeURIComponent(u.pathname.replace(/^\/+/, ''));
+  } catch { return ''; }
+};
+
+// Where an end user (or the owner) opens an uploaded file: served by
+// CloudFront on the bot's chat domain under /files/<key>, never the bucket.
+// Bots without a slug fall back to the bare chat host (same distribution).
+const CHAT_HOST = process.env.CHAT_HOST || 'chat.augnovo.com';
+const publicFileUrl = (bot, key) => {
+  if (!key) return '';
+  const host = bot?.slug ? `${bot.slug}.${CHAT_HOST}` : CHAT_HOST;
+  return `https://${host}/files/${key.split('/').map(encodeURIComponent).join('/')}`;
+};
+
+module.exports = { uploadToS3, uploadBufferToS3, deleteFromS3, downloadFromS3, keyFromFileUrl, publicFileUrl, BUCKET };

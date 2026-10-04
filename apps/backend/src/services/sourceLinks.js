@@ -4,6 +4,7 @@
 // re-crawled site has one AI document per index run, and the user should
 // see one chip, not one per run.
 const { Document, CrawledPage, Connector } = require('@augnovo/db');
+const { publicFileUrl, keyFromFileUrl } = require('../utils/s3');
 
 const SHEET_URL = (id) => `https://docs.google.com/spreadsheets/d/${id}`;
 const DOC_URL = (id) => `https://docs.google.com/document/d/${id}`;
@@ -28,7 +29,7 @@ const resolveSourceLinks = async (bot, raw) => {
     const docIds = sources.filter((s) => s.type !== 'sheet').map((s) => String(s.id));
     const sheetNames = sources.filter((s) => s.type === 'sheet').map((s) => String(s.id));
     const [docs, sheets] = await Promise.all([
-      docIds.length ? Document.find({ bot: bot._id, aiDocId: { $in: docIds } }).select('aiDocId originalName docTitle fileUrl source connector').lean() : [],
+      docIds.length ? Document.find({ bot: bot._id, aiDocId: { $in: docIds } }).select('aiDocId originalName docTitle fileUrl s3Key source connector').lean() : [],
       sheetNames.length ? Connector.find({ bot: bot._id, type: 'google_sheets', name: { $in: sheetNames } }).select('name config.spreadsheetId').lean() : [],
     ]);
     const docConnectorIds = docs.filter((d) => d.source === 'google_docs' && d.connector).map((d) => d.connector);
@@ -62,7 +63,7 @@ const resolveSourceLinks = async (bot, raw) => {
             if (c?.config?.documentId) url = DOC_URL(c.config.documentId);
           } else {
             name = d.originalName || d.docTitle || name;
-            url = d.fileUrl || '';
+            url = publicFileUrl(bot, d.s3Key || keyFromFileUrl(d.fileUrl));
           }
         }
       }

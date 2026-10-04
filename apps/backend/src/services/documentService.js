@@ -3,7 +3,7 @@ const fs = require('fs');
 const FormData = require('form-data');
 const { Bot, Document, TokenUsage, Connector, CrawledPage, CrawlJob } = require('@augnovo/db');
 const { aiPost } = require('./aiServiceClient');
-const { uploadToS3 } = require('../utils/s3');
+const { uploadToS3, publicFileUrl, keyFromFileUrl } = require('../utils/s3');
 
 const uploadDir = path.join(__dirname, '../../uploads');
 if (!fs.existsSync(uploadDir)) fs.mkdirSync(uploadDir, { recursive: true });
@@ -20,7 +20,12 @@ const ensureBotOwnership = async (botId, userId) => {
 
 const list = async (botId, userId) => {
   await ensureBotOwnership(botId, userId);
-  return Document.find({ bot: botId }).sort({ createdAt: -1 });
+  const [bot, docs] = await Promise.all([
+    Bot.findById(botId).select('slug').lean(),
+    Document.find({ bot: botId }).sort({ createdAt: -1 }).lean(),
+  ]);
+  // The bucket is private: expose the CloudFront link, never the S3 URL
+  return docs.map((d) => ({ ...d, fileUrl: d.source === 'google_docs' ? '' : publicFileUrl(bot, d.s3Key || keyFromFileUrl(d.fileUrl)) }));
 };
 
 const create = async (botId, userId, file) => {

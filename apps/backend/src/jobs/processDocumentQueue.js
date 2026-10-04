@@ -1,4 +1,5 @@
 const fs = require('fs');
+const { downloadFromS3, keyFromFileUrl } = require('../utils/s3');
 const path = require('path');
 const https = require('https');
 const http = require('http');
@@ -106,16 +107,22 @@ const processOne = async (doc) => {
       }
     }
 
-    // Download from S3
-    await new Promise((resolve, reject) => {
-      const url = new URL(doc.fileUrl);
-      const client = url.protocol === 'https:' ? https : http;
-      const file = fs.createWriteStream(tmpPath);
-      client.get(doc.fileUrl, res => {
-        res.pipe(file);
-        file.on('finish', () => file.close(resolve));
-      }).on('error', reject);
-    });
+    // Download from S3 (private bucket — go through the SDK, not the URL)
+    const s3Key = doc.s3Key || keyFromFileUrl(doc.fileUrl);
+    if (s3Key) {
+      await downloadFromS3(s3Key, tmpPath);
+    } else {
+      await new Promise((resolve, reject) => {
+        const url = new URL(doc.fileUrl);
+        const client = url.protocol === 'https:' ? https : http;
+        const file = fs.createWriteStream(tmpPath);
+        client.get(doc.fileUrl, res => {
+          if (res.statusCode !== 200) { res.resume(); return reject(new Error(`Download failed (${res.statusCode})`)); }
+          res.pipe(file);
+          file.on('finish', () => file.close(resolve));
+        }).on('error', reject);
+      });
+    }
 
     let form = new FormData();
     form.append('file', fs.createReadStream(tmpPath), {

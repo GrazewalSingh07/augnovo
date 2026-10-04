@@ -1,6 +1,6 @@
 export { queryKeys } from './keys';
 export { useDashboardStats } from './useDashboard';
-export { useProjects, useProject, useCreateProject, useUpdateProject, useDeleteProject, useProjectBots, useSetProjectDomain, useRemoveProjectDomain, useProjectTokenUsage } from './useProjects';
+export { useProjects, useProject, useCreateProject, useUpdateProject, useDeleteProject, useProjectBots, useProjectTokenUsage } from './useProjects';
 export { useBots, useBot, useCreateBot, useUpdateBot, useDeleteBot, useRegenerateApiKey, useCloneBot, useTemplates, useCreateFromTemplate, useDeployBot, useChatSessions, useBotTokenUsage } from './useBots';
 export { useDocuments, useUploadDocument, useReprocessDocument, useDeleteDocument } from './useDocuments';
 export { useConnectors, useConnectorMeta, useCreateConnector, useTestConnector, useDeleteConnector, useSyncDocConnectors } from './useConnectors';

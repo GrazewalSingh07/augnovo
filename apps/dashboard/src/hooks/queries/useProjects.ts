@@ -63,28 +63,6 @@ export function useProjectBots(projectId: string) {
   });
 }
 
-export function useSetProjectDomain() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, domain }: { id: string; domain: string }) => projectApi.setProjectDomain(id, domain),
-    onSuccess: (_data, { id }) => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.projects.detail(id) });
-      queryClient.invalidateQueries({ queryKey: queryKeys.projects.list() });
-    },
-  });
-}
-
-export function useRemoveProjectDomain() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (id: string) => projectApi.removeProjectDomain(id),
-    onSuccess: (_data, id) => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.projects.detail(id) });
-      queryClient.invalidateQueries({ queryKey: queryKeys.projects.list() });
-    },
-  });
-}
-
 // Credits this project has used in the current billing window — from the
 // ungated usage endpoint (the analytics API is plan-gated and lags).
 export interface ProjectTokenUsage {

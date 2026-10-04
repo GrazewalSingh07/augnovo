@@ -22,9 +22,3 @@ export const deleteProject = (id: string) =>
 
 export const getProjectBots = (projectId: string) =>
   api.get<Bot[]>(`/projects/${projectId}/bots`).then((r) => r.data);
-
-export const setProjectDomain = (id: string, domain: string) =>
-  api.post<Project>(`/projects/${id}/domain`, { domain }).then((r) => r.data);
-
-export const removeProjectDomain = (id: string) =>
-  api.delete<Project>(`/projects/${id}/domain`).then((r) => r.data);

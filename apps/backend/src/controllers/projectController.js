@@ -76,17 +76,6 @@ const deleteBot = wrapController('project', async (req, res) => {
   res.json({ message: 'Bot deleted' });
 });
 
-const setDomain = wrapController('project', async (req, res) => {
-  if (!requireFields(req.body, ['domain'], res)) return;
-  const project = await projectService.setDomain(req.params.id, req.user._id, req.body.domain);
-  res.json(project);
-});
-
-const removeDomainFromProject = wrapController('project', async (req, res) => {
-  const project = await projectService.removeDomainFromProject(req.params.id, req.user._id);
-  res.json(project);
-});
-
 const regenerateKey = wrapController('project', async (req, res) => {
   const result = await botService.regenerateKey(req.params.botId, req.user._id);
   res.json(result);
@@ -95,5 +84,4 @@ const regenerateKey = wrapController('project', async (req, res) => {
 module.exports = {
   getStats, list, create, getById, update, remove, getDeleteImpact,
   listBots, createBot, addDomain, removeDomain, updateBot, deleteBot, regenerateKey,
-  setDomain, removeDomainFromProject,
 };

@@ -12,11 +12,6 @@ const projectSchema = new mongoose.Schema({
   website:       { type: String, maxlength: 500, trim: true },
   logoUrl:       { type: String, maxlength: 500, trim: true },
   brief:         { type: String, maxlength: 2000, trim: true },
-  customDomain: {
-    domain:    { type: String, trim: true, lowercase: true },
-    verified:  { type: Boolean, default: false },
-    cname:     { type: String },
-  },
   status:      { type: String, enum: ['active', 'inactive'], default: 'active' },
 
   // Credits the owner allocates to this project per monthly window — the

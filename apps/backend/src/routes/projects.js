@@ -1,7 +1,7 @@
 const express = require('express');
 const { TokenUsage, Subscription } = require('@augnovo/db');
 const { protect } = require('../middleware/auth');
-const { requireFeature, requireQuota } = require('../middleware/entitlements');
+const { requireQuota } = require('../middleware/entitlements');
 const projectController = require('../controllers/projectController');
 const projectService = require('../services/projectService');
 const { monthlyWindowStart } = require('../utils/billingPeriod');
@@ -17,8 +17,6 @@ router.get('/:id/delete-impact', projectController.getDeleteImpact);
 router.put('/:id', projectController.update);
 router.delete('/:id', projectController.remove);
 
-router.post('/:id/domain', requireFeature('customDomain'), projectController.setDomain);
-router.delete('/:id/domain', projectController.removeDomainFromProject);
 router.get('/:id/bots', projectController.listBots);
 router.post('/:id/bots', requireQuota('bots', 1), projectController.createBot);
 

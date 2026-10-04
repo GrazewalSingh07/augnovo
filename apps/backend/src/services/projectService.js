@@ -169,63 +169,6 @@ const update = async (projectId, userId, updates) => {
   return project;
 };
 
-const setDomain = async (projectId, userId, domain) => {
-  const project = await getById(projectId, userId);
-  const clean = V.hostname(domain, 'Domain', { required: true });
-
-  // Add domain to Vercel via API
-  const vercelToken = process.env.VERCEL_TOKEN;
-  const vercelProjectId = process.env.VERCEL_PROJECT_ID;
-  if (vercelToken && vercelProjectId) {
-    try {
-      const axios = require('axios');
-      const res = await axios.post(
-        `https://api.vercel.com/v10/projects/${vercelProjectId}/domains`,
-        { name: clean },
-        { headers: { Authorization: `Bearer ${vercelToken}` } },
-      );
-      project.customDomain = {
-        domain: clean,
-        verified: res.data.verified || false,
-        cname: res.data.verification?.[0]?.value || 'cname.vercel-dns.com',
-      };
-    } catch (e) {
-      const msg = e.response?.data?.error?.message || e.message;
-      const err = new Error(`Failed to add domain: ${msg}`);
-      err.status = 400;
-      throw err;
-    }
-  } else {
-    project.customDomain = { domain: clean, verified: false, cname: 'cname.vercel-dns.com' };
-  }
-
-  await project.save();
-  return project;
-};
-
-const removeDomainFromProject = async (projectId, userId) => {
-  const project = await getById(projectId, userId);
-  const domain = project.customDomain?.domain;
-
-  if (domain) {
-    const vercelToken = process.env.VERCEL_TOKEN;
-    const vercelProjectId = process.env.VERCEL_PROJECT_ID;
-    if (vercelToken && vercelProjectId) {
-      try {
-        const axios = require('axios');
-        await axios.delete(
-          `https://api.vercel.com/v9/projects/${vercelProjectId}/domains/${domain}`,
-          { headers: { Authorization: `Bearer ${vercelToken}` } },
-        );
-      } catch {}
-    }
-  }
-
-  project.customDomain = undefined;
-  await project.save();
-  return project;
-};
-
 /**
  * Return counts of everything a project-delete would cascade to. Used by the
  * dashboard confirmation modal so users see what they're about to lose.
@@ -334,4 +277,4 @@ const createBot = async (userId, projectId, { name, description }) => {
   return Bot.create({ owner: userId, project: projectId, name, description });
 };
 
-module.exports = { getStats, list, create, getById, update, remove, listBots, createBot, setDomain, removeDomainFromProject, getDeleteImpact };
+module.exports = { getStats, list, create, getById, update, remove, listBots, createBot, getDeleteImpact };

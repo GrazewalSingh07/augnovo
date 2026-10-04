@@ -8,8 +8,10 @@ const PLAN_OPTIONS = ['starter', 'pro', 'business'];
 const EMPTY: any = {
   code: '', description: '', type: 'percentage', value: '',
   maxUses: '', appliesTo: [], isActive: true, expiresAt: '',
-  duration: 'once', durationInMonths: '',
+  duration: 'once', durationInMonths: '', kind: 'plan',
 };
+
+const KIND_LABEL: Record<string, string> = { plan: 'Plan', addon: 'Add-on', topup: 'Credit top-up' };
 
 export default function Coupons() {
   const qc = useQueryClient();
@@ -19,6 +21,10 @@ export default function Coupons() {
   const { data: coupons = [], isLoading } = useQuery({
     queryKey: ['coupons'],
     queryFn: () => api.get('/coupons').then(r => r.data),
+  });
+  const { data: addons = [] } = useQuery<any[]>({
+    queryKey: ['addons'],
+    queryFn: () => api.get('/addons').then(r => r.data),
   });
 
   const save = useMutation({
@@ -46,6 +52,7 @@ export default function Coupons() {
     appliesTo: c.appliesTo || [],
     duration: c.duration || 'once',
     durationInMonths: c.durationInMonths ?? '',
+    kind: c.kind || 'plan',
   });
 
   const togglePlan = (slug: string) => {
@@ -102,7 +109,8 @@ export default function Coupons() {
                   {c.usedCount}{c.maxUses ? ` / ${c.maxUses}` : ''}
                 </td>
                 <td className="px-5 py-3 text-gray-400 text-sm">
-                  {c.appliesTo?.length ? c.appliesTo.join(', ') : 'All plans'}
+                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/5 text-gray-300 mr-1.5">{KIND_LABEL[c.kind || 'plan']}</span>
+                  {c.appliesTo?.length ? c.appliesTo.join(', ') : (c.kind || 'plan') === 'addon' ? 'All add-ons' : (c.kind || 'plan') === 'topup' ? 'Any top-up' : 'All plans'}
                 </td>
                 <td className="px-5 py-3 text-gray-400 text-xs">
                   {c.duration === 'forever' ? <span className="text-green-400">Forever</span>
@@ -149,6 +157,16 @@ export default function Coupons() {
                 </div>
               </div>
 
+              <div>
+                <label className="text-gray-500 text-xs block mb-1">Coupon for</label>
+                <select value={editing.kind || 'plan'} onChange={e => setEditing({ ...editing, kind: e.target.value, appliesTo: [] })} className={inp}>
+                  <option value="plan">Plans (subscription checkout and upgrades)</option>
+                  <option value="addon">Add-ons</option>
+                  <option value="topup">Credit top-ups</option>
+                </select>
+                <p className="text-[10px] text-gray-500 mt-1">A coupon works only for its kind. One use per customer across everything.</p>
+              </div>
+
               <div className="grid grid-cols-3 gap-3">
                 <div>
                   <label className="text-gray-500 text-xs block mb-1">Type</label>
@@ -189,17 +207,21 @@ export default function Coupons() {
                 <input type="date" value={editing.expiresAt} onChange={e => setEditing({ ...editing, expiresAt: e.target.value })} className={inp} />
               </div>
 
-              <div>
-                <label className="text-gray-500 text-xs block mb-2">Applies To (leave empty for all plans)</label>
-                <div className="flex gap-2 flex-wrap">
-                  {PLAN_OPTIONS.map(slug => (
-                    <label key={slug} className="flex items-center gap-1.5 text-xs text-gray-400 cursor-pointer">
-                      <input type="checkbox" checked={editing.appliesTo.includes(slug)} onChange={() => togglePlan(slug)} />
-                      <span className="capitalize">{slug}</span>
-                    </label>
-                  ))}
+              {(editing.kind || 'plan') !== 'topup' && (
+                <div>
+                  <label className="text-gray-500 text-xs block mb-2">
+                    Applies To (leave empty for {(editing.kind || 'plan') === 'addon' ? 'every add-on' : 'all plans'})
+                  </label>
+                  <div className="flex gap-2 flex-wrap">
+                    {((editing.kind || 'plan') === 'addon' ? addons.map((a: any) => a.key) : PLAN_OPTIONS).map((key: string) => (
+                      <label key={key} className="flex items-center gap-1.5 text-xs text-gray-400 cursor-pointer">
+                        <input type="checkbox" checked={editing.appliesTo.includes(key)} onChange={() => togglePlan(key)} />
+                        <span className={(editing.kind || 'plan') === 'addon' ? 'font-mono' : 'capitalize'}>{key}</span>
+                      </label>
+                    ))}
+                  </div>
                 </div>
-              </div>
+              )}
 
               <label className="flex items-center gap-2 text-xs text-gray-400 cursor-pointer">
                 <input type="checkbox" checked={editing.isActive} onChange={e => setEditing({ ...editing, isActive: e.target.checked })} />

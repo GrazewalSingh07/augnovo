@@ -89,6 +89,8 @@ router.get('/validate-coupon', couponLimiter, async (req, res) => {
     return res.status(400).json({ message: 'Invalid or expired coupon code' });
   if (coupon.maxUses !== null && coupon.usedCount >= coupon.maxUses)
     return res.status(400).json({ message: 'This coupon has reached its usage limit' });
+  if ((coupon.kind || 'plan') !== 'plan')
+    return res.status(400).json({ message: `This coupon is for ${coupon.kind === 'addon' ? 'add-ons' : 'credit top-ups'}, not plans` });
   if (coupon.usedBy.some(id => id.toString() === req.user._id.toString()))
     return res.status(400).json({ message: 'You have already used this coupon' });
   res.json({ valid: true, code: coupon.code, type: coupon.type, value: coupon.value });

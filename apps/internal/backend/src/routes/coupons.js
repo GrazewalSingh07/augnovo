@@ -43,9 +43,9 @@ router.get('/', async (_req, res) => {
 });
 
 router.post('/', async (req, res) => {
-  const { code, description, type, value, maxUses, appliesTo, isActive, expiresAt, duration, durationInMonths } = req.body;
+  const { code, description, type, value, maxUses, appliesTo, isActive, expiresAt, duration, durationInMonths, kind } = req.body;
   if (!code || !type || value === undefined) return res.status(400).json({ message: 'code, type, and value are required' });
-  try { couponFields({ code, description, type, value, maxUses, duration, durationInMonths, appliesTo }); } catch (e) { return res.status(400).json({ message: e.message }); }
+  try { couponFields({ code, description, type, value, maxUses, duration, durationInMonths, appliesTo, kind }); } catch (e) { return res.status(400).json({ message: e.message }); }
   if (type === 'percentage' && (value <= 0 || value > 100)) return res.status(400).json({ message: 'Percentage must be 1–100' });
   if (type === 'fixed' && value <= 0) return res.status(400).json({ message: 'Fixed value must be > 0' });
 
@@ -53,6 +53,7 @@ router.post('/', async (req, res) => {
     code: code.toUpperCase().trim(),
     description, type, value,
     maxUses: maxUses || null,
+    kind: kind || 'plan',
     appliesTo: appliesTo || [],
     isActive: isActive !== false,
     expiresAt: expiresAt || null,
@@ -80,7 +81,8 @@ const couponFields = (b) => {
   if (b.maxUses !== undefined) out.maxUses = b.maxUses === null ? null : V.int(b.maxUses, 'Max uses', { min: 1, max: 1_000_000 });
   if (b.duration !== undefined) out.duration = V.oneOf(b.duration, 'Duration', ['once', 'repeating', 'forever']);
   if (b.durationInMonths !== undefined) out.durationInMonths = b.durationInMonths == null ? null : V.int(b.durationInMonths, 'Duration in months', { min: 1, max: 36 });
-  if (b.appliesTo !== undefined) out.appliesTo = V.strArray(b.appliesTo, 'Applies to', { maxItems: 10, maxLen: 30 });
+  if (b.appliesTo !== undefined) out.appliesTo = V.strArray(b.appliesTo, 'Applies to', { maxItems: 10, maxLen: 40 });
+  if (b.kind !== undefined) out.kind = V.oneOf(b.kind, 'Kind', ['plan', 'addon', 'topup']);
   if (b.expiresAt !== undefined) out.expiresAt = b.expiresAt ? new Date(b.expiresAt) : null;
   if (b.isActive !== undefined) out.isActive = !!b.isActive;
   if (out.type === 'percentage' && (out.value <= 0 || out.value > 100)) throw V.bad('Percentage must be 1–100');

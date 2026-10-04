@@ -15,7 +15,11 @@ const couponSchema = new mongoose.Schema({
   maxUses:     { type: Number, default: null },    // null = unlimited
   usedCount:   { type: Number, default: 0 },
 
-  // Which plan slugs this applies to — empty array means all plans
+  // What this coupon is for. A plan coupon discounts a subscription, an
+  // add-on coupon an add-on item, a top-up coupon a credit purchase — never
+  // the others. appliesTo narrows WITHIN the kind (plan slugs or add-on
+  // keys); empty = every plan / every add-on of that kind.
+  kind:        { type: String, enum: ['plan', 'addon', 'topup'], default: 'plan' },
   appliesTo:   [{ type: String }],
 
   isActive:    { type: Boolean, default: true },

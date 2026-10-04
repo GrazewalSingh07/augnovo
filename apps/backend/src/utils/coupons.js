@@ -32,9 +32,13 @@ async function validateCoupon({ code = null, couponId = null, userId, planId = n
       || await Payment.exists({ user: userId, coupon: coupon._id, status: 'succeeded' });
     if (paid) throw Object.assign(new Error('You have already used this coupon'), { status: 400 });
   }
-  // A coupon scoped to plans is for plans — it is not a credit discount.
-  if (forTopUp && coupon.appliesTo.length > 0) {
-    throw Object.assign(new Error('This coupon applies to plans, not credit top-ups'), { status: 400 });
+  // The coupon's kind must match what is being bought. Legacy coupons
+  // (no kind) are plan coupons.
+  const kind = coupon.kind || 'plan';
+  const wanted = forTopUp ? 'topup' : forAddon ? 'addon' : 'plan';
+  const label = { plan: 'plans', addon: 'add-ons', topup: 'credit top-ups' };
+  if (kind !== wanted) {
+    throw Object.assign(new Error(`This coupon is for ${label[kind]}, not ${label[wanted]}`), { status: 400 });
   }
   // On an add-on, a scoped coupon must name that add-on's key.
   if (forAddon && coupon.appliesTo.length > 0 && !coupon.appliesTo.includes(forAddon)) {

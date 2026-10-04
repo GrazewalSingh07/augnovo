@@ -23,6 +23,14 @@ async function validateCoupon({ code = null, couponId = null, userId, planId = n
   if (coupon.maxUses !== null && coupon.usedCount >= coupon.maxUses) {
     throw Object.assign(new Error('This coupon has reached its usage limit'), { status: 400 });
   }
+  // The coupon's kind must match what is being bought. Legacy coupons
+  // (no kind) are plan coupons.
+  const kind = coupon.kind || 'plan';
+  const wanted = forTopUp ? 'topup' : forAddon ? 'addon' : 'plan';
+  const label = { plan: 'plans', addon: 'add-ons', topup: 'credit top-ups' };
+  if (kind !== wanted) {
+    throw Object.assign(new Error(`This coupon is for ${label[kind]}, not ${label[wanted]}`), { status: 400 });
+  }
   if (userId && coupon.usedBy.some((id) => id.toString() === userId.toString())) {
     // A use is reserved at checkout; only a checkout that actually produced a
     // subscription counts as "used" — an abandoned one may be retried.
@@ -31,14 +39,6 @@ async function validateCoupon({ code = null, couponId = null, userId, planId = n
       || await Subscription.exists({ user: userId, 'addons.coupon': coupon._id })
       || await Payment.exists({ user: userId, coupon: coupon._id, status: 'succeeded' });
     if (paid) throw Object.assign(new Error('You have already used this coupon'), { status: 400 });
-  }
-  // The coupon's kind must match what is being bought. Legacy coupons
-  // (no kind) are plan coupons.
-  const kind = coupon.kind || 'plan';
-  const wanted = forTopUp ? 'topup' : forAddon ? 'addon' : 'plan';
-  const label = { plan: 'plans', addon: 'add-ons', topup: 'credit top-ups' };
-  if (kind !== wanted) {
-    throw Object.assign(new Error(`This coupon is for ${label[kind]}, not ${label[wanted]}`), { status: 400 });
   }
   // On an add-on, a scoped coupon must name that add-on's key.
   if (forAddon && coupon.appliesTo.length > 0 && !coupon.appliesTo.includes(forAddon)) {

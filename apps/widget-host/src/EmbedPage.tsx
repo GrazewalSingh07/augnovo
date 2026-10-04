@@ -38,7 +38,7 @@ interface ChatMessage {
   content: string;
   messageId?: string;
   feedback?: 'thumbs_up' | 'thumbs_down' | null;
-  sources?: { type: 'document' | 'website' | 'sheet'; id: string; name: string; detail?: string }[];
+  sources?: { type: 'document' | 'website' | 'sheet'; id: string; name: string; detail?: string; url?: string }[];
 }
 
 interface BotConfig {
@@ -429,17 +429,22 @@ export default function EmbedPage() {
                 </div>
                 {!isUser && msg.sources && msg.sources.length > 0 && !(streaming && isLastBot) && (
                   <div className="flex flex-wrap gap-1 mt-1.5 ml-1" aria-label="Sources">
-                    {msg.sources.map((src, k) => (
-                      <span
-                        key={k}
-                        title={src.detail ? `${src.name} — ${src.detail}` : src.name}
-                        className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] max-w-[220px] truncate"
-                        style={{ borderColor: `${theme.primaryColor}55`, color: theme.textColor, opacity: 0.8 }}
-                      >
-                        <span aria-hidden>{src.type === 'sheet' ? '▦' : src.type === 'website' ? '⌂' : '▤'}</span>
-                        <span className="truncate">{src.name}</span>
-                      </span>
-                    ))}
+                    {msg.sources.map((src, k) => {
+                      const inner = (
+                        <>
+                          <span aria-hidden>{src.type === 'sheet' ? '▦' : src.type === 'website' ? '⌂' : '▤'}</span>
+                          <span className="truncate">{src.name}</span>
+                        </>
+                      );
+                      const title = src.detail ? `${src.name} — ${src.detail}` : src.name;
+                      const cls = 'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] max-w-[220px] truncate';
+                      const style = { borderColor: `${theme.primaryColor}55`, color: theme.textColor, opacity: 0.8 };
+                      return src.url ? (
+                        <a key={k} href={src.url} target="_blank" rel="noopener noreferrer" title={title} className={`${cls} hover:underline`} style={style}>{inner}</a>
+                      ) : (
+                        <span key={k} title={title} className={cls} style={style}>{inner}</span>
+                      );
+                    })}
                   </div>
                 )}
                 {showFeedback && (

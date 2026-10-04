@@ -5,7 +5,7 @@ import type { FeatureName } from '@/types/entitlements';
  * tab renders one tile per entry, so adding a connector (Google Docs,
  * Notion, …) is one entry here plus its modal — no layout changes.
  */
-export type SourceAction = 'upload' | 'text' | 'crawl' | 'sheets' | 'docs' | 'notion';
+export type SourceAction = 'upload' | 'crawl' | 'sheets' | 'docs' | 'notion';
 
 export interface KnowledgeSource {
   id: SourceAction;
@@ -25,13 +25,6 @@ export const KNOWLEDGE_SOURCES: KnowledgeSource[] = [
     description: 'PDF, DOCX or TXT documents. Indexed once, searchable straight away.',
     hint: 'Drag files onto this tile · up to 50 MB each',
     cta: 'Choose files',
-  },
-  {
-    id: 'text',
-    title: 'Paste text',
-    description: 'FAQs, policies, product notes — anything you can paste.',
-    hint: 'Good for short, hand-written answers',
-    cta: 'Add text',
   },
   {
     id: 'crawl',

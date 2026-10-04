@@ -1,4 +1,5 @@
 const { Bot, Document, Message, Session, TokenUsage } = require('@augnovo/db');
+const { resolveSourceLinks } = require('./sourceLinks');
 const { aiPost } = require('./aiServiceClient');
 const { estimateCost } = require('../utils/tokenCost');
 const { tokensToCredits } = require('../utils/credits');
@@ -111,7 +112,7 @@ const streamChat = async (bot, { question, sessionId = 'preview' }, res) => {
         fullAnswer = fallback;
       }
 
-      const sources = Array.isArray(tokenData?.sources) ? tokenData.sources.slice(0, 12) : [];
+      const sources = await resolveSourceLinks(bot, Array.isArray(tokenData?.sources) ? tokenData.sources.slice(0, 12) : []);
       if (bot.deploymentMode === 'pwa' && sources.length) {
         res.write(`data: ${JSON.stringify({ sources })}\n\n`);
       }

@@ -1,4 +1,5 @@
 const { v4: uuidv4 } = require('uuid');
+const { resolveSourceLinks } = require('./sourceLinks');
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const { Bot, Document, Message, Lead, Session, TokenUsage, Subscription, Project, botKey, ChatMagicLink, ChatSession } = require('@augnovo/db');
@@ -578,7 +579,7 @@ const streamWidgetChat = async (botId, body, res, req) => {
 
       // Sources only reach a PWA app — never the embeddable widget on a
       // customer's site (file names and sheet names are the owner's business).
-      const sources = Array.isArray(tokenData?.sources) ? tokenData.sources.slice(0, 12) : [];
+      const sources = await resolveSourceLinks(bot, Array.isArray(tokenData?.sources) ? tokenData.sources.slice(0, 12) : []);
       if (bot.deploymentMode === 'pwa' && sources.length) {
         res.write(`data: ${JSON.stringify({ sources })}\n\n`);
       }

@@ -18,6 +18,8 @@ const messageSchema = new mongoose.Schema({
     id:     { type: String },
     name:   { type: String, maxlength: 200 },
     detail: { type: String, maxlength: 200, default: '' },
+    // Where the user can open it: S3 file, crawled site, Google Sheet/Doc
+    url:    { type: String, maxlength: 2000, default: '' },
   }],
   isFallback:  { type: Boolean, default: false },
 }, { timestamps: true });

@@ -33,14 +33,6 @@ const icons: Record<SourceAction, JSX.Element> = {
       <path d="M12 20v-7m0 0-2.5 2.5M12 13l2.5 2.5" stroke="#6d5cff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   ),
-  text: (
-    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <rect x="3" y="4" width="18" height="16" rx="3" fill="white" opacity="0.95" />
-      <rect x="6" y="8" width="12" height="1.8" rx="0.9" fill="#0ea5e9" />
-      <rect x="6" y="11.5" width="12" height="1.8" rx="0.9" fill="#0ea5e9" />
-      <rect x="6" y="15" width="7" height="1.8" rx="0.9" fill="#0ea5e9" />
-    </svg>
-  ),
   crawl: (
     <svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <circle cx="12" cy="12" r="9" fill="white" opacity="0.95" />
@@ -61,7 +53,6 @@ const icons: Record<SourceAction, JSX.Element> = {
 // Gradient tile behind each icon + the card's hover glow, per source
 export const SOURCE_STYLE: Record<SourceAction, { tile: string; glow: string }> = {
   upload: { tile: 'bg-gradient-to-br from-indigo-500 to-violet-600', glow: 'hover:border-indigo-400/70 hover:shadow-[0_0_0_1px_rgba(129,140,248,0.35),0_12px_40px_-12px_rgba(99,102,241,0.55)]' },
-  text:   { tile: 'bg-gradient-to-br from-sky-500 to-cyan-600',      glow: 'hover:border-sky-400/70 hover:shadow-[0_0_0_1px_rgba(56,189,248,0.35),0_12px_40px_-12px_rgba(14,165,233,0.55)]' },
   crawl:  { tile: 'bg-gradient-to-br from-emerald-500 to-teal-600',  glow: 'hover:border-emerald-400/70 hover:shadow-[0_0_0_1px_rgba(52,211,153,0.35),0_12px_40px_-12px_rgba(16,185,129,0.55)]' },
   sheets: { tile: 'bg-gradient-to-br from-green-500/25 to-green-700/25', glow: 'hover:border-green-400/70 hover:shadow-[0_0_0_1px_rgba(74,222,128,0.35),0_12px_40px_-12px_rgba(52,168,83,0.55)]' },
   docs:   { tile: 'bg-gradient-to-br from-blue-500/25 to-blue-700/25',   glow: 'hover:border-blue-400/70 hover:shadow-[0_0_0_1px_rgba(96,165,250,0.35),0_12px_40px_-12px_rgba(66,133,244,0.55)]' },

@@ -269,21 +269,26 @@ export default function WidgetPreview({
                   </div>
                   {(() => {
                     // Server sends these only for PWA bots: what the answer drew on
-                    const sources = (msg as { sources?: { type: string; name: string; detail?: string }[] }).sources;
+                    const sources = (msg as { sources?: { type: string; name: string; detail?: string; url?: string }[] }).sources;
                     if (isUser || !sources?.length || (streaming && i === displayMessages.length - 1)) return null;
+                    const chipClass = 'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] max-w-[220px] truncate opacity-80';
+                    const chipStyle = { borderColor: 'var(--aw-primary)', color: 'var(--aw-text)' };
                     return (
                       <div className="flex flex-wrap gap-1 mt-1.5 ml-1" aria-label="Sources">
-                        {sources.map((src, k) => (
-                          <span
-                            key={k}
-                            title={src.detail ? `${src.name} — ${src.detail}` : src.name}
-                            className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] max-w-[220px] truncate opacity-80"
-                            style={{ borderColor: 'var(--aw-primary)', color: 'var(--aw-text)' }}
-                          >
-                            <span aria-hidden>{src.type === 'sheet' ? '▦' : src.type === 'website' ? '⌂' : '▤'}</span>
-                            <span className="truncate">{src.name}</span>
-                          </span>
-                        ))}
+                        {sources.map((src, k) => {
+                          const inner = (
+                            <>
+                              <span aria-hidden>{src.type === 'sheet' ? '▦' : src.type === 'website' ? '⌂' : '▤'}</span>
+                              <span className="truncate">{src.name}</span>
+                            </>
+                          );
+                          const title = src.detail ? `${src.name} — ${src.detail}` : src.name;
+                          return src.url ? (
+                            <a key={k} href={src.url} target="_blank" rel="noopener noreferrer" title={title} className={`${chipClass} hover:opacity-100 hover:underline`} style={chipStyle}>{inner}</a>
+                          ) : (
+                            <span key={k} title={title} className={chipClass} style={chipStyle}>{inner}</span>
+                          );
+                        })}
                       </div>
                     );
                   })()}

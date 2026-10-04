@@ -5,7 +5,6 @@ import { useDocuments, useUploadDocument, useReprocessDocument, useDeleteDocumen
 import { useToast } from '@/components/ui/Toast';
 import Button from '@/components/ui/Button';
 import Badge from '@/components/ui/Badge';
-import AddTextContentModal from '@/components/modals/AddTextContentModal';
 import AddConnectorModal from '@/components/modals/AddConnectorModal';
 import AddDocConnectorModal from '@/components/modals/AddDocConnectorModal';
 import WebsiteCrawlModal from './WebsiteCrawlModal';
@@ -16,7 +15,6 @@ import type { KnowledgeBaseTabProps } from '../types';
 
 export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
   const [searchQuery, setSearchQuery] = useState('');
-  const [showTextModal, setShowTextModal] = useState(false);
   const [showCrawlModal, setShowCrawlModal] = useState(false);
   const [showConnectorModal, setShowConnectorModal] = useState(false);
   const [showDocModal, setShowDocModal] = useState(false);
@@ -128,7 +126,6 @@ export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
           onDropFiles={(files) => handleUpload(files)}
           onAction={(action) => {
             if (action === 'upload') fileRef.current?.click();
-            else if (action === 'text') setShowTextModal(true);
             else if (action === 'crawl') setShowCrawlModal(true);
             else if (action === 'sheets') setShowConnectorModal(true);
             else if (action === 'docs') setShowDocModal(true);
@@ -140,12 +137,6 @@ export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
           </div>
         )}
       </div>
-
-      <AddTextContentModal
-        open={showTextModal}
-        onClose={() => setShowTextModal(false)}
-        botId={botId}
-      />
 
       <AddConnectorModal
         open={showConnectorModal}

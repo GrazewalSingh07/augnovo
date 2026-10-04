@@ -48,7 +48,7 @@ export default function ClientPortalSection({ projectId }: Props) {
         </div>
         <div>
           <p className="text-white font-medium text-sm">Client Portal</p>
-          <p className="text-muted text-xs mt-1">Available on Business and Enterprise plans</p>
+          <p className="text-muted text-xs mt-1">Available on Pro, Business and Enterprise plans</p>
         </div>
         <Link to="/billing?scrollToPlans=1" className="text-xs text-accent hover:underline mt-1">
           Upgrade now →

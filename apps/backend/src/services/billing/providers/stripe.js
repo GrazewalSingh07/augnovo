@@ -715,12 +715,12 @@ class StripeProvider extends PaymentProvider {
     if (!removing && addon.isTest && !isTestPlan(planDoc?.slug)) {
       throw Object.assign(new Error('Test add-ons are only available on a test plan.'), { status: 403 });
     }
-    // A custom domain only exists on a client portal, which Business and
-    // Enterprise include — the add-on can't be bought below that. Test plans
-    // are exempt: the whole point is to exercise the flow cheaply.
+    // A custom domain only exists on a client portal (Pro and above) — the
+    // add-on can't be bought on a plan without one. Test plans are exempt:
+    // the whole point is to exercise the flow cheaply.
     if (!removing && addon.featureKey === 'customDomain' && !addon.isTest) {
       if (!planDoc?.features?.clientPortal) {
-        throw Object.assign(new Error('The Custom domain add-on needs the Business or Enterprise plan (it runs on the client portal).'), { status: 402, code: 'PLAN_REQUIRED', requiredPlan: 'business' });
+        throw Object.assign(new Error('The Custom domain add-on needs a plan with the client portal (Pro or above).'), { status: 402, code: 'PLAN_REQUIRED', requiredPlan: 'pro' });
       }
     }
     // Never hold the real and the test version of the same feature at once —
@@ -892,7 +892,7 @@ class StripeProvider extends PaymentProvider {
         const needsPortal = a.featureKey === 'customDomain' && !a.isTest;
         return {
           key: a.key, featureKey: a.featureKey, name: a.name, description: a.description, scope: a.scope, isTest: !!a.isTest,
-          // customDomain rides on the client portal → Business/Enterprise only
+          // customDomain rides on the client portal → plans that include it (Pro+)
           requiresPlan: needsPortal ? 'business' : null,
           available: needsPortal ? hasPortal : true,
           price: a.price, pricePerInterval: interval === 'yearly' ? a.price * 12 : a.price,

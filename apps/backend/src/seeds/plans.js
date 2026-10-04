@@ -53,7 +53,7 @@ const PLANS = [
     name: 'Pro',
     slug: 'pro',
     // Add-ons for sale on this plan (never included) — see internal dashboard
-    availableAddons: ['connectors'],
+    availableAddons: ['connectors', 'customDomain'],
     price: 59,
     isFree: false,
     sortOrder: 2,
@@ -66,8 +66,9 @@ const PLANS = [
     features: {
       model: 'flash', analytics: 'advanced', support: 'priority',
       slaGuarantee: false, customBranding: true,
-      // Team collaboration is Business/Enterprise-only
-      customDomain: false, clientPortal: false, teamEnabled: false, connectors: false,
+      // Client portal (and so the custom-domain add-on) from Pro up; team
+      // collaboration stays Business/Enterprise-only
+      customDomain: false, clientPortal: true, teamEnabled: false, connectors: false,
     },
   },
   {

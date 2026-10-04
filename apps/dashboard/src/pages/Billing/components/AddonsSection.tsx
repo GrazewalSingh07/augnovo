@@ -109,7 +109,7 @@ export default function AddonsSection() {
             <div className="pt-1 border-t border-white/[0.06]">
               {domain && domain.available === false ? (
                 <div className="flex items-center justify-between gap-3">
-                  <span className="text-dim text-xs">Custom domains run on the client portal, which Business and Enterprise include.</span>
+                  <span className="text-dim text-xs">Custom domains run on the client portal, which Pro, Business and Enterprise include.</span>
                   <Button size="sm" onClick={() => navigate('/billing?scrollToPlans=1')}>Upgrade now</Button>
                 </div>
               ) : projects.length === 0 ? (

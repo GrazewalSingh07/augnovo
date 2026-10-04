@@ -95,7 +95,7 @@ export default function ClientPortals() {
             <Lock size={20} className="text-accent" />
           </div>
           <div className="max-w-md">
-            <p className="text-white font-semibold">Client Portals are available on Business and Enterprise</p>
+            <p className="text-white font-semibold">Client Portals are available on Pro, Business and Enterprise</p>
             <p className="text-muted text-sm mt-2">
               Give each client a branded, password-protected portal on your own domain where they can chat with their bot,
               see usage, and raise issues straight to you. Upgrade to Business to unlock it.

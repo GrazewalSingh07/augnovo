@@ -144,13 +144,13 @@ export default function AddonModal() {
 
         {!eligible ? (
           <div className="rounded-xl border border-yellow-500/20 bg-yellow-500/5 px-4 py-3">
-            <p className="text-yellow-300 text-sm font-medium">{addonKey === 'customDomain' ? 'Available on Business and Enterprise' : 'Add-ons need a paid plan'}</p>
-            <p className="text-muted text-xs mt-1">{addonKey === 'customDomain' ? 'Custom domains run on the client portal, which Business and Enterprise include. Upgrade, then add a domain per project.' : 'Upgrade to Starter or above, then add this from Billing or straight from this button.'}</p>
+            <p className="text-yellow-300 text-sm font-medium">{addonKey === 'customDomain' ? 'Available on Pro and above' : 'Add-ons need a paid plan'}</p>
+            <p className="text-muted text-xs mt-1">{addonKey === 'customDomain' ? 'Custom domains run on the client portal, which Pro, Business and Enterprise include. Upgrade, then add a domain per project.' : 'Upgrade to Starter or above, then add this from Billing or straight from this button.'}</p>
           </div>
         ) : needsPlan ? (
           <div className="rounded-xl border border-yellow-500/20 bg-yellow-500/5 px-4 py-3">
-            <p className="text-yellow-300 text-sm font-medium">Available on Business and Enterprise</p>
-            <p className="text-muted text-xs mt-1">Custom domains run on the client portal, which your current plan doesn't include. Upgrade to Business, then add a domain per project for £{perMonth}/month.</p>
+            <p className="text-yellow-300 text-sm font-medium">Available on Pro and above</p>
+            <p className="text-muted text-xs mt-1">Custom domains run on the client portal, which your current plan doesn't include. Upgrade to Pro or above, then add a domain per project for £{perMonth}/month.</p>
           </div>
         ) : addons?.pastDue ? (
           <div className="rounded-xl border border-red-500/20 bg-red-500/5 px-4 py-3">

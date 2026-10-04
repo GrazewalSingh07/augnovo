@@ -91,6 +91,14 @@ export default function AddonModal() {
           closeAddon();
           return;
         }
+        if (data?.setupUrl) {
+          // Activated on a 100% coupon with no card on file: collect one now
+          // for renewals, in a new tab so the dashboard stays put.
+          window.open(data.setupUrl, '_blank', 'noopener');
+          toast(data.message || `${copy.title} activated — add a card so it keeps renewing`, 'success');
+          closeAddon();
+          return;
+        }
         toast(`${copy.title} added to your plan`, 'success');
         closeAddon();
       },
@@ -180,6 +188,7 @@ export default function AddonModal() {
         )}
 
         {eligible && !needsPlan && !needsProject && !addons?.pastDue && !appliedCoupon && (
+          // Shown even when a card is missing: a 100% coupon removes that need
           <div className="flex items-start gap-2">
             <div className="flex-1">
               <input

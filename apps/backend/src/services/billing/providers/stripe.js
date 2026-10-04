@@ -912,7 +912,10 @@ class StripeProvider extends PaymentProvider {
   async previewAddon(userId, key, { projectId, returnTo, couponCode = null } = {}) {
     const { addon, sub, stripeSub, priceId, item } = await this._addonContext(userId, key);
     const coupon = couponCode ? (await validateCoupon({ code: couponCode, userId, forAddon: key })).coupon : null;
-    await this._requirePaymentMethod(stripeSub, returnTo);
+    // A coupon that covers the whole charge needs no card today — like the
+    // £0 plan checkout, the card is collected right after activation.
+    const freeToday = !!coupon && coupon.type === 'percentage' && Number(coupon.value) >= 100;
+    if (!freeToday) await this._requirePaymentMethod(stripeSub, returnTo);
     let reactivation = false;
     let quantity = 1;
     if (addon.scope === 'account') {
@@ -1022,7 +1025,6 @@ class StripeProvider extends PaymentProvider {
 
   async _addAddonLocked(userId, key, { projectId, returnTo, couponCode = null } = {}) {
     const { addon, sub, stripeSub, priceId, item } = await this._addonContext(userId, key);
-    await this._requirePaymentMethod(stripeSub, returnTo);
     const now = new Date();
     // Coupon: validated for THIS add-on and this customer (one use each),
     // applied as a discount on the add-on's Stripe item, consumed on success.
@@ -1033,6 +1035,13 @@ class StripeProvider extends PaymentProvider {
       stripeCouponId = await this._ensureStripeCoupon(coupon._id);
     }
     const couponId = coupon ? coupon._id : null;
+    // Nothing to charge today → no card needed to activate; one is asked
+    // for right after (renewals need it), exactly like a £0 plan checkout.
+    const freeToday = !!coupon && coupon.type === 'percentage' && Number(coupon.value) >= 100;
+    if (!freeToday) await this._requirePaymentMethod(stripeSub, returnTo);
+    const cardAfter = freeToday && !(await this._hasPaymentMethod(stripeSub))
+      ? await this._cardSetupUrl(stripeSub.customer, returnTo).catch(() => null)
+      : null;
 
     if (addon.scope === 'account') {
       const state = (sub.addons || []).find((a) => a.key === key);
@@ -1052,7 +1061,7 @@ class StripeProvider extends PaymentProvider {
         if (!r.applied) return { ok: true, key, status: 'active', paymentRequired: true, ...r, message: this._paymentRequiredMessage(r) };
       }
       invalidateEntitlements(userId);
-      return { ok: true, key, status: 'active' };
+      return { ok: true, key, status: 'active', ...(cardAfter ? { setupUrl: cardAfter, message: 'Add-on activated. Add a card so it keeps renewing after the free period.' } : {}) };
     }
 
     const project = await this._projectForAddon(userId, projectId);
@@ -1093,7 +1102,7 @@ class StripeProvider extends PaymentProvider {
     await project.save();
     invalidateEntitlements(userId);
     if (!r.applied) return { ok: true, key, status: 'active', projectId: project._id, paymentRequired: true, ...r, message: this._paymentRequiredMessage(r) };
-    return { ok: true, key, status: 'active', projectId: project._id };
+    return { ok: true, key, status: 'active', projectId: project._id, ...(cardAfter ? { setupUrl: cardAfter, message: 'Add-on activated. Add a card so it keeps renewing after the free period.' } : {}) };
   }
 
   _paymentRequiredMessage(outcome) {

@@ -736,6 +736,12 @@ class StripeProvider extends PaymentProvider {
     const priceId = sub.interval === 'yearly' ? addon.stripe?.yearlyPriceId : addon.stripe?.monthlyPriceId;
     if (!priceId) throw Object.assign(new Error('Add-on price not configured'), { status: 500 });
     let stripeSub = await stripe.subscriptions.retrieve(sub.stripe.subscriptionId);
+    // Stripe will not mix currencies on one subscription, and a
+    // subscription's currency can never be changed. Add-on prices are GBP;
+    // a subscription from before the move to GBP has to be re-created.
+    if (!removing && stripeSub.currency && stripeSub.currency !== 'gbp') {
+      throw Object.assign(new Error(`Your subscription was set up in ${stripeSub.currency.toUpperCase()} before we moved to GBP, and add-ons are billed in GBP. Email support@augnovo.com and we will move your plan over at no cost.`), { status: 400, code: 'CURRENCY_MISMATCH' });
+    }
     // A subscription-level coupon (pre-2026-09-29 checkouts) would discount
     // the add-on proration too — move it onto the plan item before selling.
     if (!removing) stripeSub = await this._isolatePlanDiscount(stripeSub);

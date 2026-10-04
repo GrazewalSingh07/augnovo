@@ -10,6 +10,15 @@ const messageSchema = new mongoose.Schema({
   feedback:    { type: String, enum: ['thumbs_up', 'thumbs_down', null], default: null },
   latencyMs:   { type: Number, default: null },
   sourcesUsed: [{ type: String }],
+  // What the answer actually drew on — documents opened, sheets queried.
+  // Recorded for every answer; shown to end users only on PWA apps.
+  sources: [{
+    _id: false,
+    type:   { type: String, enum: ['document', 'website', 'sheet'] },
+    id:     { type: String },
+    name:   { type: String, maxlength: 200 },
+    detail: { type: String, maxlength: 200, default: '' },
+  }],
   isFallback:  { type: Boolean, default: false },
 }, { timestamps: true });
 

@@ -576,6 +576,12 @@ const streamWidgetChat = async (botId, body, res, req) => {
         fullAnswer = fallback;
       }
 
+      // Sources only reach a PWA app — never the embeddable widget on a
+      // customer's site (file names and sheet names are the owner's business).
+      const sources = Array.isArray(tokenData?.sources) ? tokenData.sources.slice(0, 12) : [];
+      if (bot.deploymentMode === 'pwa' && sources.length) {
+        res.write(`data: ${JSON.stringify({ sources })}\n\n`);
+      }
       res.write('data: [DONE]\n\n');
       res.end();
       // Everything below MUST be caught: a rejection in a stream listener is
@@ -610,7 +616,7 @@ const streamWidgetChat = async (botId, body, res, req) => {
 
         await Message.create([
           { bot: bot._id, sessionId, role: 'user', content: question },
-          { bot: bot._id, sessionId, role: 'assistant', content: fullAnswer, latencyMs },
+          { bot: bot._id, sessionId, role: 'assistant', content: fullAnswer, latencyMs, sources, sourcesUsed: sources.map((x) => x.name) },
         ]);
 
         // Upsert session with visitor metadata

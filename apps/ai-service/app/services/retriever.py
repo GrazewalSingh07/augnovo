@@ -81,8 +81,30 @@ RETRIEVAL_TOOLS = [
 ]
 
 
-def _execute_tool(client, tool_name: str, args: dict) -> str:
-    """Execute a PageIndex tool call and return the result as a string."""
+def _add_source(sources: list, entry: dict) -> None:
+    """Append once per (type, id); a later, more specific detail wins."""
+    for e in sources:
+        if e["type"] == entry["type"] and e["id"] == entry["id"]:
+            if entry.get("detail") and not e.get("detail"):
+                e["detail"] = entry["detail"]
+            return
+    sources.append(entry)
+
+
+def _source_entry(client, doc_id: str, detail: str = "") -> dict:
+    doc = client.documents.get(doc_id) or {}
+    name = str(doc.get("doc_name") or doc_id)
+    kind = "website" if name.endswith("(website)") or str(doc.get("doc_name", "")).startswith("site-") else "document"
+    return {"type": kind, "id": doc_id, "name": name, "detail": detail}
+
+
+def _execute_tool(client, tool_name: str, args: dict, sources: list = None) -> str:
+    """Execute a PageIndex tool call and return the result as a string.
+    Records the document (and pages) it read into `sources`."""
+    if sources is not None and args.get("doc_id") in client.documents:
+        pages = args.get("pages") if tool_name == "get_page_content" else None
+        detail = f"pages {pages}" if pages else ""
+        _add_source(sources, _source_entry(client, args["doc_id"], detail))
     try:
         if tool_name == "get_document":
             return client.get_document(args["doc_id"])
@@ -199,12 +221,19 @@ async def chat_stream(
     else:
         docs_context = "\n".join(doc_list)
 
+    # Sources actually consulted for THIS answer — documents opened, pages
+    # read, sheets queried. Deterministic (what was read), never the model's
+    # own claim of what it cited. Shipped in the final [TOKENS] marker; the
+    # backend stores it and shows it only where the owner allows.
+    sources: list = []
+
     # ── Step 1: Try ConDB optimized retrieval first ──────────────────────
     condb_results = []
     for doc_id in target_docs:
         chunks = condb_query(bot_id, doc_id, question)
         if chunks:
             condb_results.extend(chunks)
+            _add_source(sources, _source_entry(client, doc_id, "matching passages"))
 
     # ── Step 2: Get knowledge base wiki context ──────────────────────────
     kb_context = get_kb_context(bot_id, question)
@@ -338,8 +367,12 @@ async def chat_stream(
                         continue
                     if fn_name in CONNECTOR_TOOL_NAMES:
                         result = await execute_connector_call(fn_name, connectors, fn_args)
+                        src_name = str(fn_args.get("source_name") or "")
+                        if src_name and any(c.get("name") == src_name for c in connectors):
+                            tab = str(fn_args.get("tab") or "").strip()
+                            _add_source(sources, {"type": "sheet", "id": src_name, "name": src_name, "detail": f"tab {tab}" if tab else ""})
                     else:
-                        result = _execute_tool(client, fn_name, fn_args)
+                        result = _execute_tool(client, fn_name, fn_args, sources)
                     messages.append({
                         "role": "tool",
                         "tool_call_id": tool_call.id,
@@ -407,5 +440,5 @@ async def chat_stream(
     total_input_tokens += side_usage["input"]
     total_output_tokens += side_usage["output"]
 
-    # Send exact token usage as final marker
-    yield f"\n[TOKENS]{json.dumps({'input': total_input_tokens, 'output': total_output_tokens, 'total': total_input_tokens + total_output_tokens, 'model': answer_model})}"
+    # Send exact token usage (and the sources consulted) as final marker
+    yield f"\n[TOKENS]{json.dumps({'input': total_input_tokens, 'output': total_output_tokens, 'total': total_input_tokens + total_output_tokens, 'model': answer_model, 'sources': sources[:12]})}"

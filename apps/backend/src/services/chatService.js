@@ -111,6 +111,10 @@ const streamChat = async (bot, { question, sessionId = 'preview' }, res) => {
         fullAnswer = fallback;
       }
 
+      const sources = Array.isArray(tokenData?.sources) ? tokenData.sources.slice(0, 12) : [];
+      if (bot.deploymentMode === 'pwa' && sources.length) {
+        res.write(`data: ${JSON.stringify({ sources })}\n\n`);
+      }
       res.write('data: [DONE]\n\n');
       res.end();
       if (question && fullAnswer) {
@@ -133,7 +137,7 @@ const streamChat = async (bot, { question, sessionId = 'preview' }, res) => {
           }
           await Message.create([
             { bot: bot._id, sessionId, role: 'user', content: question },
-            { bot: bot._id, sessionId, role: 'assistant', content: fullAnswer, latencyMs },
+            { bot: bot._id, sessionId, role: 'assistant', content: fullAnswer, latencyMs, sources, sourcesUsed: sources.map((x) => x.name) },
           ]);
           await Session.findOneAndUpdate(
             { bot: bot._id, sessionId },

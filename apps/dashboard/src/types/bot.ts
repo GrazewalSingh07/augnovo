@@ -120,6 +120,8 @@ export interface BotDocument {
 export interface ChatMessage {
   role: 'user' | 'assistant';
   content: string;
+  /** What the answer drew on — sent by the server for PWA bots only */
+  sources?: { type: 'document' | 'website' | 'sheet'; id: string; name: string; detail?: string }[];
 }
 
 export interface Session {

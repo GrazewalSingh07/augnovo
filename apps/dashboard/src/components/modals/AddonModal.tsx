@@ -36,6 +36,9 @@ export default function AddonModal() {
   const { data: projectsData } = useProjects();
   const preview = usePreviewAddon();
   const add = useAddAddon();
+  // Declined-charge state. Declared with the other hooks, above the early
+  // return below — React requires the same hooks in the same order every render.
+  const [payError, setPayError] = useState<{ message: string; setupUrl?: string | null } | null>(null);
 
   // `addonKey` is the feature; the catalog decides which record sells it.
   const addon = addons?.addons.find((a) => a.featureKey === addonKey) || null;
@@ -59,8 +62,6 @@ export default function AddonModal() {
   const perMonth = addon?.price ?? 20;
   const previewErr = (preview.error as any)?.response?.data;
   const needsCard = previewErr?.code === 'PAYMENT_METHOD_REQUIRED' && typeof previewErr?.setupUrl === 'string';
-
-  const [payError, setPayError] = useState<{ message: string; setupUrl?: string | null } | null>(null);
 
   const confirm = () => {
     setPayError(null);

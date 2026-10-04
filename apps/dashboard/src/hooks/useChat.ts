@@ -60,6 +60,14 @@ export function useChat(botId: string | undefined) {
                 updated[updated.length - 1] = { role: 'assistant', content: fullText };
                 return updated;
               });
+            } else if (Array.isArray(parsed.sources)) {
+              // Sent only for PWA bots, right before [DONE]: what the answer drew on
+              setMessages((prev) => {
+                const updated = [...prev];
+                const last = updated[updated.length - 1];
+                if (last?.role === 'assistant') updated[updated.length - 1] = { ...last, sources: parsed.sources };
+                return updated;
+              });
             } else if (parsed.error && !fullText) {
               setMessages((prev) => {
                 const updated = [...prev];

@@ -148,6 +148,7 @@ export interface AddonPreview {
   interval: 'monthly' | 'yearly';
   renewsAt: string | null;
   reactivation: boolean;
+  coupon?: { code: string; type: 'percentage' | 'fixed'; value: number; duration: 'once' | 'repeating' | 'forever' } | null;
 }
 
 export const useAddons = (enabled = true) =>
@@ -168,15 +169,15 @@ const invalidateAddonState = (qc: ReturnType<typeof useQueryClient>) => {
 
 export const usePreviewAddon = () =>
   useMutation({
-    mutationFn: ({ key, projectId }: { key: string; projectId?: string | null }) =>
-      api.post<AddonPreview>(`/billing/addons/${key}/preview`, { projectId, returnTo: hereForReturn() }).then((r) => r.data),
+    mutationFn: ({ key, projectId, couponCode }: { key: string; projectId?: string | null; couponCode?: string }) =>
+      api.post<AddonPreview>(`/billing/addons/${key}/preview`, { projectId, returnTo: hereForReturn(), ...(couponCode ? { couponCode } : {}) }).then((r) => r.data),
   });
 
 export const useAddAddon = () => {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ key, projectId }: { key: string; projectId?: string | null }) =>
-      api.post(`/billing/addons/${key}`, { projectId, returnTo: hereForReturn() }).then((r) => r.data),
+    mutationFn: ({ key, projectId, couponCode }: { key: string; projectId?: string | null; couponCode?: string }) =>
+      api.post(`/billing/addons/${key}`, { projectId, returnTo: hereForReturn(), ...(couponCode ? { couponCode } : {}) }).then((r) => r.data),
     onSuccess: () => invalidateAddonState(qc),
   });
 };

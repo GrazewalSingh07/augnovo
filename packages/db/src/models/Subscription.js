@@ -75,6 +75,8 @@ const subscriptionSchema = new mongoose.Schema({
     // The add-on grants nothing until Stripe reports the invoice paid.
     pendingPayment:    { type: Boolean, default: false },
     pendingInvoiceUrl: { type: String, default: null },
+    // Coupon redeemed on this add-on — one use per customer, like plans
+    coupon:            { type: mongoose.Schema.Types.ObjectId, ref: 'Coupon', default: null },
   }],
 
   // Tokens handed to chats that are still in flight. Each request reserves

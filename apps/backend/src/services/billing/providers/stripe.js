@@ -909,8 +909,9 @@ class StripeProvider extends PaymentProvider {
 
   // Quote what adding costs right now (prorated to the period end) without
   // touching the subscription.
-  async previewAddon(userId, key, { projectId, returnTo } = {}) {
+  async previewAddon(userId, key, { projectId, returnTo, couponCode = null } = {}) {
     const { addon, sub, stripeSub, priceId, item } = await this._addonContext(userId, key);
+    const coupon = couponCode ? (await validateCoupon({ code: couponCode, userId, forAddon: key })).coupon : null;
     await this._requirePaymentMethod(stripeSub, returnTo);
     let reactivation = false;
     let quantity = 1;
@@ -925,9 +926,14 @@ class StripeProvider extends PaymentProvider {
       quantity = (item?.quantity || 0) + 1;
     }
     const periodEnd = subPeriods(stripeSub).end || sub.currentPeriodEnd;
-    const perInterval = sub.interval === 'yearly' ? addon.price * 12 : addon.price;
+    const perIntervalFull = sub.interval === 'yearly' ? addon.price * 12 : addon.price;
+    // A recurring coupon (forever / repeating) discounts renewals too; a
+    // once coupon only the charge today.
+    const recurring = coupon && coupon.duration !== 'once';
+    const perInterval = recurring ? computeDiscount(coupon, perIntervalFull).finalPrice : perIntervalFull;
+    const couponInfo = coupon ? { code: coupon.code, type: coupon.type, value: coupon.value, duration: coupon.duration || 'once' } : null;
     if (reactivation) {
-      return { amountDueNow: 0, perInterval, interval: sub.interval, renewsAt: periodEnd, reactivation: true };
+      return { amountDueNow: 0, perInterval, interval: sub.interval, renewsAt: periodEnd, reactivation: true, coupon: couponInfo };
     }
     let amountDueNow = null;
     try {
@@ -941,18 +947,19 @@ class StripeProvider extends PaymentProvider {
       // lines are what gets charged now.
       const prorated = (upcoming.lines?.data || []).filter((l) => l.proration).reduce((sum, l) => sum + l.amount, 0);
       amountDueNow = Math.max(0, prorated) / 100;
+      if (coupon) amountDueNow = computeDiscount(coupon, amountDueNow).finalPrice;
     } catch (err) {
       console.error('[billing] previewAddon proration failed:', err.message);
     }
-    return { amountDueNow, perInterval, interval: sub.interval, renewsAt: periodEnd, reactivation: false };
+    return { amountDueNow, perInterval, interval: sub.interval, renewsAt: periodEnd, reactivation: false, coupon: couponInfo };
   }
 
-  async addAddon(userId, key, { projectId, returnTo } = {}) {
+  async addAddon(userId, key, { projectId, returnTo, couponCode = null } = {}) {
     const lockKey = String(userId);
     if (this._addonLocks.has(lockKey)) throw Object.assign(new Error('Another add-on change is in progress — try again in a moment'), { status: 409 });
     this._addonLocks.add(lockKey);
     try {
-      return await this._addAddonLocked(userId, key, { projectId, returnTo });
+      return await this._addAddonLocked(userId, key, { projectId, returnTo, couponCode });
     } finally {
       this._addonLocks.delete(lockKey);
     }
@@ -968,8 +975,10 @@ class StripeProvider extends PaymentProvider {
   // customer.subscription.pending_update_expired and the invoice is voided.
   // So nothing is ever usable before it is paid, and the retry window is
   // Stripe's, not ours — our 24h grace + retries are for renewals only.
-  async _applyAddonChange(stripeSub, { priceId, item, quantity }) {
+  async _applyAddonChange(stripeSub, { priceId, item, quantity, stripeCouponId = null }) {
     const params = { proration_behavior: 'always_invoice', payment_behavior: 'pending_if_incomplete' };
+    // The coupon sits on the add-on's OWN item, so it never touches the plan.
+    if (stripeCouponId) params.discounts = [{ coupon: stripeCouponId }];
     const result = item
       ? await stripe.subscriptionItems.update(item.id, { quantity, ...params })
       : await stripe.subscriptionItems.create({ subscription: stripeSub.id, price: priceId, quantity, ...params });
@@ -1011,10 +1020,19 @@ class StripeProvider extends PaymentProvider {
     );
   }
 
-  async _addAddonLocked(userId, key, { projectId, returnTo } = {}) {
+  async _addAddonLocked(userId, key, { projectId, returnTo, couponCode = null } = {}) {
     const { addon, sub, stripeSub, priceId, item } = await this._addonContext(userId, key);
     await this._requirePaymentMethod(stripeSub, returnTo);
     const now = new Date();
+    // Coupon: validated for THIS add-on and this customer (one use each),
+    // applied as a discount on the add-on's Stripe item, consumed on success.
+    let coupon = null;
+    let stripeCouponId = null;
+    if (couponCode) {
+      coupon = (await validateCoupon({ code: couponCode, userId, forAddon: key })).coupon;
+      stripeCouponId = await this._ensureStripeCoupon(coupon._id);
+    }
+    const couponId = coupon ? coupon._id : null;
 
     if (addon.scope === 'account') {
       const state = (sub.addons || []).find((a) => a.key === key);
@@ -1024,11 +1042,12 @@ class StripeProvider extends PaymentProvider {
         const created = await stripe.subscriptionItems.create({ subscription: stripeSub.id, price: priceId, quantity: 1, proration_behavior: 'none' });
         await Subscription.updateOne({ _id: sub._id, 'addons.key': key }, { $set: { 'addons.$.status': 'active', 'addons.$.endsAt': null, 'addons.$.stripeItemId': created.id } });
       } else {
-        const r = await this._applyAddonChange(stripeSub, { priceId, item: null, quantity: 1 });
+        const r = await this._applyAddonChange(stripeSub, { priceId, item: null, quantity: 1, stripeCouponId });
         if (r.failed) throw await this._addonPaymentFailed(stripeSub, r, returnTo);
         // Bank wants the cardholder → recorded as pending: grants nothing, no
         // Stripe item until the webhook says the pending update was applied.
-        await Subscription.updateOne({ _id: sub._id }, { $push: { addons: { key, quantity: 1, stripeItemId: r.applied ? r.itemId : null, status: 'active', startedAt: now, endsAt: null, pendingPayment: !r.applied, pendingInvoiceUrl: r.applied ? null : r.payUrl } } });
+        await Subscription.updateOne({ _id: sub._id }, { $push: { addons: { key, quantity: 1, stripeItemId: r.applied ? r.itemId : null, status: 'active', startedAt: now, endsAt: null, pendingPayment: !r.applied, pendingInvoiceUrl: r.applied ? null : r.payUrl, coupon: couponId } } });
+        if (couponId) await consumeCoupon(couponId, userId);
         invalidateEntitlements(userId);
         if (!r.applied) return { ok: true, key, status: 'active', paymentRequired: true, ...r, message: this._paymentRequiredMessage(r) };
       }
@@ -1056,16 +1075,17 @@ class StripeProvider extends PaymentProvider {
     }
 
     const quantity = (item?.quantity || 0) + 1;
-    const r = await this._applyAddonChange(stripeSub, { priceId, item, quantity });
+    const r = await this._applyAddonChange(stripeSub, { priceId, item, quantity, stripeCouponId });
     if (r.failed) throw await this._addonPaymentFailed(stripeSub, r, returnTo);
     if (r.applied) {
-      if (hasEntry) await Subscription.updateOne({ _id: sub._id, 'addons.key': key }, { $set: { 'addons.$.quantity': quantity, 'addons.$.stripeItemId': r.itemId, 'addons.$.status': 'active', 'addons.$.endsAt': null } });
-      else await Subscription.updateOne({ _id: sub._id }, { $push: { addons: { key, quantity, stripeItemId: r.itemId, status: 'active', startedAt: now, endsAt: null } } });
+      if (hasEntry) await Subscription.updateOne({ _id: sub._id, 'addons.key': key }, { $set: { 'addons.$.quantity': quantity, 'addons.$.stripeItemId': r.itemId, 'addons.$.status': 'active', 'addons.$.endsAt': null, ...(couponId ? { 'addons.$.coupon': couponId } : {}) } });
+      else await Subscription.updateOne({ _id: sub._id }, { $push: { addons: { key, quantity, stripeItemId: r.itemId, status: 'active', startedAt: now, endsAt: null, coupon: couponId } } });
     } else if (!hasEntry) {
       // First project on this add-on and unpaid: the entry exists only to
       // show "awaiting payment"; quantity/item arrive with the webhook.
-      await Subscription.updateOne({ _id: sub._id }, { $push: { addons: { key, quantity: 0, stripeItemId: null, status: 'active', startedAt: now, endsAt: null, pendingPayment: true, pendingInvoiceUrl: r.payUrl } } });
+      await Subscription.updateOne({ _id: sub._id }, { $push: { addons: { key, quantity: 0, stripeItemId: null, status: 'active', startedAt: now, endsAt: null, pendingPayment: true, pendingInvoiceUrl: r.payUrl, coupon: couponId } } });
     }
+    if (couponId) await consumeCoupon(couponId, userId);
     project.customDomainAddon = {
       status: 'active', startedAt: project.customDomainAddon?.startedAt || now, endsAt: null,
       pendingPayment: !r.applied, pendingInvoiceUrl: r.applied ? null : r.payUrl,

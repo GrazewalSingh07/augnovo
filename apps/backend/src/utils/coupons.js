@@ -6,7 +6,7 @@ const { Coupon, Plan } = require('@augnovo/db');
 //
 // Accepts either a code or a couponId. Returns { coupon } on success, or
 // throws an Error with .status = 400/404 and a user-facing message.
-async function validateCoupon({ code = null, couponId = null, userId, planId = null, forTopUp = false }) {
+async function validateCoupon({ code = null, couponId = null, userId, planId = null, forTopUp = false, forAddon = null }) {
   let coupon = null;
   if (couponId) {
     coupon = await Coupon.findById(couponId);
@@ -28,12 +28,17 @@ async function validateCoupon({ code = null, couponId = null, userId, planId = n
     // subscription counts as "used" — an abandoned one may be retried.
     const { Subscription, Payment } = require('@augnovo/db');
     const paid = await Subscription.exists({ user: userId, couponUsed: coupon._id })
+      || await Subscription.exists({ user: userId, 'addons.coupon': coupon._id })
       || await Payment.exists({ user: userId, coupon: coupon._id, status: 'succeeded' });
     if (paid) throw Object.assign(new Error('You have already used this coupon'), { status: 400 });
   }
   // A coupon scoped to plans is for plans — it is not a credit discount.
   if (forTopUp && coupon.appliesTo.length > 0) {
     throw Object.assign(new Error('This coupon applies to plans, not credit top-ups'), { status: 400 });
+  }
+  // On an add-on, a scoped coupon must name that add-on's key.
+  if (forAddon && coupon.appliesTo.length > 0 && !coupon.appliesTo.includes(forAddon)) {
+    throw Object.assign(new Error('This coupon does not apply to this add-on'), { status: 400 });
   }
 
   if (planId && coupon.appliesTo.length > 0) {

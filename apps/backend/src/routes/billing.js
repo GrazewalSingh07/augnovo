@@ -103,14 +103,14 @@ router.get('/addons', async (req, res) => {
 // Quote the prorated charge for adding one — nothing is changed
 router.post('/addons/:key/preview', billingWriteLimiter, async (req, res, next) => {
   try {
-    res.json(await billing.previewAddon(req.user.id, req.params.key, { projectId: req.body?.projectId, returnTo: req.body?.returnTo }));
+    res.json(await billing.previewAddon(req.user.id, req.params.key, { projectId: req.body?.projectId, returnTo: req.body?.returnTo, couponCode: typeof req.body?.couponCode === 'string' ? req.body.couponCode.trim().slice(0, 40) : null }));
   } catch (e) { next(e); }
 });
 
 // Add (invoices the prorated remainder of the period now)
 router.post('/addons/:key', billingWriteLimiter, async (req, res, next) => {
   try {
-    res.json(await billing.addAddon(req.user.id, req.params.key, { projectId: req.body?.projectId, returnTo: req.body?.returnTo }));
+    res.json(await billing.addAddon(req.user.id, req.params.key, { projectId: req.body?.projectId, returnTo: req.body?.returnTo, couponCode: typeof req.body?.couponCode === 'string' ? req.body.couponCode.trim().slice(0, 40) : null }));
   } catch (e) { next(e); }
 });
 

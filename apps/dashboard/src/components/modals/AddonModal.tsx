@@ -15,7 +15,7 @@ const COPY = {
     icon: Sparkles,
     title: 'Google Sheets connector',
     blurb: 'Connect live spreadsheets to every bot on your account. Prices, stock, trackers and schedules are read at answer time, so they are always current.',
-    points: ['Works on all projects and bots', 'Reads any sheet shared with sheet@augnovo.com', 'Search, filter and totals over your rows'],
+    points: ['Works on all projects and bots', 'Sign in with Google and pick the sheet — no sharing step', 'Search, filter and totals over your rows, read live'],
   },
   customDomain: {
     icon: Globe,
@@ -39,6 +39,9 @@ export default function AddonModal() {
   // Declined-charge state. Declared with the other hooks, above the early
   // return below — React requires the same hooks in the same order every render.
   const [payError, setPayError] = useState<{ message: string; setupUrl?: string | null } | null>(null);
+  const [couponInput, setCouponInput] = useState('');
+  const [appliedCoupon, setAppliedCoupon] = useState('');
+  const [couponError, setCouponError] = useState('');
 
   // `addonKey` is the feature; the catalog decides which record sells it.
   const addon = addons?.addons.find((a) => a.featureKey === addonKey) || null;
@@ -49,9 +52,20 @@ export default function AddonModal() {
 
   useEffect(() => {
     const blocked = addon?.available === false;
-    if (open && addonKey && eligible && !blocked && addon) preview.mutate({ key: addon.key, projectId });
+    if (open && addonKey && eligible && !blocked && addon) preview.mutate({ key: addon.key, projectId, couponCode: appliedCoupon || undefined });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, addonKey, projectId, eligible, addon?.key]);
+  }, [open, addonKey, projectId, eligible, addon?.key, appliedCoupon]);
+
+  const applyCoupon = () => {
+    const code = couponInput.trim().toUpperCase();
+    if (!code || !addon) return;
+    setCouponError('');
+    preview.mutate({ key: addon.key, projectId, couponCode: code }, {
+      onSuccess: () => setAppliedCoupon(code),
+      onError: (e: any) => { setAppliedCoupon(''); setCouponError(e?.response?.data?.message || 'That coupon cannot be used here'); },
+    });
+  };
+  const removeCoupon = () => { setAppliedCoupon(''); setCouponInput(''); setCouponError(''); };
 
   if (!open || !addonKey) return null;
   const copy = COPY[addonKey];
@@ -65,7 +79,7 @@ export default function AddonModal() {
 
   const confirm = () => {
     setPayError(null);
-    add.mutate({ key: sellKey, projectId }, {
+    add.mutate({ key: sellKey, projectId, couponCode: appliedCoupon || undefined }, {
       onSuccess: (data: any) => {
         // The add-on is on the plan, but the bank wants the cardholder to
         // confirm the prorated charge — send them to Stripe's secure page.
@@ -150,12 +164,35 @@ export default function AddonModal() {
               <p className="text-red-400 text-xs">{previewErr?.message || 'Could not quote this add-on right now.'}</p>
             ) : quote ? (
               <>
+                {quote.coupon && (
+                  <div className="flex justify-between mb-1">
+                    <span className="text-green-400 text-xs">Coupon {quote.coupon.code} · {quote.coupon.type === 'percentage' ? `${quote.coupon.value}% off` : `£${quote.coupon.value} off`}{quote.coupon.duration === 'once' ? ' today' : quote.coupon.duration === 'forever' ? ' every renewal' : ' for a limited time'}</span>
+                    <button onClick={removeCoupon} className="text-dim text-xs hover:text-white">remove</button>
+                  </div>
+                )}
                 <div className="flex justify-between"><span className="text-muted">Charged today (prorated)</span><span className="text-white font-semibold">{quote.reactivation ? '£0.00' : quote.amountDueNow == null ? '—' : `£${quote.amountDueNow.toFixed(2)}`}</span></div>
                 <div className="flex justify-between mt-1"><span className="text-muted">Then, each {quote.interval === 'yearly' ? 'year' : 'month'}</span><span className="text-white">£{quote.perInterval.toFixed(2)}</span></div>
                 {quote.renewsAt && <p className="text-dim text-xs mt-2">Next renewal {formatDate(quote.renewsAt)}. Cancel any time from Billing; access runs to the end of the paid period.</p>}
                 {quote.reactivation && <p className="text-green-400 text-xs mt-2">You already paid for this period, so there is nothing to charge today.</p>}
               </>
             ) : null}
+          </div>
+        )}
+
+        {eligible && !needsPlan && !needsProject && !addons?.pastDue && !appliedCoupon && (
+          <div className="flex items-start gap-2">
+            <div className="flex-1">
+              <input
+                value={couponInput}
+                onChange={(e) => { setCouponInput(e.target.value); setCouponError(''); }}
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); applyCoupon(); } }}
+                placeholder="Coupon code (optional)"
+                maxLength={40}
+                className="w-full bg-input-bg border border-input-border rounded-xl px-4 py-2.5 text-sm text-white placeholder:text-dim outline-none focus:border-accent uppercase"
+              />
+              {couponError && <p className="text-red-400 text-xs mt-1">{couponError}</p>}
+            </div>
+            <Button variant="outline" size="sm" onClick={applyCoupon} disabled={!couponInput.trim() || preview.isPending}>Apply</Button>
           </div>
         )}
 

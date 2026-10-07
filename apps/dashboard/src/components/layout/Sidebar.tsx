@@ -221,9 +221,9 @@ export default function Sidebar() {
         href="https://augnovo.com/safeguarding"
         target="_blank"
         rel="noopener noreferrer"
-        className="mx-0.5 px-1 flex items-center gap-1.5 text-[11px] text-dim hover:text-muted transition-colors"
+        className="mx-0.5 px-1 flex items-center gap-1 text-[10px] text-dim hover:text-muted transition-colors"
       >
-        <ShieldCheck size={12} className="shrink-0" />
+        <ShieldCheck size={10} className="shrink-0" />
         <span className="truncate">Safeguarding</span>
       </a>
       <div className="mx-0.5 rounded-lg border border-border bg-card px-3 py-2.5">

@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link, NavLink, useNavigate, useLocation } from 'react-router-dom';
-import { ChevronUp, ChevronDown, ChevronRight, LogOut, X, Bot as BotIcon, FolderKanban } from 'lucide-react';
+import { ChevronUp, ChevronDown, ChevronRight, LogOut, X, Bot as BotIcon, FolderKanban, ShieldCheck } from 'lucide-react';
 import { useProjects, useBots } from '@/hooks/queries';
 import { useAuthStore } from '@/store/authStore';
 import { useEntitlements } from '@/hooks/useEntitlements';
@@ -216,6 +216,16 @@ export default function Sidebar() {
 
       {/* Pinned footer — always visible regardless of how long the tree gets */}
       <div className="shrink-0 flex flex-col gap-1.5 pt-1.5 border-t border-white/[0.06]">
+      {/* Safeguarding policy — lives on the marketing site, not in the app */}
+      <a
+        href="https://augnovo.com/safeguarding"
+        target="_blank"
+        rel="noopener noreferrer"
+        className="mx-0.5 px-1 flex items-center gap-1.5 text-[11px] text-dim hover:text-muted transition-colors"
+      >
+        <ShieldCheck size={12} className="shrink-0" />
+        <span className="truncate">Safeguarding</span>
+      </a>
       <div className="mx-0.5 rounded-lg border border-border bg-card px-3 py-2.5">
         <div className="flex items-center justify-between mb-2">
           <span className="text-white text-[11px] font-semibold">{plan?.name || 'Free'} Plan</span>
@@ -257,21 +267,10 @@ export default function Sidebar() {
           <LogOut size={14} />
         </button>
       </div>
-      {/* Wraps rather than overflows: three links do not fit the 200px rail */}
-      <div className="mx-0.5 px-2 pb-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-dim">
+      <div className="mx-0.5 px-2 pb-0.5 flex items-center gap-2.5 text-[11px] text-dim">
         <Link to="/terms" target="_blank" className="hover:text-muted">Terms</Link>
         <span>·</span>
         <Link to="/privacy" target="_blank" className="hover:text-muted">Privacy</Link>
-        <span>·</span>
-        {/* Lives on the marketing site, not in the app */}
-        <a
-          href="https://augnovo.com/safeguarding"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="hover:text-muted"
-        >
-          Safeguarding
-        </a>
       </div>
       </div>
       </aside>

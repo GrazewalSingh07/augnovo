@@ -54,14 +54,16 @@ const PLANS = [
     slug: 'pro',
     // Add-ons for sale on this plan (never included) — see internal dashboard
     availableAddons: ['connectors', 'customDomain'],
-    price: 59,
+    price: 69,
     isFree: false,
     sortOrder: 2,
+    // Kept in step with the live plan (admins edit it in the internal
+    // dashboard) — this seed OVERWRITES an existing plan when it runs.
     limits: {
-      projects: 8, bots: 8,
-      tokensPerMonth: 120000000, creditsPerMonth: 200000,
+      projects: 5, bots: 6,
+      tokensPerMonth: 180000000, creditsPerMonth: 300000,
       storageMB: 200,
-      pagesPerCrawl: 200, teamMembers: 1,
+      pagesPerCrawl: 25, teamMembers: 1,
     },
     features: {
       model: 'flash', analytics: 'advanced', support: 'priority',

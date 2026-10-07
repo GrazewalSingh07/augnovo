@@ -1,7 +1,14 @@
 /**
- * Plan seed — upserts plans in MongoDB and creates Stripe products + prices.
- * Run: node apps/backend/src/seeds/plans.js
- * Re-running is safe (upserts by slug, skips existing Stripe price IDs).
+ * Plan seed — CREATES missing plans in MongoDB and their Stripe products +
+ * prices. Run: node apps/backend/src/seeds/plans.js
+ *
+ * A plan that already exists is left ALONE — price, limits, features and
+ * Stripe ids all stay as they are. Plans are maintained in the internal
+ * dashboard (which also mints new Stripe prices on a price change, since
+ * Stripe prices are immutable); this file is only a bootstrap for a fresh
+ * environment and must never undo an admin's edit.
+ *
+ * Importing this file does NOT run it — `PLANS` can be read safely.
  */
 require('dotenv').config({ path: require('path').join(__dirname, '../../../../.env') });
 const { connectDB: connect, mongoose } = require('@augnovo/db/src/connection');
@@ -289,17 +296,17 @@ async function seed() {
     console.log(`── ${planData.name} ─────────────────`);
 
     const existing = await Plan.findOne({ slug: planData.slug });
-    let doc;
 
+    // Never touch a plan that exists: admins own price/limits/features in
+    // the internal dashboard, and its Stripe prices belong to live
+    // subscriptions. Only genuinely missing plans are created.
     if (existing) {
-      // Preserve existing Stripe IDs while updating limits/features
-      Object.assign(existing, planData);
-      doc = await existing.save();
-      console.log(`  Updated: ${planData.name}`);
-    } else {
-      doc = await Plan.create(planData);
-      console.log(`  Created: ${planData.name}`);
+      console.log(`  Skipped (already exists — edit it in the internal dashboard): ${planData.name}`);
+      continue;
     }
+
+    const doc = await Plan.create(planData);
+    console.log(`  Created: ${planData.name}`);
 
     if (!planData.isFree) {
       const stripeIds = await ensureStripeProduct(doc.toObject());
@@ -307,12 +314,17 @@ async function seed() {
     }
   }
 
-  console.log('\n✅ Plans seeded successfully');
+  console.log('\n✅ Plans seeded (existing plans untouched)');
   if (!stripe) console.log('⚠  STRIPE_SECRET_KEY not set — Stripe products were not created');
   await mongoose.disconnect();
 }
 
-seed().catch((err) => {
-  console.error('Seed failed:', err.message);
-  process.exit(1);
-});
+// Only when run directly — importing this file must never hit the database.
+if (require.main === module) {
+  seed().catch((err) => {
+    console.error('Seed failed:', err.message);
+    process.exit(1);
+  });
+}
+
+module.exports = { PLANS, seed };

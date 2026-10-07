@@ -116,10 +116,17 @@ const ensureStripeForAddon = async (stripe, addon, { forceNewPrices = false, log
 
 // Upsert one catalog entry (by key) and make sure Stripe has its objects.
 // Returns the saved document. Used by the seed and by "Seed defaults".
-const upsertAddon = async (Addon, stripe, data, { log = () => {} } = {}) => {
+const upsertAddon = async (Addon, stripe, data, { log = () => {}, createOnly = false } = {}) => {
   const existing = await Addon.findOne({ key: data.key });
   let doc;
   if (existing) {
+    // Seeds pass createOnly: an add-on already in the catalog is the admin's,
+    // and its price is tied to live Stripe prices. Only the internal
+    // dashboard's explicit "Seed defaults" overwrites.
+    if (createOnly) {
+      log(`  Skipped (already exists — edit it in the internal dashboard): ${data.name}`);
+      return existing;
+    }
     const { stripe: _ignored, ...rest } = data;
     Object.assign(existing, rest); // keeps existing stripe ids
     doc = await existing.save();

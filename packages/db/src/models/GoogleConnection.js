@@ -7,8 +7,11 @@ const { mongoose } = require('../connection');
 //
 // Only the refresh token is stored (encrypted with BOT_KEY_SECRET via
 // packages/db/botKey). Access tokens are minted on demand and never saved.
+// A customer may connect SEVERAL Google accounts (one per client, say) and
+// bind each connector to the account that owns that sheet — so one row per
+// (user, googleSub), not one per user.
 const googleConnectionSchema = new mongoose.Schema({
-  user:            { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, unique: true },
+  user:            { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   googleEmail:     { type: String, default: '' },
   googleSub:       { type: String, default: '' }, // Google's stable account id
   refreshTokenEnc: { type: String, required: true },
@@ -20,5 +23,13 @@ const googleConnectionSchema = new mongoose.Schema({
   revokedAt:       { type: Date, default: null },
   lastError:       { type: String, default: '' },
 }, { timestamps: true });
+
+// One row per Google account per user. Rows predating multi-account support
+// have no googleSub, so the partial filter keeps them out of the index.
+googleConnectionSchema.index(
+  { user: 1, googleSub: 1 },
+  { unique: true, partialFilterExpression: { googleSub: { $type: 'string', $gt: '' } } },
+);
+googleConnectionSchema.index({ user: 1 });
 
 module.exports = mongoose.models.GoogleConnection || mongoose.model('GoogleConnection', googleConnectionSchema);

@@ -10,7 +10,7 @@ export interface BotConnector {
   lastError?: string;
   lastTestedAt?: string;
   config: {
-    auth?: { type: 'oauth' | 'service_account'; user?: string | null };
+    auth?: { type: 'oauth' | 'service_account'; user?: string | null; connection?: string | null; email?: string };
     spreadsheetId?: string; tabName?: string; sheetUrl?: string; title?: string; tabs?: ConnectorTab[];
     // google_docs
     documentId?: string; docUrl?: string; revisionId?: string; document?: string; lastSyncedAt?: string; wordCount?: number;
@@ -39,6 +39,8 @@ export interface CreateConnectorInput {
   type?: 'google_sheets' | 'google_docs';
   /** 'oauth' = read with the owner's connected Google account (file picked in the Google dialog) */
   auth?: 'oauth' | 'service_account';
+  /** Which connected Google account owns this file — a bot can mix accounts */
+  connectionId?: string | null;
   sheet?: string; // full Google Sheets URL or bare spreadsheet ID
   tabName?: string;
   doc?: string;   // full Google Docs URL or bare document ID
@@ -58,6 +60,9 @@ export interface ConnectorMeta {
   serviceAccountEmail: string | null;
   /** Google sign-in (per-customer OAuth) is set up on this server */
   oauthConfigured?: boolean;
+  /** Connectors already on this bot, and the per-bot cap */
+  used?: number;
+  max?: number;
 }
 
 export const getConnectorMeta = (botId: string) =>
@@ -69,7 +74,7 @@ export const getConnectors = (botId: string) =>
 export const createConnector = (botId: string, data: CreateConnectorInput) =>
   api.post<{ connector: BotConnector; preview: ConnectorPreview }>(`/bots/${botId}/connectors`, data).then((r) => r.data);
 
-export const testConnectorConfig = (botId: string, data: { sheet: string; tabName?: string; auth?: 'oauth' | 'service_account' }) =>
+export const testConnectorConfig = (botId: string, data: { sheet: string; tabName?: string; auth?: 'oauth' | 'service_account'; connectionId?: string | null }) =>
   api.post<ConnectorPreview>(`/bots/${botId}/connectors/test`, data).then((r) => r.data);
 
 export const testDocConnectorConfig = (botId: string, data: { doc: string }) =>

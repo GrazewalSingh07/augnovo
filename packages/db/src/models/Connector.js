@@ -23,6 +23,12 @@ const connectorSchema = new mongoose.Schema({
     auth: {
       type: { type: String, enum: ['oauth', 'service_account'], default: 'service_account' },
       user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+      // WHICH of the owner's Google accounts this sheet belongs to. A bot can
+      // hold sheets from several accounts; without it (connectors created
+      // before multi-account support) the owner's default account is used.
+      connection: { type: mongoose.Schema.Types.ObjectId, ref: 'GoogleConnection', default: null },
+      // Shown in the dashboard so the owner can see whose sheet this is
+      email: { type: String, default: '' },
     },
     // google_sheets
     spreadsheetId: { type: String },

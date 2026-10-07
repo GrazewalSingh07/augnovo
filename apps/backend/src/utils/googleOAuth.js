@@ -52,7 +52,10 @@ const authUrl = (userId, returnTo = '/') => {
   const state = jwt.sign({ uid: String(userId), returnTo: safeReturn, purpose: 'google-connect' }, JWT_SECRET, { expiresIn: '15m' });
   return newClient().generateAuthUrl({
     access_type: 'offline',      // refresh token, so we can read later without the user present
-    prompt: 'consent',           // Google only returns a refresh token on a consent screen
+    // 'consent' so Google returns a refresh token; 'select_account' so a
+    // customer can add a SECOND account instead of silently reusing the one
+    // already signed in to the browser.
+    prompt: 'select_account consent',
     include_granted_scopes: true,
     scope: SCOPES,
     state,
@@ -96,11 +99,17 @@ const completeConnect = async (userId, code) => {
   } catch (e) {
     console.warn('[google-oauth] userinfo failed:', e.message);
   }
-  await GoogleConnection.findOneAndUpdate(
-    { user: userId },
+  // One row per Google account: re-connecting the same account refreshes it,
+  // a different account is added alongside. Without a sub (userinfo failed)
+  // fall back to matching on the e-mail so we don't pile up duplicates.
+  const match = sub ? { user: userId, googleSub: sub }
+    : email ? { user: userId, googleEmail: email }
+      : { user: userId, googleSub: '', googleEmail: '' };
+  const conn = await GoogleConnection.findOneAndUpdate(
+    match,
     {
       $set: {
-        googleEmail: email, googleSub: sub,
+        user: userId, googleEmail: email, googleSub: sub,
         refreshTokenEnc: botKey.encrypt(tokens.refresh_token),
         scopes: granted.length ? granted : SCOPES,
         connectedAt: new Date(), revokedAt: null, lastError: '',
@@ -108,33 +117,51 @@ const completeConnect = async (userId, code) => {
     },
     { upsert: true, new: true },
   );
-  _tokenCache.delete(String(userId));
-  return { email };
+  _tokenCache.delete(String(conn._id));
+  return { email, connectionId: String(conn._id) };
 };
 
 // ── Use ──────────────────────────────────────────────────────────────────────
 
-const _tokenCache = new Map(); // userId -> { token, expiresAt }
+const _tokenCache = new Map(); // connectionId -> { token, expiresAt }
 
 // Marks the connection revoked when Google says the grant is gone, so the
 // dashboard can say "reconnect" instead of a generic failure.
-const _handleAuthError = async (userId, e) => {
+const _handleAuthError = async (connectionId, e) => {
   const msg = String(e?.response?.data?.error || e?.message || '');
   if (/invalid_grant|invalid_rapt|unauthorized_client/i.test(msg)) {
-    await GoogleConnection.updateOne({ user: userId }, { $set: { revokedAt: new Date(), lastError: msg.slice(0, 200) } }).catch(() => {});
-    _tokenCache.delete(String(userId));
-    throw httpError('Your Google connection was revoked — reconnect your Google account in the connector settings', 401, { code: 'GOOGLE_RECONNECT' });
+    await GoogleConnection.updateOne({ _id: connectionId }, { $set: { revokedAt: new Date(), lastError: msg.slice(0, 200) } }).catch(() => {});
+    _tokenCache.delete(String(connectionId));
+    throw httpError('Your Google connection was revoked — reconnect that Google account in the connector settings', 401, { code: 'GOOGLE_RECONNECT' });
   }
   throw e;
 };
 
-const getConnection = (userId) => GoogleConnection.findOne({ user: userId }).lean();
+// Every Google account this customer has connected, newest first.
+const listConnections = (userId) => GoogleConnection.find({ user: userId }).sort({ createdAt: -1 }).lean();
+
+// One connection by id, scoped to its owner so ids cannot be guessed across
+// accounts. Without an id: the user's only/newest usable account, which is
+// what connectors created before multi-account support rely on.
+const resolveConnection = async (userId, connectionId = null) => {
+  if (connectionId) {
+    const byId = await GoogleConnection.findOne({ _id: connectionId, ...(userId ? { user: userId } : {}) }).lean();
+    return byId || null;
+  }
+  const all = await GoogleConnection.find({ user: userId }).sort({ createdAt: -1 }).lean();
+  return all.find((c) => !c.revokedAt && hasFileAccess(c)) || all[0] || null;
+};
+
+// Back-compat: the first usable account for a user.
+const getConnection = (userId) => resolveConnection(userId, null);
 
 // An OAuth2 client carrying the customer's refresh token — googleapis
 // refreshes the access token on demand.
-const authedClientFor = async (userId) => {
+const authedClientFor = async (connectionOrId) => {
   if (!isConfigured()) throw httpError('Google sign-in is not configured on the server', 503);
-  const conn = await GoogleConnection.findOne({ user: userId }).lean();
+  const conn = connectionOrId && typeof connectionOrId === 'object' && connectionOrId.refreshTokenEnc
+    ? connectionOrId
+    : await GoogleConnection.findOne({ _id: connectionOrId }).lean();
   if (!conn) throw httpError('Connect your Google account first', 400, { code: 'GOOGLE_NOT_CONNECTED' });
   if (conn.revokedAt) throw httpError('Your Google connection was revoked — reconnect your Google account', 401, { code: 'GOOGLE_RECONNECT' });
   if (!hasFileAccess(conn)) throw httpError('Google file access was not granted — reconnect your Google account and tick the Drive files permission', 401, { code: 'GOOGLE_RECONNECT', reason: 'scope' });
@@ -143,50 +170,58 @@ const authedClientFor = async (userId) => {
   const client = newClient();
   client.setCredentials({ refresh_token: refresh });
   client.on('tokens', (t) => {
-    if (t.access_token) _tokenCache.set(String(userId), { token: t.access_token, expiresAt: (t.expiry_date || Date.now() + 55 * 60 * 1000) - 60 * 1000 });
+    if (t.access_token) _tokenCache.set(String(conn._id), { token: t.access_token, expiresAt: (t.expiry_date || Date.now() + 55 * 60 * 1000) - 60 * 1000 });
   });
   return client;
 };
 
 // A short-lived access token (for the AI service's reads and the Picker).
-const accessTokenFor = async (userId) => {
-  const key = String(userId);
+const accessTokenFor = async (connectionOrId) => {
+  const id = connectionOrId && typeof connectionOrId === 'object' ? connectionOrId._id : connectionOrId;
+  const key = String(id);
   const hit = _tokenCache.get(key);
   if (hit && hit.expiresAt > Date.now()) return hit.token;
-  const client = await authedClientFor(userId);
+  const client = await authedClientFor(connectionOrId);
   try {
     const { token, res } = await client.getAccessToken();
     if (!token) throw new Error('No access token returned');
     const expiry = res?.data?.expires_in ? Date.now() + res.data.expires_in * 1000 : Date.now() + 55 * 60 * 1000;
     _tokenCache.set(key, { token, expiresAt: expiry - 60 * 1000 });
-    GoogleConnection.updateOne({ user: userId }, { $set: { lastUsedAt: new Date() } }).catch(() => {});
+    GoogleConnection.updateOne({ _id: id }, { $set: { lastUsedAt: new Date() } }).catch(() => {});
     return token;
   } catch (e) {
-    return _handleAuthError(userId, e);
+    return _handleAuthError(id, e);
   }
 };
 
 // ── Disconnect ───────────────────────────────────────────────────────────────
 
-const disconnect = async (userId) => {
-  const conn = await GoogleConnection.findOne({ user: userId }).lean();
+// Disconnect ONE Google account (or the only one, when no id is given).
+const disconnect = async (userId, connectionId = null) => {
+  const conn = await resolveConnection(userId, connectionId);
   if (!conn) return { disconnected: false };
   const refresh = botKey.decrypt(conn.refreshTokenEnc);
   if (refresh && isConfigured()) {
     await newClient().revokeToken(refresh).catch((e) => console.warn('[google-oauth] revoke failed:', e.message));
   }
-  await GoogleConnection.deleteOne({ user: userId });
-  _tokenCache.delete(String(userId));
-  return { disconnected: true };
+  await GoogleConnection.deleteOne({ _id: conn._id });
+  _tokenCache.delete(String(conn._id));
+  return { disconnected: true, connectionId: String(conn._id), email: conn.googleEmail || '' };
 };
 
 // What the dashboard's file picker needs: a token for the signed-in
 // customer, plus the browser key and project number for Google's Picker.
-const pickerConfig = async (userId) => ({
-  accessToken: await accessTokenFor(userId),
-  apiKey: PICKER_API_KEY,
-  appId: PROJECT_NUMBER,
-});
+const pickerConfig = async (userId, connectionId = null) => {
+  const conn = await resolveConnection(userId, connectionId);
+  if (!conn) throw httpError('Connect your Google account first', 400, { code: 'GOOGLE_NOT_CONNECTED' });
+  return {
+    accessToken: await accessTokenFor(conn),
+    connectionId: String(conn._id),
+    email: conn.googleEmail || '',
+    apiKey: PICKER_API_KEY,
+    appId: PROJECT_NUMBER,
+  };
+};
 
 const redirectAfter = (returnTo, result) => {
   const base = (DASHBOARD_URL || 'https://app.augnovo.com').replace(/\/$/, '');
@@ -194,4 +229,4 @@ const redirectAfter = (returnTo, result) => {
   return `${base}${returnTo}${sep}google=${result}`;
 };
 
-module.exports = { isConfigured, hasFileAccess, authUrl, parseState, completeConnect, getConnection, authedClientFor, accessTokenFor, disconnect, pickerConfig, redirectAfter, SCOPES };
+module.exports = { isConfigured, hasFileAccess, authUrl, parseState, completeConnect, getConnection, listConnections, resolveConnection, authedClientFor, accessTokenFor, disconnect, pickerConfig, redirectAfter, SCOPES };

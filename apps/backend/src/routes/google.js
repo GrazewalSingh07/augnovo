@@ -1,10 +1,11 @@
 // Customer Google account connection (OAuth) for the Sheets / Docs connectors.
 //
-//   GET    /api/google/connection       — is a Google account connected, which one
+//   GET    /api/google/connection       — the default account (back-compat)
+//   GET    /api/google/connections      — every Google account this user connected
 //   GET    /api/google/oauth/start      — URL to send the browser to (returnTo = dashboard path)
 //   GET    /api/google/oauth/callback   — Google redirects here; no bearer token (state JWT instead)
-//   DELETE /api/google/connection       — revoke and forget
-//   GET    /api/google/picker           — access token + keys for Google's file picker
+//   DELETE /api/google/connection       — revoke and forget one account (?id=, else the default)
+//   GET    /api/google/picker           — access token + keys for Google's file picker (?connectionId=)
 const express = require('express');
 const { protect } = require('../middleware/auth');
 const { wrapController } = require('../utils/controllerWrapper');
@@ -29,17 +30,30 @@ router.get('/oauth/callback', async (req, res) => {
 
 router.use(protect);
 
-router.get('/connection', wrapController('google', async (req, res) => {
-  const conn = await googleOAuth.getConnection(req.user._id);
+// One account as the dashboard shows it.
+const shape = (conn) => {
   const missingScope = !!conn && !conn.revokedAt && !googleOAuth.hasFileAccess(conn);
-  res.json({
-    configured: googleOAuth.isConfigured(),
+  return {
+    id: conn ? String(conn._id) : null,
+    email: conn?.googleEmail || null,
     connected: !!conn && !conn.revokedAt && !missingScope,
     needsReconnect: !!conn?.revokedAt || missingScope,
     missingScope,
-    email: conn?.googleEmail || null,
     connectedAt: conn?.connectedAt || null,
-  });
+  };
+};
+
+// Back-compat: the default (newest usable) account.
+router.get('/connection', wrapController('google', async (req, res) => {
+  const conn = await googleOAuth.getConnection(req.user._id);
+  res.json({ configured: googleOAuth.isConfigured(), ...shape(conn) });
+}));
+
+// Every Google account this customer has connected — a connector binds to one
+// of these, so sheets owned by different Google accounts can live on one bot.
+router.get('/connections', wrapController('google', async (req, res) => {
+  const conns = await googleOAuth.listConnections(req.user._id);
+  res.json({ configured: googleOAuth.isConfigured(), accounts: conns.map(shape) });
 }));
 
 router.get('/oauth/start', wrapController('google', async (req, res) => {
@@ -47,11 +61,11 @@ router.get('/oauth/start', wrapController('google', async (req, res) => {
 }));
 
 router.delete('/connection', wrapController('google', async (req, res) => {
-  res.json(await googleOAuth.disconnect(req.user._id));
+  res.json(await googleOAuth.disconnect(req.user._id, req.query.id || null));
 }));
 
 router.get('/picker', wrapController('google', async (req, res) => {
-  res.json(await googleOAuth.pickerConfig(req.user._id));
+  res.json(await googleOAuth.pickerConfig(req.user._id, req.query.connectionId || null));
 }));
 
 module.exports = router;

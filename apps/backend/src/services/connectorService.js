@@ -16,13 +16,23 @@ const MAX_CONNECTORS_PER_BOT = 5;
 // picked in Google's dialog; the shared service account is the legacy path
 // (sheet shared with our address). Returns { type, client }.
 const authFor = async (userId, body) => {
-  const wantOAuth = body?.auth === 'oauth' || (!body?.auth && googleOAuth.isConfigured() && !!(await googleOAuth.getConnection(userId)));
+  const wantOAuth = body?.auth === 'oauth' || !!body?.connectionId
+    || (!body?.auth && googleOAuth.isConfigured() && !!(await googleOAuth.getConnection(userId)));
   if (!wantOAuth) return { type: 'service_account', client: null };
-  return { type: 'oauth', client: await googleOAuth.authedClientFor(userId) };
+  // Which of the owner's Google accounts to read with — the modal sends the
+  // one whose picker produced this file.
+  const conn = await googleOAuth.resolveConnection(userId, body?.connectionId || null);
+  if (!conn) throw badRequest('Connect a Google account first');
+  return { type: 'oauth', client: await googleOAuth.authedClientFor(conn), connection: conn };
 };
+
+// Re-reading an existing connector: use the Google account it was created
+// with. Older connectors stored only the owner, so fall back to their default.
 const authForConnector = async (connector) => {
   if (connector.config?.auth?.type === 'oauth') {
-    return { type: 'oauth', client: await googleOAuth.authedClientFor(connector.config.auth.user) };
+    const conn = await googleOAuth.resolveConnection(connector.config.auth.user, connector.config.auth.connection || null);
+    if (!conn) throw badRequest('Connect a Google account first');
+    return { type: 'oauth', client: await googleOAuth.authedClientFor(conn), connection: conn };
   }
   return { type: 'service_account', client: null };
 };
@@ -89,6 +99,17 @@ const list = async (botId, userId) => {
   return Connector.find({ bot: botId }).sort({ createdAt: -1 });
 };
 
+// The same spreadsheet may legitimately be connected twice (different tabs),
+// so this only blocks an exact duplicate: same sheet, same tab, same account.
+const sameSourceExists = async (botId, { spreadsheetId, tabName, connectionId }) =>
+  Connector.exists({
+    bot: botId,
+    type: 'google_sheets',
+    'config.spreadsheetId': spreadsheetId,
+    'config.tabName': String(tabName || '').trim(),
+    ...(connectionId ? { 'config.auth.connection': connectionId } : {}),
+  });
+
 const testConfig = async (botId, userId, body) => {
   await ensureBotOwnership(botId, userId);
   const auth = await authFor(userId, body);
@@ -116,6 +137,9 @@ const create = async (botId, userId, body) => {
   if ((body.type || 'google_sheets') === 'google_docs') return createDoc(botId, cleanName, body, auth, userId);
   const { sheet, tabName, description } = body;
   const spreadsheetId = parseSpreadsheetId(sheet);
+  if (await sameSourceExists(botId, { spreadsheetId, tabName, connectionId: auth.connection?._id || null })) {
+    throw badRequest('That sheet (and tab) is already connected to this bot');
+  }
   // Verify access up-front so a broken link never gets saved silently
   const structure = await inspectSpreadsheet(spreadsheetId, tabName, { auth: auth.client });
   guardStructure(structure);
@@ -128,7 +152,12 @@ const create = async (botId, userId, body) => {
     status: 'active',
     lastTestedAt: new Date(),
     config: {
-      auth: { type: auth.type, user: auth.type === 'oauth' ? userId : null },
+      auth: {
+        type: auth.type,
+        user: auth.type === 'oauth' ? userId : null,
+        connection: auth.connection?._id || null,
+        email: auth.connection?.googleEmail || '',
+      },
       spreadsheetId,
       tabName: String(tabName || '').trim().slice(0, 100),
       sheetUrl: SHEET_URL_RE.test(String(sheet)) ? String(sheet).trim().slice(0, 500) : '',
@@ -203,22 +232,27 @@ const payloadForBot = async (botId, ownerId) => {
   // short-lived access token per owner for this answer. A revoked grant
   // drops the connector from the tools for this answer (and flags it so
   // the dashboard says "reconnect") rather than failing the chat.
+  // One token per Google ACCOUNT: a bot may hold sheets from several of the
+  // owner's accounts, and each reads with its own credentials.
   const tokens = new Map();
   const out = [];
   for (const c of connectors) {
     let accessToken = '';
     if (c.config?.auth?.type === 'oauth') {
-      const uid = String(c.config.auth.user || ownerId || '');
-      if (!tokens.has(uid)) {
+      const owner = c.config.auth.user || ownerId || null;
+      const conn = await googleOAuth.resolveConnection(owner, c.config.auth.connection || null).catch(() => null);
+      const key = conn ? String(conn._id) : `missing:${owner}`;
+      if (!tokens.has(key)) {
         try {
-          tokens.set(uid, await googleOAuth.accessTokenFor(uid));
+          if (!conn) throw new Error('Google account not connected');
+          tokens.set(key, await googleOAuth.accessTokenFor(conn));
         } catch (e) {
-          tokens.set(uid, null);
-          console.warn(`[connectors] no Google token for owner ${uid}: ${e.message}`);
-          await Connector.updateMany({ bot: botId, 'config.auth.type': 'oauth', 'config.auth.user': c.config.auth.user }, { $set: { status: 'error', lastError: e.message, lastTestedAt: new Date() } }).catch(() => {});
+          tokens.set(key, null);
+          console.warn(`[connectors] no Google token for connector ${c._id}: ${e.message}`);
+          await Connector.updateOne({ _id: c._id }, { $set: { status: 'error', lastError: e.message, lastTestedAt: new Date() } }).catch(() => {});
         }
       }
-      accessToken = tokens.get(uid);
+      accessToken = tokens.get(key);
       if (!accessToken) continue;
     }
     out.push({ ...c, _accessToken: accessToken });
@@ -297,7 +331,12 @@ const createDoc = async (botId, cleanName, { doc, description }, auth = { type: 
     status: 'active',
     lastTestedAt: new Date(),
     config: {
-      auth: { type: auth.type, user: auth.type === 'oauth' ? userId : null },
+      auth: {
+        type: auth.type,
+        user: auth.type === 'oauth' ? userId : null,
+        connection: auth.connection?._id || null,
+        email: auth.connection?.googleEmail || '',
+      },
       documentId,
       docUrl: DOC_URL_RE.test(String(doc)) ? String(doc).trim().slice(0, 500) : '',
       title: fetched.title,
@@ -376,7 +415,13 @@ const syncDocsForBot = async (botId, userId) => {
 
 const meta = async (botId, userId) => {
   await ensureBotOwnership(botId, userId);
-  return { ...connectorMeta(), oauthConfigured: googleOAuth.isConfigured() };
+  const used = await Connector.countDocuments({ bot: botId });
+  return {
+    ...connectorMeta(),
+    oauthConfigured: googleOAuth.isConfigured(),
+    used,
+    max: MAX_CONNECTORS_PER_BOT,
+  };
 };
 
 module.exports = { list, create, test, testConfig, remove, meta, payloadForBot, syncDocsForBot, MAX_CONNECTORS_PER_BOT };

@@ -2,11 +2,22 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as googleApi from '@/services/googleApi';
 
 const KEY = ['google', 'connection'];
+const ACCOUNTS_KEY = ['google', 'accounts'];
 
 export function useGoogleConnection(enabled = true) {
   return useQuery({
     queryKey: KEY,
     queryFn: googleApi.getGoogleConnection,
+    enabled,
+    staleTime: 60 * 1000,
+  });
+}
+
+/** Every Google account the customer has connected — a sheet binds to one. */
+export function useGoogleAccounts(enabled = true) {
+  return useQuery({
+    queryKey: ACCOUNTS_KEY,
+    queryFn: googleApi.getGoogleAccounts,
     enabled,
     staleTime: 60 * 1000,
   });
@@ -23,7 +34,10 @@ export function useStartGoogleConnect() {
 export function useDisconnectGoogle() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: googleApi.disconnectGoogle,
-    onSuccess: () => qc.invalidateQueries({ queryKey: KEY }),
+    mutationFn: (id?: string | null) => googleApi.disconnectGoogle(id),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: KEY });
+      qc.invalidateQueries({ queryKey: ACCOUNTS_KEY });
+    },
   });
 }

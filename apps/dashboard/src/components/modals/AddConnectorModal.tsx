@@ -34,7 +34,7 @@ export default function AddConnectorModal({ open, onClose, botId }: AddConnector
   const [accountId, setAccountId] = useState<string>('');  // which Google account owns the sheet
   const { data: meta } = useConnectorMeta(botId);
   const oauthAvailable = !!meta?.oauthConfigured;
-  const { data: googleAccounts } = useGoogleAccounts(open && oauthAvailable);
+  const { data: googleAccounts } = useGoogleAccounts(botId, open && oauthAvailable);
   const startConnect = useStartGoogleConnect();
   const disconnect = useDisconnectGoogle();
   const createConnector = useCreateConnector();
@@ -77,7 +77,7 @@ export default function AddConnectorModal({ open, onClose, botId }: AddConnector
   const choose = async () => {
     setPicking(true);
     try {
-      const cfg = await getPickerConfig(selected?.id ?? null);
+      const cfg = await getPickerConfig(botId, selected?.id ?? null);
       const file = await pickGoogleFile(cfg, 'spreadsheet');
       if (!file) return;
       if (!file.id) {
@@ -150,7 +150,9 @@ export default function AddConnectorModal({ open, onClose, botId }: AddConnector
           <div className="rounded-xl border border-border bg-input-bg px-4 py-3 mb-5 flex flex-col gap-3">
             {accounts.length > 0 && (
               <div className="flex flex-col gap-2">
-                <p className="text-muted text-xs font-medium">Read this sheet with</p>
+                <p className="text-muted text-xs font-medium">
+                  {accounts.length > 1 ? 'Read this sheet with' : 'Connected for this bot'}
+                </p>
                 {accounts.map((a) => {
                   const isSel = selected?.id === a.id;
                   return (
@@ -178,8 +180,8 @@ export default function AddConnectorModal({ open, onClose, botId }: AddConnector
                       </button>
                       <button
                         onClick={async () => {
-                          if (!(await confirm(`Disconnect ${a.email || 'this Google account'}? Sheets connected through it stop working until you connect it again.`))) return;
-                          await disconnect.mutateAsync(a.id);
+                          if (!(await confirm(`Disconnect ${a.email || 'this Google account'} from this bot? Sheets on this bot that use it stop working until you connect it again. Other bots are unaffected.`))) return;
+                          await disconnect.mutateAsync({ botId, id: a.id });
                           if (accountId === a.id) setAccountId('');
                           toast('Google account disconnected', 'success');
                         }}
@@ -197,10 +199,10 @@ export default function AddConnectorModal({ open, onClose, botId }: AddConnector
             <div className="flex items-center justify-between gap-3 flex-wrap">
               <p className="text-dim text-xs min-w-0">
                 {accounts.length
-                  ? 'Sheets from a different Google account? Connect that account too — each sheet keeps its own.'
-                  : 'You pick the sheet in Google\'s own dialog. Nothing else in your Drive is visible to us.'}
+                  ? 'Sheets from a different Google account? Connect that account to this bot as well.'
+                  : 'Sign in for this bot only. You pick the sheet in Google\'s own dialog, and nothing else in your Drive is visible to us.'}
               </p>
-              <Button size="sm" variant={accounts.length ? 'outline' : 'primary'} onClick={() => startConnect.mutate(returnTo)} loading={startConnect.isPending}>
+              <Button size="sm" variant={accounts.length ? 'outline' : 'primary'} onClick={() => startConnect.mutate({ returnTo, botId })} loading={startConnect.isPending}>
                 {accounts.length ? <><Plus size={14} /> Add another account</> : <><LogIn size={14} /> Connect Google</>}
               </Button>
             </div>

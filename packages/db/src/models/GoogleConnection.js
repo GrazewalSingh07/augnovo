@@ -7,11 +7,14 @@ const { mongoose } = require('../connection');
 //
 // Only the refresh token is stored (encrypted with BOT_KEY_SECRET via
 // packages/db/botKey). Access tokens are minted on demand and never saved.
-// A customer may connect SEVERAL Google accounts (one per client, say) and
-// bind each connector to the account that owns that sheet — so one row per
-// (user, googleSub), not one per user.
+// Scoped to ONE bot. An agency's bots belong to different clients, so a
+// Google account connected for one client's bot must never be visible — or
+// usable — on another's. Connecting the same account to a second bot means
+// signing in again there, which keeps each client's credentials separate.
 const googleConnectionSchema = new mongoose.Schema({
   user:            { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  // null only on rows predating per-bot scoping; those are ignored everywhere.
+  bot:             { type: mongoose.Schema.Types.ObjectId, ref: 'Bot', default: null },
   googleEmail:     { type: String, default: '' },
   googleSub:       { type: String, default: '' }, // Google's stable account id
   refreshTokenEnc: { type: String, required: true },
@@ -24,12 +27,18 @@ const googleConnectionSchema = new mongoose.Schema({
   lastError:       { type: String, default: '' },
 }, { timestamps: true });
 
-// One row per Google account per user. Rows predating multi-account support
-// have no googleSub, so the partial filter keeps them out of the index.
+// One row per Google account per bot. The partial filter keeps legacy rows
+// (no bot, or no googleSub) out of the unique index.
 googleConnectionSchema.index(
-  { user: 1, googleSub: 1 },
-  { unique: true, partialFilterExpression: { googleSub: { $type: 'string', $gt: '' } } },
+  { bot: 1, googleSub: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      bot: { $type: 'objectId' },
+      googleSub: { $type: 'string', $gt: '' },
+    },
+  },
 );
-googleConnectionSchema.index({ user: 1 });
+googleConnectionSchema.index({ user: 1, bot: 1 });
 
 module.exports = mongoose.models.GoogleConnection || mongoose.model('GoogleConnection', googleConnectionSchema);

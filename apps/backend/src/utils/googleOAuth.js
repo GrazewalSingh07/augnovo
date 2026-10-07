@@ -46,10 +46,12 @@ const newClient = () => new google.auth.OAuth2(CLIENT_ID, CLIENT_SECRET, REDIREC
 
 // The state carries who started the flow and where to send them back; signed
 // so the callback cannot be pointed at someone else's account.
-const authUrl = (userId, returnTo = '/') => {
+const authUrl = (userId, returnTo = '/', botId = null) => {
   if (!isConfigured()) throw httpError('Google sign-in is not configured on the server', 503);
   const safeReturn = typeof returnTo === 'string' && returnTo.startsWith('/') && !returnTo.startsWith('//') ? returnTo.slice(0, 300) : '/';
-  const state = jwt.sign({ uid: String(userId), returnTo: safeReturn, purpose: 'google-connect' }, JWT_SECRET, { expiresIn: '15m' });
+  // The bot rides in the signed state: the account is connected FOR that bot
+  // and is invisible on every other one.
+  const state = jwt.sign({ uid: String(userId), bot: botId ? String(botId) : null, returnTo: safeReturn, purpose: 'google-connect' }, JWT_SECRET, { expiresIn: '15m' });
   return newClient().generateAuthUrl({
     access_type: 'offline',      // refresh token, so we can read later without the user present
     // 'consent' so Google returns a refresh token; 'select_account' so a
@@ -73,7 +75,7 @@ const parseState = (state) => {
 };
 
 // Exchange the callback code, store the refresh token, record who it is.
-const completeConnect = async (userId, code) => {
+const completeConnect = async (userId, code, botId = null) => {
   const client = newClient();
   const { tokens } = await client.getToken(code);
   if (!tokens.refresh_token) {
@@ -102,14 +104,17 @@ const completeConnect = async (userId, code) => {
   // One row per Google account: re-connecting the same account refreshes it,
   // a different account is added alongside. Without a sub (userinfo failed)
   // fall back to matching on the e-mail so we don't pile up duplicates.
-  const match = sub ? { user: userId, googleSub: sub }
-    : email ? { user: userId, googleEmail: email }
-      : { user: userId, googleSub: '', googleEmail: '' };
+  // Scoped to the bot: the same Google account connected on another bot is a
+  // separate row, so disconnecting one never touches the other.
+  const scope = { user: userId, bot: botId || null };
+  const match = sub ? { ...scope, googleSub: sub }
+    : email ? { ...scope, googleEmail: email }
+      : { ...scope, googleSub: '', googleEmail: '' };
   const conn = await GoogleConnection.findOneAndUpdate(
     match,
     {
       $set: {
-        user: userId, googleEmail: email, googleSub: sub,
+        user: userId, bot: botId || null, googleEmail: email, googleSub: sub,
         refreshTokenEnc: botKey.encrypt(tokens.refresh_token),
         scopes: granted.length ? granted : SCOPES,
         connectedAt: new Date(), revokedAt: null, lastError: '',
@@ -137,23 +142,25 @@ const _handleAuthError = async (connectionId, e) => {
   throw e;
 };
 
-// Every Google account this customer has connected, newest first.
-const listConnections = (userId) => GoogleConnection.find({ user: userId }).sort({ createdAt: -1 }).lean();
+// The Google accounts connected FOR ONE BOT, newest first. Never returns
+// accounts connected on another bot — those belong to a different client.
+const listConnections = (userId, botId) =>
+  GoogleConnection.find({ user: userId, ...(botId ? { bot: botId } : { bot: null }) }).sort({ createdAt: -1 }).lean();
 
-// One connection by id, scoped to its owner so ids cannot be guessed across
-// accounts. Without an id: the user's only/newest usable account, which is
-// what connectors created before multi-account support rely on.
-const resolveConnection = async (userId, connectionId = null) => {
+// One connection by id, scoped to its owner so ids cannot be borrowed across
+// accounts. Without an id: the newest usable account on that bot.
+const resolveConnection = async (userId, connectionId = null, botId = null) => {
   if (connectionId) {
     const byId = await GoogleConnection.findOne({ _id: connectionId, ...(userId ? { user: userId } : {}) }).lean();
     return byId || null;
   }
-  const all = await GoogleConnection.find({ user: userId }).sort({ createdAt: -1 }).lean();
+  if (!botId) return null;
+  const all = await GoogleConnection.find({ user: userId, bot: botId }).sort({ createdAt: -1 }).lean();
   return all.find((c) => !c.revokedAt && hasFileAccess(c)) || all[0] || null;
 };
 
-// Back-compat: the first usable account for a user.
-const getConnection = (userId) => resolveConnection(userId, null);
+// The usable account for one bot.
+const getConnection = (userId, botId = null) => resolveConnection(userId, null, botId);
 
 // An OAuth2 client carrying the customer's refresh token — googleapis
 // refreshes the access token on demand.
@@ -197,8 +204,8 @@ const accessTokenFor = async (connectionOrId) => {
 // ── Disconnect ───────────────────────────────────────────────────────────────
 
 // Disconnect ONE Google account (or the only one, when no id is given).
-const disconnect = async (userId, connectionId = null) => {
-  const conn = await resolveConnection(userId, connectionId);
+const disconnect = async (userId, connectionId = null, botId = null) => {
+  const conn = await resolveConnection(userId, connectionId, botId);
   if (!conn) return { disconnected: false };
   const refresh = botKey.decrypt(conn.refreshTokenEnc);
   if (refresh && isConfigured()) {
@@ -211,8 +218,8 @@ const disconnect = async (userId, connectionId = null) => {
 
 // What the dashboard's file picker needs: a token for the signed-in
 // customer, plus the browser key and project number for Google's Picker.
-const pickerConfig = async (userId, connectionId = null) => {
-  const conn = await resolveConnection(userId, connectionId);
+const pickerConfig = async (userId, connectionId = null, botId = null) => {
+  const conn = await resolveConnection(userId, connectionId, botId);
   if (!conn) throw httpError('Connect your Google account first', 400, { code: 'GOOGLE_NOT_CONNECTED' });
   return {
     accessToken: await accessTokenFor(conn),

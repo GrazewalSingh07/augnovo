@@ -1,24 +1,25 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as googleApi from '@/services/googleApi';
 
-const KEY = ['google', 'connection'];
-const ACCOUNTS_KEY = ['google', 'accounts'];
+// Google accounts are connected per bot, so every key carries the bot.
+const KEY = (botId: string) => ['google', 'connection', botId];
+const ACCOUNTS_KEY = (botId: string) => ['google', 'accounts', botId];
 
-export function useGoogleConnection(enabled = true) {
+export function useGoogleConnection(botId: string, enabled = true) {
   return useQuery({
-    queryKey: KEY,
-    queryFn: googleApi.getGoogleConnection,
-    enabled,
+    queryKey: KEY(botId),
+    queryFn: () => googleApi.getGoogleConnection(botId),
+    enabled: enabled && !!botId,
     staleTime: 60 * 1000,
   });
 }
 
-/** Every Google account the customer has connected — a sheet binds to one. */
-export function useGoogleAccounts(enabled = true) {
+/** The Google accounts connected for THIS bot. */
+export function useGoogleAccounts(botId: string, enabled = true) {
   return useQuery({
-    queryKey: ACCOUNTS_KEY,
-    queryFn: googleApi.getGoogleAccounts,
-    enabled,
+    queryKey: ACCOUNTS_KEY(botId),
+    queryFn: () => googleApi.getGoogleAccounts(botId),
+    enabled: enabled && !!botId,
     staleTime: 60 * 1000,
   });
 }
@@ -26,7 +27,8 @@ export function useGoogleAccounts(enabled = true) {
 /** Sends the browser to Google; the callback brings it back to `returnTo`. */
 export function useStartGoogleConnect() {
   return useMutation({
-    mutationFn: (returnTo: string) => googleApi.startGoogleConnect(returnTo),
+    mutationFn: ({ returnTo, botId }: { returnTo: string; botId: string }) =>
+      googleApi.startGoogleConnect(returnTo, botId),
     onSuccess: (url) => { window.location.href = url; },
   });
 }
@@ -34,10 +36,10 @@ export function useStartGoogleConnect() {
 export function useDisconnectGoogle() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id?: string | null) => googleApi.disconnectGoogle(id),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: KEY });
-      qc.invalidateQueries({ queryKey: ACCOUNTS_KEY });
+    mutationFn: ({ botId, id }: { botId: string; id?: string | null }) => googleApi.disconnectGoogle(botId, id),
+    onSuccess: (_d, { botId }) => {
+      qc.invalidateQueries({ queryKey: KEY(botId) });
+      qc.invalidateQueries({ queryKey: ACCOUNTS_KEY(botId) });
     },
   });
 }

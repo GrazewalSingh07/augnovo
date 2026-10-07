@@ -32,21 +32,23 @@ export interface PickerConfig {
   appId: string;
 }
 
-export const getGoogleConnection = () =>
-  api.get<GoogleConnection>('/google/connection').then((r) => r.data);
+export const getGoogleConnection = (botId: string) =>
+  api.get<GoogleConnection>('/google/connection', { params: { botId } }).then((r) => r.data);
 
-/** URL to send the browser to; Google returns to `returnTo` on the dashboard. */
-export const startGoogleConnect = (returnTo: string) =>
-  api.get<{ url: string }>('/google/oauth/start', { params: { returnTo } }).then((r) => r.data.url);
+/** URL to send the browser to; Google returns to `returnTo` on the dashboard.
+ *  The account is connected FOR this bot only. */
+export const startGoogleConnect = (returnTo: string, botId: string) =>
+  api.get<{ url: string }>('/google/oauth/start', { params: { returnTo, botId } }).then((r) => r.data.url);
 
-/** Every Google account this customer has connected. */
-export const getGoogleAccounts = () =>
-  api.get<GoogleAccounts>('/google/connections').then((r) => r.data);
+/** The Google accounts connected for THIS bot. Accounts connected on another
+ *  bot are not returned — they belong to a different client. */
+export const getGoogleAccounts = (botId: string) =>
+  api.get<GoogleAccounts>('/google/connections', { params: { botId } }).then((r) => r.data);
 
-/** Disconnect one account (or the only one when no id is given). */
-export const disconnectGoogle = (id?: string | null) =>
-  api.delete<{ disconnected: boolean }>('/google/connection', { params: id ? { id } : {} }).then((r) => r.data);
+/** Disconnect one account from this bot. */
+export const disconnectGoogle = (botId: string, id?: string | null) =>
+  api.delete<{ disconnected: boolean }>('/google/connection', { params: { botId, ...(id ? { id } : {}) } }).then((r) => r.data);
 
-/** A picker token for one specific connected account. */
-export const getPickerConfig = (connectionId?: string | null) =>
-  api.get<PickerConfig>('/google/picker', { params: connectionId ? { connectionId } : {} }).then((r) => r.data);
+/** A picker token for this bot's connected account. */
+export const getPickerConfig = (botId: string, connectionId?: string | null) =>
+  api.get<PickerConfig>('/google/picker', { params: { botId, ...(connectionId ? { connectionId } : {}) } }).then((r) => r.data);

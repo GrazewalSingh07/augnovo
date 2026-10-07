@@ -15,23 +15,28 @@ const MAX_CONNECTORS_PER_BOT = 5;
 // sold path) means the owner's own connected Google account — the file was
 // picked in Google's dialog; the shared service account is the legacy path
 // (sheet shared with our address). Returns { type, client }.
-const authFor = async (userId, body) => {
+// Google accounts are connected per BOT, so resolution is always bot-scoped.
+const authFor = async (userId, botId, body) => {
   const wantOAuth = body?.auth === 'oauth' || !!body?.connectionId
-    || (!body?.auth && googleOAuth.isConfigured() && !!(await googleOAuth.getConnection(userId)));
+    || (!body?.auth && googleOAuth.isConfigured() && !!(await googleOAuth.getConnection(userId, botId)));
   if (!wantOAuth) return { type: 'service_account', client: null };
-  // Which of the owner's Google accounts to read with — the modal sends the
-  // one whose picker produced this file.
-  const conn = await googleOAuth.resolveConnection(userId, body?.connectionId || null);
-  if (!conn) throw badRequest('Connect a Google account first');
+  // Which account to read with — the modal sends the one whose picker
+  // produced this file; otherwise this bot's connected account.
+  const conn = await googleOAuth.resolveConnection(userId, body?.connectionId || null, botId);
+  if (!conn) throw badRequest('Connect a Google account for this bot first');
+  if (conn.bot && String(conn.bot) !== String(botId)) {
+    throw badRequest('That Google account belongs to another bot — connect it to this bot as well');
+  }
   return { type: 'oauth', client: await googleOAuth.authedClientFor(conn), connection: conn };
 };
 
 // Re-reading an existing connector: use the Google account it was created
-// with. Older connectors stored only the owner, so fall back to their default.
+// with. Older connectors stored only the owner, so fall back to the account
+// connected on that connector's own bot.
 const authForConnector = async (connector) => {
   if (connector.config?.auth?.type === 'oauth') {
-    const conn = await googleOAuth.resolveConnection(connector.config.auth.user, connector.config.auth.connection || null);
-    if (!conn) throw badRequest('Connect a Google account first');
+    const conn = await googleOAuth.resolveConnection(connector.config.auth.user, connector.config.auth.connection || null, connector.bot);
+    if (!conn) throw badRequest('Connect a Google account for this bot first');
     return { type: 'oauth', client: await googleOAuth.authedClientFor(conn), connection: conn };
   }
   return { type: 'service_account', client: null };
@@ -112,7 +117,7 @@ const sameSourceExists = async (botId, { spreadsheetId, tabName, connectionId })
 
 const testConfig = async (botId, userId, body) => {
   await ensureBotOwnership(botId, userId);
-  const auth = await authFor(userId, body);
+  const auth = await authFor(userId, botId, body);
   if ((body.type || 'google_sheets') === 'google_docs') return testDocConfig(body, auth);
   const { sheet, tabName } = body;
   const spreadsheetId = parseSpreadsheetId(sheet);
@@ -133,7 +138,7 @@ const create = async (botId, userId, body) => {
   const duplicate = await Connector.findOne({ bot: botId, name: new RegExp(`^${cleanName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') });
   if (duplicate) throw badRequest('A connector with that name already exists on this bot');
 
-  const auth = await authFor(userId, body);
+  const auth = await authFor(userId, botId, body);
   if ((body.type || 'google_sheets') === 'google_docs') return createDoc(botId, cleanName, body, auth, userId);
   const { sheet, tabName, description } = body;
   const spreadsheetId = parseSpreadsheetId(sheet);
@@ -240,7 +245,7 @@ const payloadForBot = async (botId, ownerId) => {
     let accessToken = '';
     if (c.config?.auth?.type === 'oauth') {
       const owner = c.config.auth.user || ownerId || null;
-      const conn = await googleOAuth.resolveConnection(owner, c.config.auth.connection || null).catch(() => null);
+      const conn = await googleOAuth.resolveConnection(owner, c.config.auth.connection || null, botId).catch(() => null);
       const key = conn ? String(conn._id) : `missing:${owner}`;
       if (!tokens.has(key)) {
         try {

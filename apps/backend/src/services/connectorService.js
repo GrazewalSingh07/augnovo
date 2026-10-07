@@ -246,6 +246,14 @@ const payloadForBot = async (botId, ownerId) => {
     if (c.config?.auth?.type === 'oauth') {
       const owner = c.config.auth.user || ownerId || null;
       const conn = await googleOAuth.resolveConnection(owner, c.config.auth.connection || null, botId).catch(() => null);
+      // Re-bind when the original account was disconnected and another on this
+      // bot took over, so the dashboard shows whose account is actually used.
+      if (conn && String(conn._id) !== String(c.config.auth.connection || '')) {
+        await Connector.updateOne(
+          { _id: c._id },
+          { $set: { 'config.auth.connection': conn._id, 'config.auth.email': conn.googleEmail || '' } },
+        ).catch(() => {});
+      }
       const key = conn ? String(conn._id) : `missing:${owner}`;
       if (!tokens.has(key)) {
         try {

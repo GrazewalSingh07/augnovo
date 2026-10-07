@@ -152,7 +152,11 @@ const listConnections = (userId, botId) =>
 const resolveConnection = async (userId, connectionId = null, botId = null) => {
   if (connectionId) {
     const byId = await GoogleConnection.findOne({ _id: connectionId, ...(userId ? { user: userId } : {}) }).lean();
-    return byId || null;
+    // The bound row can be gone: the owner disconnected that Google account.
+    // Rather than failing for good, fall back to another account connected on
+    // the same bot — re-connecting then revives the connector by itself.
+    if (byId) return byId;
+    if (!botId) return null;
   }
   if (!botId) return null;
   const all = await GoogleConnection.find({ user: userId, bot: botId }).sort({ createdAt: -1 }).lean();

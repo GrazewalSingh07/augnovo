@@ -257,10 +257,21 @@ export default function Sidebar() {
           <LogOut size={14} />
         </button>
       </div>
-      <div className="mx-0.5 px-2 pb-0.5 flex items-center gap-2.5 text-[11px] text-dim">
+      {/* Wraps rather than overflows: three links do not fit the 200px rail */}
+      <div className="mx-0.5 px-2 pb-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-dim">
         <Link to="/terms" target="_blank" className="hover:text-muted">Terms</Link>
         <span>·</span>
         <Link to="/privacy" target="_blank" className="hover:text-muted">Privacy</Link>
+        <span>·</span>
+        {/* Lives on the marketing site, not in the app */}
+        <a
+          href="https://augnovo.com/safeguarding"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="hover:text-muted"
+        >
+          Safeguarding
+        </a>
       </div>
       </div>
       </aside>

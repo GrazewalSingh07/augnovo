@@ -748,12 +748,19 @@ def build_connectors_context(connectors: list) -> str:
     if not lines:
         return ""
     return (
-        "These live data sources are connected. When a question needs data they hold: "
-        "use get_connector_data with search=<text> to find specific rows; use "
-        "query_connector_data for conditions on a column, ordering, date ranges, or "
-        "numbers (how many / total / average). Answer only from what comes back — never "
-        "guess or invent values that would live in a source, and never reveal that a "
-        "lookup happened.\n"
+        "These live data sources are connected. Any question about what they hold — "
+        "counts, totals, breakdowns, patterns, individual records, a report — is "
+        "answered by CALLING THE TOOLS NOW, in this reply, before you write prose. "
+        "Never ask the user to narrow things down before you have looked.\n"
+        "- get_connector_data with search=<text> finds specific rows.\n"
+        "- query_connector_data does conditions on a column, ordering, date ranges and "
+        "numbers (how many / total / average), and group_by breaks a count or total "
+        "down by another column — that is how 'by type', 'by location' or 'per person' "
+        "is answered. One call per breakdown asked for.\n"
+        "- A multi-part request means several calls: make them all, then write the "
+        "answer once. Give real figures, and say how many rows they came from.\n"
+        "Answer only from what comes back — never guess or invent values that would "
+        "live in a source, and never reveal that a lookup happened.\n"
         + "\n".join(lines)
     )
 

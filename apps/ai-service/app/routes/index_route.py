@@ -17,7 +17,7 @@ from app.services.indexer import (
     sync_documents,
 )
 from app.services.knowledge_base import get_kb_context, list_kb_concepts, list_kb_docs
-from app.utils import is_valid_bot_id, sanitize_filename, txt_to_markdown
+from app.utils import csv_to_markdown, is_valid_bot_id, sanitize_filename, txt_to_markdown
 
 router = APIRouter()
 
@@ -81,11 +81,18 @@ async def index_file(
     with open(file_path, "wb") as f:
         shutil.copyfileobj(file.file, f)
 
-    # Convert .txt to .md so PageIndex gets heading structure to build a tree from
+    # PageIndex reads PDF and Markdown only, so text-ish uploads are converted
+    # first: .txt gets headings promoted, .csv becomes a Markdown table.
     if file_path.suffix == ".txt":
         md_path = file_path.with_suffix(".md")
         raw = file_path.read_text(encoding="utf-8", errors="replace")
         md_path.write_text(txt_to_markdown(raw), encoding="utf-8")
+        file_path.unlink(missing_ok=True)
+        file_path = md_path
+    elif file_path.suffix in (".csv", ".tsv"):
+        md_path = file_path.with_suffix(".md")
+        title = Path(file.filename).stem
+        md_path.write_text(csv_to_markdown(file_path.read_bytes(), title), encoding="utf-8")
         file_path.unlink(missing_ok=True)
         file_path = md_path
 

@@ -47,3 +47,95 @@ def txt_to_markdown(raw: str) -> str:
         else:
             formatted.append(line)
     return "\n".join(formatted)
+
+
+# ── CSV → Markdown ──────────────────────────────────────────────────────────
+# PageIndex reads PDF and Markdown only, so a CSV is rendered as a Markdown
+# table before indexing (the same trick as .txt → .md).
+#
+# Note this makes the rows searchable PROSE, not a queryable table: totals and
+# counts are answered far better by connecting the data as a sheet. Keep the
+# caps low enough that a big export can't blow up the index.
+CSV_MAX_ROWS = 2000
+CSV_MAX_COLS = 40
+CSV_MAX_CELL = 500
+
+
+def _csv_decode(raw: bytes) -> str:
+    """Excel writes UTF-8 with a BOM, "Unicode text" as UTF-16, and older
+    exports as Windows-1252. Try each before falling back to lossy UTF-8."""
+    for enc in ("utf-8-sig", "utf-16", "cp1252"):
+        try:
+            text = raw.decode(enc)
+        except (UnicodeDecodeError, UnicodeError):
+            continue
+        # UTF-16 misread as something else leaves NUL bytes behind
+        if "\x00" not in text:
+            return text
+    return raw.decode("utf-8", errors="replace")
+
+
+def _csv_cell(value: str) -> str:
+    """One table cell: no pipes or newlines may survive, or the row breaks."""
+    s = str(value or "").replace("\r\n", " ").replace("\n", " ").replace("\r", " ")
+    s = s.replace("|", "\\|").strip()
+    if len(s) > CSV_MAX_CELL:
+        s = s[:CSV_MAX_CELL] + "…"
+    return s
+
+
+def csv_to_markdown(raw: bytes, title: str = "") -> str:
+    """Render CSV/TSV bytes as a Markdown table PageIndex can build a tree from."""
+    import csv as _csv
+    import io
+
+    text = _csv_decode(raw)
+    # Sniff the delimiter — semicolon is standard wherever the comma is the
+    # decimal separator, and exports from databases often use tabs.
+    sample = text[:8192]
+    try:
+        delimiter = _csv.Sniffer().sniff(sample, delimiters=",;\t|").delimiter
+    except _csv.Error:
+        delimiter = max(",;\t|", key=sample.count) if sample else ","
+
+    rows = []
+    for row in _csv.reader(io.StringIO(text), delimiter=delimiter):
+        if not any(str(c).strip() for c in row):
+            continue  # blank separator line
+        rows.append([_csv_cell(c) for c in row[:CSV_MAX_COLS]])
+        if len(rows) > CSV_MAX_ROWS + 1:
+            break
+
+    if not rows:
+        return f"# {title or 'Data'}\n\n*(empty file)*\n"
+
+    header = rows[0]
+    body = rows[1:]
+    width = max(len(r) for r in rows)
+    header = header + [f"Column {i + 1}" for i in range(len(header), width)]
+    # A duplicate or blank header makes the table unreadable downstream
+    seen = {}
+    for i, h in enumerate(header):
+        name = h or f"Column {i + 1}"
+        if name in seen:
+            seen[name] += 1
+            name = f"{name} ({seen[name]})"
+        else:
+            seen[name] = 1
+        header[i] = name
+
+    out = [f"# {title or 'Data'}", ""]
+    out.append("| " + " | ".join(header) + " |")
+    out.append("| " + " | ".join("---" for _ in header) + " |")
+    truncated = len(body) > CSV_MAX_ROWS
+    for row in body[:CSV_MAX_ROWS]:
+        padded = row + [""] * (width - len(row))  # ragged rows keep their shape
+        out.append("| " + " | ".join(padded[:width]) + " |")
+    out.append("")
+    out.append(f"*{min(len(body), CSV_MAX_ROWS)} rows, {width} columns.*")
+    if truncated:
+        out.append(
+            f"*Only the first {CSV_MAX_ROWS} rows are indexed. "
+            "Connect the data as a sheet to query the whole file.*"
+        )
+    return "\n".join(out) + "\n"

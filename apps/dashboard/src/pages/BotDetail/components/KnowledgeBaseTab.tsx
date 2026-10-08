@@ -118,7 +118,7 @@ export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
           </div>
         </div>
         <input
-          ref={fileRef} type="file" accept=".pdf,.docx,.txt" multiple className="hidden"
+          ref={fileRef} type="file" accept=".pdf,.csv,.txt,.md" multiple className="hidden"
           onChange={(e) => { handleUpload(e.target.files); e.target.value = ''; }}
         />
         <KnowledgeSourceTiles

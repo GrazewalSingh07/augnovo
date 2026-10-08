@@ -14,12 +14,17 @@ const upload = multer({
     },
   }),
   fileFilter: (req, file, cb) => {
-    const allowedMime = new Set(['application/pdf', 'text/plain', 'text/markdown']);
-    const allowedExt = new Set(['.pdf', '.txt', '.md', '.markdown']);
+    // Excel labels a saved CSV 'application/vnd.ms-excel', and browsers vary
+    // between text/csv and application/csv — the extension is what decides.
+    const allowedMime = new Set([
+      'application/pdf', 'text/plain', 'text/markdown',
+      'text/csv', 'application/csv', 'text/tab-separated-values', 'application/vnd.ms-excel',
+    ]);
+    const allowedExt = new Set(['.pdf', '.txt', '.md', '.markdown', '.csv', '.tsv']);
     const ext = path.extname(file.originalname).toLowerCase();
     // Extension is the authoritative check — MIME can be spoofed or sent as octet-stream
     if (!allowedExt.has(ext)) {
-      return cb(new Error(`Only PDF, TXT, and Markdown files supported (got ext="${ext}")`));
+      return cb(new Error(`Only PDF, CSV, TXT, and Markdown files supported (got ext="${ext}")`));
     }
     if (!allowedMime.has(file.mimetype) && file.mimetype !== 'application/octet-stream') {
       return cb(new Error(`Unexpected MIME type "${file.mimetype}" for extension "${ext}"`));
@@ -35,7 +40,7 @@ const list = wrapController('document', async (req, res) => {
 });
 
 const uploadDoc = wrapController('document', async (req, res) => {
-  if (!req.file) return res.status(400).json({ message: 'File required (PDF, TXT, or Markdown)' });
+  if (!req.file) return res.status(400).json({ message: 'File required (PDF, CSV, TXT, or Markdown)' });
   const doc = await documentService.create(req.params.botId, req.user._id, req.file);
   res.status(201).json(doc);
 });

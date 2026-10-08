@@ -70,7 +70,7 @@ export default function DocumentsModal({ open, onClose, botId, botName }: Docume
           dragOver ? 'border-accent bg-accent/5' : 'border-border hover:border-border/80'
         }`}
       >
-        <input ref={fileRef} type="file" accept=".pdf,.txt,.md,.markdown" className="hidden" onChange={(e) => handleUpload(e.target.files?.[0])} />
+        <input ref={fileRef} type="file" accept=".pdf,.csv,.txt,.md,.markdown" className="hidden" onChange={(e) => handleUpload(e.target.files?.[0])} />
         <Upload size={28} className={`mx-auto mb-3 ${dragOver ? 'text-accent' : 'text-muted'}`} />
         {uploadDoc.isPending ? (
           <p className="text-muted text-sm">Uploading...</p>

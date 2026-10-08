@@ -22,8 +22,8 @@ export const KNOWLEDGE_SOURCES: KnowledgeSource[] = [
   {
     id: 'upload',
     title: 'Upload files',
-    description: 'PDF, DOCX or TXT documents. Indexed once, searchable straight away.',
-    hint: 'Drag files onto this tile · up to 50 MB each',
+    description: 'PDF, CSV, TXT or Markdown. Indexed once, searchable straight away.',
+    hint: 'Drag files onto this tile · up to 50 MB each · for big spreadsheets, connect a sheet instead',
     cta: 'Choose files',
   },
   {

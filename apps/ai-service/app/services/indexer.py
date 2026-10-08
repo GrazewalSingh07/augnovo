@@ -19,7 +19,7 @@ from app.constants import (
 from app.services.condb_store import delete_tree, forget_bot, query_tree, store_tree
 from app.services.knowledge_base import compile_document
 from app.services.site_assembler import PageInput, build_site_markdown
-from app.utils import safe_slug
+from app.utils import model_kwargs, safe_slug
 
 logger = logging.getLogger(__name__)
 _clients = {}
@@ -36,6 +36,7 @@ def get_client(bot_id: str) -> PageIndexClient:
         workspace.mkdir(parents=True, exist_ok=True)
         _clients[bot_id] = PageIndexClient(
             model=INDEXING_MODEL,
+            **model_kwargs(INDEXING_MODEL),
             retrieve_model=NAVIGATION_MODEL,
             workspace=str(workspace),
         )
@@ -82,6 +83,7 @@ async def _pdf_to_markdown_via_vision(file_path: str, filename: str, token_count
         try:
             resp = await litellm.acompletion(
                 model=INDEXING_MODEL,
+                **model_kwargs(INDEXING_MODEL),
                 messages=[{
                     "role": "user",
                     "content": [

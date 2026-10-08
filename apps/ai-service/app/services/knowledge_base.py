@@ -13,7 +13,7 @@ import yaml
 
 from app.config import INDEXING_MODEL, WORKSPACE_ROOT
 from app.constants import KB_CONTEXT_MAX_CHARS, KB_SUMMARY_INPUT_MAX_CHARS
-from app.utils import safe_slug
+from app.utils import model_kwargs, safe_slug
 
 logger = logging.getLogger(__name__)
 
@@ -92,6 +92,7 @@ async def compile_document(bot_id: str, doc_name: str, doc_content: str, is_long
 
             response = await litellm.acompletion(
                 model=INDEXING_MODEL,
+                **model_kwargs(INDEXING_MODEL),
                 messages=[{"role": "user", "content": summary_prompt}],
                 temperature=0.3,
                 metadata=_LLM_SCOPE,
@@ -105,6 +106,7 @@ async def compile_document(bot_id: str, doc_name: str, doc_content: str, is_long
 
             response = await litellm.acompletion(
                 model=INDEXING_MODEL,
+                **model_kwargs(INDEXING_MODEL),
                 messages=[{
                     "role": "user",
                     "content": f"Write a concise summary of this document:\n\n{doc_content[:KB_SUMMARY_INPUT_MAX_CHARS]}"
@@ -122,6 +124,7 @@ async def compile_document(bot_id: str, doc_name: str, doc_content: str, is_long
         # Extract concepts
         response = await litellm.acompletion(
             model=INDEXING_MODEL,
+            **model_kwargs(INDEXING_MODEL),
             messages=[{
                 "role": "user",
                 "content": f"""From this document summary, extract 3-5 key concepts.

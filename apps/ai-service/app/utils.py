@@ -139,3 +139,20 @@ def csv_to_markdown(raw: bytes, title: str = "") -> str:
             "Connect the data as a sheet to query the whole file.*"
         )
     return "\n".join(out) + "\n"
+
+
+def model_kwargs(model: str) -> dict:
+    """Extra per-model arguments for a litellm call.
+
+    GPT-5 models reason by default. The reasoning tokens are hidden but billed
+    as output (8x the input price) and roughly triple latency, which buys
+    nothing on the short, grounded answers this product generates. Measured on
+    one 20-row table question, same correct answer each time:
+
+        default reasoning  8.9s   701 output tokens   $0.00150
+        minimal reasoning  2.3s    79 output tokens   $0.00025
+
+    So GPT-5 is only worth running with reasoning turned down — at which point
+    it is both faster and ~6x cheaper than Gemini 2.5 Flash.
+    """
+    return {"reasoning_effort": "minimal"} if "gpt-5" in (model or "").lower() else {}

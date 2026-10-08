@@ -13,6 +13,7 @@ from ctree import CTree
 from retrieval.llm_tools import ChatIndexTools
 
 import litellm
+from app.utils import model_kwargs
 
 logger = logging.getLogger(__name__)
 
@@ -41,6 +42,7 @@ def get_tree(bot_id: str, session_id: str) -> CTree:
             max_children=8,
             api_key="dummy",  # not used, LiteLLM handles auth
             model=INDEXING_MODEL,
+            **model_kwargs(INDEXING_MODEL),
             auto_save_path=save_path,
         )
         # Load existing tree if it exists
@@ -184,6 +186,7 @@ Start by viewing the root node, drill into relevant topics, then retrieve messag
         try:
             response = await litellm.acompletion(
                 model=INDEXING_MODEL,
+                **model_kwargs(INDEXING_MODEL),
                 messages=messages,
                 tools=litellm_tools,
                 temperature=0,

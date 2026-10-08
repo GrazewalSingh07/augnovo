@@ -10,6 +10,7 @@ import logging
 import litellm
 from app.config import GUARD_MODEL
 from app.constants import GUARD_DRAFT_MAX_CHARS
+from app.utils import model_kwargs
 
 logger = logging.getLogger(__name__)
 
@@ -43,6 +44,7 @@ async def validate_response(draft: str, usage: dict = None) -> str:
     try:
         result = await litellm.acompletion(
             model=GUARD_MODEL,
+            **model_kwargs(GUARD_MODEL),
             messages=[{"role": "user", "content": GUARD_PROMPT.format(draft=draft[:GUARD_DRAFT_MAX_CHARS])}],
             temperature=0,
             max_tokens=60,

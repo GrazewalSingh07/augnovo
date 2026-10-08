@@ -18,7 +18,7 @@ from app.services.indexer import get_client
 from app.services.conversation import get_relevant_history, add_exchange
 from app.services.condb_store import query_tree as condb_query
 from app.services.knowledge_base import get_kb_context_detail
-from app.utils import safe_slug
+from app.utils import model_kwargs, safe_slug
 from app.services.prompts import build_system_prompt, wrap_untrusted
 from app.services.connectors import (
     new_answer_memo,
@@ -336,6 +336,7 @@ async def chat_stream(
             try:
                 response = await litellm.acompletion(
                     model=NAVIGATION_MODEL,
+                    **model_kwargs(NAVIGATION_MODEL),
                     messages=messages,
                     tools=available_tools,
                     temperature=0.2,
@@ -413,6 +414,7 @@ async def chat_stream(
     try:
         stream_response = await litellm.acompletion(
             model=answer_model,
+            **model_kwargs(answer_model),
             messages=messages,
             temperature=0.3,
             stream=True,

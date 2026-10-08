@@ -382,8 +382,15 @@ async def chat_stream(
                 continue
             break
 
-    # Enable prompt caching on system message (Anthropic/OpenRouter)
-    if messages and messages[0]["role"] == "system":
+    # Prompt caching on the system message. `cache_control` is an
+    # Anthropic/Gemini convention — OpenAI caches automatically and rejects
+    # unknown keys, so the message is left as a plain string for those models.
+    answer_model_for_cache = chat_model or CHAT_MODEL_DEFAULT
+    if (
+        messages
+        and messages[0]["role"] == "system"
+        and not any(p in answer_model_for_cache for p in ("openai/", "gpt-"))
+    ):
         messages[0] = {
             "role": "system",
             "content": [

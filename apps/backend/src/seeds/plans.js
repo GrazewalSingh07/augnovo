@@ -68,7 +68,7 @@ const PLANS = [
     // dashboard) — this seed OVERWRITES an existing plan when it runs.
     limits: {
       projects: 5, bots: 6,
-      tokensPerMonth: 180000000, creditsPerMonth: 300000,
+      tokensPerMonth: 120000000, creditsPerMonth: 200000,
       storageMB: 200,
       pagesPerCrawl: 25, teamMembers: 1,
     },

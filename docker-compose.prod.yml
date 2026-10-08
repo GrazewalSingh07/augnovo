@@ -24,10 +24,16 @@ services:
       - .env
     environment:
       - WORKSPACE_ROOT=/data/workspaces
-      - LLM_MODEL=openrouter/google/gemini-2.5-flash
-      - INDEXING_MODEL=openrouter/google/gemini-2.5-flash
-      - NAVIGATION_MODEL=openrouter/google/gemini-2.5-flash
-      - GUARD_MODEL=openrouter/google/gemini-2.5-flash
+      # Models: `environment` overrides `env_file`, so these MUST interpolate
+      # or .env can never change them. Set any of them in .env and restart.
+      # NB the chat answer model is chosen per request by the BACKEND from the
+      # user's plan (CHAT_MODEL_FLASH / CHAT_MODEL_PRO there) — CHAT_MODEL here
+      # is only the fallback when the backend sends none.
+      - LLM_MODEL=${LLM_MODEL:-openrouter/google/gemini-2.5-flash}
+      - INDEXING_MODEL=${INDEXING_MODEL:-openrouter/google/gemini-2.5-flash}
+      - NAVIGATION_MODEL=${NAVIGATION_MODEL:-openrouter/google/gemini-2.5-flash}
+      - GUARD_MODEL=${GUARD_MODEL:-openrouter/google/gemini-2.5-flash}
+      - CHAT_MODEL=${CHAT_MODEL:-openrouter/google/gemini-2.5-flash}
       - CRAWLER_URL=http://augnovo-crawler:80
     volumes:
       - ai-workspaces:/data/workspaces

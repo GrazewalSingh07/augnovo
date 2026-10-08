@@ -1,11 +1,18 @@
 const { Subscription, Plan } = require('@augnovo/db');
 
 // Real model routing per plan tier. Plan.features.model values:
-//   'flash' (default) → Gemini 2.5 Flash   ($0.30/$2.50 per 1M)
+//   'flash' (default) → the standard chat model
 //   'pro'             → Gemini 2.5 Pro     ($1.25/$10 per 1M — ~4-5x cost;
 //                        only put a plan on it if its price accounts for that)
 // Legacy 'haiku'/'sonnet' values in old plan docs map to flash/pro.
-const FLASH = process.env.CHAT_MODEL_FLASH || process.env.CHAT_MODEL_HAIKU || 'openrouter/google/gemini-2.5-flash';
+//
+// TESTING: the standard tier is on GPT-5 mini while we compare answer quality
+// against Gemini 2.5 Flash. It is a stronger planner — it actually calls the
+// sheet tools instead of asking the user to narrow things down — and at
+// $0.25/$2.00 per 1M it is slightly CHEAPER than Flash ($0.30/$2.50), so this
+// costs nothing to try. To go back, restore the Gemini default below (or set
+// CHAT_MODEL_FLASH in the backend's .env, which wins over it either way).
+const FLASH = process.env.CHAT_MODEL_FLASH || process.env.CHAT_MODEL_HAIKU || 'openrouter/openai/gpt-5-mini';
 const PRO = process.env.CHAT_MODEL_PRO || 'openrouter/google/gemini-2.5-pro';
 
 const slugForPlanModel = (model) =>

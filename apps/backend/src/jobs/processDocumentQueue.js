@@ -185,10 +185,17 @@ const processOne = async (doc) => {
       return;
     }
 
+    // PageIndex reports real pages for a PDF but the LINE count for Markdown —
+    // a 900-word Google Doc came back as "91 pages". Anything we converted to
+    // Markdown (Google Docs, CSV, text) gets pages estimated from its words.
+    const isPdf = doc.mimeType === 'application/pdf' || /\.pdf$/i.test(doc.originalName || '');
+    const words = (String(data.extracted_text || '').match(/\S+/g) || []).length;
+    const pageCount = isPdf ? data.page_count : Math.max(1, Math.ceil(words / 400));
+
     await Document.findByIdAndUpdate(doc._id, {
       status: 'ready',
       aiDocId: data.doc_id,
-      pageCount: data.page_count,
+      pageCount,
       docTitle: data.doc_title,
       indexedData: data.indexed_data || null,
     });

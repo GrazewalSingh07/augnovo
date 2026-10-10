@@ -287,7 +287,7 @@ export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
                     <div className="text-sm">
                       <span className="text-white">{doc.pageCount || 0} Pages</span>
                       <br />
-                      <span className="text-muted text-xs">{doc.size ? `${(doc.size / (1024 * 1024)).toFixed(1)} MB` : '—'}</span>
+                      <span className="text-muted text-xs">{doc.size ? (doc.size >= 100 * 1024 ? `${(doc.size / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(doc.size / 1024))} KB`) : '—'}</span>
                     </div>
                     <div className="flex flex-col gap-1">
                       {doc.status === 'ready' && <Badge variant="green">Processed</Badge>}

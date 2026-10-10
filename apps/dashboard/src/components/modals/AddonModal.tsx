@@ -29,7 +29,7 @@ const COPY = {
 // charge for today, and adds the item to the subscription on confirm. On a
 // Free plan it explains that add-ons need a paid plan and links to upgrade.
 export default function AddonModal() {
-  const { open, addonKey, projectId, closeAddon } = useAddonModal();
+  const { open, addonKey, projectId, couponCode: presetCoupon, closeAddon } = useAddonModal();
   const navigate = useNavigate();
   const { toast } = useToast();
   const { data: addons } = useAddons(open);
@@ -52,7 +52,11 @@ export default function AddonModal() {
 
   useEffect(() => {
     const blocked = addon?.available === false;
-    if (open && addonKey && eligible && !blocked && addon) preview.mutate({ key: addon.key, projectId, couponCode: appliedCoupon || undefined });
+    // An offer claimed from the billing page arrives pre-applied, so the
+    // customer never has to know a code existed.
+    const code = appliedCoupon || presetCoupon || '';
+    if (code && code !== appliedCoupon) setAppliedCoupon(code);
+    if (open && addonKey && eligible && !blocked && addon) preview.mutate({ key: addon.key, projectId, couponCode: code || undefined });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, addonKey, projectId, eligible, addon?.key, appliedCoupon]);
 

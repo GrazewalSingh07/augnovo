@@ -71,6 +71,20 @@ export default function AddonsSection() {
                 <p className="text-dim text-[11px]">whole account</p>
               </div>
             </div>
+            {connectors?.promo && (
+              <div className="rounded-lg border border-green-500/30 bg-green-500/[0.07] px-3 py-2 flex items-center justify-between gap-3 flex-wrap">
+                <p className="text-green-300 text-xs min-w-0">
+                  {connectors.promo.freeMonths
+                    ? <>Free for the first {connectors.promo.freeMonths} months, then £{connectors.price}/month.</>
+                    : <>{connectors.promo.percentOff}% off.</>}
+                  {connectors.promo.claimBy && <> Claim by <span className="text-white">{formatDate(connectors.promo.claimBy)}</span>.</>}
+                  {connectors.promo.claimsLeft != null && connectors.promo.claimsLeft <= 10 && <> Only {connectors.promo.claimsLeft} left.</>}
+                </p>
+                <Button size="sm" onClick={() => openAddon({ key: 'connectors', couponCode: connectors.promo!.code })}>
+                  Claim offer
+                </Button>
+              </div>
+            )}
             <div className="flex items-center justify-between gap-3 pt-1 border-t border-white/[0.06]">
               <div className="text-xs">
                 {connectors?.status === 'active' && connectors.pendingPayment && <Badge variant="yellow" dot>Payment not completed — not active</Badge>}

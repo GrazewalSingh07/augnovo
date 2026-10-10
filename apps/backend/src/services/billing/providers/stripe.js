@@ -872,6 +872,52 @@ class StripeProvider extends PaymentProvider {
     return hit?.key || featureKey;
   }
 
+  // The live promotion a customer could still claim on an add-on, if any.
+  // Honours every rule the redemption itself will: active, inside its claim
+  // window, under its usage cap, the right kind, scoped to this add-on, and
+  // not already used by this customer. Returned so the billing page can
+  // advertise the offer and its deadline instead of the customer needing to
+  // know a code exists.
+  async _promosForAddons(userId, keys) {
+    const { Coupon } = require('@augnovo/db');
+    const out = {};
+    if (!keys.length) return out;
+    try {
+      const now = new Date();
+      // A coupon is only ADVERTISED when it is unambiguously a public offer:
+      // it names the add-ons it covers and it has a deadline. A blanket,
+      // never-expiring 100% code is an internal/testing tool and must stay
+      // private — advertising one would give every add-on away. Soonest
+      // deadline first, then the deepest discount.
+      const coupons = await Coupon.find({
+        kind: 'addon',
+        isActive: true,
+        type: 'percentage',
+        expiresAt: { $gt: now },
+        'appliesTo.0': { $exists: true },
+      }).sort({ expiresAt: 1, value: -1 }).lean();
+      for (const c of coupons) {
+        if (c.maxUses !== null && c.usedCount >= c.maxUses) continue;
+        if ((c.usedBy || []).some((id) => String(id) === String(userId))) continue;
+        const scope = (c.appliesTo || []).length ? c.appliesTo : keys;
+        for (const key of scope) {
+          if (!keys.includes(key) || out[key]) continue;
+          out[key] = {
+            code: c.code,
+            percentOff: c.value,
+            freeMonths: (c.duration || 'once') === 'repeating' && Number(c.value) >= 100 ? (c.durationInMonths || null) : null,
+            duration: c.duration || 'once',
+            claimBy: c.expiresAt || null,
+            claimsLeft: c.maxUses === null ? null : Math.max(0, c.maxUses - (c.usedCount || 0)),
+          };
+        }
+      }
+    } catch (e) {
+      console.error('[billing] add-on promo lookup failed:', e.message);
+    }
+    return out;
+  }
+
   async getAddons(userId) {
     const [catalog, sub, projects] = await Promise.all([
       Addon.find({ isActive: true }).sort({ sortOrder: 1 }).lean(),
@@ -890,6 +936,8 @@ class StripeProvider extends PaymentProvider {
     const held = new Set((sub?.addons || []).map((x) => x.key));
     const allowed = new Set(planDoc?.availableAddons || []);
     const visible = catalog.filter((a) => held.has(a.key) || (allowed.has(a.key) && !!a.isTest === onTestPlan));
+    // Only advertise on add-ons the customer does not already hold.
+    const promos = await this._promosForAddons(userId, visible.filter((a) => !held.has(a.key)).map((a) => a.key));
     return {
       planSlug: planDoc?.slug || 'free',
       eligible: !!sub?.stripe?.subscriptionId,
@@ -911,6 +959,7 @@ class StripeProvider extends PaymentProvider {
           startedAt: state?.startedAt || null,
           pendingPayment: !!state?.pendingPayment,
           payUrl: state?.pendingPayment ? state.pendingInvoiceUrl || null : null,
+          promo: promos[a.key] || null,
         };
       }),
       projects: projects.map((p) => ({

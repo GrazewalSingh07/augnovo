@@ -125,6 +125,15 @@ export interface AddonState {
   startedAt: string | null;
   pendingPayment: boolean;  // charge not collected yet — grants nothing until paid
   payUrl: string | null;    // Stripe hosted page to finish paying
+  /** A live offer the customer can still claim on this add-on */
+  promo?: {
+    code: string;
+    percentOff: number;
+    freeMonths: number | null;
+    duration: 'once' | 'repeating' | 'forever';
+    claimBy: string | null;
+    claimsLeft: number | null;
+  } | null;
 }
 export interface AddonProject {
   _id: string; name: string; clientName?: string;

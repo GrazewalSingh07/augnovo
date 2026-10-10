@@ -8,7 +8,8 @@ interface AddonModalState {
   open: boolean;
   addonKey: AddonKey | null;
   projectId: string | null;
-  openAddon: (opts: { key: AddonKey; projectId?: string | null }) => void;
+  couponCode: string | null;
+  openAddon: (opts: { key: AddonKey; projectId?: string | null; couponCode?: string | null }) => void;
   closeAddon: () => void;
 }
 
@@ -19,6 +20,7 @@ export const useAddonModal = create<AddonModalState>((set) => ({
   open: false,
   addonKey: null,
   projectId: null,
-  openAddon: ({ key, projectId = null }) => set({ open: true, addonKey: key, projectId }),
-  closeAddon: () => set({ open: false, addonKey: null, projectId: null }),
+  couponCode: null,
+  openAddon: ({ key, projectId = null, couponCode = null }) => set({ open: true, addonKey: key, projectId, couponCode }),
+  closeAddon: () => set({ open: false, addonKey: null, projectId: null, couponCode: null }),
 }));

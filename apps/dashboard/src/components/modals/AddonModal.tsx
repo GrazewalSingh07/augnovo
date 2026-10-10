@@ -174,13 +174,26 @@ export default function AddonModal() {
               <>
                 {quote.coupon && (
                   <div className="flex justify-between mb-1">
-                    <span className="text-green-400 text-xs">Coupon {quote.coupon.code} · {quote.coupon.type === 'percentage' ? `${quote.coupon.value}% off` : `£${quote.coupon.value} off`}{quote.coupon.duration === 'once' ? ' today' : quote.coupon.duration === 'forever' ? ' every renewal' : ' for a limited time'}</span>
+                    <span className="text-green-400 text-xs">Coupon {quote.coupon.code} · {quote.coupon.type === 'percentage' ? `${quote.coupon.value}% off` : `£${quote.coupon.value} off`}{quote.coupon.duration === 'once' ? ' today' : quote.coupon.duration === 'forever' ? ' every renewal' : quote.coupon.freeMonths ? ` for ${quote.coupon.freeMonths} months` : ' for a limited time'}</span>
                     <button onClick={removeCoupon} className="text-dim text-xs hover:text-white">remove</button>
                   </div>
                 )}
                 <div className="flex justify-between"><span className="text-muted">Charged today (prorated)</span><span className="text-white font-semibold">{quote.reactivation ? '£0.00' : quote.amountDueNow == null ? '—' : `£${quote.amountDueNow.toFixed(2)}`}</span></div>
-                <div className="flex justify-between mt-1"><span className="text-muted">Then, each {quote.interval === 'yearly' ? 'year' : 'month'}</span><span className="text-white">£{quote.perInterval.toFixed(2)}</span></div>
-                {quote.renewsAt && <p className="text-dim text-xs mt-2">Next renewal {formatDate(quote.renewsAt)}. Cancel any time from Billing; access runs to the end of the paid period.</p>}
+                {quote.freeMonths ? (
+                  <>
+                    <div className="flex justify-between mt-1"><span className="text-muted">Free for</span><span className="text-white">{quote.freeMonths} months</span></div>
+                    <div className="flex justify-between mt-1"><span className="text-muted">Then, each {quote.interval === 'yearly' ? 'year' : 'month'}</span><span className="text-white">£{(quote.fullPerInterval ?? quote.perInterval).toFixed(2)}</span></div>
+                  </>
+                ) : (
+                  <div className="flex justify-between mt-1"><span className="text-muted">Then, each {quote.interval === 'yearly' ? 'year' : 'month'}</span><span className="text-white">£{quote.perInterval.toFixed(2)}</span></div>
+                )}
+                {quote.freeMonths ? (
+                  <p className="text-dim text-xs mt-2">
+                    Nothing is charged today. Your card is kept on file and the first £{(quote.fullPerInterval ?? quote.perInterval).toFixed(2)} charge comes after the {quote.freeMonths} free months. Cancel any time from Billing before then and you pay nothing.
+                  </p>
+                ) : quote.renewsAt ? (
+                  <p className="text-dim text-xs mt-2">Next renewal {formatDate(quote.renewsAt)}. Cancel any time from Billing; access runs to the end of the paid period.</p>
+                ) : null}
                 {quote.hasCard === false && (
                   <p className="text-yellow-300/90 text-xs mt-2">
                     No card on file. Nothing is charged today; after activation you will be asked for a card so the add-on can renew.
@@ -236,7 +249,9 @@ export default function AddonModal() {
                 : payError
                   ? 'Try again'
                   : quote && quote.amountDueNow != null
-                    ? (quote.amountDueNow === 0 ? 'Confirm — £0.00 today' : `Confirm — £${quote.amountDueNow.toFixed(2)} today`)
+                    ? (quote.freeMonths
+                        ? `Start ${quote.freeMonths} months free`
+                        : quote.amountDueNow === 0 ? 'Confirm — £0.00 today' : `Confirm — £${quote.amountDueNow.toFixed(2)} today`)
                     : `Add for £${perMonth}/month`}
             </Button>
           )}

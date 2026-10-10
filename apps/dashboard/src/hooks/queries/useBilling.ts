@@ -144,11 +144,16 @@ export const hereForReturn = () => (typeof window !== 'undefined' ? window.locat
 
 export interface AddonPreview {
   amountDueNow: number | null;
+  /** price per interval WITH any recurring discount applied */
   perInterval: number;
+  /** undiscounted price — what it costs once a free trial ends */
+  fullPerInterval?: number;
+  /** months free on a 100% repeating coupon, else null */
+  freeMonths?: number | null;
   interval: 'monthly' | 'yearly';
   renewsAt: string | null;
   reactivation: boolean;
-  coupon?: { code: string; type: 'percentage' | 'fixed'; value: number; duration: 'once' | 'repeating' | 'forever' } | null;
+  coupon?: { code: string; type: 'percentage' | 'fixed'; value: number; duration: 'once' | 'repeating' | 'forever'; freeMonths?: number | null } | null;
   hasCard?: boolean;          // a payment method is on file
   setupUrl?: string | null;   // Stripe card-setup page when there is none
 }

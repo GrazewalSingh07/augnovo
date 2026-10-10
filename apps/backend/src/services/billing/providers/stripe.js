@@ -5,6 +5,15 @@ const { STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, DASHBOARD_URL } = require('../
 const { sendBrandedEmail, escapeHtml } = require('../../../utils/email');
 const { invalidateEntitlements } = require('../../entitlementsService');
 const { validateCoupon, computeDiscount, consumeCoupon, reserveCoupon, releaseCoupon } = require('../../../utils/coupons');
+
+// True only when a coupon wipes the whole charge AND never lapses, so the
+// add-on can never produce an invoice. Everything else — including a 3-month
+// free trial — will bill eventually and therefore needs a card on file.
+const coveredForever = (coupon) =>
+  !!coupon
+  && coupon.type === 'percentage'
+  && Number(coupon.value) >= 100
+  && (coupon.duration || 'once') === 'forever';
 const { monthlyWindowStart } = require('../../../utils/billingPeriod');
 const { createPaymentOnce, claimCreditsGrant } = require('../paymentLedger');
 
@@ -918,11 +927,13 @@ class StripeProvider extends PaymentProvider {
   async previewAddon(userId, key, { projectId, returnTo, couponCode = null } = {}) {
     const { addon, sub, stripeSub, priceId, item } = await this._addonContext(userId, key);
     const coupon = couponCode ? (await validateCoupon({ code: couponCode, userId, forAddon: key })).coupon : null;
-    // A coupon that covers the whole charge needs no card today — like the
-    // £0 plan checkout, the card is collected right after activation.
-    const freeToday = !!coupon && coupon.type === 'percentage' && Number(coupon.value) >= 100;
-    if (!freeToday) await this._requirePaymentMethod(stripeSub, returnTo);
-    // So the modal can say "no card on file, it is collected after activation"
+    // A card is required whenever the add-on will EVER be charged. A
+    // time-limited 100% coupon (a free trial) still bills when it lapses, and
+    // that charge lands on the whole subscription invoice — so no card then
+    // risks the customer's plan, not just the add-on. Only a permanent 100%
+    // discount, which never bills, can skip it.
+    const neverBills = coveredForever(coupon);
+    if (!neverBills) await this._requirePaymentMethod(stripeSub, returnTo);
     const hasCard = await this._hasPaymentMethod(stripeSub);
     const setupUrl = hasCard ? null : await this._cardSetupUrl(stripeSub.customer, returnTo).catch(() => null);
     let reactivation = false;
@@ -943,9 +954,16 @@ class StripeProvider extends PaymentProvider {
     // once coupon only the charge today.
     const recurring = coupon && coupon.duration !== 'once';
     const perInterval = recurring ? computeDiscount(coupon, perIntervalFull).finalPrice : perIntervalFull;
-    const couponInfo = coupon ? { code: coupon.code, type: coupon.type, value: coupon.value, duration: coupon.duration || 'once' } : null;
+    // Free months on a repeating 100% coupon — what the modal must say, so a
+    // customer is never told "£0/month" for something that bills in month 4.
+    const freeMonths = coupon && (coupon.duration || 'once') === 'repeating' && Number(coupon.value) >= 100
+      ? (coupon.durationInMonths || null)
+      : null;
+    const couponInfo = coupon
+      ? { code: coupon.code, type: coupon.type, value: coupon.value, duration: coupon.duration || 'once', freeMonths }
+      : null;
     if (reactivation) {
-      return { amountDueNow: 0, perInterval, interval: sub.interval, renewsAt: periodEnd, reactivation: true, coupon: couponInfo, hasCard, setupUrl };
+      return { amountDueNow: 0, perInterval, fullPerInterval: perIntervalFull, freeMonths, interval: sub.interval, renewsAt: periodEnd, reactivation: true, coupon: couponInfo, hasCard, setupUrl };
     }
     let amountDueNow = null;
     try {
@@ -963,7 +981,7 @@ class StripeProvider extends PaymentProvider {
     } catch (err) {
       console.error('[billing] previewAddon proration failed:', err.message);
     }
-    return { amountDueNow, perInterval, interval: sub.interval, renewsAt: periodEnd, reactivation: false, coupon: couponInfo, hasCard, setupUrl };
+    return { amountDueNow, perInterval, fullPerInterval: perIntervalFull, freeMonths, interval: sub.interval, renewsAt: periodEnd, reactivation: false, coupon: couponInfo, hasCard, setupUrl };
   }
 
   async addAddon(userId, key, { projectId, returnTo, couponCode = null } = {}) {
@@ -1044,11 +1062,10 @@ class StripeProvider extends PaymentProvider {
       stripeCouponId = await this._ensureStripeCoupon(coupon._id);
     }
     const couponId = coupon ? coupon._id : null;
-    // Nothing to charge today → no card needed to activate; one is asked
-    // for right after (renewals need it), exactly like a £0 plan checkout.
-    const freeToday = !!coupon && coupon.type === 'percentage' && Number(coupon.value) >= 100;
-    if (!freeToday) await this._requirePaymentMethod(stripeSub, returnTo);
-    const cardAfter = freeToday && !(await this._hasPaymentMethod(stripeSub))
+    // Same rule as previewAddon: a card unless the discount never lapses.
+    const neverBills = coveredForever(coupon);
+    if (!neverBills) await this._requirePaymentMethod(stripeSub, returnTo);
+    const cardAfter = neverBills && !(await this._hasPaymentMethod(stripeSub))
       ? await this._cardSetupUrl(stripeSub.customer, returnTo).catch(() => null)
       : null;
 

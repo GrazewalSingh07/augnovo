@@ -120,8 +120,8 @@ function AuthorizedDomains({ bot }: { bot: Bot }) {
 
   return (
     <div className="bg-card border border-border rounded-xl p-6">
-      <div className="flex gap-8">
-        <div className="w-64 shrink-0 pt-2">
+      <div className="flex flex-col md:flex-row gap-5 md:gap-8">
+        <div className="md:w-64 md:shrink-0 md:pt-2">
           <div className="flex items-center gap-2 mb-1">
             <div className="w-5 h-5 rounded-full bg-yellow-500/20 flex items-center justify-center text-[10px] text-yellow-400 font-bold">4</div>
             <h3 className="text-white text-sm font-semibold">Authorized Domain</h3>
@@ -212,8 +212,8 @@ function NotificationsSection({ bot }: { bot: Bot }) {
 
   return (
     <div className="bg-card border border-border rounded-xl p-6">
-      <div className="flex gap-8">
-        <div className="w-64 shrink-0 pt-2">
+      <div className="flex flex-col md:flex-row gap-5 md:gap-8">
+        <div className="md:w-64 md:shrink-0 md:pt-2">
           <div className="flex items-center gap-2 mb-1">
             <div className="w-5 h-5 rounded-full bg-purple-500/20 flex items-center justify-center text-[10px] text-purple-400 font-bold">5</div>
             <h3 className="text-white text-sm font-semibold">Lead notifications</h3>
@@ -295,8 +295,8 @@ function AppBrandingSection({ bot }: { bot: Bot }) {
 
   return (
     <div className="bg-card border border-border rounded-xl p-6">
-      <div className="flex gap-8">
-        <div className="w-64 shrink-0 pt-2">
+      <div className="flex flex-col md:flex-row gap-5 md:gap-8">
+        <div className="md:w-64 md:shrink-0 md:pt-2">
           <div className="flex items-center gap-2 mb-1">
             <div className="w-5 h-5 rounded-full bg-pink-500/20 flex items-center justify-center text-[10px] text-pink-400 font-bold">
               <Smartphone size={10} />
@@ -385,8 +385,8 @@ function AccessControlSection({ bot }: { bot: Bot }) {
 
   return (
     <div className="bg-card border border-border rounded-xl p-6">
-      <div className="flex gap-8">
-        <div className="w-64 shrink-0 pt-2">
+      <div className="flex flex-col md:flex-row gap-5 md:gap-8">
+        <div className="md:w-64 md:shrink-0 md:pt-2">
           <div className="flex items-center gap-2 mb-1">
             <div className="w-5 h-5 rounded-full bg-blue-500/20 flex items-center justify-center text-[10px] text-blue-400 font-bold">6</div>
             <h3 className="text-white text-sm font-semibold">Access Control</h3>
@@ -394,10 +394,10 @@ function AccessControlSection({ bot }: { bot: Bot }) {
           <p className="text-muted text-xs leading-relaxed">Require visitors to verify their work email before chatting on the direct browser URL. The embedded widget on your website is unaffected.</p>
         </div>
         <div className="flex-1 space-y-4">
-          <label className="flex items-center gap-3 cursor-pointer">
+          <label className="flex items-start gap-3 cursor-pointer">
             <div
               onClick={() => setEnabled(v => !v)}
-              className={`w-10 h-5 rounded-full relative transition-colors ${enabled ? 'bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574]' : 'bg-border'}`}
+              className={`w-10 h-5 mt-0.5 shrink-0 rounded-full relative transition-colors ${enabled ? 'bg-gradient-to-r from-[#635EF2] via-[#4540A5] to-[#221574]' : 'bg-border'}`}
             >
               <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${enabled ? 'translate-x-5' : 'translate-x-0.5'}`} />
             </div>
@@ -422,7 +422,7 @@ function AccessControlSection({ bot }: { bot: Bot }) {
                 <select
                   value={sessionDays}
                   onChange={e => setSessionDays(Number(e.target.value))}
-                  className="bg-input-bg border border-input-border rounded-xl px-4 py-2.5 text-sm text-white outline-none focus:border-accent/60"
+                  className="w-full md:w-auto bg-input-bg border border-input-border rounded-xl px-4 py-2.5 text-sm text-white outline-none focus:border-accent/60"
                 >
                   {SESSION_DAY_OPTIONS.map(o => (
                     <option key={o.value} value={o.value}>{o.label}</option>

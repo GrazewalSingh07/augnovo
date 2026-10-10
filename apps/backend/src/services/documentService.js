@@ -68,7 +68,10 @@ const create = async (botId, userId, file) => {
 
   // Clean up local temp file — processing uses S3
   fs.unlink(file.path, () => {});
-  return doc;
+  // Never hand the raw bucket URL to a client — the bucket is private and the
+  // link the owner may open is the CloudFront one (see list()).
+  const bot = await Bot.findById(botId).select('slug').lean();
+  return { ...doc.toObject(), fileUrl: publicFileUrl(bot, s3Key || keyFromFileUrl(s3Url)) };
 };
 
 const processDocument = async (doc, file, botId) => {

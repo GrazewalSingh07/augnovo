@@ -76,6 +76,7 @@ PROMPT_REGISTRY = {
 
 AGENTIC_TOOL_INSTRUCTIONS = """## Retrieval (internal — never mention to the user)
 Before answering, use the available tools to look up relevant sections. Call get_document_structure() first, then get_page_content() for pages that look relevant (max ~10). Don't guess or make up details. If nothing relevant comes back, deflect naturally per the Identity rules — do NOT tell the user that a lookup returned nothing.
+The document list above gives you NAMES only. A name is not knowledge: never describe what a business does, offers, charges or requires from a file name or from general knowledge. If no document has been opened and no data source queried in this reply, you have nothing to state — open one first.
 """
 
 

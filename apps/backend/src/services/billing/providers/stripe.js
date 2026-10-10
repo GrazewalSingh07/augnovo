@@ -134,11 +134,25 @@ class StripeProvider extends PaymentProvider {
     const coupon = await Coupon.findById(couponId);
     if (!coupon?.isActive) return null;
     let stripeCouponId = coupon.stripeCouponId;
+    const dur = coupon.duration || 'once';
+    const wantRedeemBy = coupon.expiresAt ? Math.floor(new Date(coupon.expiresAt).getTime() / 1000) : null;
     if (stripeCouponId) {
-      try { await stripe.coupons.retrieve(stripeCouponId); } catch { stripeCouponId = null; }
+      try {
+        // Stripe coupons are immutable, so a deadline, cap or duration edited
+        // in the internal dashboard would otherwise never reach Stripe — and
+        // Stripe would keep refusing a coupon we still consider live. Mint a
+        // fresh one whenever the mirror has drifted.
+        const sc = await stripe.coupons.retrieve(stripeCouponId);
+        const drifted = !sc.valid
+          || (sc.redeem_by || null) !== wantRedeemBy
+          || (sc.max_redemptions || null) !== (coupon.maxUses || null)
+          || sc.duration !== dur
+          || (dur === 'repeating' && (sc.duration_in_months || null) !== (coupon.durationInMonths || null))
+          || (coupon.type === 'percentage' ? sc.percent_off !== coupon.value : sc.amount_off !== Math.round(coupon.value * 100));
+        if (drifted) stripeCouponId = null;
+      } catch { stripeCouponId = null; }
     }
     if (!stripeCouponId) {
-      const dur = coupon.duration || 'once';
       const stripeCoupon = await stripe.coupons.create({
         ...(coupon.type === 'percentage'
           ? { percent_off: coupon.value }
@@ -937,7 +951,9 @@ class StripeProvider extends PaymentProvider {
     const allowed = new Set(planDoc?.availableAddons || []);
     const visible = catalog.filter((a) => held.has(a.key) || (allowed.has(a.key) && !!a.isTest === onTestPlan));
     // Only advertise on add-ons the customer does not already hold.
-    const promos = await this._promosForAddons(userId, visible.filter((a) => !held.has(a.key)).map((a) => a.key));
+    const promos = interval === 'yearly'
+      ? {} // repeating free-months offers are monthly-only (see _assertCouponFitsInterval)
+      : await this._promosForAddons(userId, visible.filter((a) => !held.has(a.key)).map((a) => a.key));
     return {
       planSlug: planDoc?.slug || 'free',
       eligible: !!sub?.stripe?.subscriptionId,
@@ -973,9 +989,20 @@ class StripeProvider extends PaymentProvider {
 
   // Quote what adding costs right now (prorated to the period end) without
   // touching the subscription.
+  // A repeating coupon counts months from the day it is applied. On a yearly
+  // subscription the add-on's first invoice is the proration for the REST OF
+  // THE YEAR, so "3 months free" would silently become up to twelve. Such
+  // offers are monthly-only.
+  _assertCouponFitsInterval(coupon, sub) {
+    if (coupon && (coupon.duration || 'once') === 'repeating' && sub?.interval === 'yearly') {
+      throw Object.assign(new Error('This offer is for monthly billing only — on a yearly plan it would cover the whole year.'), { status: 400, code: 'COUPON_MONTHLY_ONLY' });
+    }
+  }
+
   async previewAddon(userId, key, { projectId, returnTo, couponCode = null } = {}) {
     const { addon, sub, stripeSub, priceId, item } = await this._addonContext(userId, key);
     const coupon = couponCode ? (await validateCoupon({ code: couponCode, userId, forAddon: key })).coupon : null;
+    this._assertCouponFitsInterval(coupon, sub);
     // A card is required whenever the add-on will EVER be charged. A
     // time-limited 100% coupon (a free trial) still bills when it lapses, and
     // that charge lands on the whole subscription invoice — so no card then
@@ -1111,6 +1138,7 @@ class StripeProvider extends PaymentProvider {
       stripeCouponId = await this._ensureStripeCoupon(coupon._id);
     }
     const couponId = coupon ? coupon._id : null;
+    this._assertCouponFitsInterval(coupon, sub);
     // Same rule as previewAddon: a card unless the discount never lapses.
     const neverBills = coveredForever(coupon);
     if (!neverBills) await this._requirePaymentMethod(stripeSub, returnTo);

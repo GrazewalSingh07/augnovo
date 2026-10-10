@@ -56,7 +56,7 @@ export default function AddonModal() {
     // customer never has to know a code existed.
     const code = appliedCoupon || presetCoupon || '';
     if (code && code !== appliedCoupon) setAppliedCoupon(code);
-    if (open && addonKey && eligible && !blocked && addon) preview.mutate({ key: addon.key, projectId, couponCode: code || undefined });
+    if (open && addonKey && eligible && !blocked && addon) preview.mutate({ key: addon.key, projectId, couponCode: code || undefined, returnTo: returnHere(addonKey, projectId, code) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, addonKey, projectId, eligible, addon?.key, appliedCoupon]);
 
@@ -64,7 +64,7 @@ export default function AddonModal() {
     const code = couponInput.trim().toUpperCase();
     if (!code || !addon) return;
     setCouponError('');
-    preview.mutate({ key: addon.key, projectId, couponCode: code }, {
+    preview.mutate({ key: addon.key, projectId, couponCode: code, returnTo: returnHere(addonKey, projectId, code) }, {
       onSuccess: () => setAppliedCoupon(code),
       onError: (e: any) => { setAppliedCoupon(''); setCouponError(e?.response?.data?.message || 'That coupon cannot be used here'); },
     });
@@ -80,10 +80,20 @@ export default function AddonModal() {
   const perMonth = addon?.price ?? 20;
   const previewErr = (preview.error as any)?.response?.data;
   const needsCard = previewErr?.code === 'PAYMENT_METHOD_REQUIRED' && typeof previewErr?.setupUrl === 'string';
+  // Where Stripe's card page sends the customer back: the billing page with
+  // enough in the URL to reopen THIS add-on with the same coupon, so adding a
+  // card never loses the claim.
+  const returnHere = (key: string | null, pid: string | null, code: string) => {
+    const q = new URLSearchParams();
+    if (key) q.set('addon', key);
+    if (pid) q.set('projectId', pid);
+    if (code) q.set('coupon', code);
+    return `/billing?${q.toString()}`;
+  };
 
   const confirm = () => {
     setPayError(null);
-    add.mutate({ key: sellKey, projectId, couponCode: appliedCoupon || undefined }, {
+    add.mutate({ key: sellKey, projectId, couponCode: appliedCoupon || undefined, returnTo: returnHere(addonKey, projectId, appliedCoupon) }, {
       onSuccess: (data: any) => {
         // The add-on is on the plan, but the bank wants the cardholder to
         // confirm the prorated charge — send them to Stripe's secure page.

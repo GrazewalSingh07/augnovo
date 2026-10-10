@@ -141,7 +141,7 @@ def csv_to_markdown(raw: bytes, title: str = "") -> str:
     return "\n".join(out) + "\n"
 
 
-def model_kwargs(model: str) -> dict:
+def model_kwargs(model: str, role: str = "") -> dict:
     """Extra per-model arguments for a litellm call.
 
     GPT-5 models reason by default. The reasoning tokens are hidden but billed
@@ -154,5 +154,15 @@ def model_kwargs(model: str) -> dict:
 
     So GPT-5 is only worth running with reasoning turned down — at which point
     it is both faster and ~6x cheaper than Gemini 2.5 Flash.
+
+    The one exception is the ANSWER step, which has to decide whether to open
+    a document or query a sheet before it speaks. Measured on the two
+    questions that failed in production: at minimal it answered "give me
+    Sunny's email" without looking at all, at low it searched, found the 8
+    records and said the log holds no e-mail. Low costs ~2x minimal per
+    answer (still ~3x cheaper than Flash) and is the difference between a
+    grounded answer and a confident guess, so the answer step runs at low.
     """
-    return {"reasoning_effort": "minimal"} if "gpt-5" in (model or "").lower() else {}
+    if "gpt-5" not in (model or "").lower():
+        return {}
+    return {"reasoning_effort": "low" if role == "answer" else "minimal"}

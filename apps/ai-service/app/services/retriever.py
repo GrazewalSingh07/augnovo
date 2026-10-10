@@ -414,7 +414,7 @@ async def chat_stream(
     try:
         stream_response = await litellm.acompletion(
             model=answer_model,
-            **model_kwargs(answer_model),
+            **model_kwargs(answer_model, role="answer"),
             messages=messages,
             temperature=0.3,
             stream=True,

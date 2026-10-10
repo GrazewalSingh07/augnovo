@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { CheckCircle, Loader2, ArrowDownCircle } from 'lucide-react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, useNavigate } from 'react-router-dom';
 import usePaymentConfirmation from './hooks/usePaymentConfirmation';
 import CurrentPlanCard from './components/CurrentPlanCard';
 import AvailablePlans from './components/AvailablePlans';
@@ -8,10 +8,12 @@ import AddonsSection from './components/AddonsSection';
 import CompareFeatures from './components/CompareFeatures';
 import CustomSolutionCTA from './components/CustomSolutionCTA';
 import { useMarkOnboarded } from '@/hooks/queries';
+import { useAddonModal } from '@/store/addonModalStore';
 
 export default function Billing() {
   const { status } = usePaymentConfirmation();
   const [params] = useSearchParams();
+  const navigate = useNavigate();
   const markOnboarded = useMarkOnboarded();
   const plansRef = useRef<HTMLDivElement>(null);
 
@@ -26,6 +28,18 @@ export default function Billing() {
       setTimeout(() => plansRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300);
     }
   }, [params]);
+  // Back from Stripe's card page (or any deep link): reopen the add-on
+  // purchase with the coupon it was started with.
+  const openAddon = useAddonModal((s) => s.openAddon);
+  useEffect(() => {
+    const addon = params.get('addon');
+    if (addon !== 'connectors' && addon !== 'customDomain') return;
+    openAddon({ key: addon, projectId: params.get('projectId'), couponCode: params.get('coupon') });
+    const next = new URLSearchParams(params);
+    ['addon', 'projectId', 'coupon', 'card'].forEach((k) => next.delete(k));
+    navigate({ pathname: '/billing', search: next.toString() ? `?${next}` : '' }, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const downgradePlan = params.get('plan');
   const downgradeDate = params.get('date');
   const isDowngradeNotice = params.get('downgrade') === '1' && downgradePlan && downgradeDate;

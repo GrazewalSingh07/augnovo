@@ -13,6 +13,17 @@ const s3 = new S3Client({
 
 const BUCKET = process.env.AWS_S3_BUCKET || 'augnovo-uploads';
 
+// Served back to end users through CloudFront, so the type must be right or
+// a CSV opens as a binary download instead of in the browser.
+const CONTENT_TYPES = {
+  '.pdf': 'application/pdf',
+  '.csv': 'text/csv; charset=utf-8',
+  '.tsv': 'text/tab-separated-values; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
+  '.md': 'text/markdown; charset=utf-8',
+  '.markdown': 'text/markdown; charset=utf-8',
+};
+
 const uploadToS3 = async (filePath, folder = 'documents') => {
   const fileStream = fs.createReadStream(filePath);
   const ext = path.extname(filePath);
@@ -22,7 +33,7 @@ const uploadToS3 = async (filePath, folder = 'documents') => {
     Bucket: BUCKET,
     Key: key,
     Body: fileStream,
-    ContentType: ext === '.pdf' ? 'application/pdf' : 'application/octet-stream',
+    ContentType: CONTENT_TYPES[ext] || 'application/octet-stream',
   }));
 
   // Public URL (non-expiring)

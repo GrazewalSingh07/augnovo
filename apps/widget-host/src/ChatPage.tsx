@@ -8,6 +8,8 @@ const API_URL = import.meta.env.VITE_API_URL || 'https://api.augnovo.com/api';
 interface ChatMessage {
   role: 'user' | 'assistant';
   content: string;
+  /** What the answer drew on — the server sends these for PWA apps only */
+  sources?: { type: 'document' | 'website' | 'sheet'; id: string; name: string; detail?: string; url?: string }[];
 }
 
 interface BotConfig {
@@ -596,7 +598,16 @@ export default function ChatPage() {
               fullText += parsed.content;
               setMessages(m => {
                 const updated = [...m];
-                updated[updated.length - 1] = { role: 'assistant', content: fullText };
+                const last = updated[updated.length - 1];
+                updated[updated.length - 1] = { ...last, role: 'assistant', content: fullText };
+                return updated;
+              });
+            } else if (Array.isArray(parsed.sources)) {
+              // Sent just before [DONE]: what the answer actually drew on
+              setMessages(m => {
+                const updated = [...m];
+                const last = updated[updated.length - 1];
+                if (last && last.role === 'assistant') updated[updated.length - 1] = { ...last, sources: parsed.sources };
                 return updated;
               });
             } else if (parsed.error && !fullText) {
@@ -888,6 +899,26 @@ export default function ChatPage() {
                     ) : null
                   )}
                 </div>
+                {!isUser && msg.sources && msg.sources.length > 0 && !(streaming && i === messages.length - 1) && (
+                  <div className="flex flex-wrap gap-1 mt-1.5 ml-1" aria-label="Sources">
+                    {msg.sources.map((src, k) => {
+                      const inner = (
+                        <>
+                          <span aria-hidden>{src.type === 'sheet' ? '▦' : src.type === 'website' ? '⌂' : '▤'}</span>
+                          <span className="truncate">{src.name}</span>
+                        </>
+                      );
+                      const title = src.detail ? `${src.name} — ${src.detail}` : src.name;
+                      const cls = 'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] max-w-[220px] truncate';
+                      const style = { borderColor: `${theme.primaryColor}55`, color: theme.textColor, opacity: 0.8 };
+                      return src.url ? (
+                        <a key={k} href={src.url} target="_blank" rel="noopener noreferrer" title={title} className={`${cls} hover:underline`} style={style}>{inner}</a>
+                      ) : (
+                        <span key={k} title={title} className={cls} style={style}>{inner}</span>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             </div>
           );

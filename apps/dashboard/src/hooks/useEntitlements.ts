@@ -20,6 +20,7 @@ const FEATURE_PLAN: Partial<Record<FeatureName, string>> = {
 // Sold as paid add-ons on any paid plan, never included in a tier.
 const ADDON_FEATURES: Partial<Record<FeatureName, AddonKey>> = {
   connectors: 'connectors',
+  docsConnector: 'docsConnector',
   customDomain: 'customDomain',
 };
 const PLAN_NAME: Record<string, string> = { starter: 'Starter', pro: 'Pro', business: 'Business', enterprise: 'Enterprise' };
@@ -30,6 +31,7 @@ const FEATURE_LABEL: Partial<Record<FeatureName, string>> = {
   clientPortal: 'the client portal',
   teamEnabled: 'team members',
   connectors: 'live data connectors',
+  docsConnector: 'the Google Docs connector',
   slaGuarantee: 'an SLA guarantee',
 };
 const requiredPlanFor = (feature: FeatureName): string => FEATURE_PLAN[feature] || 'business';

@@ -48,6 +48,12 @@ const connectorSchema = new mongoose.Schema({
     documentId:   { type: String },
     docUrl:       { type: String, default: '' },
     revisionId:   { type: String, default: '' },   // Google's revision at last sync
+    // Drive's modifiedTime at last sync — a cheap metadata read tells the
+    // sync job whether the doc changed without downloading its body.
+    modifiedTime:  { type: Date, default: null },
+    // When the indexed copy was last rebuilt; re-indexing is capped to once
+    // an hour so a doc edited all day doesn't burn credits all day.
+    lastIndexedAt: { type: Date, default: null },
     document:     { type: mongoose.Schema.Types.ObjectId, ref: 'Document' }, // the indexed copy
     lastSyncedAt: { type: Date },
     wordCount:    { type: Number, default: 0 },

@@ -40,7 +40,7 @@ const PLANS = [
     name: 'Starter',
     slug: 'starter',
     // Add-ons for sale on this plan (never included) — see internal dashboard
-    availableAddons: ['connectors'],
+    availableAddons: ['connectors', 'docsConnector'],
     price: 39,
     isFree: false,
     sortOrder: 1,
@@ -60,7 +60,7 @@ const PLANS = [
     name: 'Pro',
     slug: 'pro',
     // Add-ons for sale on this plan (never included) — see internal dashboard
-    availableAddons: ['connectors', 'customDomain'],
+    availableAddons: ['connectors', 'docsConnector', 'customDomain'],
     price: 69,
     isFree: false,
     sortOrder: 2,
@@ -84,7 +84,7 @@ const PLANS = [
     name: 'Business',
     slug: 'business',
     // Add-ons for sale on this plan (never included) — see internal dashboard
-    availableAddons: ['connectors', 'customDomain'],
+    availableAddons: ['connectors', 'docsConnector', 'customDomain'],
     price: 149,
     isFree: false,
     sortOrder: 3,
@@ -110,7 +110,7 @@ const PLANS = [
     name: 'Enterprise',
     slug: 'enterprise',
     // Add-ons for sale on this plan (never included) — see internal dashboard
-    availableAddons: ['connectors', 'customDomain'],
+    availableAddons: ['connectors', 'docsConnector', 'customDomain'],
     price: 499,
     isFree: false,
     isEnterprise: true,
@@ -138,7 +138,7 @@ const PLANS = [
     name: 'Starter (Test)',
     slug: 'test-starter',
     // Add-ons for sale on this plan (never included) — see internal dashboard
-    availableAddons: ['test-connectors'],
+    availableAddons: ['test-connectors', 'test-docsConnector'],
     price: 1,
     isFree: false,
     isActive: false,
@@ -159,7 +159,7 @@ const PLANS = [
     name: 'Pro (Test)',
     slug: 'test-pro',
     // Add-ons for sale on this plan (never included) — see internal dashboard
-    availableAddons: ['test-connectors'],
+    availableAddons: ['test-connectors', 'test-docsConnector'],
     price: 1,
     isFree: false,
     isActive: false,

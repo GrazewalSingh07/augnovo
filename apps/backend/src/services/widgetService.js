@@ -1,5 +1,6 @@
 const { v4: uuidv4 } = require('uuid');
 const { resolveSourceLinks } = require('./sourceLinks');
+const { getForUser } = require('./entitlementsService');
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const { Bot, Document, Message, Lead, Session, TokenUsage, Subscription, Project, botKey, ChatMagicLink, ChatSession } = require('@augnovo/db');
@@ -517,7 +518,11 @@ const streamWidgetChat = async (botId, body, res, req) => {
     return;
   }
 
-  const docs = await Document.find({ bot: bot._id, status: 'ready' });
+  // Google Doc copies are only answerable while the Docs add-on is live —
+  // the sheet tools behave the same way (see connectorService.payloadForBot).
+  const ownerEnt = await getForUser(bot.owner);
+  const docQuery = { bot: bot._id, status: 'ready', ...(ownerEnt.features?.docsConnector === true ? {} : { source: { $ne: 'google_docs' } }) };
+  const docs = await Document.find(docQuery);
   const docIds = docs.map(d => d.aiDocId).filter(Boolean);
 
   await syncDocsWithAI(bot._id, docs);

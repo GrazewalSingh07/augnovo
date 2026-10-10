@@ -14,7 +14,7 @@ const getStripe = () => {
   return new Stripe(STRIPE_SECRET_KEY);
 };
 
-const FEATURE_KEYS = ['connectors', 'customDomain'];
+const FEATURE_KEYS = ['connectors', 'docsConnector', 'customDomain'];
 
 // Only these fields are writable from the admin UI; scope/featureKey/key are
 // fixed once the add-on exists because live subscriptions reference them.

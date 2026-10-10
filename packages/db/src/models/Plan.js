@@ -31,8 +31,10 @@ const planSchema = new mongoose.Schema({
     customDomain:           { type: Boolean, default: false },
     clientPortal:           { type: Boolean, default: false },
     teamEnabled:            { type: Boolean, default: false },
-    // Live data connectors (Google Sheets) — Business and Enterprise
+    // Live data connectors (Google Sheets) — granted by the add-on
     connectors:             { type: Boolean, default: false },
+    // Google Docs connector — granted by its own add-on
+    docsConnector:          { type: Boolean, default: false },
   },
   // Add-on keys customers on this plan may buy (internal dashboard → plan
   // form). An add-on not listed here is neither offered nor sellable on the

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Sparkles, Globe, ArrowRight, Loader2, Check, CreditCard } from 'lucide-react';
+import { Sparkles, Globe, ArrowRight, Loader2, Check, CreditCard, FileText } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import { useToast } from '@/components/ui/Toast';
@@ -16,6 +16,12 @@ const COPY = {
     title: 'Google Sheets connector',
     blurb: 'Connect live spreadsheets to every bot on your account. Prices, stock, trackers and schedules are read at answer time, so they are always current.',
     points: ['Works on all projects and bots', 'Sign in with Google and pick the sheet — no sharing step', 'Search, filter and totals over your rows, read live'],
+  },
+  docsConnector: {
+    icon: FileText,
+    title: 'Google Docs connector',
+    blurb: 'Connect Google Docs to every bot on your account — policies, handbooks, guides. Each doc is indexed once and re-indexed automatically when it changes.',
+    points: ['Works on all projects and bots', 'Sign in with Google and pick the doc — no sharing step', 'Edits picked up within 15 minutes, re-indexed at most once an hour'],
   },
   customDomain: {
     icon: Globe,

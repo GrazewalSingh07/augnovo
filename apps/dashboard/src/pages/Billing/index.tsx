@@ -33,7 +33,7 @@ export default function Billing() {
   const openAddon = useAddonModal((s) => s.openAddon);
   useEffect(() => {
     const addon = params.get('addon');
-    if (addon !== 'connectors' && addon !== 'customDomain') return;
+    if (addon !== 'connectors' && addon !== 'docsConnector' && addon !== 'customDomain') return;
     openAddon({ key: addon, projectId: params.get('projectId'), couponCode: params.get('coupon') });
     const next = new URLSearchParams(params);
     ['addon', 'projectId', 'coupon', 'card'].forEach((k) => next.delete(k));

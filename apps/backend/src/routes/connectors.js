@@ -8,11 +8,14 @@ router.use(protect);
 
 router.get('/:botId/connectors', connectorController.list);
 router.get('/:botId/connectors/meta', connectorController.meta);
-// Adding a connector is Business/Enterprise only. Listing, re-testing and
-// removing stay open so a downgraded owner can still see and disconnect.
-router.post('/:botId/connectors', requireFeature('connectors'), requireCredits, connectorController.create);
-router.post('/:botId/connectors/test', requireFeature('connectors'), connectorController.testConfig);
-router.post('/:botId/connectors/sync-docs', requireFeature('connectors'), requireCredits, connectorController.syncDocs);
+// Sheets and Docs are separate add-ons: the gate follows the connector type
+// in the body. Listing, re-testing and removing stay open so a lapsed owner
+// can still see and disconnect.
+const requireConnectorFeature = (req, res, next) =>
+  requireFeature(req.body?.type === 'google_docs' ? 'docsConnector' : 'connectors')(req, res, next);
+router.post('/:botId/connectors', requireConnectorFeature, requireCredits, connectorController.create);
+router.post('/:botId/connectors/test', requireConnectorFeature, connectorController.testConfig);
+router.post('/:botId/connectors/sync-docs', requireFeature('docsConnector'), requireCredits, connectorController.syncDocs);
 router.post('/:botId/connectors/:connectorId/test', connectorController.test);
 router.delete('/:botId/connectors/:connectorId', connectorController.remove);
 

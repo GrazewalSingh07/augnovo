@@ -186,6 +186,19 @@ app.listen(PORT, () => {
     }
   });
 
+  // Google Doc connectors: pick up edits without the owner visiting the
+  // dashboard. One Drive metadata read per doc per run; a changed doc is
+  // re-fetched and queued for indexing (credits are checked by the queue).
+  const { syncAllDocs } = require('./services/connectorService');
+  cron.schedule('*/15 * * * *', async () => {
+    try {
+      const r = await syncAllDocs();
+      if (r.checked || r.failed) console.log(`[cron] Docs sync: ${r.checked} checked, ${r.changed} changed, ${r.skipped} skipped, ${r.failed} failed`);
+    } catch (e) {
+      console.error('[cron] Docs sync failed:', e.message);
+    }
+  });
+
   // Summarize idle sessions every 5 minutes — keeps the Leads & Chats tab
   // useful (each finished conversation gets a 1-2 sentence overview).
   cron.schedule('*/5 * * * *', async () => {

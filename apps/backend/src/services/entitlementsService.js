@@ -24,6 +24,7 @@ const FREE_DEFAULTS = {
     clientPortal: false,
     teamEnabled: false,
     connectors: false,
+    docsConnector: false,
   },
 };
 
@@ -47,7 +48,7 @@ const invalidateEntitlements = (userId) => {
 const SUSPENDED_SHAPE = (lastPlan) => ({
   plan: { slug: 'suspended', name: 'Subscription ended', price: 0, isEnterprise: false, previous: { slug: lastPlan.slug, name: lastPlan.name } },
   limits: { projects: 0, bots: 0, creditsPerMonth: 0, knowledgeSources: 0, storageMB: 0, pagesPerCrawl: 0, teamMembers: 0 },
-  features: { ...FREE_DEFAULTS.features, analytics: 'none', slaGuarantee: false, customBranding: false, customDomain: false, clientPortal: false, teamEnabled: false, connectors: false },
+  features: { ...FREE_DEFAULTS.features, analytics: 'none', slaGuarantee: false, customBranding: false, customDomain: false, clientPortal: false, teamEnabled: false, connectors: false, docsConnector: false },
   suspended: true,
 });
 
@@ -115,15 +116,17 @@ const _resolveAddons = async (userId) => {
     const projects = await Project.find({ owner: userId, 'customDomainAddon.status': { $in: ['active', 'cancelling'] } })
       .select('customDomainAddon').lean();
     const conn = byFeature('connectors');
+    const docs = byFeature('docsConnector');
     return {
       connectors: conn ? { status: conn.status, endsAt: conn.endsAt || null } : null,
+      docsConnector: docs ? { status: docs.status, endsAt: docs.endsAt || null } : null,
       // Surfaced so the UI can say "awaiting payment" instead of "not added"
       pendingPayment: (sub?.addons || []).some((a) => a.pendingPayment) || projects.some((p) => p.customDomainAddon?.pendingPayment),
       customDomainProjects: projects.filter((p) => addonIsLive(p.customDomainAddon)).map((p) => String(p._id)),
     };
   } catch (e) {
     console.error('entitlements: add-on lookup failed:', e.message);
-    return { connectors: null, customDomainProjects: [] };
+    return { connectors: null, docsConnector: null, customDomainProjects: [] };
   }
 };
 
@@ -131,7 +134,7 @@ const _resolvePlanShape = async (userId) => {
   const [planDoc, addons] = await Promise.all([_resolvePlanForUser(userId), _resolveAddons(userId)]);
   if (planDoc?.__suspended) {
     const shape = SUSPENDED_SHAPE(planDoc.lastPlan);
-    shape.addons = { connectors: null, customDomainProjects: [], pendingPayment: false };
+    shape.addons = { connectors: null, docsConnector: null, customDomainProjects: [], pendingPayment: false };
     return shape;
   }
   const shape = planDoc
@@ -142,6 +145,7 @@ const _resolvePlanShape = async (userId) => {
     }
     : { plan: FREE_DEFAULTS.plan, limits: { ...FREE_DEFAULTS.limits }, features: { ...FREE_DEFAULTS.features } };
   if (addons.connectors) shape.features.connectors = true;
+  if (addons.docsConnector) shape.features.docsConnector = true;
   shape.addons = addons;
   return shape;
 };

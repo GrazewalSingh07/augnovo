@@ -1,4 +1,4 @@
-import { Sparkles, Globe, Loader2, Plus, X, FolderKanban } from 'lucide-react';
+import { Sparkles, Globe, Loader2, Plus, X, FolderKanban, FileText } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import Badge from '@/components/ui/Badge';
 import { useToast } from '@/components/ui/Toast';
@@ -23,10 +23,12 @@ export default function AddonsSection() {
   // Match on what an add-on GRANTS — on a test plan these resolve to the £1
   // clones and the whole section works unchanged.
   const connectors = data?.addons.find((a) => a.featureKey === 'connectors');
+  const docs = data?.addons.find((a) => a.featureKey === 'docsConnector');
   const domain = data?.addons.find((a) => a.featureKey === 'customDomain');
   const projects = data?.projects || [];
   const onFree = !data?.eligible || data?.planSlug === 'free';
   const showConnectors = !!connectors || onFree;
+  const showDocs = !!docs || onFree;
   const showDomain = !!domain || onFree || projects.length > 0;
   const activeDomains = projects.filter((p) => p.status === 'active').length;
   const per = data?.interval === 'yearly' ? 'year' : 'month';
@@ -101,6 +103,54 @@ export default function AddonsSection() {
                 </div>
               ) : (
                 <Button size="sm" onClick={() => openAddon({ key: 'connectors' })}><Plus size={13} /> {connectors?.status === 'cancelling' ? 'Keep it' : 'Add'}</Button>
+              )}
+            </div>
+          </div>)}
+          {/* Google Docs connector — account-wide */}
+          {showDocs && (<div className="rounded-2xl border border-border bg-card p-5 flex flex-col gap-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-lg bg-accent/10 border border-accent/20 flex items-center justify-center shrink-0"><FileText size={16} className="text-accent" /></div>
+                <div className="min-w-0">
+                  <p className="text-white font-semibold text-sm">{docs?.name || 'Google Docs connector'}{docs?.isTest && <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded bg-yellow-500/15 text-yellow-300 font-medium">TEST</span>}</p>
+                  <p className="text-muted text-xs mt-0.5">{docs?.description || 'Google Docs for every bot on your account, re-indexed when they change.'}</p>
+                </div>
+              </div>
+              <div className="text-right shrink-0">
+                <p className="text-white font-bold">£{docs?.price ?? 20}<span className="text-muted text-xs font-normal">/month</span></p>
+                <p className="text-dim text-[11px]">whole account</p>
+              </div>
+            </div>
+            {docs?.promo && (
+              <div className="rounded-lg border border-green-500/30 bg-green-500/[0.07] px-3 py-2 flex items-center justify-between gap-3 flex-wrap">
+                <p className="text-green-300 text-xs min-w-0">
+                  {docs.promo.freeMonths
+                    ? <>Free for the first {docs.promo.freeMonths} months, then £{docs.price}/month.</>
+                    : <>{docs.promo.percentOff}% off.</>}
+                  {docs.promo.claimBy && <> Claim by <span className="text-white">{formatDate(docs.promo.claimBy)}</span>.</>}
+                  {docs.promo.claimsLeft != null && docs.promo.claimsLeft <= 10 && <> Only {docs.promo.claimsLeft} left.</>}
+                </p>
+                <Button size="sm" onClick={() => openAddon({ key: 'docsConnector', couponCode: docs.promo!.code })}>
+                  Claim offer
+                </Button>
+              </div>
+            )}
+            <div className="flex items-center justify-between gap-3 pt-1 border-t border-white/[0.06]">
+              <div className="text-xs">
+                {docs?.status === 'active' && docs.pendingPayment && <Badge variant="yellow" dot>Payment not completed — not active</Badge>}
+                {docs?.status === 'active' && !docs.pendingPayment && <Badge variant="green" dot>Active{data?.renewsAt ? ` · renews ${formatDate(data.renewsAt)}` : ''}</Badge>}
+                {docs?.status === 'cancelling' && <Badge variant="yellow">Ends {docs.endsAt ? formatDate(docs.endsAt) : 'at period end'}</Badge>}
+                {(!docs || docs.status === 'none') && <span className="text-dim">Not added</span>}
+              </div>
+              {docs?.status === 'active' ? (
+                <div className="flex items-center gap-2">
+                  {docs.pendingPayment && docs.payUrl && (
+                    <Button size="sm" onClick={() => { window.open(docs.payUrl!, '_blank', 'noopener'); }}>Complete payment</Button>
+                  )}
+                  <Button size="sm" variant="outline" onClick={() => cancel(docs!.key, undefined, 'the Google Docs connector')} disabled={remove.isPending}><X size={13} /> Cancel</Button>
+                </div>
+              ) : (
+                <Button size="sm" onClick={() => openAddon({ key: 'docsConnector' })}><Plus size={13} /> {docs?.status === 'cancelling' ? 'Keep it' : 'Add'}</Button>
               )}
             </div>
           </div>)}

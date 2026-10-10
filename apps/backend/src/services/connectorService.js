@@ -3,7 +3,7 @@ const os = require('os');
 const path = require('path');
 const { Bot, Connector, Document } = require('@augnovo/db');
 const { inspectSpreadsheet, connectorMeta } = require('../utils/googleSheets');
-const { fetchGoogleDoc, parseDocumentId, DOC_URL_RE } = require('../utils/googleDocs');
+const { fetchGoogleDoc, getDocMeta, parseDocumentId, DOC_URL_RE } = require('../utils/googleDocs');
 const { uploadToS3 } = require('../utils/s3');
 const { getForUser } = require('./entitlementsService');
 const { containsInjection } = require('../utils/guardRails');
@@ -351,6 +351,7 @@ const createDoc = async (botId, cleanName, { doc, description }, auth = { type: 
         email: auth.connection?.googleEmail || '',
       },
       documentId,
+      lastIndexedAt: new Date(),
       docUrl: DOC_URL_RE.test(String(doc)) ? String(doc).trim().slice(0, 500) : '',
       title: fetched.title,
       revisionId: fetched.revisionId,
@@ -365,11 +366,40 @@ const createDoc = async (botId, cleanName, { doc, description }, auth = { type: 
 
 // Re-fetch; re-index only when Google's revision changed. Manual — the
 // connector's Sync button. Docs don't change often enough to poll.
-const syncDoc = async (connector) => {
+const REINDEX_MIN_INTERVAL_MS = 60 * 60 * 1000;
+
+// Re-sync one Google Doc connector.
+//  1. Cheap check first: Drive's modifiedTime (one tiny metadata read). If
+//     it matches what we stored, nothing is downloaded or indexed.
+//  2. Otherwise fetch the body; Google's revisionId decides whether the text
+//     really changed (a comment or a view can bump modifiedTime).
+//  3. Re-index at most once an hour per doc — later edits are picked up by
+//     the next poll after the hour, so a doc edited all afternoon costs one
+//     indexing run, not twenty.
+const syncDoc = async (connector, { force = false } = {}) => {
   try {
     const auth = await authForConnector(connector);
+    if (!force) {
+      const meta = await getDocMeta(connector.config.documentId, { auth: auth.client }).catch(() => null);
+      if (meta?.modifiedTime && connector.config.modifiedTime && meta.modifiedTime.getTime() === new Date(connector.config.modifiedTime).getTime()) {
+        connector.config.lastSyncedAt = new Date();
+        connector.config.title = meta.title || connector.config.title;
+        connector.status = 'active';
+        connector.lastError = undefined;
+        await connector.save();
+        return { connector, preview: { title: connector.config.title, wordCount: connector.config.wordCount, changed: false } };
+      }
+      if (meta?.modifiedTime) connector.config.modifiedTime = meta.modifiedTime;
+    }
     const fetched = await fetchGoogleDoc(connector.config.documentId, { auth: auth.client });
-    const changed = fetched.revisionId !== connector.config.revisionId;
+    let changed = fetched.revisionId !== connector.config.revisionId;
+    if (changed && !force && connector.config.lastIndexedAt
+        && Date.now() - new Date(connector.config.lastIndexedAt).getTime() < REINDEX_MIN_INTERVAL_MS) {
+      // Changed, but inside the hourly cap: leave modifiedTime UNSET so the
+      // next poll sees it as changed again once the hour has passed.
+      connector.config.modifiedTime = null;
+      changed = false;
+    }
     if (changed) {
       guardDocText(fetched.title, fetched.markdown);
       const stored = await storeMarkdown(connector.bot, fetched.title, fetched.markdown);
@@ -388,6 +418,7 @@ const syncDoc = async (connector) => {
       }
       connector.config.revisionId = fetched.revisionId;
       connector.config.wordCount = wordCount(fetched.markdown);
+      connector.config.lastIndexedAt = new Date();
     }
     connector.config.title = fetched.title;
     connector.config.lastSyncedAt = new Date();
@@ -437,4 +468,36 @@ const meta = async (botId, userId) => {
   };
 };
 
-module.exports = { list, create, test, testConfig, remove, meta, payloadForBot, syncDocsForBot, MAX_CONNECTORS_PER_BOT };
+// Background sync for every Google Doc connector whose owner still holds the
+// Docs add-on and is being served. Cheap per connector (one Drive metadata
+// read) unless the doc changed. Returns counts for the cron log.
+const syncAllDocs = async ({ minAgeMs = 14 * 60 * 1000 } = {}) => {
+  const { isOwnerServing } = require('./ownerStatus');
+  const cutoff = new Date(Date.now() - minAgeMs);
+  const connectors = await Connector.find({
+    type: 'google_docs',
+    $or: [{ 'config.lastSyncedAt': null }, { 'config.lastSyncedAt': { $lt: cutoff } }],
+  });
+  const entByOwner = new Map();
+  let checked = 0, changed = 0, skipped = 0, failed = 0;
+  for (const c of connectors) {
+    const bot = await Bot.findById(c.bot).select('owner deletedAt').lean();
+    if (!bot || bot.deletedAt) { skipped += 1; continue; }
+    if (!entByOwner.has(String(bot.owner))) {
+      const ent = await getForUser(bot.owner);
+      const serving = await isOwnerServing(bot.owner);
+      entByOwner.set(String(bot.owner), serving && ent.features?.docsConnector === true);
+    }
+    if (!entByOwner.get(String(bot.owner))) { skipped += 1; continue; }
+    try {
+      const r = await syncDoc(c);
+      checked += 1;
+      if (r.preview.changed) changed += 1;
+    } catch (e) {
+      failed += 1;
+    }
+  }
+  return { checked, changed, skipped, failed };
+};
+
+module.exports = { list, create, test, testConfig, remove, meta, payloadForBot, syncDocsForBot, syncAllDocs, MAX_CONNECTORS_PER_BOT };

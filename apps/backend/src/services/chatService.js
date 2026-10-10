@@ -1,5 +1,6 @@
 const { Bot, Document, Message, Session, TokenUsage } = require('@augnovo/db');
 const { resolveSourceLinks } = require('./sourceLinks');
+const { getForUser } = require('./entitlementsService');
 const { aiPost } = require('./aiServiceClient');
 const { estimateCost } = require('../utils/tokenCost');
 const { tokensToCredits } = require('../utils/credits');
@@ -39,7 +40,8 @@ const streamChat = async (bot, { question, sessionId = 'preview' }, res) => {
   if (typeof question !== 'string' || !question.trim()) throw Object.assign(new Error('Message is required'), { status: 400 });
   if (question.length > 4000) throw Object.assign(new Error('Message is too long (4000 characters max)'), { status: 400 });
   guardChatMessage(question);
-  const docs = await Document.find({ bot: bot._id, status: 'ready' });
+  const ownerEnt = await getForUser(bot.owner);
+  const docs = await Document.find({ bot: bot._id, status: 'ready', ...(ownerEnt.features?.docsConnector === true ? {} : { source: { $ne: 'google_docs' } }) });
   const docIds = docs.map(d => d.aiDocId).filter(Boolean);
 
   // Ensure AI service has the indexed data loaded

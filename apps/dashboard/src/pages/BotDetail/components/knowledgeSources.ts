@@ -34,6 +34,14 @@ export const KNOWLEDGE_SOURCES: KnowledgeSource[] = [
     cta: 'Crawl site',
   },
   {
+    id: 'docs',
+    title: 'Google Docs',
+    description: 'Connect a Google Doc — policies, handbooks, guides. Indexed like an upload, re-indexed when the doc changes.',
+    hint: 'Kept current for you · £20/month add-on on any paid plan',
+    cta: 'Connect doc',
+    feature: 'docsConnector',
+  },
+  {
     id: 'sheets',
     title: 'Google Sheets',
     description: 'Connect a spreadsheet the bot reads live — prices, stock, trackers, schedules.',

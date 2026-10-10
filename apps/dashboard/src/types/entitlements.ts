@@ -5,7 +5,8 @@ export type FeatureName =
   | 'clientPortal'
   | 'teamEnabled'
   | 'slaGuarantee'
-  | 'connectors';
+  | 'connectors'
+  | 'docsConnector';
 
 export type QuotaResource = 'projects' | 'bots' | 'storageMB' | 'teamMembers' | 'pagesPerCrawl';
 
@@ -30,6 +31,7 @@ export interface Entitlements {
     clientPortal: boolean;
     teamEnabled: boolean;
     connectors: boolean;
+    docsConnector: boolean;
   };
   usage: {
     projects: number;
@@ -40,6 +42,7 @@ export interface Entitlements {
   // Paid add-ons layered on the plan (see billing → Add-ons)
   addons?: {
     connectors: { status: 'active' | 'cancelling'; endsAt: string | null } | null;
+    docsConnector: { status: 'active' | 'cancelling'; endsAt: string | null } | null;
     customDomainProjects: string[]; // project ids with a live custom-domain add-on
   };
 }

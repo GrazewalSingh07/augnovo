@@ -150,6 +150,20 @@ const shareHint = () => {
   return email ? `share the document with ${email} (Viewer)` : 'share the document with the service account (Viewer)';
 };
 
+/**
+ * Cheap change check: Drive's file metadata (name + modifiedTime) instead of
+ * the whole document body. Only available with the owner's OAuth client —
+ * the shared service account holds the Docs scope alone, so callers fall
+ * back to a full fetch there. Returns null when the check itself is not
+ * possible (not when the doc is unchanged).
+ */
+const getDocMeta = async (documentId, { auth = null } = {}) => {
+  if (!auth) return null;
+  const drive = google.drive({ version: 'v3', auth });
+  const res = await drive.files.get({ fileId: documentId, fields: 'name,modifiedTime' });
+  return { title: res.data.name || '', modifiedTime: res.data.modifiedTime ? new Date(res.data.modifiedTime) : null };
+};
+
 /** Fetch a Google Doc and return { title, revisionId, markdown }. */
 const fetchGoogleDoc = async (documentId, { auth = null } = {}) => {
   // `auth`: the owner's own Google account (OAuth) — read as the customer
@@ -195,4 +209,4 @@ const fetchGoogleDoc = async (documentId, { auth = null } = {}) => {
   }
 };
 
-module.exports = { fetchGoogleDoc, parseDocumentId, docToMarkdown, DOC_URL_RE, MAX_DOC_CHARS };
+module.exports = { getDocMeta, fetchGoogleDoc, parseDocumentId, docToMarkdown, DOC_URL_RE, MAX_DOC_CHARS };

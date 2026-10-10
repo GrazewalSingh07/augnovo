@@ -77,7 +77,7 @@ export const createConnector = (botId: string, data: CreateConnectorInput) =>
 export const testConnectorConfig = (botId: string, data: { sheet: string; tabName?: string; auth?: 'oauth' | 'service_account'; connectionId?: string | null }) =>
   api.post<ConnectorPreview>(`/bots/${botId}/connectors/test`, data).then((r) => r.data);
 
-export const testDocConnectorConfig = (botId: string, data: { doc: string }) =>
+export const testDocConnectorConfig = (botId: string, data: { doc: string; auth?: 'oauth' | 'service_account'; connectionId?: string | null }) =>
   api.post<DocConnectorPreview>(`/bots/${botId}/connectors/test`, { ...data, type: 'google_docs' }).then((r) => r.data);
 
 export const testConnector = (botId: string, connectorId: string) =>

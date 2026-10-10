@@ -36,6 +36,7 @@ export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.get('connector') === 'sheet') setShowConnectorModal(true);
+    if (params.get('connector') === 'doc') setShowDocModal(true);
   }, []);
 
   // Upload queue — feedback starts the instant a file is picked (the

@@ -10,6 +10,10 @@ const documentSchema = new mongoose.Schema({
   fileUrl:      { type: String },
   s3Key:        { type: String },
   aiDocId:      { type: String },
+  // Exact word count for documents we converted to Markdown (Google Docs,
+  // CSV, text) — Google's own pagination isn't exposed, so pages would only
+  // ever be a guess; words are shown instead.
+  wordCount:    { type: Number, default: 0 },
   pageCount:    { type: Number },
   docTitle:     { type: String },
   errorMessage: { type: String },

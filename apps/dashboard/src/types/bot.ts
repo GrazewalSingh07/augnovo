@@ -105,6 +105,7 @@ export interface BotDocument {
   status: 'queued' | 'processing' | 'ready' | 'failed';
   aiDocId?: string;
   pageCount?: number;
+  wordCount?: number; // converted documents (Google Docs, CSV, text) — PDFs use pageCount
   docTitle?: string;
   size?: number;
   mimeType?: string;

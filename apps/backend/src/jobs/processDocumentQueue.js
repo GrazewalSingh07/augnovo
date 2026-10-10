@@ -196,6 +196,9 @@ const processOne = async (doc) => {
       status: 'ready',
       aiDocId: data.doc_id,
       pageCount,
+      // Google's own pagination isn't exposed, so for a converted document the
+      // dashboard shows the exact word count instead of an estimate.
+      wordCount: isPdf ? 0 : words,
       docTitle: data.doc_title,
       indexedData: data.indexed_data || null,
     });

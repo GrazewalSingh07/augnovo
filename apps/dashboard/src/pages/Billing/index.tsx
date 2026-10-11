@@ -27,18 +27,23 @@ export default function Billing() {
   // nudging until the section has been at the top for a moment or 3s pass.
   useEffect(() => {
     if (params.get('scrollToPlans') !== '1') return;
+    // Smooth scroll only once the layout has stopped moving: a tick where
+    // the section's position matches the previous tick and it is not at the
+    // top yet. While a smooth scroll is animating the position keeps
+    // changing, so no second scroll is fired until it has finished.
     let ticks = 0;
-    let settled = 0;
+    let lastTop: number | null = null;
     const id = setInterval(() => {
       ticks++;
       const el = plansRef.current;
       if (el) {
         const top = el.getBoundingClientRect().top;
-        if (Math.abs(top) > 8) { el.scrollIntoView({ behavior: 'auto', block: 'start' }); settled = 0; }
-        else settled++;
+        const stable = lastTop !== null && Math.abs(top - lastTop) < 2;
+        if (stable && Math.abs(top) > 8) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        lastTop = top;
       }
-      if (settled >= 3 || ticks >= 12) clearInterval(id);
-    }, 250);
+      if (ticks >= 20) clearInterval(id);
+    }, 200);
     return () => clearInterval(id);
   }, [params]);
   // Back from Stripe's card page (or any deep link): reopen the add-on

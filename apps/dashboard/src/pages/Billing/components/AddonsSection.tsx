@@ -4,9 +4,46 @@ import Badge from '@/components/ui/Badge';
 import { useToast } from '@/components/ui/Toast';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAddons, useRemoveAddon } from '@/hooks/queries/useBilling';
+import type { AddonState } from '@/hooks/queries/useBilling';
 import { useAddonModal } from '@/store/addonModalStore';
 import { useNavigate } from 'react-router-dom';
 import { formatDate } from '@/utils/formatters';
+
+// How an add-on's price is shown. A free one (100% coupon) gets the list
+// price struck through and "Free", with when it ends; an unclaimed offer is
+// shown the same way so the customer sees what they would save.
+function PriceBlock({ addon, fallback, note }: { addon?: AddonState; fallback: number; note: string }) {
+  const price = addon?.price ?? fallback;
+  const d = addon?.discount;
+  const p = addon?.promo;
+  const held = addon && addon.status !== 'none';
+  const free = held ? !!d?.free : !!p && p.percentOff >= 100;
+  if (!free) {
+    return (
+      <div className="text-right shrink-0">
+        <p className="text-white font-bold">£{price}<span className="text-muted text-xs font-normal">/month</span></p>
+        <p className="text-dim text-[11px]">{note}</p>
+      </div>
+    );
+  }
+  const months = held ? d?.freeMonths : p?.freeMonths;
+  return (
+    <div className="text-right shrink-0">
+      <p className="font-bold"><s className="text-dim font-normal text-sm mr-1.5">£{price}</s><span className="text-green-300">Free</span></p>
+      <p className="text-dim text-[11px]">{months ? `for ${months} months, then £${price}/month` : held && d?.duration === 'once' ? `this period, then £${price}/month` : note}</p>
+    </div>
+  );
+}
+
+// Status line for a held add-on, honest about what is free.
+function heldLabel(addon: AddonState, renewsAt: string | null | undefined): string {
+  const d = addon.discount;
+  const when = addon.endsAt || d?.freeUntil || renewsAt;
+  if (addon.status === 'cancelling') return d?.free ? `Free until it ends ${addon.endsAt ? formatDate(addon.endsAt) : 'at period end'}` : `Ends ${addon.endsAt ? formatDate(addon.endsAt) : 'at period end'}`;
+  if (d?.free && d.duration === 'forever') return 'Active · free on your account';
+  if (d?.free) return `Active · free until ${when ? formatDate(when) : 'the end of the period'}, then £${addon.price}/month`;
+  return `Active${renewsAt ? ` · renews ${formatDate(renewsAt)}` : ''}`;
+}
 
 // Paid add-ons on top of the plan. A paid plan shows only the add-ons the
 // internal dashboard lists for sale on it (plus anything already held). Free
@@ -68,30 +105,27 @@ export default function AddonsSection() {
                   <p className="text-muted text-xs mt-0.5">{connectors?.description || 'Live spreadsheets for every bot on your account.'}</p>
                 </div>
               </div>
-              <div className="text-right shrink-0">
-                <p className="text-white font-bold">£{connectors?.price ?? 20}<span className="text-muted text-xs font-normal">/month</span></p>
-                <p className="text-dim text-[11px]">whole account</p>
-              </div>
+              <PriceBlock addon={connectors} fallback={20} note="whole account" />
             </div>
             {connectors?.promo && (
               <div className="rounded-lg border border-green-500/30 bg-green-500/[0.07] px-3 py-2 flex items-center justify-between gap-3 flex-wrap">
                 <p className="text-green-300 text-xs min-w-0">
                   {connectors.promo.freeMonths
-                    ? <>Free for the first {connectors.promo.freeMonths} months, then £{connectors.price}/month.</>
-                    : <>{connectors.promo.percentOff}% off.</>}
+                    ? <>Yours free for the first {connectors.promo.freeMonths} months, then £{connectors.price}/month.</>
+                    : connectors.promo.percentOff >= 100 ? <>Yours free.</> : <>{connectors.promo.percentOff}% off.</>}
                   {connectors.promo.claimBy && <> Claim by <span className="text-white">{formatDate(connectors.promo.claimBy)}</span>.</>}
                   {connectors.promo.claimsLeft != null && connectors.promo.claimsLeft <= 10 && <> Only {connectors.promo.claimsLeft} left.</>}
                 </p>
                 <Button size="sm" onClick={() => openAddon({ key: 'connectors', couponCode: connectors.promo!.code })}>
-                  Claim offer
+                  {connectors.promo.percentOff >= 100 ? 'Claim it free' : 'Claim offer'}
                 </Button>
               </div>
             )}
             <div className="flex items-center justify-between gap-3 pt-1 border-t border-white/[0.06]">
               <div className="text-xs">
                 {connectors?.status === 'active' && connectors.pendingPayment && <Badge variant="yellow" dot>Payment not completed — not active</Badge>}
-                {connectors?.status === 'active' && !connectors.pendingPayment && <Badge variant="green" dot>Active{data?.renewsAt ? ` · renews ${formatDate(data.renewsAt)}` : ''}</Badge>}
-                {connectors?.status === 'cancelling' && <Badge variant="yellow">Ends {connectors.endsAt ? formatDate(connectors.endsAt) : 'at period end'}</Badge>}
+                {connectors?.status === 'active' && !connectors.pendingPayment && <Badge variant="green" dot>{heldLabel(connectors, data?.renewsAt)}</Badge>}
+                {connectors?.status === 'cancelling' && <Badge variant={connectors.discount?.free ? 'green' : 'yellow'}>{heldLabel(connectors, data?.renewsAt)}</Badge>}
                 {(!connectors || connectors.status === 'none') && <span className="text-dim">Not added</span>}
               </div>
               {connectors?.status === 'active' ? (
@@ -116,30 +150,27 @@ export default function AddonsSection() {
                   <p className="text-muted text-xs mt-0.5">{docs?.description || 'Google Docs for every bot on your account, re-indexed when they change.'}</p>
                 </div>
               </div>
-              <div className="text-right shrink-0">
-                <p className="text-white font-bold">£{docs?.price ?? 20}<span className="text-muted text-xs font-normal">/month</span></p>
-                <p className="text-dim text-[11px]">whole account</p>
-              </div>
+              <PriceBlock addon={docs} fallback={20} note="whole account" />
             </div>
             {docs?.promo && (
               <div className="rounded-lg border border-green-500/30 bg-green-500/[0.07] px-3 py-2 flex items-center justify-between gap-3 flex-wrap">
                 <p className="text-green-300 text-xs min-w-0">
                   {docs.promo.freeMonths
-                    ? <>Free for the first {docs.promo.freeMonths} months, then £{docs.price}/month.</>
-                    : <>{docs.promo.percentOff}% off.</>}
+                    ? <>Yours free for the first {docs.promo.freeMonths} months, then £{docs.price}/month.</>
+                    : docs.promo.percentOff >= 100 ? <>Yours free.</> : <>{docs.promo.percentOff}% off.</>}
                   {docs.promo.claimBy && <> Claim by <span className="text-white">{formatDate(docs.promo.claimBy)}</span>.</>}
                   {docs.promo.claimsLeft != null && docs.promo.claimsLeft <= 10 && <> Only {docs.promo.claimsLeft} left.</>}
                 </p>
                 <Button size="sm" onClick={() => openAddon({ key: 'docsConnector', couponCode: docs.promo!.code })}>
-                  Claim offer
+                  {docs.promo.percentOff >= 100 ? 'Claim it free' : 'Claim offer'}
                 </Button>
               </div>
             )}
             <div className="flex items-center justify-between gap-3 pt-1 border-t border-white/[0.06]">
               <div className="text-xs">
                 {docs?.status === 'active' && docs.pendingPayment && <Badge variant="yellow" dot>Payment not completed — not active</Badge>}
-                {docs?.status === 'active' && !docs.pendingPayment && <Badge variant="green" dot>Active{data?.renewsAt ? ` · renews ${formatDate(data.renewsAt)}` : ''}</Badge>}
-                {docs?.status === 'cancelling' && <Badge variant="yellow">Ends {docs.endsAt ? formatDate(docs.endsAt) : 'at period end'}</Badge>}
+                {docs?.status === 'active' && !docs.pendingPayment && <Badge variant="green" dot>{heldLabel(docs, data?.renewsAt)}</Badge>}
+                {docs?.status === 'cancelling' && <Badge variant={docs.discount?.free ? 'green' : 'yellow'}>{heldLabel(docs, data?.renewsAt)}</Badge>}
                 {(!docs || docs.status === 'none') && <span className="text-dim">Not added</span>}
               </div>
               {docs?.status === 'active' ? (

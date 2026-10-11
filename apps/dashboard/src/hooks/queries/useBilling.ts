@@ -125,6 +125,15 @@ export interface AddonState {
   startedAt: string | null;
   pendingPayment: boolean;  // charge not collected yet — grants nothing until paid
   payUrl: string | null;    // Stripe hosted page to finish paying
+  /** How this HELD add-on is discounted (from the coupon it was claimed with) */
+  discount?: {
+    code: string;
+    percentOff: number | null;
+    duration: 'once' | 'repeating' | 'forever';
+    freeMonths: number | null;
+    freeUntil: string | null;
+    free: boolean;
+  } | null;
   /** A live offer the customer can still claim on this add-on */
   promo?: {
     code: string;

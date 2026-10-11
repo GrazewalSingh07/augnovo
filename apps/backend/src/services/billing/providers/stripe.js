@@ -950,6 +950,25 @@ class StripeProvider extends PaymentProvider {
     const held = new Set((sub?.addons || []).map((x) => x.key));
     const allowed = new Set(planDoc?.availableAddons || []);
     const visible = catalog.filter((a) => held.has(a.key) || (allowed.has(a.key) && !!a.isTest === onTestPlan));
+    // What each held add-on actually costs the customer: the coupon it was
+    // claimed with decides whether it is free, for how long, and what it
+    // costs afterwards — so the card never says "renews" for something free.
+    const { Coupon } = require('@augnovo/db');
+    const heldCouponIds = (sub?.addons || []).map((x) => x.coupon).filter(Boolean);
+    const heldCoupons = heldCouponIds.length ? await Coupon.find({ _id: { $in: heldCouponIds } }).lean() : [];
+    const couponById = new Map(heldCoupons.map((c) => [String(c._id), c]));
+    const discountFor = (state) => {
+      const c = state?.coupon ? couponById.get(String(state.coupon)) : null;
+      if (!c) return null;
+      const dur = c.duration || 'once';
+      const months = dur === 'repeating' ? (c.durationInMonths || 0) : null;
+      let freeUntil = null;
+      if (dur === 'once') freeUntil = sub?.currentPeriodEnd || null;
+      else if (dur === 'repeating' && state.startedAt && months) {
+        const d = new Date(state.startedAt); d.setMonth(d.getMonth() + months); freeUntil = d;
+      }
+      return { code: c.code, percentOff: c.type === 'percentage' ? c.value : null, duration: dur, freeMonths: months, freeUntil, free: c.type === 'percentage' && Number(c.value) >= 100 };
+    };
     // Only advertise on add-ons the customer does not already hold.
     const promos = interval === 'yearly'
       ? {} // repeating free-months offers are monthly-only (see _assertCouponFitsInterval)
@@ -976,6 +995,7 @@ class StripeProvider extends PaymentProvider {
           pendingPayment: !!state?.pendingPayment,
           payUrl: state?.pendingPayment ? state.pendingInvoiceUrl || null : null,
           promo: promos[a.key] || null,
+          discount: discountFor(state),
         };
       }),
       projects: projects.map((p) => ({
@@ -1645,6 +1665,10 @@ class StripeProvider extends PaymentProvider {
         // Cleared by _settlePendingAddons once Stripe confirms the payment
         pendingPayment: !!prev?.pendingPayment,
         pendingInvoiceUrl: prev?.pendingPayment ? prev.pendingInvoiceUrl || null : null,
+        // The coupon it was claimed with — it says whether the add-on is free
+        // and it is how one-use-per-customer is enforced. Must survive a
+        // re-sync or both are silently lost.
+        coupon: prev?.coupon || null,
       });
     }
     for (const a of local) {

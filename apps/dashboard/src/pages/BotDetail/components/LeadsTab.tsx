@@ -20,7 +20,8 @@ function TagBadge({ tag, onRemove }: { tag: string; onRemove?: () => void }) {
   );
 }
 
-export default function LeadsTab({ botId }: { botId: string }) {
+export default function LeadsTab({ botId, isPwa = false }: { botId: string; isPwa?: boolean }) {
+  const nobody = isPwa ? 'Signed-in user' : 'Anonymous visitor';
   const {
     selectedSession,
     setSelectedSession,
@@ -73,7 +74,7 @@ export default function LeadsTab({ botId }: { botId: string }) {
               </div>
               <div className="flex-1">
                 <h3 className="text-white text-sm font-semibold">
-                  {selectedSession.lead?.name || 'Anonymous visitor'}
+                  {selectedSession.lead?.name || selectedSession.userEmail || nobody}
                 </h3>
                 <div className="flex items-center gap-3 text-xs text-muted mt-0.5 flex-wrap">
                   {selectedSession.lead && Object.entries(selectedSession.lead).filter(([k, v]) => v && k !== 'name').map(([key, val]) => (
@@ -282,7 +283,7 @@ export default function LeadsTab({ botId }: { botId: string }) {
             >
               <div className="relative w-9 h-9 rounded-full bg-accent/20 flex items-center justify-center shrink-0">
                 {session.unread && <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-accent ring-2 ring-card" aria-label="Unread" />}
-                {session.lead ? (
+                {session.lead || session.userEmail ? (
                   <User size={14} className="text-accent" />
                 ) : (
                   <MessageSquare size={14} className="text-muted" />
@@ -291,13 +292,16 @@ export default function LeadsTab({ botId }: { botId: string }) {
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2">
                   <span className={`text-white text-sm truncate ${session.unread ? 'font-semibold' : 'font-medium'}`}>
-                    {session.lead?.name || 'Anonymous visitor'}
+                    {session.lead?.name || session.userEmail || nobody}
                   </span>
                   {session.unread && (
                     <span className="px-1.5 py-0.5 rounded-full bg-accent text-white text-[9px] font-semibold uppercase tracking-wide">New</span>
                   )}
                   {session.lead?.email && (
                     <span className="text-dim text-xs truncate">{session.lead.email}</span>
+                  )}
+                  {!session.lead?.email && session.userEmail && session.lead?.name && (
+                    <span className="text-dim text-xs truncate">{session.userEmail}</span>
                   )}
                   {!session.lead?.email && session.lead?.phone && (
                     <span className="text-dim text-xs truncate">{session.lead.phone}</span>

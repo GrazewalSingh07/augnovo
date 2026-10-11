@@ -22,7 +22,8 @@ export function useBotDetailTabs(isPwa = false) {
   // prompt in the embeddable widget) does not apply to it — the tab is only
   // offered for embeddable bots.
   const TABS = useMemo(() => {
-    if (isPwa) return [...BASE_TABS.filter((t) => t.id !== 'lead-form'), PWA_TAB];
+    // ...and its conversations are with signed-in users, not leads.
+    if (isPwa) return [...BASE_TABS.filter((t) => t.id !== 'lead-form').map((t) => (t.id === 'leads' ? { ...t, label: 'Chat History' } : t)), PWA_TAB];
     return BASE_TABS;
   }, [isPwa]);
 

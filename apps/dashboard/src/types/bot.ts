@@ -136,6 +136,8 @@ export interface Session {
   source: string;
   summary: string;
   lead: Record<string, string> | null;
+  /** PWA bots: the signed-in user's email */
+  userEmail?: string | null;
   readAt: string | null;
   unread: boolean;
 }

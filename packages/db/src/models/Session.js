@@ -5,6 +5,9 @@ const sessionSchema = new mongoose.Schema({
   sessionId:       { type: String, required: true },
   tags:            [{ type: String, trim: true, lowercase: true }],
   source:          { type: String, enum: ['widget', 'preview', 'api'], default: 'widget' },
+  // PWA bots: the signed-in user's email (from the chat access token), so
+  // the owner's chat history names the person instead of "Anonymous visitor".
+  userEmail:       { type: String, default: null },
   summary:         { type: String, default: '' },
   // When the owner last opened this conversation in the dashboard. Unread =
   // never opened, or a message (endedAt) arrived after it was last opened.

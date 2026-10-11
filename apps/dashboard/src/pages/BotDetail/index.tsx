@@ -88,7 +88,7 @@ export default function BotDetail() {
       {activeTab === 'embed' && <ChatbotEmbedTab bot={bot} />}
       {activeTab === 'knowledge' && <KnowledgeBaseTab botId={bot._id} />}
       {activeTab === 'lead-form' && <LeadFormTab bot={bot} />}
-      {activeTab === 'leads' && <LeadsTab botId={bot._id} />}
+      {activeTab === 'leads' && <LeadsTab botId={bot._id} isPwa={isPwa} />}
       {activeTab === 'app-users' && <AppUsersTab bot={bot} />}
 
       <CloneBotModal

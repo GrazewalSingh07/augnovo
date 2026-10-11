@@ -473,6 +473,7 @@ const streamWidgetChat = async (botId, body, res, req) => {
   }
 
   // If chatAuth is enabled, require a valid chat access token
+  let signedInEmail = null;
   if (bot.chatAuth?.enabled) {
     if (!chatToken) {
       const err = new Error('Authentication required');
@@ -500,6 +501,7 @@ const streamWidgetChat = async (botId, body, res, req) => {
       err.status = 401;
       throw err;
     }
+    signedInEmail = typeof payload.email === 'string' ? payload.email.toLowerCase() : null;
   }
 
   // Check token limit — stream a user-facing message instead of throwing
@@ -629,7 +631,7 @@ const streamWidgetChat = async (botId, body, res, req) => {
         const sessionUpdate = {
           $setOnInsert: { source: 'widget', tags: [] },
           $inc: { messageCount: 2 },
-          $set: { endedAt: new Date() },
+          $set: { endedAt: new Date(), ...(signedInEmail ? { userEmail: signedInEmail } : {}) },
         };
         // Only set visitor metadata on first message (insert)
         if (visitorId) sessionUpdate.$setOnInsert.visitorId = visitorId;

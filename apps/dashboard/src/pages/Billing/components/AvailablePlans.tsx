@@ -146,13 +146,14 @@ export default function AvailablePlans() {
                 ...(plan.features?.analytics !== 'none' ? [`${plan.features.analytics.charAt(0).toUpperCase() + plan.features.analytics.slice(1)} analytics`] : []),
                 // Every plan can brand the widget (colours, name, avatar); only
                 // customBranding-tier plans drop the "Powered by Augnovo" badge.
+                // The badge itself is not listed on plans that carry it.
                 'Custom branding',
-                plan.features?.customBranding ? 'No "Powered by Augnovo" badge' : '"Powered by Augnovo" badge',
+                ...(plan.features?.customBranding ? ['No "Powered by Augnovo" badge'] : []),
                 ...(plan.features?.clientPortal ? ['Client portal'] : []),
                 // Paid add-ons (see the Add-ons section), never part of a plan:
                 // Sheets connector on any paid tier; custom domain only where
                 // the client portal exists (Business / Enterprise).
-                ...(plan.isFree ? [] : [plan.features?.clientPortal ? 'Add-ons available: Sheets connector, custom domain' : 'Add-on available: Sheets connector']),
+                ...(plan.isFree ? [] : [plan.features?.clientPortal ? 'Add-ons available: Sheets & Docs connectors, custom domain' : 'Add-ons available: Sheets & Docs connectors']),
               ]}
               interval={billing === 'annually' ? 'yearly' : 'monthly'}
               offerLabel={offer?.couponCode && discountPct > 0 ? `${offer.couponCode} — ${discountPct}% off` : undefined}

@@ -129,6 +129,7 @@ const getSessions = wrapController('bot', async (req, res) => {
       source,
       summary: doc?.summary || '',
       lead: leadMap[s._id] ? leadMap[s._id].fields || {} : null,
+      userEmail: doc?.userEmail || null,
       readAt: doc?.readAt || null,
       unread: isUnread(source, doc?.readAt, s.lastMessage),
     };

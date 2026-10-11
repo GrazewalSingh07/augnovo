@@ -24,7 +24,7 @@ const TAB_CONTENT: Record<string, { icon: any; title: string; description: strin
   analytics: [
     { icon: BarChart3, title: 'Token Usage Tracking', description: 'See exactly how many tokens each bot and project consumes' },
     { icon: MessageSquare, title: 'Conversation History', description: 'Review every chat session with full message history' },
-    { icon: BookOpen, title: 'Source Citations', description: 'Every answer links to the document, sheet or page it came from' },
+    { icon: BookOpen, title: 'Lead Capture', description: 'Collect visitor details automatically during conversations' },
     { icon: Zap, title: 'Usage Limits & Billing', description: 'Token-based billing with clear usage dashboards' },
   ],
 };

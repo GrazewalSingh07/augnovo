@@ -9,6 +9,7 @@ import OverviewTab from './components/OverviewTab';
 import AnalyticsTab from './components/AnalyticsTab';
 import ChatbotEmbedTab from './components/ChatbotEmbedTab';
 import KnowledgeBaseTab from './components/KnowledgeBaseTab';
+import LeadFormTab from './components/LeadFormTab';
 import LeadsTab from './components/LeadsTab';
 import AppUsersTab from './components/AppUsersTab';
 import CloneBotModal from '@/components/modals/CloneBotModal';
@@ -86,6 +87,7 @@ export default function BotDetail() {
       )}
       {activeTab === 'embed' && <ChatbotEmbedTab bot={bot} />}
       {activeTab === 'knowledge' && <KnowledgeBaseTab botId={bot._id} />}
+      {activeTab === 'lead-form' && <LeadFormTab bot={bot} />}
       {activeTab === 'leads' && <LeadsTab botId={bot._id} />}
       {activeTab === 'app-users' && <AppUsersTab bot={bot} />}
 

@@ -6,6 +6,7 @@ const BASE_TABS = [
   { id: 'analytics',  label: 'Analytics' },
   { id: 'embed',      label: 'Chatbot & Embed' },
   { id: 'knowledge',  label: 'Knowledge Base' },
+  { id: 'lead-form',  label: 'Lead Form' },
   { id: 'leads',      label: 'Leads & Chats' },
 ] as const;
 
@@ -17,8 +18,11 @@ type TabId = BaseTabId | 'app-users';
 export function useBotDetailTabs(isPwa = false) {
   const [searchParams, setSearchParams] = useSearchParams();
 
+  // A PWA bot's users sign in by email, so the lead form (a visitor-details
+  // prompt in the embeddable widget) does not apply to it — the tab is only
+  // offered for embeddable bots.
   const TABS = useMemo(() => {
-    if (isPwa) return [...BASE_TABS, PWA_TAB];
+    if (isPwa) return [...BASE_TABS.filter((t) => t.id !== 'lead-form'), PWA_TAB];
     return BASE_TABS;
   }, [isPwa]);
 

@@ -111,9 +111,8 @@ export default function AddonsSection() {
               <div className="rounded-lg border border-green-500/30 bg-green-500/[0.07] px-3 py-2 flex items-center justify-between gap-3 flex-wrap">
                 <p className="text-green-300 text-xs min-w-0">
                   {connectors.promo.freeMonths
-                    ? <>Yours free for the first {connectors.promo.freeMonths} months, then £{connectors.price}/month.</>
-                    : connectors.promo.percentOff >= 100 ? <>Yours free.</> : <>{connectors.promo.percentOff}% off.</>}
-                  {connectors.promo.claimBy && <> Claim by <span className="text-white">{formatDate(connectors.promo.claimBy)}</span>.</>}
+                    ? <><span className="text-white">Free for {connectors.promo.freeMonths} months</span>{connectors.promo.claimBy ? <> if you claim by <span className="text-white">{formatDate(connectors.promo.claimBy)}</span></> : null}, then £{connectors.price}/month.</>
+                    : connectors.promo.percentOff >= 100 ? <><span className="text-white">Free</span>{connectors.promo.claimBy ? <> if you claim by <span className="text-white">{formatDate(connectors.promo.claimBy)}</span></> : null}.</> : <>{connectors.promo.percentOff}% off{connectors.promo.claimBy ? <> until {formatDate(connectors.promo.claimBy)}</> : null}.</>}
                   {connectors.promo.claimsLeft != null && connectors.promo.claimsLeft <= 10 && <> Only {connectors.promo.claimsLeft} left.</>}
                 </p>
                 <Button size="sm" onClick={() => openAddon({ key: 'connectors', couponCode: connectors.promo!.code })}>
@@ -156,9 +155,8 @@ export default function AddonsSection() {
               <div className="rounded-lg border border-green-500/30 bg-green-500/[0.07] px-3 py-2 flex items-center justify-between gap-3 flex-wrap">
                 <p className="text-green-300 text-xs min-w-0">
                   {docs.promo.freeMonths
-                    ? <>Yours free for the first {docs.promo.freeMonths} months, then £{docs.price}/month.</>
-                    : docs.promo.percentOff >= 100 ? <>Yours free.</> : <>{docs.promo.percentOff}% off.</>}
-                  {docs.promo.claimBy && <> Claim by <span className="text-white">{formatDate(docs.promo.claimBy)}</span>.</>}
+                    ? <><span className="text-white">Free for {docs.promo.freeMonths} months</span>{docs.promo.claimBy ? <> if you claim by <span className="text-white">{formatDate(docs.promo.claimBy)}</span></> : null}, then £{docs.price}/month.</>
+                    : docs.promo.percentOff >= 100 ? <><span className="text-white">Free</span>{docs.promo.claimBy ? <> if you claim by <span className="text-white">{formatDate(docs.promo.claimBy)}</span></> : null}.</> : <>{docs.promo.percentOff}% off{docs.promo.claimBy ? <> until {formatDate(docs.promo.claimBy)}</> : null}.</>}
                   {docs.promo.claimsLeft != null && docs.promo.claimsLeft <= 10 && <> Only {docs.promo.claimsLeft} left.</>}
                 </p>
                 <Button size="sm" onClick={() => openAddon({ key: 'docsConnector', couponCode: docs.promo!.code })}>

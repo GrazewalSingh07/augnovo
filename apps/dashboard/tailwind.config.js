@@ -37,7 +37,7 @@ export default {
         // Client portal neutrals (secondary / tertiary text on dark surfaces)
         silver:         '#A3A3AE',
         steel:          '#85858F',
-        dim:            '#FFFFFF',
+        dim:            '#ABA9A9',
         'text-soft':    '#9CA3AF',
       },
       fontFamily: {

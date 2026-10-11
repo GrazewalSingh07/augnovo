@@ -165,7 +165,10 @@ deploy_internal() {
 # ── Internal dashboard ────────────────────────────────────────────────────────
 deploy_internal_dashboard() {
   echo "▶ Building internal dashboard..."
-  cd apps/internal/dashboard && npm install --silent && npm run build && cd ../../..
+  # Built from the monorepo root (pnpm) so a worktree with linked node_modules
+  # works too; a missing dist must abort, not sync nothing and claim success.
+  pnpm --filter internal-dashboard build || { echo "✗ Internal dashboard build failed"; exit 1; }
+  [ -f apps/internal/dashboard/dist/index.html ] || { echo "✗ No dist produced"; exit 1; }
 
   echo "▶ Syncing to S3..."
   aws s3 sync apps/internal/dashboard/dist s3://augnovo-internal-dashboard --delete --region $REGION 2>&1 | tail -3

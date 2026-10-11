@@ -8,6 +8,7 @@ import AddonsSection from './components/AddonsSection';
 import CompareFeatures from './components/CompareFeatures';
 import CustomSolutionCTA from './components/CustomSolutionCTA';
 import { useMarkOnboarded } from '@/hooks/queries';
+import { useSubscription, usePlans, useAddons, usePaymentMethods, useTokenUsage } from '@/hooks/queries/useBilling';
 import { useAddonModal } from '@/store/addonModalStore';
 
 export default function Billing() {
@@ -21,31 +22,31 @@ export default function Billing() {
     markOnboarded.mutate();
   }, []);
 
-  // Scroll to the plans section after an "Upgrade" link or a redirect. The
-  // cards above it (current plan, add-ons) load after mount and grow, which
-  // pushed the plans back out of view after a single early scroll — so keep
-  // nudging until the section has been at the top for a moment or 3s pass.
+  // Scroll to the plans section after an "Upgrade" link or a redirect.
+  // The cards above it (current plan, add-ons) load after mount and grow;
+  // scrolling before they are in makes the page jump as they appear. So
+  // wait until every query the page renders has settled, let the browser
+  // lay it out, then do ONE smooth scroll. A 3s fallback covers a request
+  // that hangs.
+  const sub = useSubscription();
+  const plans = usePlans();
+  const addons = useAddons();
+  const methods = usePaymentMethods();
+  const usage = useTokenUsage();
+  const settled = [sub, plans, addons, methods, usage].every((q) => !q.isLoading);
+  const scrolled = useRef(false);
   useEffect(() => {
-    if (params.get('scrollToPlans') !== '1') return;
-    // Smooth scroll only once the layout has stopped moving: a tick where
-    // the section's position matches the previous tick and it is not at the
-    // top yet. While a smooth scroll is animating the position keeps
-    // changing, so no second scroll is fired until it has finished.
-    let ticks = 0;
-    let lastTop: number | null = null;
-    const id = setInterval(() => {
-      ticks++;
-      const el = plansRef.current;
-      if (el) {
-        const top = el.getBoundingClientRect().top;
-        const stable = lastTop !== null && Math.abs(top - lastTop) < 2;
-        if (stable && Math.abs(top) > 8) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        lastTop = top;
-      }
-      if (ticks >= 20) clearInterval(id);
-    }, 200);
-    return () => clearInterval(id);
-  }, [params]);
+    if (params.get('scrollToPlans') !== '1' || scrolled.current) return;
+    const go = () => {
+      if (scrolled.current) return;
+      scrolled.current = true;
+      requestAnimationFrame(() => requestAnimationFrame(() =>
+        plansRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })));
+    };
+    if (settled) { go(); return; }
+    const fallback = setTimeout(go, 3000);
+    return () => clearTimeout(fallback);
+  }, [params, settled]);
   // Back from Stripe's card page (or any deep link): reopen the add-on
   // purchase with the coupon it was started with.
   const openAddon = useAddonModal((s) => s.openAddon);

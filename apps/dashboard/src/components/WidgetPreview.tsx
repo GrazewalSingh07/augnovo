@@ -77,6 +77,17 @@ const SendIcon = ({ color = 'white' }: { color?: string }) => (
   </svg>
 );
 
+// Phone and number fields must not accept letters at all, not just fail
+// validation later: keep only what the field type allows as it is typed.
+function cleanLeadValue(type: string | undefined, v: string): string {
+  if (type === 'tel') return v.replace(/[^0-9+\s().-]/g, '');
+  if (type === 'number') return v.replace(/[^0-9.]/g, '');
+  return v;
+}
+function inputModeFor(type: string | undefined): 'tel' | 'decimal' | undefined {
+  return type === 'tel' ? 'tel' : type === 'number' ? 'decimal' : undefined;
+}
+
 export default function WidgetPreview({
   messages: externalMessages,
   streaming: externalStreaming,
@@ -355,9 +366,10 @@ export default function WidgetPreview({
                     ) : (
                       <input maxLength={500}
                         type={f.type}
+                        inputMode={inputModeFor(f.type)}
                         placeholder={f.placeholder}
                         value={leadFields[f.key] || ''}
-                        onChange={(e) => setLeadFields((s) => ({ ...s, [f.key]: e.target.value }))}
+                        onChange={(e) => setLeadFields((s) => ({ ...s, [f.key]: cleanLeadValue(f.type, e.target.value) }))}
                         required={f.required}
                         className="w-full bg-white/10 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs outline-none placeholder:opacity-40"
                         style={{ color: 'var(--aw-text)' }}

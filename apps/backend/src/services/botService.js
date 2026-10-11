@@ -171,9 +171,13 @@ const update = async (botId, userId, updates) => {
 // reopened, so there is nothing to keep that knowledge for, and leaving it
 // would keep counting against the owner's storage quota.
 const remove = async (botId, userId) => {
+  const current = await Bot.findOne({ _id: botId, owner: userId, deletedAt: null }).select('slug');
+  if (!current) notFound();
+  // A deleted bot cannot be restored, so its slug must not keep the name
+  // taken: unset it (the slug index is sparse) and remember it as formerSlug.
   const bot = await Bot.findOneAndUpdate(
     { _id: botId, owner: userId, deletedAt: null },
-    { isActive: false, deletedAt: new Date() },
+    { $set: { isActive: false, deletedAt: new Date(), formerSlug: current.slug || null }, $unset: { slug: 1 } },
     { new: true },
   );
   if (!bot) notFound();

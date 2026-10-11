@@ -90,6 +90,17 @@ function useAutoGrow(value: string, max = 120) {
   return ref;
 }
 
+// Phone and number fields must not accept letters at all, not just fail
+// validation later: keep only what the field type allows as it is typed.
+function cleanLeadValue(type: string | undefined, v: string): string {
+  if (type === 'tel') return v.replace(/[^0-9+\s().-]/g, '');
+  if (type === 'number') return v.replace(/[^0-9.]/g, '');
+  return v;
+}
+function inputModeFor(type: string | undefined): 'tel' | 'decimal' | undefined {
+  return type === 'tel' ? 'tel' : type === 'number' ? 'decimal' : undefined;
+}
+
 export default function EmbedPage() {
   const [config, setConfig] = useState<BotConfig | null>(null);
   const [apiKey, setApiKey] = useState('');
@@ -497,7 +508,7 @@ export default function EmbedPage() {
                       </label>
                     );
                   default:
-                    return <input maxLength={500} key={field.key} type={field.type || 'text'} placeholder={field.placeholder || field.label} value={leadForm[field.key] || ''} onChange={(e) => setLeadForm((f) => ({ ...f, [field.key]: e.target.value }))} className={cls} style={{ color: theme.textColor }} />;
+                    return <input maxLength={500} key={field.key} type={field.type || 'text'} inputMode={inputModeFor(field.type)} placeholder={field.placeholder || field.label} value={leadForm[field.key] || ''} onChange={(e) => setLeadForm((f) => ({ ...f, [field.key]: cleanLeadValue(field.type, e.target.value) }))} className={cls} style={{ color: theme.textColor }} />;
                 }
               })}
               {leadError && <p className="text-[11px] text-red-300">{leadError}</p>}

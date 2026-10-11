@@ -37,6 +37,11 @@ export default function PortalIssues({ portalToken, bots, projectName }: Props) 
   const { data: issuesData, isLoading } = useQuery({
     queryKey: ['client-issues-all'],
     queryFn: fetchAllClientIssues,
+    // The agency changes status from its dashboard; the client should see
+    // it without reloading. Poll gently and refresh when the tab regains focus.
+    staleTime: 0,
+    refetchInterval: 20_000,
+    refetchOnWindowFocus: true,
   });
   // The endpoint returns a plain array; guard against an object body (error
   // payload, proxy page) so the filter/reduce below can't throw.

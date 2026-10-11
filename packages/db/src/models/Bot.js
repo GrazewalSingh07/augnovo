@@ -75,6 +75,9 @@ const botSchema = new mongoose.Schema({
   },
   notifyOnNewConversation: { type: Boolean, default: false },
   deletedAt: { type: Date, default: null },
+  // Soft delete frees the slug (unique index) so the name can be reused;
+  // the old one is kept here for reference.
+  formerSlug: { type: String, default: null },
 }, { timestamps: true });
 
 // Generate encrypted apiKey from bot ID on create

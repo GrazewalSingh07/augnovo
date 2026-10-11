@@ -9,7 +9,7 @@ export default function Terms() {
     <LegalPage
       title="Terms of Service"
       description="The terms that govern use of Augnovo: accounts, acceptable use, AI-generated answers, connected Google Sheets and Docs, plans and credits, liability and termination."
-      updated="27 September 2026"
+      updated="1 September 2026"
     >
       <p className="text-gray-600 leading-relaxed mb-8">
         These Terms of Service ("Terms") are a contract between you and Augnovo, a business registered in the United Kingdom ("Augnovo", "we", "us"). The Service can be used from anywhere in the world. They govern your use of the Augnovo platform: the dashboard, the chat widget and hosted chat pages, client portals, connectors and APIs (together, the "Service"). By creating an account or using the Service you agree to these Terms and to our <Link to="/privacy" className="text-accent hover:underline">Privacy Policy</Link>. If you are using the Service for an organisation, you confirm you are authorised to bind it.
@@ -36,8 +36,7 @@ export default function Terms() {
           <li>you have the rights and permissions needed for everything you upload, paste, crawl or connect, including the right to have a website's pages used by your bot and the right to share a Google Sheet or Doc with our service account;</li>
           <li>you will give your End Users a privacy notice that covers the Service, and obtain any consents your law requires (including cookie consent on your site and consent for any personal data your lead forms collect);</li>
           <li>your bot's instructions, branding and answers comply with the laws that apply to you and do not misrepresent who your End Users are talking to. If you present the bot as human, that is your choice and your risk;</li>
-          <li>you will handle End User data requests (access, deletion) that reach you, using the tools we provide, and will not retain End User data longer than your own notice permits;</li>
-          <li>you are the data controller for End User data and we act as your processor under the Data Processing Addendum available on request. You will not connect content containing special-category data (health, biometric, criminal, financial account numbers) unless your plan and a signed DPA expressly permit it.</li>
+          <li>if the notice, permission or licence under which you hold any document or other content expires or is withdrawn, it is your responsibility to delete that content from the dashboard without delay.</li>
         </UL>
       </Section>
 
@@ -51,11 +50,11 @@ export default function Terms() {
           <li>crawl or connect content you do not have permission to use, or circumvent access controls on any site or document.</li>
         </UL>
         <p>We may remove content, suspend bots or suspend accounts that we reasonably believe breach this section, notifying you where practical.</p>
+        <p><b>Safeguarding and people under 18.</b> Augnovo accounts are for people aged 18 or over. You must not deploy bots aimed at children under 16 without appropriate parental-consent mechanisms of your own, and bots that may be used by people under 18 must follow our <a href="https://augnovo.com/safeguarding" target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">Safeguarding Policy</a>. We do not knowingly collect data from children. Where we learn that an End User is under 18, we treat their conversations and any details they share with heightened care: we do not use that data for anything beyond answering them, we delete it promptly on request from you or from a parent or guardian, and we will tell you if a conversation suggests a child may be at risk so that you can act. If you believe we hold data about a child, contact <a href="mailto:support@augnovo.com" className="text-accent hover:underline">support@augnovo.com</a> and we will delete it.</p>
       </Section>
 
       <Section id="ai" title="5. AI-generated answers">
         <p><b>Output can be wrong.</b> Answers are produced by large language models from your Customer Content and may be incomplete, out of date or incorrect, and may occasionally refer to content that does not exist. You are responsible for reviewing how your bot behaves, for the instructions you give it, and for any reliance you or your End Users place on Output. We provide filters and safeguards (content scanning, response checks, plan limits) but do not guarantee they catch everything. Output is not advice of any kind.</p>
-        <p>The Service uses third-party model providers (routed through OpenRouter; currently Google Gemini models). Their availability, behaviour and pricing may change, and we may change the models we use. We will not switch to a provider that trains on your data.</p>
       </Section>
 
       <Section id="connectors" title="6. Connected Google Sheets and Docs, crawling and custom domains">
@@ -84,7 +83,7 @@ export default function Terms() {
       </Section>
 
       <Section id="confidentiality" title="9. Confidentiality and data">
-        <p>We treat Customer Content as confidential and access it only to provide, secure and support the Service, when you ask us to, or as the law requires. Our <Link to="/privacy" className="text-accent hover:underline">Privacy Policy</Link> describes our processing; our Data Processing Addendum, sub-processor list and security summary are available on request and are incorporated for customers who need them. On termination you can export your data for 30 days, after which we delete it, except backups that expire on their own schedule and records we must keep by law.</p>
+        <p>We treat Customer Content as confidential and access it only to provide, secure and support the Service, when you ask us to, or as the law requires. Our <Link to="/privacy" className="text-accent hover:underline">Privacy Policy</Link> describes our processing. On termination we delete your data as described in the Privacy Policy, except backups that expire on their own schedule and records we must keep by law.</p>
       </Section>
 
       <Section id="warranty" title="10. Warranties and disclaimers">
@@ -100,7 +99,7 @@ export default function Terms() {
       </Section>
 
       <Section id="termination" title="13. Suspension and termination">
-        <p>You can deactivate your account at any time from Settings. Deactivation takes your bots and client portals offline immediately and stops your subscription renewing at the end of the current billing period. Your projects, bots, content, conversations and leads are retained so that logging in again reactivates the account with everything intact. To have your account and data permanently deleted, email support; permanent deletion removes your bots, content, conversations and leads as described in the Privacy Policy, and <b>the email address on a permanently deleted account cannot be used to create a new account</b>. We keep your billing and subscription records for accounting and revenue reporting, and a record of your name and email address so we can confirm the account was deleted. We may suspend or terminate access immediately for material breach, unlawful use, non-payment, or a security risk, and otherwise on 30 days' notice. Sections 3, 5, 8 to 12 and 15 survive termination.</p>
+        <p>You can deactivate your account at any time from Settings. Deactivation takes your bots and client portals offline immediately and stops your subscription renewing at the end of the current billing period. Your projects, bots, content, conversations and leads are retained for six months so that logging in again reactivates the account with everything intact; we email you before the six months end, and after that they are permanently deleted. To have your account and data permanently deleted sooner, email support. Permanent deletion removes your bots, content, conversations and leads as described in the Privacy Policy, and <b>the email address on a permanently deleted account cannot be used to create a new account</b>. We keep your billing and subscription records for accounting and revenue reporting, and a record of your email address so we can confirm the account was deleted. We may suspend or terminate access immediately for material breach, unlawful use, non-payment, or a security risk, and otherwise on 30 days' notice. Sections 3, 5, 8 to 12 and 15 survive termination.</p>
       </Section>
 
       <Section id="changes" title="14. Changes to the Service or these Terms">

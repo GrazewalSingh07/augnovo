@@ -105,7 +105,7 @@ export default function AddonsSection() {
                   <p className="text-muted text-xs mt-0.5">{connectors?.description || 'Live spreadsheets for every bot on your account.'}</p>
                 </div>
               </div>
-              <PriceBlock addon={connectors} fallback={20} note="whole account" />
+              <PriceBlock addon={connectors} fallback={10} note="whole account" />
             </div>
             {connectors?.promo && (
               <div className="rounded-lg border border-green-500/30 bg-green-500/[0.07] px-3 py-2 flex items-center justify-between gap-3 flex-wrap">
@@ -149,7 +149,7 @@ export default function AddonsSection() {
                   <p className="text-muted text-xs mt-0.5">{docs?.description || 'Google Docs for every bot on your account, re-indexed when they change.'}</p>
                 </div>
               </div>
-              <PriceBlock addon={docs} fallback={20} note="whole account" />
+              <PriceBlock addon={docs} fallback={5} note="whole account" />
             </div>
             {docs?.promo && (
               <div className="rounded-lg border border-green-500/30 bg-green-500/[0.07] px-3 py-2 flex items-center justify-between gap-3 flex-wrap">

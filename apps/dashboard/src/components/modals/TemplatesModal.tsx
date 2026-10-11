@@ -128,7 +128,7 @@ export default function TemplatesModal({ open, onClose, projectId }: TemplatesMo
 
           <button
             type="button"
-            onClick={() => canUsePwa ? setStep('name-pwa') : promptUpgrade({ feature: 'customBranding' })}
+            onClick={() => canUsePwa ? setStep('name-pwa') : promptUpgrade({ feature: 'customBranding', label: 'Installable apps' })}
             className={`text-left p-5 rounded-xl border transition-all group relative ${canUsePwa ? 'border-border bg-input-bg hover:border-accent/50 hover:bg-white/5' : 'border-border bg-input-bg opacity-60 cursor-pointer'}`}
           >
             {!canUsePwa && (

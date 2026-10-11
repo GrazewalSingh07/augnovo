@@ -110,10 +110,11 @@ export function useEntitlements() {
         return openAddon({ key: ADDON_FEATURES[opts.feature]!, projectId: opts.projectId ?? null });
       }
       const label = opts.label ? opts.label.toLowerCase() : opts.feature ? FEATURE_LABEL[opts.feature] || opts.feature : opts.resource;
+      const planName = ent?.plan?.name || ent?.plan?.slug || 'free';
       openModal({
         code: 'PLAN_LIMIT_EXCEEDED',
         message: opts.feature
-          ? `Upgrade to the ${PLAN_NAME[requiredPlanFor(opts.feature)]} plan to use ${label}.`
+          ? `Your ${planName} plan does not include ${label}. Upgrade to ${PLAN_NAME[requiredPlanFor(opts.feature)]} to use ${label === 'installable apps' ? 'them' : 'it'}.`
           : `You've reached your plan's limit for ${opts.resource}.`,
         feature: opts.feature,
         featureLabel: opts.label,

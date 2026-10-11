@@ -60,6 +60,9 @@ export default function UpgradeModal() {
     : RESOURCE_LABEL[reason.resource || ''] || reason.resource;
   const target = reason.requiredPlan || 'starter';
   const targetPlan = (plans as any[]).find((p) => p.slug === target);
+  const targetName = targetPlan?.name || target.charAt(0).toUpperCase() + target.slice(1);
+  // "Installable apps are…" vs "Custom branding is…"
+  const plural = /[^s]s$/i.test(String(label || ''));
   const highlights = planHighlights(targetPlan);
 
   const handleUpgrade = () => {
@@ -75,7 +78,7 @@ export default function UpgradeModal() {
           <div>
             <p className="text-white text-sm font-medium">
               {reason.feature
-                ? `${label} isn't available on the ${reason.currentPlan} plan`
+                ? `${label} ${plural ? 'are' : 'is'} only available on ${targetName} and above`
                 : `You've reached your ${label} limit (${reason.current}/${reason.limit})`}
             </p>
             <p className="text-muted text-xs mt-1">{reason.message}</p>

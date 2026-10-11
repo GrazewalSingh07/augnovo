@@ -17,7 +17,7 @@ from app.services.indexer import (
     sync_documents,
 )
 from app.services.knowledge_base import get_kb_context, list_kb_concepts, list_kb_docs
-from app.utils import csv_to_markdown, is_valid_bot_id, sanitize_filename, txt_to_markdown
+from app.utils import csv_to_markdown, ensure_markdown_structure, is_valid_bot_id, sanitize_filename, txt_to_markdown
 
 router = APIRouter()
 
@@ -95,6 +95,12 @@ async def index_file(
         md_path.write_text(csv_to_markdown(file_path.read_bytes(), title), encoding="utf-8")
         file_path.unlink(missing_ok=True)
         file_path = md_path
+
+    # Whatever produced the Markdown (upload, Google Doc, the conversions
+    # above), it must have headings or the tree comes out empty.
+    if file_path.suffix == ".md":
+        raw = file_path.read_text(encoding="utf-8", errors="replace")
+        file_path.write_text(ensure_markdown_structure(raw), encoding="utf-8")
 
     _prune_jobs()
     job_id = str(uuid.uuid4())

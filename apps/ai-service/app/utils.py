@@ -49,6 +49,53 @@ def txt_to_markdown(raw: str) -> str:
     return "\n".join(formatted)
 
 
+# ── Markdown structure guarantee ────────────────────────────────────────────
+# PageIndex builds its tree from "#" headings. A Markdown file with none (a
+# Google Doc styled with bold lines, a pasted contract, a plain export) indexes
+# to an empty tree and the bot "cannot open" it. Promote what looks like a
+# heading; if there is still nothing, cut the text into numbered parts.
+
+_BOLD_LINE = re.compile(r"^\*\*(.{1,120}?)\*\*:?\s*$")
+_NUMBERED = re.compile(r"^(\d+(?:\.\d+)*)[.)]?\s+([A-Z][^\n]{1,100})$")
+_PART_LINES = 60
+
+
+def ensure_markdown_structure(md: str) -> str:
+    if re.search(r"^#{1,6}\s+\S", md, flags=re.M):
+        return md
+    out = []
+    promoted = 0
+    for line in md.split("\n"):
+        stripped = line.strip()
+        heading = None
+        if stripped and not stripped.startswith("|"):
+            m = _BOLD_LINE.match(stripped)
+            if m:
+                heading = (2, m.group(1).strip())
+            else:
+                m = _NUMBERED.match(stripped)
+                if m and not stripped.endswith((".", ";", ",")):
+                    depth = m.group(1).count(".")
+                    heading = (min(2 + depth, 4), stripped)
+                elif (len(stripped) >= 3 and stripped == stripped.upper()
+                      and any(c.isalpha() for c in stripped) and stripped[-1] not in ".,:;!?-—"):
+                    heading = (2, stripped.title())
+        if heading:
+            out.append(f"\n{'#' * heading[0]} {heading[1]}\n")
+            promoted += 1
+        else:
+            out.append(line)
+    if promoted:
+        return "\n".join(out)
+    # Nothing heading-like at all: fixed-size parts so every line is reachable.
+    lines = md.split("\n")
+    parts = []
+    for i in range(0, len(lines), _PART_LINES):
+        parts.append(f"\n## Part {i // _PART_LINES + 1}\n")
+        parts.extend(lines[i:i + _PART_LINES])
+    return "\n".join(parts)
+
+
 # ── CSV → Markdown ──────────────────────────────────────────────────────────
 # PageIndex reads PDF and Markdown only, so a CSV is rendered as a Markdown
 # table before indexing (the same trick as .txt → .md).

@@ -92,16 +92,31 @@ const bulletPrefix = (paragraph, lists) => {
   return `${'  '.repeat(level)}${numbered ? '1.' : '-'} `;
 };
 
+// Many Docs are "structured" with bold lines rather than heading styles
+// ("**1. Parties**", "**Vesting**"). The indexer builds its tree from real
+// headings, so a short paragraph that is entirely bold becomes one. The
+// level follows any section numbering ("3." → ##, "3.2" → ###).
+const BOLD_HEADING_MAX = 120;
+const boldHeadingLevel = (paragraph, text) => {
+  const runs = (paragraph.elements || []).filter((el) => el.textRun && el.textRun.content?.trim());
+  if (!runs.length || !runs.every((el) => el.textRun.textStyle?.bold)) return 0;
+  const plain = text.replace(/\*\*/g, '').trim();
+  if (!plain || plain.length > BOLD_HEADING_MAX || /[.;:,]$/.test(plain) && !/^\d+(\.\d+)*\.?$/.test(plain)) return 0;
+  const num = plain.match(/^(\d+(?:\.\d+)*)\.?\s/);
+  if (num) return Math.min(2 + (num[1].split('.').length - 1), 4);
+  return 2;
+};
+
 const renderStructuralElements = (elements, lists, out, stats) => {
   for (const el of elements || []) {
     if (el.paragraph) {
       const p = el.paragraph;
       const text = renderParagraphInline(p, stats);
       const style = p.paragraphStyle?.namedStyleType;
-      const level = HEADING_LEVEL[style];
       const prefix = bulletPrefix(p, lists);
       if (!text.trim()) { out.push(''); continue; }
-      if (level && !prefix) out.push(`${'#'.repeat(level)} ${text.trim()}`, '');
+      const level = HEADING_LEVEL[style] || (!prefix ? boldHeadingLevel(p, text) : 0);
+      if (level && !prefix) out.push(`${'#'.repeat(level)} ${text.replace(/\*\*/g, '').trim()}`, '');
       else if (prefix) out.push(`${prefix}${text.trim()}`);
       else out.push(text.trim(), '');
     } else if (el.table) {

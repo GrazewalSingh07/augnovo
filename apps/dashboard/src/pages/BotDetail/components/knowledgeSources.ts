@@ -45,7 +45,7 @@ export const KNOWLEDGE_SOURCES: KnowledgeSource[] = [
     id: 'sheets',
     title: 'Google Sheets',
     description: 'Connect a spreadsheet the bot reads live — prices, stock, trackers, schedules.',
-    hint: 'Always current · £10/month add-on on any paid plan',
+    hint: '£10/month add-on on any paid plan',
     cta: 'Connect sheet',
     feature: 'connectors',
     live: true,

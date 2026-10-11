@@ -12,8 +12,12 @@ import { formatDate } from '@/utils/formatters';
 // How an add-on's price is shown. A free one (100% coupon) gets the list
 // price struck through and "Free", with when it ends; an unclaimed offer is
 // shown the same way so the customer sees what they would save.
-function PriceBlock({ addon, fallback, note }: { addon?: AddonState; fallback: number; note: string }) {
-  const price = addon?.price ?? fallback;
+// On an annual plan the add-on bills yearly too (Stripe keeps every item on
+// one interval), so the block shows the yearly figure there.
+function PriceBlock({ addon, fallback, note, interval = 'monthly' }: { addon?: AddonState; fallback: number; note: string; interval?: string }) {
+  const yearly = interval === 'yearly';
+  const price = yearly ? (addon?.pricePerInterval ?? fallback * 12) : (addon?.price ?? fallback);
+  const per = yearly ? 'year' : 'month';
   const d = addon?.discount;
   const p = addon?.promo;
   const held = addon && addon.status !== 'none';
@@ -21,7 +25,7 @@ function PriceBlock({ addon, fallback, note }: { addon?: AddonState; fallback: n
   if (!free) {
     return (
       <div className="text-right shrink-0">
-        <p className="text-white font-bold">£{price}<span className="text-muted text-xs font-normal">/month</span></p>
+        <p className="text-white font-bold">£{price}<span className="text-muted text-xs font-normal">/{per}</span></p>
         <p className="text-dim text-[11px]">{note}</p>
       </div>
     );
@@ -30,7 +34,7 @@ function PriceBlock({ addon, fallback, note }: { addon?: AddonState; fallback: n
   return (
     <div className="text-right shrink-0">
       <p className="font-bold"><s className="text-dim font-normal text-sm mr-1.5">£{price}</s><span className="text-green-300">Free</span></p>
-      <p className="text-dim text-[11px]">{months ? `for ${months} months, then £${price}/month` : held && d?.duration === 'once' ? `this period, then £${price}/month` : note}</p>
+      <p className="text-dim text-[11px]">{months ? `for ${months} months, then £${price}/${per}` : held && d?.duration === 'once' ? `this period, then £${price}/${per}` : note}</p>
     </div>
   );
 }
@@ -105,7 +109,7 @@ export default function AddonsSection() {
                   <p className="text-muted text-xs mt-0.5">{connectors?.description || 'Live spreadsheets for every bot on your account.'}</p>
                 </div>
               </div>
-              <PriceBlock addon={connectors} fallback={10} note="whole account" />
+              <PriceBlock addon={connectors} fallback={10} note="whole account" interval={data?.interval} />
             </div>
             {connectors?.promo && (
               <div className="rounded-lg border border-green-500/30 bg-green-500/[0.07] px-3 py-2 flex items-center justify-between gap-3 flex-wrap">
@@ -149,7 +153,7 @@ export default function AddonsSection() {
                   <p className="text-muted text-xs mt-0.5">{docs?.description || 'Google Docs for every bot on your account, re-indexed when they change.'}</p>
                 </div>
               </div>
-              <PriceBlock addon={docs} fallback={5} note="whole account" />
+              <PriceBlock addon={docs} fallback={5} note="whole account" interval={data?.interval} />
             </div>
             {docs?.promo && (
               <div className="rounded-lg border border-green-500/30 bg-green-500/[0.07] px-3 py-2 flex items-center justify-between gap-3 flex-wrap">

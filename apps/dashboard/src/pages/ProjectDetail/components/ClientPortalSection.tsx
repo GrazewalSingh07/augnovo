@@ -303,9 +303,13 @@ function ClientPortalSectionBody({ projectId }: Props) {
                     >
                       {portal.isActive ? 'On' : 'Off'}
                     </button>
-                    <button onClick={() => handleDelete(portal)} className="p-2 rounded-lg text-muted hover:text-red-400 hover:bg-red-500/10 transition-colors" title="Delete link" aria-label="Delete portal link">
-                      <Trash2 size={15} />
-                    </button>
+                    {/* The project's portal cannot be deleted, only turned off; the
+                        bin only appears for stray extra links on older projects. */}
+                    {links.length > 1 && (
+                      <button onClick={() => handleDelete(portal)} className="p-2 rounded-lg text-muted hover:text-red-400 hover:bg-red-500/10 transition-colors" title="Delete extra link" aria-label="Delete extra portal link">
+                        <Trash2 size={15} />
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>

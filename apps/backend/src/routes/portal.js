@@ -217,6 +217,11 @@ router.delete('/links/:linkId', portalGate, async (req, res) => {
   const project = await Project.findOne({ _id: link.project, owner: req.user._id });
   if (!project) return res.status(404).json({ message: 'Link not found' });
 
+  // Every project has exactly one portal, created with it. It can be turned
+  // off but not deleted; only stray extras on older projects can go.
+  const others = await PortalLink.countDocuments({ project: link.project, _id: { $ne: link._id } });
+  if (others === 0) return res.status(400).json({ message: 'A project always has its portal. Turn it off instead of deleting it.' });
+
   await link.deleteOne();
   res.json({ success: true });
 });

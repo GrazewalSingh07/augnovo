@@ -21,12 +21,25 @@ export default function Billing() {
     markOnboarded.mutate();
   }, []);
 
-  // Scroll to plans section on first visit (no subscription yet) or after redirect
+  // Scroll to the plans section after an "Upgrade" link or a redirect. The
+  // cards above it (current plan, add-ons) load after mount and grow, which
+  // pushed the plans back out of view after a single early scroll — so keep
+  // nudging until the section has been at the top for a moment or 3s pass.
   useEffect(() => {
-    const shouldScroll = params.get('scrollToPlans') === '1';
-    if (shouldScroll && plansRef.current) {
-      setTimeout(() => plansRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300);
-    }
+    if (params.get('scrollToPlans') !== '1') return;
+    let ticks = 0;
+    let settled = 0;
+    const id = setInterval(() => {
+      ticks++;
+      const el = plansRef.current;
+      if (el) {
+        const top = el.getBoundingClientRect().top;
+        if (Math.abs(top) > 8) { el.scrollIntoView({ behavior: 'auto', block: 'start' }); settled = 0; }
+        else settled++;
+      }
+      if (settled >= 3 || ticks >= 12) clearInterval(id);
+    }, 250);
+    return () => clearInterval(id);
   }, [params]);
   // Back from Stripe's card page (or any deep link): reopen the add-on
   // purchase with the coupon it was started with.

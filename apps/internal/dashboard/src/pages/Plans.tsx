@@ -315,8 +315,8 @@ export default function Plans() {
               <div className="grid grid-cols-3 gap-3">
                 <Field label="Model">
                   <select value={editing.features.model} onChange={(e) => setEditing({ ...editing, features: { ...editing.features, model: e.target.value } })} className={inputCls}>
-                    <option value="flash">Gemini 2.5 Flash</option>
-                    <option value="pro">Gemini 2.5 Pro (~4-5x cost)</option>
+                    <option value="flash">Standard — GPT-5 mini</option>
+                    <option value="pro">Pro — Gemini 2.5 Pro (~4-5x cost)</option>
                   </select>
                 </Field>
                 <Field label="Analytics">

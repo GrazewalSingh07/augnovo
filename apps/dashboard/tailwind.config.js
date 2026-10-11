@@ -33,11 +33,11 @@ export default {
         'pro-bg':       '#151722',
 
         // Text
-        muted:          '#8890B5',
+        muted:          '#CACACD',
         // Client portal neutrals (secondary / tertiary text on dark surfaces)
         silver:         '#A3A3AE',
         steel:          '#85858F',
-        dim:            '#555980',
+        dim:            '#FFFFFF',
         'text-soft':    '#9CA3AF',
       },
       fontFamily: {

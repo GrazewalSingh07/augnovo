@@ -969,10 +969,13 @@ class StripeProvider extends PaymentProvider {
       }
       return { code: c.code, percentOff: c.type === 'percentage' ? c.value : null, duration: dur, freeMonths: months, freeUntil, free: c.type === 'percentage' && Number(c.value) >= 100 };
     };
-    // Only advertise on add-ons the customer does not already hold.
+    // Advertise on add-ons the customer does not hold, and on ones that are
+    // ending (status 'cancelling'): claiming the offer there brings the
+    // add-on back with the coupon on it. Never on an active one.
+    const stateOf = (key) => (sub?.addons || []).find((x) => x.key === key) || null;
     const promos = interval === 'yearly'
       ? {} // repeating free-months offers are monthly-only (see _assertCouponFitsInterval)
-      : await this._promosForAddons(userId, visible.filter((a) => !held.has(a.key)).map((a) => a.key));
+      : await this._promosForAddons(userId, visible.filter((a) => !held.has(a.key) || stateOf(a.key)?.status === 'cancelling').map((a) => a.key));
     return {
       planSlug: planDoc?.slug || 'free',
       eligible: !!sub?.stripe?.subscriptionId,
@@ -1170,9 +1173,16 @@ class StripeProvider extends PaymentProvider {
       const state = (sub.addons || []).find((a) => a.key === key);
       if (state?.status === 'active') throw Object.assign(new Error('This add-on is already on your plan'), { status: 400 });
       if (state?.status === 'cancelling') {
-        // Still inside the paid period: put the item back with no charge.
-        const created = await stripe.subscriptionItems.create({ subscription: stripeSub.id, price: priceId, quantity: 1, proration_behavior: 'none' });
-        await Subscription.updateOne({ _id: sub._id, 'addons.key': key }, { $set: { 'addons.$.status': 'active', 'addons.$.endsAt': null, 'addons.$.stripeItemId': created.id } });
+        // Still inside the paid period: put the item back with no charge. A
+        // coupon claimed on the way back sits on the item from now, so the
+        // free months (and the card's first charge) count from today.
+        const params = { subscription: stripeSub.id, price: priceId, quantity: 1, proration_behavior: 'none' };
+        if (stripeCouponId) params.discounts = [{ coupon: stripeCouponId }];
+        const created = await stripe.subscriptionItems.create(params);
+        const set = { 'addons.$.status': 'active', 'addons.$.endsAt': null, 'addons.$.stripeItemId': created.id };
+        if (couponId) Object.assign(set, { 'addons.$.coupon': couponId, 'addons.$.startedAt': now });
+        await Subscription.updateOne({ _id: sub._id, 'addons.key': key }, { $set: set });
+        if (couponId) await consumeCoupon(couponId, userId);
       } else {
         const r = await this._applyAddonChange(stripeSub, { priceId, item: null, quantity: 1, stripeCouponId });
         if (r.failed) throw await this._addonPaymentFailed(stripeSub, r, returnTo);

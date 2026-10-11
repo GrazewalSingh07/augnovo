@@ -239,6 +239,18 @@ app.listen(PORT, () => {
     }
   });
 
+  // Deactivated accounts: warn at 30/7/1 days, then erase product data six
+  // months after deactivation (accountRetentionService). Daily, 04:30 UTC.
+  cron.schedule('30 4 * * *', async () => {
+    try {
+      const { runRetention } = require('./services/accountRetentionService');
+      const r = await runRetention();
+      if (r.candidates) console.log(`[cron] Account retention: ${r.candidates} deactivated, ${r.warned} warned, ${r.purged} purged, ${r.failed} failed`);
+    } catch (e) {
+      console.error('[cron] Account retention failed:', e.message);
+    }
+  });
+
   // Seed bot templates (idempotent — skips if already populated)
   const { seedBotTemplates } = require('./seeds/botTemplates');
   seedBotTemplates().catch(e => console.error('[seed] Bot templates failed:', e.message));

@@ -117,8 +117,11 @@ router.delete('/account', protect, wrapController('auth', async (req, res) => {
   // A leaked bearer token must not be enough to take the account offline.
   const user = await User.findById(req.user._id).select('+password password');
   const pw = req.body?.currentPassword;
-  if (!user || typeof pw !== 'string' || !(await user.matchPassword(pw))) {
+  if (!user || typeof pw !== 'string' || !pw.trim()) {
     return res.status(400).json({ message: 'Enter your current password to deactivate the account' });
+  }
+  if (!(await user.matchPassword(pw))) {
+    return res.status(401).json({ message: 'Wrong password. Check it and try again.' });
   }
   await deactivateAccount(req.user._id);
   res.json({ message: 'Account deactivated. Log in again at any time to reactivate it.' });

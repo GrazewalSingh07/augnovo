@@ -1,12 +1,11 @@
 import { useState } from 'react';
-import { AlertTriangle, X } from 'lucide-react';
+import { AlertTriangle, X, Eye, EyeOff } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '@/store/authStore';
 import { useSubscription, useResumeSubscription } from '@/hooks/queries';
 import Button from '@/components/ui/Button';
-import { PROFILE_FIELDS, PASSWORD_FIELDS, CANCEL_REASONS } from '@/constants/settings';
+import { PROFILE_FIELDS, CANCEL_REASONS } from '@/constants/settings';
 import { useProfileEdit } from './hooks/useProfileEdit';
-import { usePasswordChange } from './hooks/usePasswordChange';
 import { useSubscriptionCancel } from './hooks/useSubscriptionCancel';
 import api from '@/services/client';
 
@@ -18,12 +17,12 @@ export default function Settings() {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState('');
   const [deletePassword, setDeletePassword] = useState('');
+  const [showDeletePassword, setShowDeletePassword] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
   const resumeSub = useResumeSubscription();
 
   const { profile, profileSaving, updateProfile, handleSaveProfile } = useProfileEdit(user);
-  const { passwords, passwordSaving, updatePassword, handleChangePassword } = usePasswordChange();
 
   const {
     showCancelModal, setShowCancelModal,
@@ -85,25 +84,6 @@ export default function Settings() {
         </div>
       </div>
 
-      {/* Change Password */}
-      <div className="bg-card border border-border rounded-xl p-8">
-        <h2 className="text-white text-lg font-bold mb-6">Change Password</h2>
-        <div className="flex flex-col md:flex-row md:items-end gap-4">
-          {PASSWORD_FIELDS.map((field) => (
-            <div key={field.key} className="flex-1 flex flex-col gap-2">
-              <label className="text-muted text-xs font-medium">{field.label}</label>
-              <input maxLength={128}
-                type="password"
-                value={passwords[field.key as keyof typeof passwords]}
-                onChange={(e) => updatePassword(field.key, e.target.value)}
-                placeholder={field.placeholder}
-                className="w-full bg-input-bg border border-input-border rounded-xl px-4 py-3 text-sm text-white placeholder:text-dim outline-none focus:border-accent transition-colors"
-              />
-            </div>
-          ))}
-          <Button className="shrink-0" onClick={handleChangePassword} loading={passwordSaving}>Update</Button>
-        </div>
-      </div>
 
       {/* Subscription Management — only for paid plans */}
       {hasPaidPlan && (
@@ -148,7 +128,7 @@ export default function Settings() {
       {/* Danger Zone */}
       <div className="bg-card border border-red-500/20 rounded-xl p-8">
         <h2 className="text-red-400 text-lg font-bold mb-2">Danger Zone</h2>
-        <p className="text-muted text-sm mb-4">Deactivate your account. Your bots and client portals go offline and your subscription stops renewing. Everything you built is kept — log in again at any time to reactivate it.</p>
+        <p className="text-muted text-sm mb-4">Deactivate your account. Your bots and client portals go offline and your subscription stops renewing. Everything you built is kept for six months — log in again in that time to reactivate it. After six months your data is permanently deleted.</p>
         <button
           onClick={() => { setShowDeleteModal(true); setDeleteConfirm(''); setDeleteError(''); }}
           className="bg-red-500/10 text-red-400 hover:bg-red-500/20 px-4 py-2.5 rounded-xl text-sm font-medium transition-colors"
@@ -169,7 +149,7 @@ export default function Settings() {
               <AlertTriangle size={16} className="text-red-400 shrink-0 mt-0.5" />
               <p className="text-red-400 text-sm">Your chatbots stop answering and your client portals stop opening the moment you confirm. Your paid plan stops renewing at the end of the current period.</p>
             </div>
-            <p className="text-muted text-xs mb-4">Nothing is deleted: projects, bots, knowledge, conversations and leads are all kept. Logging in again with your password reactivates the account and brings everything back online. To erase your data permanently, email support@augnovo.com.</p>
+            <p className="text-muted text-xs mb-4">Nothing is deleted today. Projects, bots, knowledge, conversations and leads are kept for <span className="text-white">six months</span>. Logging in again with your password in that time reactivates the account and brings everything back online. After six months everything is permanently deleted; we email you before that happens. Invoices and payment records are kept as required by law.</p>
             <p className="text-muted text-sm mb-2">Type <span className="text-white font-mono">DEACTIVATE</span> to confirm:</p>
             <input maxLength={12}
               type="text"
@@ -179,15 +159,20 @@ export default function Settings() {
               className="w-full bg-surface border border-border rounded-xl px-4 py-2.5 text-white text-sm outline-none focus:border-red-500/50 mb-4"
             />
             <p className="text-muted text-sm mb-2">Confirm with your password:</p>
-            <input
-              type="password"
-              maxLength={128}
-              autoComplete="current-password"
-              value={deletePassword}
-              onChange={e => setDeletePassword(e.target.value)}
-              placeholder="Current password"
-              className="w-full bg-surface border border-border rounded-xl px-4 py-2.5 text-white text-sm outline-none focus:border-red-500/50 mb-4"
-            />
+            <div className="relative mb-4">
+              <input
+                type={showDeletePassword ? 'text' : 'password'}
+                maxLength={128}
+                autoComplete="current-password"
+                value={deletePassword}
+                onChange={e => setDeletePassword(e.target.value)}
+                placeholder="Current password"
+                className="w-full bg-surface border border-border rounded-xl pl-4 pr-11 py-2.5 text-white text-sm outline-none focus:border-red-500/50"
+              />
+              <button type="button" onClick={() => setShowDeletePassword((v) => !v)} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted hover:text-white" aria-label={showDeletePassword ? 'Hide password' : 'Show password'} title={showDeletePassword ? 'Hide password' : 'Show password'}>
+                {showDeletePassword ? <EyeOff size={16} /> : <Eye size={16} />}
+              </button>
+            </div>
             {deleteError && (
               <p className="text-red-400 text-xs bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2 mb-4">{deleteError}</p>
             )}
@@ -198,7 +183,7 @@ export default function Settings() {
                 disabled={deleteConfirm !== 'DEACTIVATE' || !deletePassword || deleting}
                 className="bg-red-500 hover:bg-red-600 disabled:opacity-40 text-white px-5 py-2 rounded-xl text-sm font-semibold transition-colors"
               >
-                {deleting ? 'Deleting...' : 'Delete my account'}
+                {deleting ? 'Deactivating...' : 'Deactivate my account'}
               </button>
             </div>
           </div>

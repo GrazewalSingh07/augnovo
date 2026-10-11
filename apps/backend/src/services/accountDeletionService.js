@@ -15,8 +15,9 @@ const { invalidateOwnerStatus } = require('./ownerStatus');
 // Signing in again with the password reactivates everything in one step
 // (authService.login → reactivateAccount).
 //
-// Permanent erasure is a support action (scripts), not a self-serve button.
-// `deletedAt` is still honoured everywhere for accounts erased that way.
+// Six months after deactivation the product data is erased for good, with
+// warning emails first — see accountRetentionService. `deletedAt` is set by
+// that purge (and by any support-side erasure) and honoured everywhere.
 
 const DELETED_EMAIL_MESSAGE =
   'This email address belonged to an account that was deleted and cannot be used to create a new account. ' +
@@ -61,16 +62,20 @@ const deactivateAccount = async (userId) => {
   // Bumping passwordChangedAt revokes every JWT ever issued for the account,
   // so a session left open in another browser dies with the deactivation
   // instead of coming back to life when the owner reactivates.
-  user.set({ deactivatedAt: new Date(), passwordChangedAt: new Date() });
+  user.set({ deactivatedAt: new Date(), passwordChangedAt: new Date(), purgeWarnings: [] });
   await user.save();
   invalidateEntitlements(userId);
   invalidateOwnerStatus(userId);
+  // Tell the owner what happens next and when the data would be erased.
+  const { sendDeactivationEmail } = require('./accountRetentionService');
+  sendDeactivationEmail(user).catch((e) => console.error('[account-deactivate] email failed:', e.message));
   return { deactivatedAt: user.deactivatedAt };
 };
 
 // Called from login once the password has matched.
 const reactivateAccount = async (user) => {
   user.deactivatedAt = null;
+  user.purgeWarnings = [];
   await user.save();
   invalidateEntitlements(user._id);
   invalidateOwnerStatus(user._id);

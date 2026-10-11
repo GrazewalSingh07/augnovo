@@ -38,6 +38,11 @@ const userSchema = new mongoose.Schema({
   // until the owner signs in again — which clears this and brings everything
   // back (accountDeletionService.deactivateAccount / authService.login).
   deactivatedAt: { type: Date, default: null, index: true },
+  // Retention after deactivation (accountRetentionService): which "data is
+  // deleted in N days" warnings went out ('30d', '7d', '1d'), and when the
+  // product data was finally erased.
+  purgeWarnings: { type: [String], default: [] },
+  purgedAt: { type: Date, default: null },
   // 90% / 100% account-credit alerts already sent this window (see creditAlerts.js)
   creditAlerts: {
     window:  { type: String, default: '' },

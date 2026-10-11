@@ -20,7 +20,7 @@ export default function Privacy() {
         <p>Augnovo has two kinds of people whose data we handle, and our role differs for each.</p>
         <UL>
           <li><b>Customers</b> (people who create an Augnovo account and build bots). For your account, billing and usage data, Augnovo is the <b>data controller</b>.</li>
-          <li><b>End users</b> (visitors who chat with a bot on a customer's website, the customer's clients using a portal, and people whose information appears in content a customer connects). For that data, the <b>customer is the controller</b> and Augnovo is a <b>processor</b> acting on the customer's instructions. If you chatted with a bot on someone else's website, that website's operator decides how your data is used; contact them first. Our <Link to="/terms" className="text-accent hover:underline">Terms of Service</Link> and Data Processing Addendum set out our obligations to customers.</li>
+          <li><b>End users</b> (visitors who chat with a bot on a customer's website, the customer's clients using a portal, and people whose information appears in content a customer connects). For that data, the <b>customer is the controller</b> and Augnovo is a <b>processor</b> acting on the customer's instructions. If you chatted with a bot on someone else's website, that website's operator decides how your data is used; contact them first. Our <Link to="/terms" className="text-accent hover:underline">Terms of Service</Link> set out our obligations to customers.</li>
         </UL>
       </Section>
 

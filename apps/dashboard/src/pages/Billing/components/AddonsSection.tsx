@@ -39,7 +39,7 @@ function PriceBlock({ addon, fallback, note }: { addon?: AddonState; fallback: n
 function heldLabel(addon: AddonState, renewsAt: string | null | undefined): string {
   const d = addon.discount;
   const when = addon.endsAt || d?.freeUntil || renewsAt;
-  if (addon.status === 'cancelling') return d?.free ? `Free until it ends ${addon.endsAt ? formatDate(addon.endsAt) : 'at period end'}` : `Ends ${addon.endsAt ? formatDate(addon.endsAt) : 'at period end'}`;
+  if (addon.status === 'cancelling') return d?.free ? `Cancelled · free until it ends ${addon.endsAt ? formatDate(addon.endsAt) : 'at period end'}` : `Cancelled · ends ${addon.endsAt ? formatDate(addon.endsAt) : 'at period end'}`;
   if (d?.free && d.duration === 'forever') return 'Active · free on your account';
   if (d?.free) return `Active · free until ${when ? formatDate(when) : 'the end of the period'}, then £${addon.price}/month`;
   return `Active${renewsAt ? ` · renews ${formatDate(renewsAt)}` : ''}`;
@@ -111,8 +111,8 @@ export default function AddonsSection() {
               <div className="rounded-lg border border-green-500/30 bg-green-500/[0.07] px-3 py-2 flex items-center justify-between gap-3 flex-wrap">
                 <p className="text-green-300 text-xs min-w-0">
                   {connectors.promo.freeMonths
-                    ? <><span className="text-white">{connectors.status === 'cancelling' ? 'Keep it free' : 'Free'} for {connectors.promo.freeMonths} months</span>{connectors.promo.claimBy ? <> if you claim by <span className="text-white">{formatDate(connectors.promo.claimBy)}</span></> : null}, then £{connectors.price}/month.</>
-                    : connectors.promo.percentOff >= 100 ? <><span className="text-white">Free</span>{connectors.promo.claimBy ? <> if you claim by <span className="text-white">{formatDate(connectors.promo.claimBy)}</span></> : null}.</> : <>{connectors.promo.percentOff}% off{connectors.promo.claimBy ? <> until {formatDate(connectors.promo.claimBy)}</> : null}.</>}
+                    ? <><span className="text-white">{connectors.status === 'cancelling' ? 'Keep it free' : 'Free'} for {connectors.promo.freeMonths} months</span>{connectors.promo.claimBy ? <> if you claim by <span className="text-white">{formatDate(connectors.promo.claimBy)}</span></> : null}, then £{connectors.price}/month. Cancel anytime.</>
+                    : connectors.promo.percentOff >= 100 ? <><span className="text-white">Free</span>{connectors.promo.claimBy ? <> if you claim by <span className="text-white">{formatDate(connectors.promo.claimBy)}</span></> : null}. Cancel anytime.</> : <>{connectors.promo.percentOff}% off{connectors.promo.claimBy ? <> until {formatDate(connectors.promo.claimBy)}</> : null}. Cancel anytime.</>}
                   {connectors.promo.claimsLeft != null && connectors.promo.claimsLeft <= 10 && <> Only {connectors.promo.claimsLeft} left.</>}
                 </p>
                 <Button size="sm" onClick={() => openAddon({ key: 'connectors', couponCode: connectors.promo!.code })}>
@@ -125,7 +125,7 @@ export default function AddonsSection() {
                 {connectors?.status === 'active' && connectors.pendingPayment && <Badge variant="yellow" dot>Payment not completed — not active</Badge>}
                 {connectors?.status === 'active' && !connectors.pendingPayment && <Badge variant="green" dot>{heldLabel(connectors, data?.renewsAt)}</Badge>}
                 {connectors?.status === 'cancelling' && <Badge variant={connectors.discount?.free ? 'green' : 'yellow'}>{heldLabel(connectors, data?.renewsAt)}</Badge>}
-                {(!connectors || connectors.status === 'none') && <span className="text-dim">Not added</span>}
+                {(!connectors || connectors.status === 'none') && <span className="text-dim">Not added · cancel anytime</span>}
               </div>
               {connectors?.status === 'active' ? (
                 <div className="flex items-center gap-2">
@@ -155,8 +155,8 @@ export default function AddonsSection() {
               <div className="rounded-lg border border-green-500/30 bg-green-500/[0.07] px-3 py-2 flex items-center justify-between gap-3 flex-wrap">
                 <p className="text-green-300 text-xs min-w-0">
                   {docs.promo.freeMonths
-                    ? <><span className="text-white">{docs.status === 'cancelling' ? 'Keep it free' : 'Free'} for {docs.promo.freeMonths} months</span>{docs.promo.claimBy ? <> if you claim by <span className="text-white">{formatDate(docs.promo.claimBy)}</span></> : null}, then £{docs.price}/month.</>
-                    : docs.promo.percentOff >= 100 ? <><span className="text-white">Free</span>{docs.promo.claimBy ? <> if you claim by <span className="text-white">{formatDate(docs.promo.claimBy)}</span></> : null}.</> : <>{docs.promo.percentOff}% off{docs.promo.claimBy ? <> until {formatDate(docs.promo.claimBy)}</> : null}.</>}
+                    ? <><span className="text-white">{docs.status === 'cancelling' ? 'Keep it free' : 'Free'} for {docs.promo.freeMonths} months</span>{docs.promo.claimBy ? <> if you claim by <span className="text-white">{formatDate(docs.promo.claimBy)}</span></> : null}, then £{docs.price}/month. Cancel anytime.</>
+                    : docs.promo.percentOff >= 100 ? <><span className="text-white">Free</span>{docs.promo.claimBy ? <> if you claim by <span className="text-white">{formatDate(docs.promo.claimBy)}</span></> : null}. Cancel anytime.</> : <>{docs.promo.percentOff}% off{docs.promo.claimBy ? <> until {formatDate(docs.promo.claimBy)}</> : null}. Cancel anytime.</>}
                   {docs.promo.claimsLeft != null && docs.promo.claimsLeft <= 10 && <> Only {docs.promo.claimsLeft} left.</>}
                 </p>
                 <Button size="sm" onClick={() => openAddon({ key: 'docsConnector', couponCode: docs.promo!.code })}>
@@ -169,7 +169,7 @@ export default function AddonsSection() {
                 {docs?.status === 'active' && docs.pendingPayment && <Badge variant="yellow" dot>Payment not completed — not active</Badge>}
                 {docs?.status === 'active' && !docs.pendingPayment && <Badge variant="green" dot>{heldLabel(docs, data?.renewsAt)}</Badge>}
                 {docs?.status === 'cancelling' && <Badge variant={docs.discount?.free ? 'green' : 'yellow'}>{heldLabel(docs, data?.renewsAt)}</Badge>}
-                {(!docs || docs.status === 'none') && <span className="text-dim">Not added</span>}
+                {(!docs || docs.status === 'none') && <span className="text-dim">Not added · cancel anytime</span>}
               </div>
               {docs?.status === 'active' ? (
                 <div className="flex items-center gap-2">

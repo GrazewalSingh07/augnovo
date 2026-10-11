@@ -8,7 +8,7 @@ const FEATURES = [
   'Custom bot & project limits',
   'Custom knowledge storage',
   'Client portal for every project',
-  'Add-ons available: Sheets connector, custom domain',
+  'Add-ons available: Sheets connector, Docs connector, custom domain',
   'No "Powered by Augnovo" badge',
   'Custom analytics & reporting',
   'Custom contract, SLA & invoice billing',

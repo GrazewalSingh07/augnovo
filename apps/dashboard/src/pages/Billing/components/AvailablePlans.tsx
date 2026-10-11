@@ -18,6 +18,22 @@ type ActiveOffer = {
   appliesTo: string[];
 };
 
+// The add-ons a plan sells are configured per plan in the internal
+// dashboard (availableAddons); the card lists exactly those. Test clones
+// (test-*) are never shown — they only exist for test plans.
+const ADDON_LABELS: Record<string, string> = {
+  connectors: 'Sheets connector',
+  docsConnector: 'Docs connector',
+  customDomain: 'custom domain',
+};
+function addonLine(keys: unknown): string[] {
+  const names = (Array.isArray(keys) ? keys : [])
+    .filter((k): k is string => typeof k === 'string' && !k.startsWith('test-'))
+    .map((k) => ADDON_LABELS[k])
+    .filter(Boolean);
+  return names.length ? [`Add-on${names.length > 1 ? 's' : ''} available: ${names.join(', ')}`] : [];
+}
+
 function getOfferForPlan(offers: ActiveOffer[], planSlug: string) {
   return offers.find(o =>
     (o.monthlyDiscount > 0 || o.yearlyDiscount > 0) &&
@@ -150,10 +166,8 @@ export default function AvailablePlans() {
                 'Custom branding',
                 ...(plan.features?.customBranding ? ['No "Powered by Augnovo" badge'] : []),
                 ...(plan.features?.clientPortal ? ['Client portal'] : []),
-                // Paid add-ons (see the Add-ons section), never part of a plan:
-                // Sheets connector on any paid tier; custom domain only where
-                // the client portal exists (Business / Enterprise).
-                ...(plan.isFree ? [] : [plan.features?.clientPortal ? 'Add-ons available: Sheets & Docs connectors, custom domain' : 'Add-ons available: Sheets & Docs connectors']),
+                // Paid add-ons (see the Add-ons section), never part of a plan.
+                ...(plan.isFree ? [] : addonLine(plan.availableAddons)),
               ]}
               interval={billing === 'annually' ? 'yearly' : 'monthly'}
               offerLabel={offer?.couponCode && discountPct > 0 ? `${offer.couponCode} — ${discountPct}% off` : undefined}

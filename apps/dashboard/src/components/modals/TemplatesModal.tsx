@@ -122,7 +122,7 @@ export default function TemplatesModal({ open, onClose, projectId }: TemplatesMo
             <ul className="mt-3 space-y-1 text-dim text-xs">
               <li className="flex items-center gap-1.5"><span className="text-green-400">✓</span> Copy-paste embed script</li>
               <li className="flex items-center gap-1.5"><span className="text-green-400">✓</span> No login needed for visitors</li>
-              <li className="flex items-center gap-1.5"><span className="text-green-400">✓</span> Lead capture & analytics</li>
+              <li className="flex items-center gap-1.5"><span className="text-green-400">✓</span> Analytics & chat history</li>
             </ul>
           </button>
 

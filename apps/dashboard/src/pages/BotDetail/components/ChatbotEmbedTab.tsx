@@ -179,71 +179,6 @@ function AuthorizedDomains({ bot }: { bot: Bot }) {
   );
 }
 
-function NotificationsSection({ bot }: { bot: Bot }) {
-  const [email, setEmail] = useState(bot.supportEmail || '');
-  const [saving, setSaving] = useState(false);
-  const updateBot = useUpdateBot();
-  const { toast } = useToast();
-
-  // Sync when bot prop updates (e.g. after save or tab switch causing refetch)
-  useEffect(() => { setEmail(bot.supportEmail || ''); }, [bot.supportEmail]);
-
-  const isDirty = email.trim() !== (bot.supportEmail || '');
-
-  const save = async () => {
-    const trimmed = email.trim();
-    if (trimmed && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
-      toast('Enter a valid email address', 'error');
-      return;
-    }
-    setSaving(true);
-    try {
-      await updateBot.mutateAsync({
-        id: bot._id,
-        data: { supportEmail: trimmed || undefined },
-      });
-      toast('Notification settings saved', 'success');
-    } catch (e: any) {
-      toast(e.response?.data?.message || 'Failed to save', 'error');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <div className="bg-card border border-border rounded-xl p-6">
-      <div className="flex flex-col md:flex-row gap-5 md:gap-8">
-        <div className="md:w-64 md:shrink-0 md:pt-2">
-          <div className="flex items-center gap-2 mb-1">
-            <div className="w-5 h-5 rounded-full bg-purple-500/20 flex items-center justify-center text-[10px] text-purple-400 font-bold">5</div>
-            <h3 className="text-white text-sm font-semibold">Lead notifications</h3>
-          </div>
-          <p className="text-muted text-xs leading-relaxed">You'll get an email whenever a visitor shares their contact details with your bot. Ordinary conversations don't trigger emails.</p>
-        </div>
-        <div className="flex-1 space-y-4">
-          <div>
-            <label className="text-muted text-xs font-medium block mb-1.5">Notification email</label>
-            <input maxLength={200}
-              type="email"
-              value={email}
-              onChange={e => setEmail(e.target.value)}
-              placeholder="you@company.com"
-              className="w-full bg-input-bg border border-input-border rounded-xl px-4 py-2.5 text-sm text-white outline-none focus:border-accent"
-            />
-            <p className="text-dim text-xs mt-1.5">Leave blank to use your account email.</p>
-          </div>
-
-          {isDirty && (
-            <div className="flex justify-end">
-              <Button size="sm" onClick={save} loading={saving}>Save</Button>
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function AppBrandingSection({ bot }: { bot: Bot }) {
   const [pwaIconUrl, setPwaIconUrl] = useState(bot.theme?.pwaIconUrl || '');
   const [uploading, setUploading] = useState(false);
@@ -388,7 +323,7 @@ function AccessControlSection({ bot }: { bot: Bot }) {
       <div className="flex flex-col md:flex-row gap-5 md:gap-8">
         <div className="md:w-64 md:shrink-0 md:pt-2">
           <div className="flex items-center gap-2 mb-1">
-            <div className="w-5 h-5 rounded-full bg-blue-500/20 flex items-center justify-center text-[10px] text-blue-400 font-bold">6</div>
+            <div className="w-5 h-5 rounded-full bg-blue-500/20 flex items-center justify-center text-[10px] text-blue-400 font-bold">5</div>
             <h3 className="text-white text-sm font-semibold">Access Control</h3>
           </div>
           <p className="text-muted text-xs leading-relaxed">Require visitors to verify their work email before chatting on the direct browser URL. The embedded widget on your website is unaffected.</p>
@@ -697,7 +632,7 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
   const { can, promptUpgrade } = useEntitlements();
   // Interactive preview — real messages via useChat so testing the bot from
   // the dashboard sends real requests to the backend and shows the same
-  // conversation UI (plus lead form, once triggered) that visitors would see.
+  // conversation UI that visitors would see.
   const { messages, streaming, status, sendMessage } = useChat(bot._id);
 
   const saveAppearance = async () => {
@@ -904,7 +839,6 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
                 <div className="p-4 min-h-[440px] flex items-end justify-end">
                   <WidgetPreview
                     theme={{ primaryColor, secondaryColor, backgroundColor, userBubbleColor, botBubbleColor, textColor, botName: chatbotName, avatarUrl, welcomeMessage }}
-                    leadCapture={bot.leadCapture}
                     messages={messages}
                     streaming={streaming}
                     status={status}
@@ -1046,7 +980,6 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
       {/* Embed-only sections */}
       {/* Embed-only sections */}
       {!isPwa && <AuthorizedDomains bot={bot} />}
-      {!isPwa && <NotificationsSection bot={bot} />}
 
       {/* PWA-only sections */}
       {isPwa && <AppBrandingSection bot={bot} />}

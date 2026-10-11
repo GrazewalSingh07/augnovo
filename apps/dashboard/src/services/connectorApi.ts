@@ -13,7 +13,7 @@ export interface BotConnector {
     auth?: { type: 'oauth' | 'service_account'; user?: string | null; connection?: string | null; email?: string };
     spreadsheetId?: string; tabName?: string; sheetUrl?: string; title?: string; tabs?: ConnectorTab[];
     // google_docs
-    documentId?: string; docUrl?: string; revisionId?: string; document?: string; lastSyncedAt?: string; wordCount?: number;
+    documentId?: string; docUrl?: string; revisionId?: string; document?: string; lastSyncedAt?: string; lastIndexedAt?: string; wordCount?: number;
   };
   createdAt: string;
   updatedAt: string;

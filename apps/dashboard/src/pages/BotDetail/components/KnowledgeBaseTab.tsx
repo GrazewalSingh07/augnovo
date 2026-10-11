@@ -13,6 +13,18 @@ import UploadActivity from './UploadActivity';
 import type { UploadItem } from './UploadActivity';
 import type { KnowledgeBaseTabProps } from '../types';
 
+// "3 min ago" / "2 h ago" / "yesterday 14:05" — short enough for the source row.
+function ago(iso: string): string {
+  const t = new Date(iso).getTime();
+  const diff = Math.max(0, Date.now() - t);
+  const m = Math.floor(diff / 60_000);
+  if (m < 1) return 'just now';
+  if (m < 60) return `${m} min ago`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h} h ago`;
+  return new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+}
+
 export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [showCrawlModal, setShowCrawlModal] = useState(false);
@@ -164,7 +176,10 @@ export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
       {/* Connected Sources — live data the bot fetches at answer time */}
       {connectors.length > 0 && (
         <div>
-          <h3 className="text-white text-sm font-semibold mb-4">Connected Sources</h3>
+          <h3 className="text-white text-sm font-semibold mb-1">Connected Sources</h3>
+          {connectors.some((c) => c.type === 'google_docs') && (
+            <p className="text-dim text-xs mb-4">Google Docs are checked for edits every 15 minutes and re-indexed when they change, at most once an hour. Use the refresh button to re-index a doc now.</p>
+          )}
           <div className="bg-card border border-border rounded-xl overflow-hidden">
             {connectors.map((conn) => (
               <div key={conn._id} className="flex items-center justify-between gap-3 px-5 py-4 border-b border-border last:border-0">
@@ -178,7 +193,7 @@ export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
                     <p className="text-white text-sm font-medium truncate">{conn.name}</p>
                     <p className="text-dim text-xs truncate">
                       {conn.type === 'google_docs'
-                        ? `Google Doc · ${conn.config?.wordCount ? `${conn.config.wordCount.toLocaleString()} words · ` : ''}${conn.config?.lastSyncedAt ? `synced ${new Date(conn.config.lastSyncedAt).toLocaleString()}` : 'not synced yet'}`
+                        ? `Google Doc · ${conn.config?.wordCount ? `${conn.config.wordCount.toLocaleString()} words · ` : ''}${conn.config?.lastIndexedAt ? `re-indexed ${ago(conn.config.lastIndexedAt)}` : 'not indexed yet'} · ${conn.config?.lastSyncedAt ? `checked for edits ${ago(conn.config.lastSyncedAt)}` : 'not checked yet'}`
                         : `Google Sheet${conn.config?.tabName
                             ? ` · Tab: ${conn.config.tabName}`
                             : conn.config?.tabs?.length ? ` · ${conn.config.tabs.length} ${conn.config.tabs.length === 1 ? 'tab' : 'tabs'}` : ''}`}

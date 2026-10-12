@@ -46,11 +46,17 @@ def _get_db(bot_id: str):
             # so litellm routes correctly via OpenRouter. The old approach stripped
             # "openrouter/" which left "google/gemini-2.5-flash" — litellm treated
             # that as Google's direct API and failed without a GOOGLE_API_KEY.
-            db.set_llm(
-                provider="openai",
-                model=INDEXING_MODEL,
-                api_key=OPENROUTER_API_KEY,
-            )
+            from contextdb.llm import LLMClient
+            from app.utils import model_kwargs
+
+            class _TunedLLM(LLMClient):
+                # ConDB's client sends plain completion calls; GPT-5 needs
+                # reasoning turned down or every rank call reasons at full cost.
+                def _call(self, **kwargs):
+                    kwargs.update(model_kwargs(self.model))
+                    return super()._call(**kwargs)
+
+            db.set_llm(llm=_TunedLLM(provider="openai", api_key=OPENROUTER_API_KEY, model=INDEXING_MODEL))
             _dbs[bot_id] = db
             logger.info(f"ConDB initialized for bot {bot_id}")
         except Exception as e:

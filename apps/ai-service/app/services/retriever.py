@@ -1,6 +1,10 @@
 import asyncio
 import json
 import time
+
+# Total wall-clock the ConDB per-document ranking may take before a chat
+# turn moves on without it (seconds).
+CONDB_QUERY_BUDGET_S = float(__import__('os').getenv('CONDB_QUERY_BUDGET_S', '5'))
 import logging
 import litellm
 from app.config import NAVIGATION_MODEL, CHAT_MODEL_DEFAULT
@@ -230,15 +234,38 @@ async def chat_stream(
     sources: list = []
 
     # ── Step 1: Try ConDB optimized retrieval first ──────────────────────
+    # One model call per document, sequential (the store is not thread-safe),
+    # so a bot with several documents paid seconds here before anything else
+    # happened. It runs in a worker thread under a total deadline; whatever
+    # has come back by then is used and the rest is skipped — the agentic
+    # loop below answers fine without it.
     condb_results = []
-    for doc_id in target_docs:
-        chunks = condb_query(bot_id, doc_id, question)
-        if chunks:
+    _t = time.perf_counter()
+    if target_docs:
+        hits: list = []
+
+        def _rank_all():
+            deadline = time.monotonic() + CONDB_QUERY_BUDGET_S
+            for doc_id in target_docs:
+                if time.monotonic() > deadline:
+                    break
+                chunks = condb_query(bot_id, doc_id, question)
+                if chunks:
+                    hits.append((doc_id, chunks))
+
+        try:
+            await asyncio.wait_for(asyncio.to_thread(_rank_all), timeout=CONDB_QUERY_BUDGET_S)
+        except asyncio.TimeoutError:
+            logger.info("[timing] condb ranking cut off at %.0fs (%d of %d docs done)", CONDB_QUERY_BUDGET_S, len(hits), len(target_docs))
+        for doc_id, chunks in list(hits):
             condb_results.extend(chunks)
             _add_source(sources, _source_entry(client, doc_id, "matching passages"))
+    logger.info("[timing] condb %.2fs docs=%d chunks=%d", time.perf_counter() - _t, len(target_docs), len(condb_results))
 
     # ── Step 2: Get knowledge base wiki context ──────────────────────────
+    _t = time.perf_counter()
     kb_context, kb_doc_slugs = get_kb_context_detail(bot_id, question)
+    logger.info("[timing] kb context %.2fs chars=%d", time.perf_counter() - _t, len(kb_context or ""))
 
     # ── Step 3: Get conversation history from CTree ──────────────────────
     # Every model call in this request is counted — history navigation,
@@ -250,7 +277,9 @@ async def chat_stream(
         yield BUDGET_EXHAUSTED_MESSAGE
         yield f"\n[TOKENS]{json.dumps({'input': 0, 'output': 0, 'total': 0, 'model': NAVIGATION_MODEL, 'budget_exhausted': True})}"
         return
+    _t = time.perf_counter()
     relevant_history = await get_relevant_history(bot_id, session_id, question, usage=side_usage)
+    logger.info("[timing] history %.2fs messages=%d", time.perf_counter() - _t, len(relevant_history or []))
     total_input_tokens += side_usage["input"]
     total_output_tokens += side_usage["output"]
     side_usage = {"input": 0, "output": 0}

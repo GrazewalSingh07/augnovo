@@ -25,7 +25,7 @@ services:
     environment:
       - WORKSPACE_ROOT=/data/workspaces
       - LLM_MODEL=openrouter/openai/gpt-5-mini
-      - INDEXING_MODEL=openrouter/google/gemini-2.5-flash
+      - INDEXING_MODEL=openrouter/openai/gpt-5-mini
       - NAVIGATION_MODEL=openrouter/openai/gpt-5-mini
       - GUARD_MODEL=openrouter/openai/gpt-5-mini
       - CRAWLER_URL=http://augnovo-crawler:80

@@ -1,5 +1,6 @@
 import asyncio
 import json
+import time
 import logging
 import litellm
 from app.config import NAVIGATION_MODEL, CHAT_MODEL_DEFAULT
@@ -334,6 +335,7 @@ async def chat_stream(
                 yield f"\n[TOKENS]{json.dumps({'input': total_input_tokens, 'output': total_output_tokens, 'total': spent, 'model': NAVIGATION_MODEL, 'budget_exhausted': True})}"
                 return
             try:
+                _t = time.perf_counter()
                 response = await litellm.acompletion(
                     model=NAVIGATION_MODEL,
                     **model_kwargs(NAVIGATION_MODEL),
@@ -343,6 +345,11 @@ async def chat_stream(
                     metadata=_LLM_SCOPE,
                     **({"max_tokens": min(ANSWER_MAX_TOKENS, room)} if room is not None else {}),
                 )
+                _c = response.choices[0]
+                logger.info("[timing] navigation call %.2fs model=%s finish=%s tool_calls=%d prompt_tokens=%s",
+                            time.perf_counter() - _t, NAVIGATION_MODEL, _c.finish_reason,
+                            len(getattr(_c.message, "tool_calls", None) or []),
+                            getattr(getattr(response, "usage", None), "prompt_tokens", None))
             except Exception as e:
                 logger.error("LLM retrieval call failed: %s", str(e))
                 yield "I'm having trouble finding an answer right now. Please try again in a moment."
@@ -367,6 +374,7 @@ async def chat_stream(
                         messages.append({"role": "tool", "tool_call_id": tool_call.id,
                                          "content": json.dumps({"error": f"Malformed tool arguments: {e}. Send a JSON object."})})
                         continue
+                    _t = time.perf_counter()
                     if fn_name in CONNECTOR_TOOL_NAMES:
                         result = await execute_connector_call(fn_name, connectors, fn_args)
                         src_name = str(fn_args.get("source_name") or "")
@@ -375,6 +383,7 @@ async def chat_stream(
                             _add_source(sources, {"type": "sheet", "id": src_name, "name": src_name, "detail": f"tab {tab}" if tab else ""})
                     else:
                         result = _execute_tool(client, fn_name, fn_args, sources)
+                    logger.info("[timing] tool %s %.2fs args=%s", fn_name, time.perf_counter() - _t, json.dumps(fn_args)[:160])
                     messages.append({
                         "role": "tool",
                         "tool_call_id": tool_call.id,
@@ -412,6 +421,7 @@ async def chat_stream(
         yield f"\n[TOKENS]{json.dumps({'input': total_input_tokens, 'output': total_output_tokens, 'total': spent, 'model': answer_model, 'budget_exhausted': True})}"
         return
     try:
+        _t = time.perf_counter()
         stream_response = await litellm.acompletion(
             model=answer_model,
             **model_kwargs(answer_model, role="answer"),
@@ -429,13 +439,16 @@ async def chat_stream(
             if hasattr(chunk, 'usage') and chunk.usage:
                 total_input_tokens += getattr(chunk.usage, 'prompt_tokens', 0) or 0
                 total_output_tokens += getattr(chunk.usage, 'completion_tokens', 0) or 0
+        logger.info("[timing] answer stream %.2fs model=%s chars=%d", time.perf_counter() - _t, answer_model, len(full_answer))
     except Exception as e:
         logger.error("LLM answer generation failed: %s", str(e))
         yield "I'm having trouble responding right now. Please try again in a moment."
         return
 
     # Run the guard on the buffered draft
+    _t = time.perf_counter()
     validated = await validate_response(full_answer, usage=side_usage)
+    logger.info("[timing] guard %.2fs", time.perf_counter() - _t)
 
     # Re-stream validated answer word-by-word so the client gets a typing effect
     words = validated.split(" ")

@@ -80,6 +80,14 @@ def store_tree(bot_id: str, doc_id: str, tree_dict: dict) -> str:
         return ""
 
 
+def has_tree(bot_id: str, doc_id: str) -> bool:
+    """Whether a ConDB tree is recorded for this document — a file read,
+    never a model call (sync_documents used to probe with a real query,
+    which cost one ranking call per document on EVERY chat turn)."""
+    with _mapping_lock:
+        return bool(_read_mapping(bot_id).get(doc_id))
+
+
 def query_tree(bot_id: str, doc_id: str, question: str) -> list:
     """
     Query a document tree using ConDB's optimized retrieval.

@@ -1,10 +1,15 @@
 import asyncio
 import json
+import re
 import time
 
 # Total wall-clock the ConDB per-document ranking may take before a chat
 # turn moves on without it (seconds).
-CONDB_QUERY_BUDGET_S = float(__import__('os').getenv('CONDB_QUERY_BUDGET_S', '5'))
+# Total wall-clock the ConDB per-document ranking may take before a chat
+# turn moves on without it (seconds). 0 (default) skips it: the agentic loop
+# retrieves what it needs itself, and GPT-5 mini at minimal reasoning does
+# not reliably return ConDB's rank tool call anyway.
+CONDB_QUERY_BUDGET_S = float(__import__('os').getenv('CONDB_QUERY_BUDGET_S', '0'))
 import logging
 import litellm
 from app.config import NAVIGATION_MODEL, CHAT_MODEL_DEFAULT
@@ -172,6 +177,22 @@ def _completion_room(token_budget, spent: int, prompt_tokens: int):
     return int(token_budget) - spent - prompt_tokens
 
 
+_TOOL_JSON_LINE = re.compile(r'^[ \t]*\{[ \t]*"(?:doc_id|node_id|status|source_name|tab|search|query)"[^\n]*\}[ \t]*$', re.M)
+_TOOL_PREAMBLE = re.compile(r"^[ \t]*I(?:'|\u2019)ll (?:open|read|check|look|pull|fetch|query)[^\n]*$", re.M | re.I)
+
+
+def _strip_tool_json(text: str) -> str:
+    """Drop lines that are tool-call JSON or an invented tool result, and the
+    'I'll open the section' lead-in before them. Keeps the real prose."""
+    if not text or "{" not in text:
+        return text
+    cleaned = _TOOL_JSON_LINE.sub("", text)
+    if cleaned != text:
+        cleaned = _TOOL_PREAMBLE.sub("", cleaned)
+    cleaned = re.sub(r"\n{3,}", "\n\n", cleaned).strip()
+    return cleaned or text
+
+
 async def chat_stream(
     question: str,
     bot_id: str,
@@ -241,7 +262,7 @@ async def chat_stream(
     # loop below answers fine without it.
     condb_results = []
     _t = time.perf_counter()
-    if target_docs:
+    if target_docs and CONDB_QUERY_BUDGET_S > 0:
         hits: list = []
 
         def _rank_all():
@@ -473,6 +494,10 @@ async def chat_stream(
         logger.error("LLM answer generation failed: %s", str(e))
         yield "I'm having trouble responding right now. Please try again in a moment."
         return
+
+    # The answer step has no tools; a model that still "calls" one writes the
+    # call (and an invented result) into the text. Never show that.
+    full_answer = _strip_tool_json(full_answer)
 
     # Run the guard on the buffered draft
     _t = time.perf_counter()

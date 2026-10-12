@@ -16,7 +16,7 @@ from app.constants import (
     MIN_CHARS_PER_PAGE,
     VISION_PAGE_MAX_TOKENS,
 )
-from app.services.condb_store import delete_tree, forget_bot, query_tree, store_tree
+from app.services.condb_store import delete_tree, forget_bot, query_tree, store_tree, has_tree
 from app.services.knowledge_base import compile_document
 from app.services.site_assembler import PageInput, build_site_markdown
 from app.utils import model_kwargs, safe_slug
@@ -367,9 +367,8 @@ def sync_documents(bot_id: str, documents: list) -> dict:
             if restore_document(bot_id, doc.doc_id, doc.indexed_data):
                 restored.append(doc.doc_id)
 
-        # Rebuild ConDB tree if missing — a quick probe query returns [] on miss
-        probe = query_tree(bot_id, doc.doc_id, "test")
-        if probe is not None and len(probe) == 0:
+        # Rebuild ConDB tree if missing — a mapping lookup, not a model call
+        if not has_tree(bot_id, doc.doc_id):
             try:
                 restored_doc = client.documents.get(doc.doc_id, {})
                 structure_raw = client.get_document_structure(doc.doc_id)

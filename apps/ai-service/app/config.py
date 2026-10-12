@@ -63,3 +63,36 @@ for lib_name in ["pageindex_lib", "chatindex_lib", "condb_lib", "openkb_lib"]:
         sys.path.insert(0, str(lib_path))
 
 WORKSPACE_ROOT.mkdir(parents=True, exist_ok=True)
+
+# ── GPT-5 reasoning, everywhere ─────────────────────────────────────────────
+# GPT-5 models reason by default: hidden tokens billed as output and ~4x the
+# latency, for nothing on this product's short grounded calls (see
+# utils.model_kwargs). Our own code passes reasoning_effort per call, but the
+# vendored libraries (PageIndex, ConDB, ChatIndex, OpenKB) call litellm
+# directly and know nothing about it. They all do `import litellm` and call
+# `litellm.completion(...)` / `litellm.acompletion(...)` at call time, so
+# wrapping the two module attributes here — before any of them is imported —
+# turns reasoning down for every GPT-5 call in the process. A caller that
+# sets reasoning_effort itself (the answer step uses "low") is left alone.
+import litellm as _litellm  # noqa: E402
+
+_orig_completion = _litellm.completion
+_orig_acompletion = _litellm.acompletion
+
+
+def _tune(kwargs: dict) -> dict:
+    if "gpt-5" in str(kwargs.get("model") or "").lower() and "reasoning_effort" not in kwargs:
+        kwargs["reasoning_effort"] = "minimal"
+    return kwargs
+
+
+def _completion(*args, **kwargs):
+    return _orig_completion(*args, **_tune(kwargs))
+
+
+async def _acompletion(*args, **kwargs):
+    return await _orig_acompletion(*args, **_tune(kwargs))
+
+
+_litellm.completion = _completion
+_litellm.acompletion = _acompletion

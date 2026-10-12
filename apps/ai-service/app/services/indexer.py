@@ -34,9 +34,10 @@ def get_client(bot_id: str) -> PageIndexClient:
     if bot_id not in _clients:
         workspace = WORKSPACE_ROOT / bot_id
         workspace.mkdir(parents=True, exist_ok=True)
+        # No per-model kwargs here: this is a constructor, not a model call,
+        # and GPT-5 reasoning is handled process-wide in app/config.py.
         _clients[bot_id] = PageIndexClient(
             model=INDEXING_MODEL,
-            **model_kwargs(INDEXING_MODEL),
             retrieve_model=NAVIGATION_MODEL,
             workspace=str(workspace),
         )

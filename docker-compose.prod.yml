@@ -24,10 +24,10 @@ services:
       - .env
     environment:
       - WORKSPACE_ROOT=/data/workspaces
-      - LLM_MODEL=openrouter/openai/gpt-5-mini
-      - INDEXING_MODEL=openrouter/openai/gpt-5-mini
-      - NAVIGATION_MODEL=openrouter/openai/gpt-5-mini
-      - GUARD_MODEL=openrouter/openai/gpt-5-mini
+      - LLM_MODEL=openrouter/google/gemini-2.5-flash
+      - INDEXING_MODEL=openrouter/google/gemini-2.5-flash
+      - NAVIGATION_MODEL=openrouter/google/gemini-2.5-flash
+      - GUARD_MODEL=openrouter/google/gemini-2.5-flash
       - CRAWLER_URL=http://augnovo-crawler:80
     volumes:
       - ai-workspaces:/data/workspaces

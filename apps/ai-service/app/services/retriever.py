@@ -374,6 +374,8 @@ async def chat_stream(
         available_tools = (RETRIEVAL_TOOLS if client.documents else []) + build_connector_tools(connectors)
 
         # Agentic loop — LLM navigates PageIndex tree via tool calls
+        tool_calls_made = 0
+        nudged = False
         for _ in range(AGENTIC_MAX_ITERATIONS):
             # Budget gate — counted before the call, so a request that can't
             # be paid for is refused instead of billed after the fact.
@@ -439,6 +441,21 @@ async def chat_stream(
                         "tool_call_id": tool_call.id,
                         "content": result,
                     })
+                    tool_calls_made += 1
+                continue
+            # The model stopped without touching a single source although
+            # there are sources to read. Left alone, the answer step then
+            # writes "I'll open the agreement next" and stalls (it has no
+            # tools). Send it back once with a plain instruction.
+            if tool_calls_made == 0 and available_tools and not nudged:
+                nudged = True
+                messages.append({
+                    "role": "user",
+                    "content": "You have not looked at any source yet. Use the tools now to find the answer "
+                               "in the documents or connected data — do not reply until you have read something. "
+                               "If the sources genuinely do not cover it, say so plainly.",
+                })
+                logger.info("[timing] navigation nudge: model stopped without reading")
                 continue
             break
 

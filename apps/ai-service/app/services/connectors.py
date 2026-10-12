@@ -10,6 +10,7 @@ import asyncio
 import contextvars
 import csv
 import io
+import datetime
 import json
 import logging
 import re
@@ -180,12 +181,44 @@ def _overview_sync(spreadsheet_id: str) -> dict:
 # is rendered as 'text (url)' so the URL is right there in the row.
 _GRID_FIELDS = (
     "sheets.data.rowData.values(formattedValue,hyperlink,"
+    "effectiveValue,effectiveFormat.numberFormat.type,"
     "textFormatRuns(startIndex,format.link.uri))"
 )
+
+_SHEETS_EPOCH = datetime.date(1899, 12, 30)
+
+
+def _unclipped_text(v: dict) -> str:
+    """Sheets displays '########' when a number or date is wider than its
+    column. The model must never see that: rebuild the text from the
+    underlying value, dates from their serial number."""
+    ev = v.get("effectiveValue") or {}
+    if "numberValue" in ev:
+        n = ev["numberValue"]
+        kind = ((v.get("effectiveFormat") or {}).get("numberFormat") or {}).get("type", "")
+        if kind in ("DATE", "DATE_TIME", "TIME"):
+            try:
+                days = int(n)
+                frac = n - days
+                d = _SHEETS_EPOCH + datetime.timedelta(days=days)
+                secs = int(round(frac * 86400))
+                t = f"{secs // 3600:02d}:{(secs % 3600) // 60:02d}"
+                if kind == "TIME":
+                    return t
+                return d.isoformat() + (f" {t}" if kind == "DATE_TIME" and secs else "")
+            except (ValueError, OverflowError):
+                pass
+        return str(int(n)) if float(n).is_integer() else str(n)
+    for k in ("stringValue", "boolValue", "formulaValue"):
+        if k in ev:
+            return str(ev[k])
+    return ""
 
 
 def _cell_text(v: dict) -> str:
     text = str(v.get("formattedValue", "") or "")
+    if text and set(text) == {"#"}:
+        text = _unclipped_text(v) or text
     urls = []
     link = v.get("hyperlink")
     if link:
@@ -375,6 +408,11 @@ async def get_row_dates(spreadsheet_id: str, tab_name: str, data: list) -> list:
         lambda rows: [row_dates(r) for r in rows],
         data,
     )
+
+
+def _no_match(text: str) -> bool:
+    first = (text or "").split("\n", 1)[0]
+    return ": no rows match " in first or ": nothing matches " in first or first.startswith("No rows match ")
 
 
 def _search_note(search: str, res) -> str:
@@ -759,6 +797,9 @@ def build_connectors_context(connectors: list) -> str:
         "is answered. One call per breakdown asked for.\n"
         "- A multi-part request means several calls: make them all, then write the "
         "answer once. Give real figures, and say how many rows they came from.\n"
+        "- A person, product or ID can live in ANY tab. Looking someone up means "
+        "searching the whole sheet (search without a tab) unless the user named "
+        "the tab. Never say there is no match until every tab has been searched.\n"
         "Before asking which record someone means, check the COLUMNS listed "
         "below. If no column holds the kind of value asked for — an e-mail, a "
         "phone number, a price — say plainly that we don't hold it, and say what "
@@ -822,6 +863,14 @@ async def execute_connector_tool(connectors: list, args: dict) -> str:
         text = await read_tab(spreadsheet_id, resolved, offset=offset, limit=limit, search=search)
         if resolved != tab:
             text = f'(Tab "{tab}" matched "{resolved}".)\n' + text
+        # Nothing in the tab the model picked, and the sheet has others: a
+        # person, product or ID often lives in a different tab. Search them
+        # all now rather than letting the model report "no match".
+        if search and not pinned and len(tabs) > 1 and _no_match(text):
+            others = [t for t in tabs if t["title"] != resolved]
+            elsewhere = await search_all_tabs(spreadsheet_id, others, search, limit)
+            if not _no_match(elsewhere):
+                text = f'Tab "{resolved}": no match for "{search}". Searched the other tabs instead:\n' + elsewhere
     except ConnectorFetchError as e:
         return json.dumps({"error": str(e)})
     # Sheet cells are untrusted content — fence them so a cell can't inject instructions
@@ -925,6 +974,19 @@ async def execute_connector_query(connectors: list, args: dict) -> str:
             parts.append(_render_rows(tab, header, res.rows, 0, shown, note=note))
         elif not res.aggregate:
             parts.append(f'Tab "{tab}": no rows match the query (checked {len(data)} rows). Columns: ' + ", ".join(str(h) for h in header))
+            # The value may simply be on another tab ("Pooja" is an employee,
+            # not a customer). Check the longest text filter across the rest.
+            terms = [str(f.get("value") or "") for f in (args.get("filters") or []) if isinstance(f, dict)]
+            terms = [t for t in terms if any(ch.isalpha() for ch in t)]
+            if terms and not (conn.get("tab_name") or "").strip():
+                ov = await get_overview(spreadsheet_id)
+                base = tab.split(" / ")[0]
+                others = [t for t in ov.get("tabs", []) if t["title"] != base]
+                if others:
+                    term = max(terms, key=len)
+                    elsewhere = await search_all_tabs(spreadsheet_id, others, term, DEFAULT_LIMIT)
+                    if not _no_match(elsewhere):
+                        parts.append(f'"{term}" does appear in other tabs of this sheet:\n' + elsewhere)
     return wrap_untrusted("\n".join(parts))
 
 

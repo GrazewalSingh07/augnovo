@@ -390,7 +390,7 @@ async def chat_stream(
                 _t = time.perf_counter()
                 response = await litellm.acompletion(
                     model=NAVIGATION_MODEL,
-                    **model_kwargs(NAVIGATION_MODEL),
+                    **model_kwargs(NAVIGATION_MODEL, role="answer"),
                     messages=messages,
                     tools=available_tools,
                     temperature=0.2,
@@ -441,7 +441,8 @@ async def chat_stream(
                         "tool_call_id": tool_call.id,
                         "content": result,
                     })
-                    tool_calls_made += 1
+                    if fn_name != "get_document_structure" and not (fn_name == "get_connector_data" and not fn_args.get("tab") and not fn_args.get("search")):
+                        tool_calls_made += 1
                 continue
             # The model stopped without touching a single source although
             # there are sources to read. Left alone, the answer step then
@@ -451,9 +452,9 @@ async def chat_stream(
                 nudged = True
                 messages.append({
                     "role": "user",
-                    "content": "You have not looked at any source yet. Use the tools now to find the answer "
-                               "in the documents or connected data — do not reply until you have read something. "
-                               "If the sources genuinely do not cover it, say so plainly.",
+                    "content": "You have not read any content yet — an outline or overview is not content. Use the tools now: "
+                               "open the relevant section with get_page_content / get_document, or search the connected data, "
+                               "then answer from what comes back. If the sources genuinely do not cover it, say so plainly.",
                 })
                 logger.info("[timing] navigation nudge: model stopped without reading")
                 continue

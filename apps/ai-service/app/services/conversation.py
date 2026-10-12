@@ -42,7 +42,6 @@ def get_tree(bot_id: str, session_id: str) -> CTree:
             max_children=8,
             api_key="dummy",  # not used, LiteLLM handles auth
             model=INDEXING_MODEL,
-            **model_kwargs(INDEXING_MODEL),
             auto_save_path=save_path,
         )
         # Load existing tree if it exists

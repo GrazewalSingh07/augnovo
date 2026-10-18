@@ -1,9 +1,24 @@
+import logging
 import os
 import sys
 from pathlib import Path
 from dotenv import load_dotenv
 
 load_dotenv()
+
+# Application logs to stdout, always. Nothing else configures the root
+# logger (uvicorn only wires its own), so without this our app.* loggers
+# depend on whichever library happens to install a root handler first —
+# litellm used to, until it was imported earlier in startup, and the
+# [timing]/retrieval logs silently vanished from `docker logs`.
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    force=True,
+)
+# The vendored tree store logs every candidate node at DEBUG; keep it quiet.
+for _noisy in ("contextdb", "LiteLLM", "litellm", "httpx", "httpcore"):
+    logging.getLogger(_noisy).setLevel(logging.WARNING)
 
 MONGODB_URI = os.getenv("MONGODB_URI", "mongodb://localhost:27017/augnovo")
 

@@ -25,7 +25,7 @@
   var CHAT_W = 390;   // px — max chat panel width
   var CHAT_H = 620;   // px — max chat panel height
   var MARGIN = 24;    // px — distance from screen edge
-  var BAR_W  = 300;   // px — the input-bar launcher at rest (drawn inside the iframe)
+  var BAR_W  = 420;   // px — the input-bar launcher at rest (drawn inside the iframe)
   var BAR_H  = 52;
   var PAD    = 24;    // px — transparent room around the bar/panel for glow and shadow
 

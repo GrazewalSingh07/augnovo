@@ -768,7 +768,7 @@ export default function EmbedPage() {
   // edge of the panel area, inset by the loader's PAD on every side, so the
   // panel's clip starts exactly on the bar's rectangle.
   const PAD = surface?.pad ?? 24;
-  const barW = surface?.bar.w ?? 300;
+  const barW = surface?.bar.w ?? 420;
   const barH = surface?.bar.h ?? 52;
   const panelW = Math.max(0, frame.w - PAD * 2);
   const panelH = Math.max(0, frame.h - PAD * 2);

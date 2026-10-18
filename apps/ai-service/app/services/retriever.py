@@ -109,6 +109,25 @@ def _source_entry(client, doc_id: str, detail: str = "") -> dict:
     return {"type": kind, "id": doc_id, "name": name, "detail": detail}
 
 
+_SOURCE_LINE = re.compile(r"^_Source:\s*(https?://\S+?)_?\s*$", re.M)
+_HEADING_LINE = re.compile(r"^#{1,6}\s+(.+?)\s*$", re.M)
+
+
+def _pages_in(text: str) -> list:
+    """(url, title) for every crawled page section in a tool result — the
+    site document writes '_Source: <url>_' under each page's heading."""
+    out = []
+    for m in _SOURCE_LINE.finditer(text or ""):
+        url = m.group(1).rstrip("_).,")
+        before = text[: m.start()]
+        heads = _HEADING_LINE.findall(before)
+        title = heads[-1].strip("# ").strip() if heads else ""
+        if title.lower().startswith("source"):
+            title = ""
+        out.append((url, title))
+    return out
+
+
 def _execute_tool(client, tool_name: str, args: dict, sources: list = None) -> str:
     """Execute a PageIndex tool call and return the result as a string.
     Records the document (and pages) it read into `sources`."""
@@ -314,6 +333,7 @@ async def chat_stream(
     else:
         docs_context = "\n".join(doc_list)
 
+    read_pages: list = []
     # Sources actually consulted for THIS answer — documents opened, pages
     # read, sheets queried. Deterministic (what was read), never the model's
     # own claim of what it cited. Shipped in the final [TOKENS] marker; the
@@ -443,6 +463,7 @@ async def chat_stream(
         tool_calls_made = 0
         nudged = False
         nav_draft = ""
+        read_pages: list = []  # (url, title) of crawled pages the navigator opened
         for _ in range(AGENTIC_MAX_ITERATIONS):
             # Budget gate — counted before the call, so a request that can't
             # be paid for is refused instead of billed after the fact.
@@ -514,6 +535,10 @@ async def chat_stream(
                             _add_source(sources, {"type": "sheet", "id": src_name, "name": src_name, "detail": f"tab {tab}" if tab else ""})
                     else:
                         result = _execute_tool(client, fn_name, fn_args, sources)
+                        if fn_name == "get_page_content" and _source_entry(client, str(fn_args.get("doc_id", "")), "")["type"] == "website":
+                            for pg in _pages_in(result):
+                                if pg[0] not in [r[0] for r in read_pages]:
+                                    read_pages.append(pg)
                     logger.info("[timing] tool %s %.2fs args=%s", fn_name, time.perf_counter() - _t, json.dumps(fn_args)[:160])
                     messages.append({
                         "role": "tool",
@@ -618,6 +643,13 @@ async def chat_stream(
     full_answer = _strip_tool_json(full_answer)
     if not _is_small_talk(question):
         full_answer = _strip_leading_greeting(full_answer)
+    # An answer drawn from a website page always ends with that page's link.
+    # The prompt asks for it; this makes it certain. Nothing is added when the
+    # reply already links, or when no crawled page was actually opened.
+    if read_pages and full_answer.strip() and not re.search(r"https?://", full_answer):
+        url, title = read_pages[0]
+        label = title or url.replace("https://", "").replace("http://", "").rstrip("/")
+        full_answer = full_answer.rstrip() + f"\n\nRead more: [{label}]({url})"
 
     # Run the guard on the buffered draft
     _t = time.perf_counter()

@@ -119,6 +119,12 @@ function inputModeFor(type: string | undefined): 'tel' | 'decimal' | undefined {
   return type === 'tel' ? 'tel' : type === 'number' ? 'decimal' : undefined;
 }
 
+function hexToRgba(hex: string, a: number): string {
+  const m = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex || '');
+  const [r, g, b] = m ? [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)] : [26, 26, 46];
+  return `rgba(${r},${g},${b},${a})`;
+}
+
 // Three glow hues derived from the brand colour, as "r g b" CSS variables
 // (mirrors glowVars in public/loader.js so the bar and the composer match).
 function glowVars(hex: string): Record<string, string> {
@@ -189,6 +195,11 @@ export default function EmbedPage() {
   const [status, setStatus] = useState('');
   const [composerFocused, setComposerFocused] = useState(false);
   const [openCount, setOpenCount] = useState(0);
+  // Bar launcher: the iframe is the whole surface. The loader tells us how
+  // much transparent padding surrounds the content and how big the bar is;
+  // on open we read our own (already enlarged) window size.
+  const [surface, setSurface] = useState<{ pad: number; bar: { w: number; h: number } } | null>(null);
+  const [frame, setFrame] = useState({ w: 0, h: 0 });
   const staggerUntil = useRef(0);
   const lastOpenSeen = useRef(-1);
   // Ghost prompt typed into the empty composer (same lines as the launcher bar)
@@ -207,7 +218,22 @@ export default function EmbedPage() {
 
   useEffect(() => {
     const handler = (e: MessageEvent) => {
+      if (e.data?.type === 'augnovo:surface') {
+        setSurface({ pad: e.data.pad, bar: e.data.bar });
+        return;
+      }
       if (e.data?.type === 'augnovo:open') {
+        if (e.data.pad) {
+          // Bar mode: the loader has just grown the frame. Wait a frame so
+          // our window size is the new one, then run the morph.
+          setSurface({ pad: e.data.pad, bar: e.data.bar });
+          requestAnimationFrame(() => {
+            setFrame({ w: window.innerWidth, h: window.innerHeight });
+            setIsOpen(true);
+            setOpenCount((c) => c + 1);
+          });
+          return;
+        }
         // Replay the bubbles' entrance each time the panel opens — the
         // welcome bubble mounted while the iframe was hidden, so its first
         // run was never seen. Remount via key; stagger what is on screen.
@@ -447,20 +473,27 @@ export default function EmbedPage() {
   if (error) return null;
 
   const { theme } = config!;
+  const barMode = theme.launcher === 'bar';
+  useEffect(() => {
+    const bg = barMode ? 'transparent' : '';
+    document.documentElement.style.background = bg;
+    document.body.style.background = bg;
+  }, [barMode]);
+  // Close: in bar mode the panel animates back into the bar first, then the
+  // loader is told (onExitComplete) so it can shrink the transparent frame.
+  const closePanel = () => {
+    if (barMode) setIsOpen(false);
+    else window.parent.postMessage({ type: 'augnovo:closed' }, '*');
+  };
+  const requestOpen = () => window.parent.postMessage({ type: 'augnovo:open-request' }, '*');
 
-  return (
-    <MotionConfig reducedMotion="user">
-    <motion.div
-      key={openCount}
-      variants={reveal} initial="hidden" animate="show"
-      className="w-full h-full flex flex-col font-sans overflow-hidden rounded-2xl shadow-2xl"
-      style={{ backgroundColor: theme.backgroundColor, color: theme.textColor }}
-    >
+  const panelInner = (
+    <>
         {/* Header */}
         <motion.div variants={rise} className="flex items-center justify-between px-4 py-3 shrink-0" style={{ backgroundColor: theme.primaryColor }}>
           <div className="flex items-center gap-2">
             {/* The avatar breathes slowly — the one always-on sign of life */}
-            <motion.div animate={{ scale: [1, 1.06, 1] }} transition={{ duration: 3.4, repeat: Infinity, ease: 'easeInOut' }} className="shrink-0">
+            <motion.div layoutId="aw-avatar" animate={{ scale: [1, 1.06, 1] }} transition={{ duration: 3.4, repeat: Infinity, ease: 'easeInOut' }} className="shrink-0 rounded-full">
               {theme.avatarUrl ? (
                 <img src={theme.avatarUrl} alt="" className="w-7 h-7 rounded-full object-cover" />
               ) : (
@@ -472,10 +505,10 @@ export default function EmbedPage() {
             <motion.span initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }} transition={{ ...SPRING, delay: 0.12 }} className="text-sm font-semibold">{theme.botName}</motion.span>
           </div>
           <div className="flex items-center gap-1">
-            <motion.button whileHover={{ scale: 1.15 }} whileTap={{ scale: 0.85 }} transition={SPRING} onClick={() => window.parent.postMessage({ type: 'augnovo:closed' }, '*')} className="opacity-70 hover:opacity-100 p-1 transition-opacity">
+            <motion.button whileHover={{ scale: 1.15 }} whileTap={{ scale: 0.85 }} transition={SPRING} onClick={closePanel} className="opacity-70 hover:opacity-100 p-1 transition-opacity">
               <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}><path d="M5 12h14" /></svg>
             </motion.button>
-            <motion.button whileHover={{ scale: 1.15, rotate: 90 }} whileTap={{ scale: 0.85 }} transition={SPRING} onClick={() => { setMessages([]); try { sessionStorage.removeItem('augnovo:messages'); sessionStorage.removeItem('augnovo:sessionId'); } catch {} window.parent.postMessage({ type: 'augnovo:closed' }, '*'); }} className="opacity-70 hover:opacity-100 p-1 transition-opacity">
+            <motion.button whileHover={{ scale: 1.15, rotate: 90 }} whileTap={{ scale: 0.85 }} transition={SPRING} onClick={() => { setMessages([]); try { sessionStorage.removeItem('augnovo:messages'); sessionStorage.removeItem('augnovo:sessionId'); } catch {} closePanel(); }} className="opacity-70 hover:opacity-100 p-1 transition-opacity">
               <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}><path d="M18 6L6 18M6 6l12 12" /></svg>
             </motion.button>
           </div>
@@ -604,35 +637,53 @@ export default function EmbedPage() {
               transition={SOFT}
               style={{ overflow: 'hidden', transformOrigin: 'top left' }}
             >
-            <div className="rounded-xl p-3 space-y-2" style={{ backgroundColor: theme.botBubbleColor }}>
-              <p className="text-xs opacity-70">{config?.leadCapture?.title || 'Want us to follow up? Leave your details (optional)'}</p>
-              {leadFields.map((field) => {
-                const cls = "w-full bg-white/10 rounded-lg px-3 py-1.5 text-xs outline-none placeholder:opacity-40";
-                switch (field.type) {
-                  case 'textarea':
-                    return <textarea maxLength={500} key={field.key} placeholder={field.placeholder || field.label} value={leadForm[field.key] || ''} onChange={(e) => setLeadForm((f) => ({ ...f, [field.key]: e.target.value }))} rows={2} className={cls + ' resize-none'} style={{ color: theme.textColor }} />;
-                  case 'select':
-                    return (
-                      <select key={field.key} value={leadForm[field.key] || ''} onChange={(e) => setLeadForm((f) => ({ ...f, [field.key]: e.target.value }))} className={cls} style={{ color: theme.textColor }}>
-                        <option value="">{field.placeholder || field.label}</option>
-                        {(field.options || []).map((opt: string) => <option key={opt} value={opt}>{opt}</option>)}
-                      </select>
-                    );
-                  case 'checkbox':
-                    return (
-                      <label key={field.key} className="flex items-center gap-2 text-xs" style={{ color: theme.textColor }}>
-                        <input type="checkbox" checked={leadForm[field.key] === 'true'} onChange={(e) => setLeadForm((f) => ({ ...f, [field.key]: e.target.checked ? 'true' : 'false' }))} />
-                        {field.label}
-                      </label>
-                    );
-                  default:
-                    return <input maxLength={500} key={field.key} type={field.type || 'text'} inputMode={inputModeFor(field.type)} placeholder={field.placeholder || field.label} value={leadForm[field.key] || ''} onChange={(e) => setLeadForm((f) => ({ ...f, [field.key]: cleanLeadValue(field.type, e.target.value) }))} className={cls} style={{ color: theme.textColor }} />;
-                }
-              })}
-              {leadError && <p className="text-[11px] text-red-300">{leadError}</p>}
-              <div className="flex gap-2">
-                <motion.button whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.96 }} transition={SPRING} onClick={submitLead} className="flex-1 rounded-lg py-1.5 text-xs font-medium" style={{ backgroundColor: theme.primaryColor, color: theme.textColor }}>Submit</motion.button>
-                <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} transition={SPRING} onClick={() => { setShowLeadForm(false); setLeadSkipped(true); }} className="rounded-lg py-1.5 px-3 text-xs opacity-50 hover:opacity-80">Skip</motion.button>
+            <div className="relative rounded-2xl p-4 overflow-hidden" style={{ background: `linear-gradient(160deg, ${hexToRgba(theme.primaryColor, 0.22)}, ${hexToRgba(theme.botBubbleColor, 0.92)} 58%)`, boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.09)', ['--aw-ring' as string]: hexToRgba(theme.primaryColor, 0.6) } as React.CSSProperties}>
+              <div className="flex items-start gap-3 mb-3">
+                <span className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0" style={{ background: hexToRgba(theme.primaryColor, 0.28) }}>
+                  <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M19 8v6M22 11h-6" /></svg>
+                </span>
+                <div className="min-w-0">
+                  <p className="text-[13px] font-semibold leading-tight">{config?.leadCapture?.title || "Let's stay in touch"}</p>
+                  <p className="text-[11px] opacity-60 mt-0.5 leading-snug">Leave your details and our team will follow up. Every field is optional.</p>
+                </div>
+              </div>
+              <div className="space-y-2">
+                {leadFields.map((field) => {
+                  const cls = 'w-full rounded-xl px-3 py-2 text-[13px] outline-none bg-white/[0.07] focus:bg-white/[0.11] placeholder:opacity-40 transition-[background-color,box-shadow] duration-150 focus:[box-shadow:0_0_0_2px_var(--aw-ring)]';
+                  const label = <span className="block text-[10px] uppercase tracking-wider opacity-50 mb-1 ml-0.5">{field.label}{field.required ? ' *' : ''}</span>;
+                  switch (field.type) {
+                    case 'textarea':
+                      return <label key={field.key} className="block">{label}<textarea maxLength={500} placeholder={field.placeholder || field.label} value={leadForm[field.key] || ''} onChange={(e) => setLeadForm((f) => ({ ...f, [field.key]: e.target.value }))} rows={2} className={cls + ' resize-none'} style={{ color: theme.textColor }} /></label>;
+                    case 'select':
+                      return (
+                        <label key={field.key} className="block">{label}
+                          <select value={leadForm[field.key] || ''} onChange={(e) => setLeadForm((f) => ({ ...f, [field.key]: e.target.value }))} className={cls} style={{ color: theme.textColor }}>
+                            <option value="">{field.placeholder || field.label}</option>
+                            {(field.options || []).map((opt: string) => <option key={opt} value={opt}>{opt}</option>)}
+                          </select>
+                        </label>
+                      );
+                    case 'checkbox':
+                      return (
+                        <label key={field.key} className="flex items-center gap-2 text-[13px] py-1 cursor-pointer" style={{ color: theme.textColor }}>
+                          <input type="checkbox" className="accent-[var(--aw-ring)]" checked={leadForm[field.key] === 'true'} onChange={(e) => setLeadForm((f) => ({ ...f, [field.key]: e.target.checked ? 'true' : 'false' }))} />
+                          {field.label}
+                        </label>
+                      );
+                    default:
+                      return <label key={field.key} className="block">{label}<input maxLength={500} type={field.type || 'text'} inputMode={inputModeFor(field.type)} placeholder={field.placeholder || field.label} value={leadForm[field.key] || ''} onChange={(e) => setLeadForm((f) => ({ ...f, [field.key]: cleanLeadValue(field.type, e.target.value) }))} className={cls} style={{ color: theme.textColor }} /></label>;
+                  }
+                })}
+              </div>
+              <AnimatePresence>
+                {leadError && <motion.p key="err" initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="text-[11px] text-red-300 mt-2">{leadError}</motion.p>}
+              </AnimatePresence>
+              <div className="flex items-center gap-3 mt-3">
+                <motion.button whileHover={{ scale: 1.02, y: -1 }} whileTap={{ scale: 0.97 }} transition={SPRING} onClick={submitLead} className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-[13px] font-semibold text-white" style={{ background: `linear-gradient(135deg, ${theme.primaryColor}, ${hexToRgba(theme.primaryColor, 0.72)})`, boxShadow: `0 8px 22px ${hexToRgba(theme.primaryColor, 0.35)}` }}>
+                  Send details
+                  <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+                </motion.button>
+                <motion.button whileTap={{ scale: 0.95 }} onClick={() => { setShowLeadForm(false); setLeadSkipped(true); }} className="text-[12px] opacity-50 hover:opacity-90 px-2 py-2 transition-opacity">Maybe later</motion.button>
               </div>
             </div>
             </motion.div>
@@ -645,6 +696,7 @@ export default function EmbedPage() {
         {/* Input */}
         <motion.div variants={rise} className="px-3 py-3 shrink-0 border-t border-white/[0.08]">
           <motion.form
+            layoutId="aw-shell"
             layout
             animate={{ scale: composerFocused ? 1.015 : 1, y: composerFocused ? -2 : 0 }}
             transition={SPRING}
@@ -676,6 +728,7 @@ export default function EmbedPage() {
               )}
             </div>
             <motion.button
+              layoutId="aw-send"
               type="submit" disabled={streaming || !input.trim()}
               animate={input.trim() && !streaming ? { scale: [0.9, 1.14, 1], opacity: 1 } : { scale: 0.92, opacity: 0.45 }}
               whileHover={input.trim() && !streaming ? { scale: 1.1 } : undefined}
@@ -700,7 +753,87 @@ export default function EmbedPage() {
             </div>
           )}
         </motion.div>
-    </motion.div>
+    </>
+  );
+
+  // Geometry for the bar→panel morph (bar mode). The bar sits at the bottom
+  // edge of the panel area, inset by the loader's PAD on every side, so the
+  // panel's clip starts exactly on the bar's rectangle.
+  const PAD = surface?.pad ?? 24;
+  const barW = surface?.bar.w ?? 300;
+  const barH = surface?.bar.h ?? 52;
+  const panelW = Math.max(0, frame.w - PAD * 2);
+  const panelH = Math.max(0, frame.h - PAD * 2);
+  const barLeft = position === 'bottom-left' ? 0 : position === 'bottom-right' ? Math.max(0, panelW - barW) : Math.max(0, Math.round((panelW - barW) / 2));
+  const closedClip = `inset(${Math.max(0, panelH - barH)}px ${Math.max(0, panelW - barW - barLeft)}px 0px ${barLeft}px round ${barH / 2}px)`;
+  const openClip = 'inset(0px 0px 0px 0px round 16px)';
+  const barAlign = position === 'bottom-left' ? 'justify-start' : position === 'bottom-right' ? 'justify-end' : 'justify-center';
+
+  if (!barMode) {
+    return (
+      <MotionConfig reducedMotion="user">
+      <motion.div
+        key={openCount}
+        variants={reveal} initial="hidden" animate="show"
+        className="w-full h-full flex flex-col font-sans overflow-hidden rounded-2xl shadow-2xl"
+        style={{ backgroundColor: theme.backgroundColor, color: theme.textColor }}
+      >
+        {panelInner}
+      </motion.div>
+      </MotionConfig>
+    );
+  }
+
+  return (
+    <MotionConfig reducedMotion="user">
+    <div className="absolute inset-0 font-sans" style={{ color: theme.textColor }}>
+      <AnimatePresence initial={false} onExitComplete={() => { if (!isOpen) window.parent.postMessage({ type: 'augnovo:closed' }, '*'); }}>
+        {isOpen ? (
+          <motion.div
+            key="panel"
+            className="absolute flex flex-col overflow-hidden shadow-2xl"
+            style={{ inset: PAD, backgroundColor: theme.backgroundColor, borderRadius: 16 }}
+            initial={{ clipPath: closedClip }}
+            animate={{ clipPath: openClip }}
+            exit={{ clipPath: closedClip, transition: { duration: 0.34, ease: [0.4, 0, 0.6, 1] } }}
+            transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <motion.div variants={reveal} initial="hidden" animate="show" exit={{ opacity: 0, transition: { duration: 0.14 } }} className="flex flex-col w-full h-full">
+              {panelInner}
+            </motion.div>
+          </motion.div>
+        ) : (
+          <div key="bar" className="absolute inset-0 flex items-end" style={{ padding: PAD }}>
+            <div className={`w-full flex ${barAlign}`}>
+              <motion.div
+                layoutId="aw-shell"
+                role="button" tabIndex={0} aria-label={`Chat with ${theme.botName || 'us'}`}
+                onClick={requestOpen}
+                onFocus={requestOpen}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); requestOpen(); } }}
+                className={`relative flex items-center gap-2.5 cursor-text select-none ${theme.launcherGlow !== false ? 'aw-glow' : ''}`}
+                style={{ width: barW, height: barH, padding: '6px 6px 6px 8px', borderRadius: barH / 2, background: hexToRgba(theme.backgroundColor, 0.84), color: theme.textColor, boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.14), 0 12px 32px rgba(0,0,0,0.35)', backdropFilter: 'blur(16px)', WebkitBackdropFilter: 'blur(16px)', ...glowVars(theme.primaryColor) } as React.CSSProperties}
+                whileHover={{ y: -2 }}
+                transition={SPRING}
+              >
+                <span className="aw-aurora" aria-hidden="true"><span className="aw-aurora__wash"><i /></span><span className="aw-aurora__rim"><i /></span></span>
+                <motion.span layoutId="aw-avatar" className="relative w-10 h-10 rounded-full overflow-hidden flex items-center justify-center shrink-0" style={{ background: theme.avatarUrl ? 'transparent' : theme.primaryColor }}>
+                  {theme.avatarUrl
+                    ? <img src={theme.avatarUrl} alt="" className="w-full h-full object-cover" />
+                    : <svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg>}
+                </motion.span>
+                <span className="relative flex-1 min-w-0 text-[15px] whitespace-nowrap overflow-hidden opacity-90 [mask-image:linear-gradient(90deg,#000_calc(100%-28px),transparent)]" aria-hidden="true">
+                  {ghost}<span className="aw-caret" />
+                </span>
+                <motion.span layoutId="aw-send" className="relative w-9 h-9 rounded-full flex items-center justify-center shrink-0 text-white" style={{ background: theme.primaryColor }}>
+                  <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5M5 12l7-7 7 7" /></svg>
+                </motion.span>
+              </motion.div>
+            </div>
+          </div>
+        )}
+      </AnimatePresence>
+    </div>
     </MotionConfig>
   );
 }

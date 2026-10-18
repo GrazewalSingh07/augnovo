@@ -217,7 +217,10 @@ export default function EmbedPage() {
     const list = (config?.theme?.launcherPrompts || []).filter((p: string) => p && p.trim());
     return list.length ? list : [config?.theme?.welcomeMessage || 'Hi! How can I help you today?'];
   }, [config]);
-  const ghost = useTypewriter(ghostPrompts, !input && !composerFocused && !!config);
+  // The prompts type only before the conversation starts (and on the closed
+  // bar); once the visitor has written anything the box behaves normally.
+  const conversationStarted = messages.length > 0;
+  const ghost = useTypewriter(ghostPrompts, !input && !composerFocused && !!config && (!isOpen || !conversationStarted));
   const [leadSubmitted, setLeadSubmitted] = useState(false);
   // Skip is separate from Submit so we can suppress the "Thanks — we'll be in
   // touch." toast when the visitor explicitly declined to leave details.
@@ -720,13 +723,13 @@ export default function EmbedPage() {
                 onFocus={() => setComposerFocused(true)}
                 onBlur={() => setComposerFocused(false)}
                 onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); } }}
-                placeholder={composerFocused || input ? 'Type your message...' : ''}
+                placeholder={composerFocused || input || conversationStarted ? 'Type your message...' : ''}
                 className="w-full bg-transparent text-sm placeholder:opacity-40 outline-none resize-none py-1.5 leading-snug break-words [overflow-wrap:anywhere]"
                 style={{ color: theme.textColor }}
                 disabled={streaming}
               />
               {/* Ghost prompt: types the launcher prompts while the box is empty and unfocused */}
-              {!input && !composerFocused && (
+              {!input && !composerFocused && !conversationStarted && (
                 <span className="pointer-events-none absolute left-0 top-1.5 text-sm opacity-60 whitespace-nowrap overflow-hidden max-w-full [mask-image:linear-gradient(90deg,#000_calc(100%-24px),transparent)]" aria-hidden="true">
                   {ghost}<span className="aw-caret" />
                 </span>

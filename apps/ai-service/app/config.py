@@ -14,6 +14,11 @@ LLM_MODEL = os.getenv("LLM_MODEL", "openrouter/google/gemini-2.5-flash")
 # Bulk background work — per-page summaries, KB compilation, condb tree building,
 # short summarization. Cost-sensitive, quality-tolerant.
 INDEXING_MODEL = os.getenv("INDEXING_MODEL", "openrouter/google/gemini-2.5-flash")
+# Per-conversation memory tree (ChatIndex CTree): summarises long sessions and
+# picks relevant earlier turns. Easy work, runs on long sessions only — kept
+# separate from INDEXING_MODEL so document indexing can use a stronger (and
+# pricier) model without that cost landing on every long chat.
+MEMORY_MODEL = os.getenv("MEMORY_MODEL", "openrouter/google/gemini-2.5-flash")
 
 # Chat-time TOC/tree navigation — the LLM that walks the PageIndex tree via tool
 # calls to pick which section to descend into. Haiku is sufficient for structural

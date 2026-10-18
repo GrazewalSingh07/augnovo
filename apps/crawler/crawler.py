@@ -108,10 +108,46 @@ RUST_CRAWLER_ENABLED = os.getenv("USE_RUST_CRAWLER", "").lower() in ("1", "true"
 RUST_CRAWLER_BIN = os.getenv("AUGNOVO_CRAWLER_BIN", "augnovo-crawler")
 
 
+async def discover_page_links(base_url: str, max_pages: int = 200) -> list[str]:
+    """Same-host links found on the start page (and one level below it),
+    for sites without a sitemap. Fast and shallow: two rounds of fetches."""
+    found: list[str] = []
+    seen: set[str] = set()
+    host = urlparse(base_url).netloc.lower().replace("www.", "")
+    try:
+        async with httpx.AsyncClient(follow_redirects=True, timeout=10, headers={"User-Agent": "Mozilla/5.0 (compatible; AugnovoBot/1.0)"}) as client:
+            frontier = [base_url]
+            for _round in range(2):
+                next_frontier: list[str] = []
+                for page_url in frontier[:40]:
+                    try:
+                        resp = await client.get(page_url)
+                        if "text/html" not in resp.headers.get("content-type", ""):
+                            continue
+                        for link in _extract_links(resp.text, str(resp.url)):
+                            if urlparse(link).netloc.lower().replace("www.", "") != host:
+                                continue
+                            norm = _normalize_url(link)
+                            if norm in seen or not _is_indexable_url(link):
+                                continue
+                            seen.add(norm)
+                            found.append(link)
+                            next_frontier.append(link)
+                            if len(found) >= max_pages:
+                                return found
+                    except Exception:
+                        continue
+                frontier = next_frontier
+    except Exception:
+        pass
+    return found
+
+
 async def crawl_website(
     base_url: str,
     max_pages: int = 50,
     max_depth: int = 3,
+    urls: Optional[list[str]] = None,
 ) -> AsyncGenerator[dict, None]:
     """
     Crawl a website and yield events as they happen. Picks the fastest usable
@@ -120,6 +156,13 @@ async def crawl_website(
       2. Playwright (handles JS-rendered SPAs — default when installed).
       3. Python concurrent httpx crawler as a universal fallback.
     """
+    if urls:
+        # An explicit page list: fetch exactly those, follow nothing.
+        yield {"type": "status", "message": f"Fetching {len(urls)} selected pages…"}
+        async for result in _crawl_with_httpx(base_url, max_pages, 0, seeds=urls):
+            yield result
+        return
+
     if RUST_CRAWLER_ENABLED and shutil.which(RUST_CRAWLER_BIN):
         logger.info("Using Rust crawler subprocess")
         async for result in _crawl_with_rust(base_url, max_pages, max_depth):
@@ -197,6 +240,7 @@ async def _crawl_with_httpx(
     max_pages: int,
     max_depth: int,
     concurrency: int = DEFAULT_CONCURRENCY,
+    seeds: Optional[list[str]] = None,
 ) -> AsyncGenerator[dict, None]:
     """
     Concurrent BFS crawler:
@@ -242,9 +286,16 @@ async def _crawl_with_httpx(
             pass
 
         # ── Seed the queue ───────────────────────────────────────────────
-        # Try sitemap first — bypasses BFS discovery for well-structured sites.
-        sitemap_urls = await discover_sitemap_urls(base_url, max_pages)
-        if sitemap_urls:
+        # An explicit list (owner-picked pages) seeds exactly those.
+        # Otherwise try sitemap first — bypasses BFS discovery for well-structured sites.
+        sitemap_urls = [] if seeds else await discover_sitemap_urls(base_url, max_pages)
+        if seeds:
+            for u in seeds[:max_pages]:
+                norm = _normalize_url(u)
+                if norm not in visited:
+                    visited.add(norm)
+                    work.put_nowait((u, 0))
+        elif sitemap_urls:
             await events.put({"type": "status", "message": f"Sitemap found ({len(sitemap_urls)} URLs)…"})
             for u in sitemap_urls[:max_pages]:
                 norm = _normalize_url(u)

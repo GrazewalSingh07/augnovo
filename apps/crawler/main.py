@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel
 from starlette.middleware.base import BaseHTTPMiddleware
 
-from crawler import crawl_website, discover_sitemap_urls
+from crawler import crawl_website, discover_sitemap_urls, discover_page_links
 
 logging.basicConfig(level=logging.INFO)
 
@@ -45,6 +45,9 @@ class CrawlRequest(BaseModel):
     bot_id: str = ""
     max_pages: int = 50
     max_depth: int = 3
+    # Exact pages to fetch (chosen by the owner after discovery). When set,
+    # nothing else is crawled and no links are followed.
+    urls: list[str] = []
 
 
 @app.get("/")
@@ -55,7 +58,7 @@ def health():
 @app.post("/crawl")
 async def crawl_site(req: CrawlRequest):
     async def stream():
-        async for result in crawl_website(req.url, req.max_pages, req.max_depth):
+        async for result in crawl_website(req.url, req.max_pages, req.max_depth, req.urls or None):
             yield json.dumps(result) + "\n"
         yield json.dumps({"type": "done"}) + "\n"
 
@@ -65,4 +68,8 @@ async def crawl_site(req: CrawlRequest):
 @app.post("/crawl/discover")
 async def discover_pages(req: CrawlRequest):
     urls = await discover_sitemap_urls(req.url, req.max_pages)
-    return {"urls": urls, "source": "sitemap" if urls else "none"}
+    if urls:
+        return {"urls": urls, "source": "sitemap"}
+    # No sitemap: the links on the start page are the next best page list.
+    urls = await discover_page_links(req.url, req.max_pages)
+    return {"urls": urls, "source": "links" if urls else "none"}

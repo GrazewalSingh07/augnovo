@@ -22,7 +22,7 @@ interface WebsiteCrawlModalProps {
   onComplete: () => void;
 }
 
-type Step = 'input' | 'crawling' | 'select' | 'indexing' | 'done';
+type Step = 'input' | 'discovering' | 'pick' | 'crawling' | 'select' | 'indexing' | 'done';
 
 export default function WebsiteCrawlModal({ open, onClose, botId, onComplete }: WebsiteCrawlModalProps) {
   const navigate = useNavigate();
@@ -42,8 +42,40 @@ export default function WebsiteCrawlModal({ open, onClose, botId, onComplete }: 
   const [search, setSearch] = useState('');
   const [error, setError] = useState('');
   const abortRef = useRef<AbortController | null>(null);
+  // Pages found before crawling, with the owner's ticks
+  const [found, setFound] = useState<{ url: string; selected: boolean }[]>([]);
+  const [foundSource, setFoundSource] = useState<'sitemap' | 'links' | 'none'>('none');
+  const [pickSearch, setPickSearch] = useState('');
 
-  const startCrawl = async () => {
+  // Step 1b: list the site's pages first so the owner chooses what to crawl.
+  const discover = async () => {
+    const trimmed = url.trim();
+    if (!trimmed) return;
+    if (!/^https?:\/\/.+/.test(trimmed)) { setError('Enter a valid URL starting with https:// or http://'); return; }
+    setError('');
+    setStep('discovering');
+    try {
+      const { data } = await api.post(`/bots/${botId}/crawl/discover`, { url: trimmed });
+      const list: string[] = data?.urls || [];
+      if (!list.length) {
+        // Nothing to pick from: crawl the usual way
+        await startCrawl();
+        return;
+      }
+      setFoundSource(data.source || 'none');
+      setFound(list.map((u, i) => ({ url: u, selected: i < planCap })));
+      setStep('pick');
+    } catch (e: any) {
+      setError(e.response?.data?.message || 'Could not list the site\'s pages');
+      setStep('input');
+    }
+  };
+  const pickedUrls = found.filter((f) => f.selected).map((f) => f.url);
+  const togglePick = (i: number) => setFound((prev) => prev.map((f, k) => (k === i ? { ...f, selected: !f.selected } : f)));
+  const pickAll = (selected: boolean) => setFound((prev) => prev.map((f, k) => ({ ...f, selected: selected && k < planCap })));
+  const filteredFound = found.filter((f) => !pickSearch || f.url.toLowerCase().includes(pickSearch.toLowerCase()));
+
+  const startCrawl = async (urls?: string[]) => {
     const trimmed = url.trim();
     if (!trimmed) return;
     if (!/^https?:\/\/.+/.test(trimmed)) {
@@ -65,7 +97,7 @@ export default function WebsiteCrawlModal({ open, onClose, botId, onComplete }: 
       const res = await fetch(`${apiBase}/api/bots/${botId}/crawl`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ url: url.trim(), maxPages }),
+        body: JSON.stringify({ url: url.trim(), maxPages, ...(urls && urls.length ? { urls } : {}) }),
         signal: abortRef.current.signal,
       });
 
@@ -185,7 +217,7 @@ export default function WebsiteCrawlModal({ open, onClose, botId, onComplete }: 
                     onChange={(e) => setUrl(e.target.value)}
                     placeholder="https://example.com"
                     className="w-full bg-input-bg border border-input-border rounded-lg pl-9 pr-3 py-2.5 text-sm text-white outline-none focus:border-accent"
-                    onKeyDown={(e) => e.key === 'Enter' && startCrawl()}
+                    onKeyDown={(e) => e.key === 'Enter' && discover()}
                   />
                 </div>
               </div>
@@ -214,10 +246,60 @@ export default function WebsiteCrawlModal({ open, onClose, botId, onComplete }: 
                 )}
               </p>
             </div>
-            <div className="flex justify-end">
-              <Button onClick={startCrawl} disabled={!url.trim()}>
-                <Globe size={14} /> Start Crawling
+            <div className="flex items-center justify-end gap-3">
+              <button type="button" onClick={() => startCrawl()} disabled={!url.trim()} className="text-muted text-xs hover:text-white disabled:opacity-40">Crawl automatically</button>
+              <Button onClick={discover} disabled={!url.trim()}>
+                <Search size={14} /> Find pages
               </Button>
+            </div>
+          </div>
+        )}
+
+        {/* Step 1b: Discovering */}
+        {step === 'discovering' && (
+          <div className="flex flex-col items-center justify-center py-12 space-y-3">
+            <Loader size={32} className="text-accent animate-spin" />
+            <p className="text-white font-medium">Listing pages on {url}</p>
+            <p className="text-muted text-sm">Reading the sitemap, or the links on the start page.</p>
+          </div>
+        )}
+
+        {/* Step 1c: Pick pages to crawl */}
+        {step === 'pick' && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-muted text-sm">Found <span className="text-white font-medium">{found.length}</span> pages{foundSource === 'sitemap' ? ' in the sitemap' : ' linked from the start page'}. Tick the ones to crawl.</p>
+              <div className="flex items-center gap-2 shrink-0">
+                <button onClick={() => pickAll(true)} className="text-accent text-xs hover:underline">Select up to {planCap}</button>
+                <span className="text-muted text-xs">|</span>
+                <button onClick={() => pickAll(false)} className="text-muted text-xs hover:text-white">None</button>
+              </div>
+            </div>
+            <div className="relative">
+              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+              <input maxLength={200} type="text" value={pickSearch} onChange={(e) => setPickSearch(e.target.value)} placeholder="Filter pages..." className="w-full bg-input-bg border border-input-border rounded-lg pl-9 pr-3 py-2 text-xs text-white outline-none focus:border-accent" />
+            </div>
+            <div className="max-h-[300px] overflow-y-auto space-y-0.5 border border-border rounded-lg">
+              {filteredFound.map((f) => {
+                const idx = found.indexOf(f);
+                const atCap = !f.selected && pickedUrls.length >= planCap;
+                let path = f.url; try { const u = new URL(f.url); path = u.pathname + u.search || '/'; } catch {}
+                return (
+                  <label key={f.url} className={`flex items-center gap-3 px-3 py-2 hover:bg-white/5 transition-colors ${atCap ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}>
+                    <input type="checkbox" checked={f.selected} disabled={atCap} onChange={() => togglePick(idx)} className="shrink-0" />
+                    <span className="text-white text-xs font-mono truncate">{path}</span>
+                  </label>
+                );
+              })}
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-muted text-xs">{pickedUrls.length} of {found.length} selected · your plan crawls up to {planCap} pages</span>
+              <div className="flex items-center gap-3">
+                <button onClick={() => setStep('input')} className="text-muted text-xs hover:text-white">Back</button>
+                <Button onClick={() => startCrawl(pickedUrls)} disabled={pickedUrls.length === 0}>
+                  <Globe size={14} /> Crawl {pickedUrls.length} {pickedUrls.length === 1 ? 'page' : 'pages'}
+                </Button>
+              </div>
             </div>
           </div>
         )}

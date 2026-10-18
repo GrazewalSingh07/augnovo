@@ -30,12 +30,46 @@ const crawlLimiter = rateLimit({
   message: { message: 'Too many crawl requests — please wait a few minutes.' },
 });
 
+// POST /api/bots/:botId/crawl/discover — list a site's pages before crawling
+// (sitemap, else links from the start page) so the owner can pick which
+// ones to spend their page allowance on.
+router.post('/:botId/crawl/discover', crawlLimiter, async (req, res) => {
+  await botService.getById(req.params.botId, req.user._id);
+  const { url } = req.body;
+  if (!url) return res.status(400).json({ message: 'URL is required' });
+  let normalizedUrl;
+  try { normalizedUrl = await validateCrawlUrl(url); } catch (e) {
+    return res.status(400).json({ message: e.message });
+  }
+  try {
+    const { data } = await aiPost('/crawl/discover', { url: normalizedUrl, bot_id: req.params.botId, max_pages: 300 }, { timeout: 45000 });
+    const host = new URL(normalizedUrl).hostname.replace(/^www\./, '');
+    const seen = new Set();
+    const urls = (data?.urls || []).filter((u) => {
+      try {
+        const p = new URL(u);
+        if (p.hostname.replace(/^www\./, '') !== host) return false;
+        const key = p.origin + p.pathname.replace(/\/$/, '');
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      } catch { return false; }
+    });
+    res.json({ url: normalizedUrl, urls, source: data?.source || 'none' });
+  } catch (e) {
+    console.error('[crawl] discover failed:', e.message);
+    res.json({ url: normalizedUrl, urls: [], source: 'none' });
+  }
+});
+
 // POST /api/bots/:botId/crawl — Start a crawl job
 // Crawling and indexing spend AI-service tokens on our bill — same credit
 // gate as chat (requireCredits → structured 402 → upgrade/top-up modal).
 router.post('/:botId/crawl', crawlLimiter, requireCredits, async (req, res) => {
   const bot = await botService.getById(req.params.botId, req.user._id);
   const { url, maxPages, maxDepth } = req.body;
+  // Optional exact page list from the discover step — same host only.
+  const pickedRaw = Array.isArray(req.body.urls) ? req.body.urls.filter((u) => typeof u === 'string').slice(0, MAX_PAGES_PER_CRAWL) : [];
 
   if (!url) return res.status(400).json({ message: 'URL is required' });
 
@@ -55,7 +89,9 @@ router.post('/:botId/crawl', crawlLimiter, requireCredits, async (req, res) => {
   // dropdown to the plan limit; this is defense-in-depth for API abuse.
   const ent = await getForUser(req.user._id);
   const planCap = Math.min(ent.limits?.pagesPerCrawl || 10, MAX_PAGES_PER_CRAWL);
-  const effectiveMax = Math.min(wantPages, planCap);
+  const host = new URL(normalizedUrl).hostname.replace(/^www\./, '');
+  const picked = pickedRaw.filter((u) => { try { return new URL(u).hostname.replace(/^www\./, '') === host; } catch { return false; } }).slice(0, planCap);
+  const effectiveMax = picked.length ? picked.length : Math.min(wantPages, planCap);
 
   // Create crawl job
   const job = await CrawlJob.create({
@@ -95,7 +131,8 @@ router.post('/:botId/crawl', crawlLimiter, requireCredits, async (req, res) => {
       url: normalizedUrl,
       bot_id: bot._id.toString(),
       max_pages: job.maxPages,
-      max_depth: job.maxDepth,
+      max_depth: picked.length ? 0 : job.maxDepth,
+      urls: picked,
     }, { responseType: 'stream', timeout: 600000 });
 
     // If client already disconnected before AI stream started, abort it

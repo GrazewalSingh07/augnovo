@@ -55,6 +55,7 @@ class CrawlRequest(BaseModel):
     bot_id: str
     max_pages: int = 50
     max_depth: int = 3
+    urls: list[str] = []
 
 
 class IndexPageRequest(BaseModel):

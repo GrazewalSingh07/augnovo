@@ -207,6 +207,8 @@ export default function EmbedPage() {
     const bg = isBarLauncher ? 'transparent' : '';
     document.documentElement.style.background = bg;
     document.body.style.background = bg;
+    const root = document.getElementById('root');
+    if (root) root.style.background = bg;
   }, [isBarLauncher]);
   const staggerUntil = useRef(0);
   const lastOpenSeen = useRef(-1);

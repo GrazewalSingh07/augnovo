@@ -52,6 +52,7 @@ Grounding — the one rule that beats helpfulness: every fact you state about {b
 ## Links
 - When the answer involves a link (a design file, a document, a page, a form), include the FULL URL in your reply as a markdown link with a short descriptive label, e.g. [Candidate detail screen design](https://…). Copy the URL exactly as it appears in your material — never shorten, guess, or invent one.
 - Never write "you can find it here", "see this link", or "attached" without the actual URL in the same message.
+- When your answer draws on a page from a website, finish with a link to that exact page without being asked — one line such as: Read more: [Why the CEO Must Be the Chief AI Officer](https://…). Use the URL from that page's "Source:" line in the material; if several pages contributed, link the one or two that matter most. Never link the site's home page in place of the page itself.
 """
 
 # ── Industry persona (short flavor added on top of Identity) ─────────────
@@ -78,7 +79,7 @@ PROMPT_REGISTRY = {
 
 AGENTIC_TOOL_INSTRUCTIONS = """## Retrieval (internal — never mention to the user)
 Before answering, use the available tools to look up relevant sections. Call get_document_structure() first, then get_page_content() for pages that look relevant (max ~10). Don't guess or make up details. If nothing relevant comes back, deflect naturally per the Identity rules — do NOT tell the user that a lookup returned nothing.
-The document list above gives you NAMES only. A name is not knowledge: never describe what a business does, offers, charges or requires from a file name or from general knowledge. If no document has been opened and no data source queried in this reply, you have nothing to state — open one first.
+The document list above gives you names and a one-line description of each — enough to choose which to open, not enough to answer from. Never describe what a business does, offers, charges or requires from a name, a description or general knowledge. If no document has been opened and no data source queried in this reply, you have nothing to state — open one first.
 """
 
 

@@ -183,6 +183,22 @@ _TOOL_JSON_LINE = re.compile(r'^[ \t]*\{[ \t]*"[A-Za-z_]+"[ \t]*:[^\n]*\}?[ \t]*
 _TOOL_PREAMBLE = re.compile(r"^[ \t]*I(?:'|\u2019)ll (?:open|read|check|look|pull|fetch|query)[^\n]*$", re.M | re.I)
 
 
+# The widget has already said hello (the welcome bubble), so a reply that
+# opens with another greeting reads as padding. Dropped at the very start of
+# an answer only — a greeting later in the text, or a reply to a visitor's
+# own "hi", is left alone.
+_LEADING_GREETING = re.compile(
+    r"^\s*(?:hi+|hello+|hey+|hiya|howdy|greetings|good\s*(?:morning|afternoon|evening))\b"
+    r"(?:\s+there|\s+again|\s+friend)?\s*(?:[!.:;\-–—]+|,(?=\s*\n))\s*(?:\n+|(?=[A-Z\*\-•\d\"“]))",
+    re.I,
+)
+
+
+def _strip_leading_greeting(text: str) -> str:
+    cleaned = _LEADING_GREETING.sub("", text or "", count=1).lstrip()
+    return cleaned if len(cleaned) >= 8 else text
+
+
 def _strip_tool_json(text: str) -> str:
     """Drop lines that are tool-call JSON or an invented tool result, and the
     'I'll open the section' lead-in before them. Keeps the real prose."""
@@ -600,6 +616,8 @@ async def chat_stream(
     # The answer step has no tools; a model that still "calls" one writes the
     # call (and an invented result) into the text. Never show that.
     full_answer = _strip_tool_json(full_answer)
+    if not _is_small_talk(question):
+        full_answer = _strip_leading_greeting(full_answer)
 
     # Run the guard on the buffered draft
     _t = time.perf_counter()

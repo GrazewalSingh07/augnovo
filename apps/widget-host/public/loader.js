@@ -109,13 +109,17 @@
   }
 
   // Responsive dimensions — clamp to viewport so widget never overflows on mobile
+  // Panel size. Corner panels are tall and narrow; a centred panel on a
+  // laptop/desktop sits wide and lower, like a command bar that opened.
+  var CENTER_W = 640, CENTER_H = 520;
   function calcDimensions() {
     var vw = window.innerWidth;
     var vh = window.innerHeight;
+    var centred = isCenter(position) && vw >= 1024;
     return {
-      w: Math.min(CHAT_W, vw - MARGIN * 2),
+      w: Math.min(centred ? CENTER_W : CHAT_W, vw - MARGIN * 2),
       // leave room for the launcher (56px) + gap + margin at the bottom
-      h: Math.min(CHAT_H, vh - MARGIN - 90),
+      h: Math.min(centred ? CENTER_H : CHAT_H, vh - MARGIN - 90),
     };
   }
 

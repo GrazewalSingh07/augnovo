@@ -110,6 +110,8 @@ export interface BotDocument {
   aiDocId?: string;
   pageCount?: number;
   wordCount?: number; // converted documents (Google Docs, CSV, text) — PDFs use pageCount
+  /** Website entries: every crawled page indexed into this document */
+  pages?: { url: string; title: string; wordCount: number }[];
   docTitle?: string;
   size?: number;
   mimeType?: string;

@@ -218,6 +218,19 @@ def _strip_leading_greeting(text: str) -> str:
     return cleaned if len(cleaned) >= 8 else text
 
 
+# A page title like "[Podcast] Why the CEO…" inside a markdown link label
+# nests square brackets, which markdown cannot parse — the widget then shows
+# the label as plain text and the URL is lost. Brackets inside labels become
+# parentheses.
+_MD_LINK = re.compile(r"\[((?:[^\[\]]|\[[^\[\]]*\])+)\]\((https?://[^\s)]+)\)")
+
+
+def _fix_link_labels(text: str) -> str:
+    if not text or "[" not in text:
+        return text
+    return _MD_LINK.sub(lambda m: "[" + m.group(1).replace("[", "(").replace("]", ")") + "](" + m.group(2) + ")", text)
+
+
 def _strip_tool_json(text: str) -> str:
     """Drop lines that are tool-call JSON or an invented tool result, and the
     'I'll open the section' lead-in before them. Keeps the real prose."""
@@ -650,6 +663,7 @@ async def chat_stream(
         url, title = read_pages[0]
         label = title or url.replace("https://", "").replace("http://", "").rstrip("/")
         full_answer = full_answer.rstrip() + f"\n\nRead more: [{label}]({url})"
+    full_answer = _fix_link_labels(full_answer)
 
     # Run the guard on the buffered draft
     _t = time.perf_counter()

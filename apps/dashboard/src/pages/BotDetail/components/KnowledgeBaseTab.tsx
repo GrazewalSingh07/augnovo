@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { FileText, Trash2, Eye, RefreshCw, Search, FileSpreadsheet, PlugZap } from 'lucide-react';
+import { FileText, Trash2, Eye, RefreshCw, Search, FileSpreadsheet, PlugZap, ChevronDown, ExternalLink } from 'lucide-react';
 import { useDocuments, useUploadDocument, useReprocessDocument, useDeleteDocument, useConnectors, useTestConnector, useDeleteConnector, useSyncDocConnectors } from '@/hooks/queries';
 import { useToast } from '@/components/ui/Toast';
 import Button from '@/components/ui/Button';
@@ -38,6 +38,7 @@ export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
   const uploadDoc = useUploadDocument();
   const reprocessDoc = useReprocessDocument();
   const deleteDoc = useDeleteDocument();
+  const [expandedDoc, setExpandedDoc] = useState<string | null>(null);
   const testConnector = useTestConnector();
   const deleteConnector = useDeleteConnector();
   const { toast, confirm } = useToast();
@@ -292,15 +293,25 @@ export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
               .filter((d) => !searchQuery || (d.originalName || '').toLowerCase().includes(searchQuery.toLowerCase()))
               .map((doc) => {
                 const ext = doc.originalName?.split('.').pop()?.toUpperCase() || 'PDF';
+                const sitePages = doc.pages || [];
+                const isExpanded = expandedDoc === doc._id;
                 return (
-                  <div key={doc._id} className="grid grid-cols-[2fr_0.8fr_1fr_1fr_1.2fr_0.8fr] gap-2 px-5 py-3 border-b border-border last:border-0 items-center">
+                  <div key={doc._id} className="border-b border-border last:border-0">
+                  <div className="grid grid-cols-[2fr_0.8fr_1fr_1fr_1.2fr_0.8fr] gap-2 px-5 py-3 items-center">
                     <div className="min-w-0">
                       <p className="text-white text-sm font-medium truncate">{doc.docTitle || doc.originalName}</p>
                       <p className="text-dim text-xs truncate">{doc.originalName}</p>
                     </div>
                     <Badge variant={doc.source === 'google_docs' ? 'blue' : 'purple'}>{doc.source === 'google_docs' ? 'GOOGLE DOC' : ext}</Badge>
                     <div className="text-sm">
-                      <span className="text-white">{doc.wordCount ? `${doc.wordCount.toLocaleString()} words` : `${doc.pageCount || 0} Pages`}</span>
+                      {sitePages.length > 0 ? (
+                        <button type="button" onClick={() => setExpandedDoc(isExpanded ? null : doc._id)} className="text-white inline-flex items-center gap-1 hover:text-accent transition-colors" title={isExpanded ? 'Hide pages' : 'Show the pages that were crawled'}>
+                          {sitePages.length} {sitePages.length === 1 ? 'page' : 'pages'}
+                          <ChevronDown size={13} className={`transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
+                        </button>
+                      ) : (
+                        <span className="text-white">{doc.wordCount ? `${doc.wordCount.toLocaleString()} words` : `${doc.pageCount || 0} Pages`}</span>
+                      )}
                       <br />
                       <span className="text-muted text-xs">{doc.size ? (doc.size >= 100 * 1024 ? `${(doc.size / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(doc.size / 1024))} KB`) : '—'}</span>
                     </div>
@@ -352,6 +363,25 @@ export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
                       </button>
                       <button onClick={() => handleDelete(doc._id)} className="text-muted hover:text-red-400 transition-colors" title="Delete"><Trash2 size={14} /></button>
                     </div>
+                  </div>
+                  {isExpanded && sitePages.length > 0 && (
+                    <div className="px-5 pb-3">
+                      <div className="rounded-lg border border-border bg-surface/60 max-h-64 overflow-y-auto">
+                        <p className="px-3 py-2 text-[10px] uppercase tracking-wider text-dim border-b border-border">{sitePages.length} crawled {sitePages.length === 1 ? 'page' : 'pages'} in this entry</p>
+                        {sitePages.map((pg) => {
+                          let path = pg.url; try { const u = new URL(pg.url); path = (u.pathname + u.search) || '/'; } catch {}
+                          return (
+                            <a key={pg.url} href={pg.url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 px-3 py-1.5 hover:bg-white/5 transition-colors group">
+                              <span className="text-white text-xs font-mono truncate shrink-0 max-w-[45%]" title={pg.url}>{path}</span>
+                              <span className="text-muted text-xs truncate flex-1">{pg.title}</span>
+                              {pg.wordCount > 0 && <span className="text-dim text-[10px] shrink-0">{pg.wordCount.toLocaleString()} words</span>}
+                              <ExternalLink size={11} className="text-dim opacity-0 group-hover:opacity-100 shrink-0" />
+                            </a>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
                   </div>
                 );
               })

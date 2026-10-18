@@ -24,8 +24,20 @@ const list = async (botId, userId) => {
     Bot.findById(botId).select('slug').lean(),
     Document.find({ bot: botId }).sort({ createdAt: -1 }).lean(),
   ]);
+  // A website entry lists every crawled page that was indexed into it, so
+  // the owner can see exactly what the bot knows — not just a count.
+  const siteDocIds = docs.filter((d) => d.aiDocId && (String(d.filename || '').startsWith('site-') || String(d.originalName || '').endsWith('(website)'))).map((d) => d.aiDocId);
+  const pagesByDoc = {};
+  if (siteDocIds.length) {
+    const pages = await CrawledPage.find({ bot: botId, aiDocId: { $in: siteDocIds }, status: 'indexed' }).select('aiDocId url title wordCount').sort({ url: 1 }).lean();
+    for (const p of pages) (pagesByDoc[p.aiDocId] ||= []).push({ url: p.url, title: p.title || '', wordCount: p.wordCount || 0 });
+  }
   // The bucket is private: expose the CloudFront link, never the S3 URL
-  return docs.map((d) => ({ ...d, fileUrl: d.source === 'google_docs' ? '' : publicFileUrl(bot, d.s3Key || keyFromFileUrl(d.fileUrl)) }));
+  return docs.map((d) => ({
+    ...d,
+    fileUrl: d.source === 'google_docs' ? '' : publicFileUrl(bot, d.s3Key || keyFromFileUrl(d.fileUrl)),
+    ...(pagesByDoc[d.aiDocId] ? { pages: pagesByDoc[d.aiDocId] } : {}),
+  }));
 };
 
 const create = async (botId, userId, file) => {

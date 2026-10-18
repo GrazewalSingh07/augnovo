@@ -177,7 +177,7 @@ def _completion_room(token_budget, spent: int, prompt_tokens: int):
     return int(token_budget) - spent - prompt_tokens
 
 
-_TOOL_JSON_LINE = re.compile(r'^[ \t]*\{[ \t]*"(?:doc_id|node_id|status|source_name|tab|search|query)"[^\n]*\}[ \t]*$', re.M)
+_TOOL_JSON_LINE = re.compile(r'^[ \t]*\{[ \t]*"[A-Za-z_]+"[ \t]*:[^\n]*\}?[ \t]*,?[ \t]*$', re.M)
 _TOOL_PREAMBLE = re.compile(r"^[ \t]*I(?:'|\u2019)ll (?:open|read|check|look|pull|fetch|query)[^\n]*$", re.M | re.I)
 
 
@@ -187,8 +187,11 @@ def _strip_tool_json(text: str) -> str:
     if not text or "{" not in text:
         return text
     cleaned = _TOOL_JSON_LINE.sub("", text)
+    # A raw tool result pasted into prose: '{"page_number":2,"text":"..."}' fragments
+    cleaned = re.sub(r'\{"page_number"\s*:\s*\d+\s*,\s*"text"\s*:\s*"', "", cleaned)
     if cleaned != text:
         cleaned = _TOOL_PREAMBLE.sub("", cleaned)
+        cleaned = re.sub(r"(?im)^[ \t]*(?:opening|fetching|calling|getting|checking)\b[^\n]*$", "", cleaned)
     cleaned = re.sub(r"\n{3,}", "\n\n", cleaned).strip()
     return cleaned or text
 

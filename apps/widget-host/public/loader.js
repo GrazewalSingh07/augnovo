@@ -111,7 +111,7 @@
   // Responsive dimensions — clamp to viewport so widget never overflows on mobile
   // Panel size. Corner panels are tall and narrow; a centred panel on a
   // laptop/desktop sits wide and lower, like a command bar that opened.
-  var CENTER_W = 640, CENTER_H = 520;
+  var CENTER_W = 720, CENTER_H = 560;
   function calcDimensions() {
     var vw = window.innerWidth;
     var vh = window.innerHeight;

@@ -224,6 +224,22 @@ def _cap_pages(spec: str) -> tuple:
     return ",".join(str(p) for p in kept), note
 
 
+# Greetings, thanks and goodbyes are answered without opening anything; the
+# read-before-stopping nudge must not turn "hey" into a product pitch.
+_SMALL_TALK = re.compile(
+    r"^\W*(?:hi+|hey+|hello+|hiya|yo|sup|good\s*(?:morning|afternoon|evening|night)|"
+    r"thanks?(?:\s*(?:you|a lot|so much))?|thank\s*you|cheers|ok(?:ay)?|cool|great|nice|"
+    r"bye+|goodbye|see\s*(?:ya|you)|how\s*are\s*you(?:\s*doing)?|what'?s\s*up|test(?:ing)?)"
+    r"\W*(?:there|lumen|bot|team|guys|everyone|all)?\W*$",
+    re.I,
+)
+
+
+def _is_small_talk(question: str) -> bool:
+    q = (question or "").strip()
+    return len(q) <= 40 and bool(_SMALL_TALK.match(q))
+
+
 async def chat_stream(
     question: str,
     bot_id: str,
@@ -493,7 +509,7 @@ async def chat_stream(
             # there are sources to read. Left alone, the answer step then
             # writes "I'll open the agreement next" and stalls (it has no
             # tools). Send it back once with a plain instruction.
-            if tool_calls_made == 0 and available_tools and not nudged:
+            if tool_calls_made == 0 and available_tools and not nudged and not _is_small_talk(question):
                 nudged = True
                 messages.append({
                     "role": "user",

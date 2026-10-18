@@ -446,7 +446,19 @@ async def chat_stream(
             choice = response.choices[0]
 
             if choice.finish_reason == "tool_calls" and choice.message.tool_calls:
-                messages.append(choice.message.model_dump())
+                # Only the OpenAI-standard fields. The navigation and answer
+                # models can be different families, and a raw dump carries
+                # provider extras (reasoning fields, annotations, refusal)
+                # that make the next model return an empty completion.
+                messages.append({
+                    "role": "assistant",
+                    "content": choice.message.content or "",
+                    "tool_calls": [
+                        {"id": tc.id, "type": "function",
+                         "function": {"name": tc.function.name, "arguments": tc.function.arguments or "{}"}}
+                        for tc in choice.message.tool_calls
+                    ],
+                })
                 for tool_call in choice.message.tool_calls:
                     fn_name = tool_call.function.name
                     try:

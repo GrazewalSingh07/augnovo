@@ -80,10 +80,9 @@
     '.__aw_bar_send{position:relative;flex:none;width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;transition:transform .14s cubic-bezier(.25,1,.5,1)}',
     '#__augnovo_bar:hover .__aw_bar_send{transform:scale(1.04)}',
     /* chat panel */
-    '@keyframes __aw_panel_in{0%{opacity:0;transform:translateY(22px) scale(.95)}55%{opacity:1;transform:translateY(-7px) scale(1.012)}78%{transform:translateY(3px) scale(.997)}100%{transform:none}}',
-    '@keyframes __aw_panel_in_c{0%{opacity:0;transform:translateX(-50%) translateY(22px) scale(.95)}55%{opacity:1;transform:translateX(-50%) translateY(-7px) scale(1.012)}78%{transform:translateX(-50%) translateY(3px) scale(.997)}100%{transform:translateX(-50%)}}',
+    '@keyframes __aw_panel_in{0%{opacity:0;transform:translateY(22px) scale(.95)}60%{opacity:1;transform:translateY(-6px) scale(1.01)}100%{transform:none}}',
     '#__augnovo_frame{position:fixed;border:0;z-index:2147483647;background:transparent;pointer-events:none;border-radius:16px;overflow:hidden;opacity:0;transform:translateY(14px) scale(.97);transition:transform .22s cubic-bezier(.4,0,1,1),opacity .18s ease-out}',
-    '#__augnovo_frame.__aw_open{opacity:1;transform:none;pointer-events:auto;animation:__aw_panel_in .56s cubic-bezier(.2,.9,.3,1) both}',
+    '#__augnovo_frame.__aw_open{opacity:1;transform:none;pointer-events:auto;animation:__aw_panel_in .5s cubic-bezier(.22,1,.36,1) both}',
     '@media (prefers-reduced-motion:reduce){#__augnovo_launcher,#__augnovo_bar,#__augnovo_frame,#__augnovo_frame.__aw_open{animation:none!important;transition:opacity .15s!important}.__aw_aurora i{animation:none!important}.__aw_bar_caret{animation:none}}',
   ].join('\n');
 

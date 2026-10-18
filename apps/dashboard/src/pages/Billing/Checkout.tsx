@@ -191,6 +191,11 @@ export default function CheckoutPage() {
 
   const planId = params.get('plan') || '';
   const interval = params.get('interval') || 'monthly';
+  // Back from Stripe's card setup: the coupon that needed the card, and a
+  // flag that the card was just added (the webhook that records it can lag
+  // the redirect by a second or two).
+  const couponParam = (params.get('coupon') || '').trim();
+  const cardJustAdded = params.get('card') === 'added';
   const provider = order?.provider || 'stripe';
   const { ready: rzpReady, failed: rzpFailed } = useRazorpayScript(provider === 'razorpay');
 
@@ -212,9 +217,13 @@ export default function CheckoutPage() {
           nav(`/billing?downgrade=1&plan=${encodeURIComponent(res.data.plan.name)}&date=${encodeURIComponent(res.data.effectiveDate)}`, { replace: true });
           return;
         }
+        if (res.data.cardRequired && res.data.setupUrl) {
+          // A coupon is applied and there is no card on file: the card comes
+          // first, then the subscription. Stripe sends the customer back here
+          // with the coupon preserved.
+          window.location.href = res.data.setupUrl; return;
+        }
         if (!res.data.clientSecret) {
-          // Coupon covered the whole invoice: plan is active, but no card was
-          // taken. Collect one now so renewals and add-ons can charge.
           if (res.data.setupUrl) { window.location.href = res.data.setupUrl; return; }
           nav('/billing?success=true', { replace: true }); return;
         }
@@ -241,6 +250,20 @@ export default function CheckoutPage() {
     }
   };
 
+  // Returning from card setup with a coupon: give the card webhook a moment,
+  // then run the checkout with the coupon; if Stripe still reports no card,
+  // retry a few times before giving up.
+  const resumeWithCoupon = async (code: string) => {
+    setCouponInput(code);
+    setAppliedCoupon(code);
+    for (let attempt = 0; attempt < 4; attempt++) {
+      if (cardJustAdded || attempt > 0) await new Promise((r) => setTimeout(r, attempt === 0 ? 1500 : 2500));
+      const { data } = await api.get('/billing/payment-methods').catch(() => ({ data: [] }));
+      if (Array.isArray(data) && data.length > 0) break;
+    }
+    await doCheckout(code);
+  };
+
   useEffect(() => {
     if (!planId) { nav('/billing', { replace: true }); return; }
 
@@ -253,6 +276,9 @@ export default function CheckoutPage() {
           setPlan(data.plan);
           setCurrentPlan(data.currentPlan);
           setOrder({ isUpgradePreview: true, proratedAmount: data.proratedAmount, isDowngrade: data.isDowngrade });
+          if (couponParam) { setCouponInput(couponParam); setAppliedCoupon(couponParam); }
+        } else if (couponParam) {
+          resumeWithCoupon(couponParam).catch(() => setError('Unable to start checkout. Please try again.'));
         } else {
           // New subscriber — run normal checkout to get Stripe Elements
           doCheckout().catch(() => setError('Unable to start checkout. Please try again.'));

@@ -119,7 +119,10 @@ class StripeProvider extends PaymentProvider {
       if (!reserved) throw Object.assign(new Error('This coupon is no longer available'), { status: 400 });
     }
     try {
-      return await this._createCheckoutSessionInner(userId, planId, interval, couponId);
+      const result = await this._createCheckoutSessionInner(userId, planId, interval, couponId);
+      // Stopped at card setup: nothing was created, the use is not taken.
+      if (result?.cardRequired && couponId) await releaseCoupon(couponId, userId).catch(() => {});
+      return result;
     } catch (e) {
       if (couponId) await releaseCoupon(couponId, userId).catch(() => {});
       throw e;
@@ -345,6 +348,9 @@ class StripeProvider extends PaymentProvider {
       let upgradeCouponId = null;
       if (couponId) {
         await validateCoupon({ couponId, userId, planId });
+        if (!(await this._hasPaymentMethod(existingStripeSub))) {
+          return this._cardFirstForCoupon(customerId, couponId, planId, interval, planData);
+        }
         upgradeCouponId = await this._ensureStripeCoupon(couponId);
       }
       if (activeSub.pendingPlanChange?.scheduleId) {
@@ -437,10 +443,17 @@ class StripeProvider extends PaymentProvider {
     // validated by the route and is NOT marked used here — consumption happens
     // on first successful payment (confirm / invoice.payment_succeeded), so an
     // abandoned checkout doesn't burn a one-time coupon.
+    const defaultPm = await this._customerDefaultPaymentMethod(customerId);
+    if (couponId && !defaultPm) {
+      return this._cardFirstForCoupon(customerId, couponId, planId, interval, planData);
+    }
     const stripeCouponId = couponId ? await this._ensureStripeCoupon(couponId) : null;
 
     const subParams = {
       customer: customerId,
+      // The card collected up front (or already on file) backs every
+      // renewal and add-on, including after a free period ends.
+      ...(defaultPm ? { default_payment_method: defaultPm } : {}),
       // The coupon is attached to the PLAN item, never the subscription:
       // a subscription-level discount would also apply to add-on items.
       items: [{ price: priceId, ...(stripeCouponId ? { discounts: [{ coupon: stripeCouponId }] } : {}) }],
@@ -474,15 +487,13 @@ class StripeProvider extends PaymentProvider {
       await this._carryBonusCredits(userId, zeroSub._id);
       if (couponId) await consumeCoupon(couponId, userId);
       invalidateEntitlements(userId);
-      // No card was collected (nothing to pay). Renewals and add-ons still
-      // need one — send them to Stripe's card setup right after activation.
-      let setupUrl = null;
-      try { setupUrl = await this._cardSetupUrl(stripeSub.customer, '/billing?success=true'); } catch (e) { console.error('[billing] card setup url failed:', e.message); }
+      // A card is always on file by now (collected before the coupon could
+      // be applied), so the free invoice settles and renewals are covered.
       return {
         provider: this.name,
         subscriptionId: stripeSub.id,
         clientSecret: null,
-        setupUrl,
+        setupUrl: null,
         plan: planData,
         interval,
         currentPlan: null,
@@ -823,6 +834,23 @@ class StripeProvider extends PaymentProvider {
     }
   }
 
+  async _customerDefaultPaymentMethod(customerId) {
+    const customer = await stripe.customers.retrieve(customerId);
+    const pm = customer?.invoice_settings?.default_payment_method || customer?.default_source || null;
+    return pm ? (typeof pm === 'string' ? pm : pm.id) : null;
+  }
+
+  // A coupon never lets a subscription start without a card. Nothing is
+  // created in Stripe: the customer is sent to card setup and comes back to
+  // the same checkout (plan, interval and coupon preserved) to finish.
+  async _cardFirstForCoupon(customerId, couponId, planId, interval, planData) {
+    const { Coupon } = require('@augnovo/db');
+    const coupon = await Coupon.findById(couponId).select('code').lean();
+    const returnTo = `/billing/checkout?plan=${planId}&interval=${interval}&coupon=${encodeURIComponent(coupon?.code || '')}`;
+    const setupUrl = await this._cardSetupUrl(customerId, returnTo);
+    return { provider: this.name, cardRequired: true, setupUrl, clientSecret: null, plan: planData, interval, currentPlan: null };
+  }
+
   async _requirePaymentMethod(stripeSub, returnTo) {
     if (await this._hasPaymentMethod(stripeSub)) return;
     const setupUrl = await this._cardSetupUrl(stripeSub.customer, returnTo);
@@ -1031,9 +1059,9 @@ class StripeProvider extends PaymentProvider {
     // that charge lands on the whole subscription invoice — so no card then
     // risks the customer's plan, not just the add-on. Only a permanent 100%
     // discount, which never bills, can skip it.
-    const neverBills = coveredForever(coupon);
-    if (!neverBills) await this._requirePaymentMethod(stripeSub, returnTo);
-    const hasCard = await this._hasPaymentMethod(stripeSub);
+    // A card, always — even for a permanent 100% coupon. No card, no add-on.
+    await this._requirePaymentMethod(stripeSub, returnTo);
+    const hasCard = true;
     const setupUrl = hasCard ? null : await this._cardSetupUrl(stripeSub.customer, returnTo).catch(() => null);
     let reactivation = false;
     let quantity = 1;
@@ -1162,12 +1190,9 @@ class StripeProvider extends PaymentProvider {
     }
     const couponId = coupon ? coupon._id : null;
     this._assertCouponFitsInterval(coupon, sub);
-    // Same rule as previewAddon: a card unless the discount never lapses.
-    const neverBills = coveredForever(coupon);
-    if (!neverBills) await this._requirePaymentMethod(stripeSub, returnTo);
-    const cardAfter = neverBills && !(await this._hasPaymentMethod(stripeSub))
-      ? await this._cardSetupUrl(stripeSub.customer, returnTo).catch(() => null)
-      : null;
+    // Same rule as previewAddon: a card, always. No card, no add-on.
+    await this._requirePaymentMethod(stripeSub, returnTo);
+    const cardAfter = null;
 
     if (addon.scope === 'account') {
       const state = (sub.addons || []).find((a) => a.key === key);

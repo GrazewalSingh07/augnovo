@@ -318,9 +318,10 @@ router.post('/:botId/crawl/index', crawlLimiter, requireCredits, async (req, res
       pages: usable.map(p => ({ url: p.url, title: p.title, markdown: p.markdown })),
     }, { timeout: 600000 });
 
-    // One Document per site (per index run), replaces the N-per-page flow
-    await Document.create({
-      bot: bot._id,
+    // One Document per site. Indexing the same site again UPDATES it: the
+    // previous index and stored copy are purged and the record is reused,
+    // so a bot never carries two copies of one website.
+    const siteFields = {
       filename: `site-${siteHost}.md`,
       originalName: `${siteHost} (website)`,
       mimeType: 'text/markdown',
@@ -332,7 +333,23 @@ router.post('/:botId/crawl/index', crawlLimiter, requireCredits, async (req, res
       pageCount: usable.length,
       docTitle: data.doc_title || siteHost,
       indexedData: data.indexed_data || null,
-    });
+      errorMessage: undefined,
+    };
+    const { purgeStoredCopies } = require('../services/documentService');
+    const previous = await Document.find({ bot: bot._id, filename: `site-${siteHost}.md` }).sort({ createdAt: 1 });
+    if (previous.length) {
+      // keep the oldest record (stable id), drop any extra duplicates
+      const [keep, ...extras] = previous;
+      for (const d of [keep, ...extras]) {
+        if (d.aiDocId && d.aiDocId !== data.doc_id) await purgeStoredCopies(d).catch(() => {});
+      }
+      if (extras.length) await Document.deleteMany({ _id: { $in: extras.map((d) => d._id) } });
+      await Document.updateOne({ _id: keep._id }, { $set: siteFields });
+      // pages from the earlier run that were not re-included are no longer indexed
+      await CrawledPage.updateMany({ bot: bot._id, aiDocId: { $in: previous.map((d) => d.aiDocId).filter(Boolean) }, _id: { $nin: usable.map((p) => p._id) } }, { $set: { status: 'crawled', aiDocId: null } });
+    } else {
+      await Document.create({ bot: bot._id, ...siteFields });
+    }
 
     // Point every included CrawledPage at the same site-level doc
     await CrawledPage.updateMany(

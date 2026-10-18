@@ -2,7 +2,9 @@ fastapi>=0.115.0
 uvicorn[standard]>=0.30.0
 python-multipart>=0.0.9
 python-dotenv>=1.0.0
-litellm>=1.83.7
+# Pinned: 1.106.0 imports the `mcp` package at call time (OpenRouter transport)
+# and crashes every model call without it. Bump deliberately, with a test deploy.
+litellm==1.104.2
 # LiteLLM's OpenRouter transport reaches into orjson for fast JSON encoding
 # without declaring it as a hard dependency. Missing this on prod causes:
 #   "APIConnectionError: OpenrouterException - No module named 'orjson'"

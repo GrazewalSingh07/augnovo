@@ -97,13 +97,60 @@ class StripeProvider extends PaymentProvider {
         removes: await this.whatCancellationRemoves(userId, sub),
       };
     }
+    // What the coupon on this plan actually does at renewal: the customer
+    // must read "renews on <date>" together with "free until <date>, card
+    // not charged" — not infer it.
+    const discount = sub.couponUsed && stripeIds?.subscriptionId
+      ? await this._planDiscountInfo(sub, stripeIds.subscriptionId).catch((e) => { console.error('[billing] plan discount info failed:', e.message); return null; })
+      : null;
     return {
       ...safe,
       pastDue,
+      discount,
       // Internal-only fields stay internal (billing notes, who assigned it, gateway ids)
       enterprise: enterprise ? { customBotLimit: enterprise.customBotLimit, customCreditLimit: enterprise.customCreditLimit, customStorageMBLimit: enterprise.customStorageMBLimit, customTeamLimit: enterprise.customTeamLimit } : undefined,
       cancelAtPeriodEnd: sub.cancelAtPeriodEnd || false,
       usage: { bots: botCount, messagesThisMonth: messageCount },
+    };
+  }
+
+  // The plan coupon's terms as Stripe will apply them: when the discount
+  // ends (Stripe's own `end` on the item discount for repeating coupons),
+  // and what the next invoice will actually charge (Stripe's preview), so
+  // the billing page can say "free until 4 January, then £69/month".
+  async _planDiscountInfo(sub, stripeSubscriptionId) {
+    const { Coupon } = require('@augnovo/db');
+    const coupon = await Coupon.findById(sub.couponUsed).lean();
+    if (!coupon) return null;
+    const stripeSub = await stripe.subscriptions.retrieve(stripeSubscriptionId, { expand: ['items.data.discounts', 'discounts'] });
+    const item = planItemOf(stripeSub) || stripeSub.items?.data?.[0];
+    const sd = (item?.discounts || []).concat(stripeSub.discounts || []).map((d) => (typeof d === 'object' ? d : null)).find(Boolean) || stripeSub.discount || null;
+    const duration = coupon.duration || 'once';
+    let endsAt = null;
+    if (sd?.end) endsAt = new Date(sd.end * 1000);
+    else if (duration === 'repeating' && coupon.durationInMonths) {
+      const d = new Date(sub.currentPeriodStart || sub.createdAt || Date.now());
+      d.setMonth(d.getMonth() + coupon.durationInMonths);
+      endsAt = d;
+    } else if (duration === 'once') endsAt = sub.currentPeriodEnd || null;
+    let nextCharge = null;
+    try {
+      const preview = stripe.invoices.createPreview
+        ? await stripe.invoices.createPreview({ subscription: stripeSubscriptionId })
+        : await stripe.invoices.retrieveUpcoming({ subscription: stripeSubscriptionId });
+      nextCharge = (preview?.amount_due ?? 0) / 100;
+    } catch (e) { /* no upcoming invoice (cancelling) — leave null */ }
+    const stillApplies = !!sd && (duration === 'forever' || !endsAt || endsAt.getTime() > Date.now());
+    return {
+      code: coupon.code,
+      type: coupon.type,
+      value: coupon.value,
+      duration,
+      months: duration === 'repeating' ? (coupon.durationInMonths || null) : null,
+      endsAt,
+      active: stillApplies,
+      nextCharge,
+      free: nextCharge === 0 || (coupon.type === 'percentage' && Number(coupon.value) >= 100 && stillApplies),
     };
   }
 

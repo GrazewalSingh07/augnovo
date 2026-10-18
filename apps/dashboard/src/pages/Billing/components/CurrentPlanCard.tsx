@@ -119,6 +119,9 @@ export default function CurrentPlanCard() {
     : tokensLimit > 0 && tokensLimit < 999999 ? fmtCreditCount(tokensLimit) : 'Unlimited';
 
   const renewDate = sub.currentPeriodEnd ? new Date(sub.currentPeriodEnd).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) : null;
+  const fmt = (d: string | Date | null | undefined) => d ? new Date(d).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) : '';
+  // Coupon terms as Stripe will apply them (see _planDiscountInfo in the backend).
+  const disc: { code: string; duration: string; months: number | null; endsAt: string | null; active: boolean; nextCharge: number | null; free: boolean } | null = (sub as any).discount || null;
   const periodStart = sub.currentPeriodStart ? new Date(sub.currentPeriodStart).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : null;
 
   const usage = isEnterprise ? [
@@ -191,6 +194,9 @@ export default function CurrentPlanCard() {
                 <div>
                   <p className="text-muted text-[10px] uppercase tracking-wider mb-0.5">Next renewal</p>
                   <p className="text-white text-sm font-medium">{renewDate ?? '—'}</p>
+                  {disc?.active && disc.nextCharge != null && (
+                    <p className="text-green-400 text-[11px] mt-0.5">{disc.nextCharge === 0 ? 'Free' : `£${disc.nextCharge.toFixed(2)}`} · coupon {disc.code}</p>
+                  )}
                 </div>
               </div>
               <div className="bg-surface border border-border rounded-xl px-4 py-3 flex items-center gap-3">
@@ -281,9 +287,22 @@ export default function CurrentPlanCard() {
             </div>
           ) : !plan.isFree ? (
             <div className="flex items-center justify-between mb-5">
-              <div className="flex items-center gap-1.5 text-muted text-xs">
-                <RefreshCw size={11} />
-                Auto-renews on {renewDate}
+              <div className="flex items-start gap-1.5 text-muted text-xs">
+                <RefreshCw size={11} className="mt-0.5 shrink-0" />
+                <span>
+                  Auto-renews on {renewDate}
+                  {disc?.active && (
+                    <span className="text-green-400/90">
+                      {' · '}
+                      {disc.duration === 'forever'
+                        ? <>{disc.free ? 'free' : `£${(disc.nextCharge ?? 0).toFixed(2)}`} for as long as coupon {disc.code} applies — your card is not charged{disc.free ? '' : ' the full price'}.</>
+                        : <>{disc.free ? 'free' : `£${(disc.nextCharge ?? 0).toFixed(2)}`} under coupon {disc.code} until {fmt(disc.endsAt)}{disc.free ? ' — your card is not charged before then' : ''}, then £{plan.price}/{sub.interval === 'yearly' ? 'year' : 'month'}.</>}
+                    </span>
+                  )}
+                  {disc && !disc.active && disc.duration === 'once' && (
+                    <span className="text-dim"> · coupon {disc.code} applied to your first payment; renews at £{plan.price}/{sub.interval === 'yearly' ? 'year' : 'month'}.</span>
+                  )}
+                </span>
               </div>
               <div className="flex items-center gap-4">
                 <button onClick={() => setShowCancelModal(true)} className="text-red-400/60 text-xs hover:text-red-400 transition-colors">

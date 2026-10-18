@@ -10,10 +10,11 @@ const MODEL_PRICING = {
   'gemini-2.5-pro':   { input: 1.25, output: 10.00 },
   'gemini-2.0-flash': { input: 0.10, output: 0.40 },
   'claude-haiku-4-5': { input: 1.00, output: 5.00 },
+  'claude-haiku-4.5': { input: 1.00, output: 5.00 },
 };
 
 // What an unlabelled call is assumed to be: the standard chat model.
-const DEFAULT_PRICING = MODEL_PRICING['gpt-5-mini'];
+const DEFAULT_PRICING = MODEL_PRICING['gemini-2.5-flash'];
 
 function estimateCost(inputTokens, outputTokens, model = '') {
   const m = (model || '').toLowerCase();

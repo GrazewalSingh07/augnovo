@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { Copy, Check, Plus, Trash2, Bell, Smartphone } from 'lucide-react';
+import { Copy, Check, Plus, Trash2, Bell, Smartphone, MessageSquare, ArrowUp } from 'lucide-react';
 import { Highlight, themes } from 'prism-react-renderer';
 import { sanitizeText } from '@/utils/sanitize';
 import { useEntitlements } from '@/hooks/useEntitlements';
@@ -676,6 +676,82 @@ function EmbedCodeSection({ loaderUrl, apiKey, copied, copyText, embedCode }: {
   );
 }
 
+// Brand colour → three glow hues as "r g b" CSS variables (same maths as
+// public/loader.js in widget-host, so the preview matches the real thing).
+function glowVars(hex: string): Record<string, string> {
+  const m = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex || '');
+  let [r, g, b] = m ? [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)] : [99, 102, 241];
+  r /= 255; g /= 255; b /= 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b); let h = 0, s = 0; const l = (max + min) / 2;
+  if (max !== min) { const d = max - min; s = l > 0.5 ? d / (2 - max - min) : d / (max + min); h = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4; h *= 60; }
+  const S = Math.max(0.6, s), L = Math.min(0.68, Math.max(0.5, l));
+  const toRgb = (H: number) => { H = ((H % 360) + 360) % 360 / 360; const q = L < 0.5 ? L * (1 + S) : L + S - L * S, p = 2 * L - q; const f = (t: number) => { if (t < 0) t += 1; if (t > 1) t -= 1; if (t < 1 / 6) return p + (q - p) * 6 * t; if (t < 1 / 2) return q; if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6; return p; }; return [f(H + 1 / 3), f(H), f(H - 1 / 3)].map((v) => Math.round(v * 255)).join(' '); };
+  return { '--aw-g1': toRgb(h), '--aw-g2': toRgb(h + 38), '--aw-g3': toRgb(h - 48) };
+}
+
+function useTypewriter(phrases: string[], active: boolean): string {
+  const [text, setText] = useState('');
+  const key = phrases.join('\u0001');
+  useEffect(() => {
+    if (!active) return;
+    const list = key ? key.split('\u0001') : [];
+    let phrase = 0, pos = 0, deleting = false, timer: ReturnType<typeof setTimeout> | null = null;
+    const tick = () => {
+      const full = list[phrase % list.length] || '';
+      if (!deleting) {
+        pos++; setText(full.slice(0, pos));
+        if (pos >= full.length) { if (list.length === 1) return; deleting = true; timer = setTimeout(tick, 1700); return; }
+        timer = setTimeout(tick, 34 + Math.random() * 28);
+      } else {
+        pos--; setText(full.slice(0, pos));
+        if (pos <= 0) { deleting = false; phrase++; timer = setTimeout(tick, 380); return; }
+        timer = setTimeout(tick, 16);
+      }
+    };
+    setText('');
+    timer = setTimeout(tick, 400);
+    return () => { if (timer) clearTimeout(timer); };
+  }, [key, active]);
+  return text;
+}
+
+function hexToRgba(hex: string, a: number) {
+  const m = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex || '');
+  const [r, g, b] = m ? [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)] : [20, 21, 27];
+  return `rgba(${r},${g},${b},${a})`;
+}
+
+// What the closed widget looks like on the customer's site, live.
+function LauncherPreview({ launcher, glow, primaryColor, backgroundColor, textColor, avatarUrl, botName, prompts, welcomeMessage }: {
+  launcher: 'bubble' | 'bar'; glow: boolean; primaryColor: string; backgroundColor: string; textColor: string; avatarUrl?: string; botName: string; prompts: string[]; welcomeMessage: string;
+}) {
+  const lines = prompts.length ? prompts : [welcomeMessage || 'Hi! How can I help you today?'];
+  const ghost = useTypewriter(lines, launcher === 'bar');
+  const vars = glowVars(primaryColor) as React.CSSProperties;
+  const aurora = <span className="aw-aurora" aria-hidden="true"><span className="aw-aurora__wash"><i /></span><span className="aw-aurora__rim"><i /></span></span>;
+  return (
+    <div className="rounded-xl border border-border bg-[#0f1017] h-28 relative overflow-hidden" style={{ backgroundImage: 'radial-gradient(circle at 30% 20%, rgba(124,58,237,.12), transparent 50%)' }}>
+      <p className="absolute left-3 top-2 text-[10px] uppercase tracking-wider text-dim">Live preview</p>
+      {launcher === 'bar' ? (
+        <div className={`absolute left-1/2 bottom-4 -translate-x-1/2 flex items-center gap-2.5 h-[52px] w-[300px] max-w-[calc(100%-24px)] rounded-full pl-2 pr-1.5 cursor-text transition-transform hover:-translate-y-0.5 ${glow ? 'aw-glow' : ''}`}
+          style={{ ...vars, background: hexToRgba(backgroundColor, 0.84), color: textColor, boxShadow: 'inset 0 0 0 1px rgba(255,255,255,.14), 0 12px 32px rgba(0,0,0,.35)', backdropFilter: 'blur(16px)' }}>
+          {aurora}
+          <span className="relative w-10 h-10 rounded-full overflow-hidden flex items-center justify-center shrink-0" style={{ background: avatarUrl ? 'transparent' : primaryColor }}>
+            {avatarUrl ? <img src={avatarUrl} alt="" className="w-full h-full object-cover" /> : <MessageSquare size={18} className="text-white" />}
+          </span>
+          <span className="relative flex-1 min-w-0 text-[15px] whitespace-nowrap overflow-hidden opacity-90 [mask-image:linear-gradient(90deg,#000_calc(100%-28px),transparent)]">{ghost}<span className="aw-caret" /></span>
+          <span className="relative w-9 h-9 rounded-full flex items-center justify-center shrink-0 text-white" style={{ background: primaryColor }}><ArrowUp size={16} /></span>
+        </div>
+      ) : (
+        <div className={`absolute right-5 bottom-4 w-14 h-14 rounded-full flex items-center justify-center shadow-xl ${glow ? 'aw-glow' : ''}`} style={{ ...vars, background: primaryColor }} title={botName}>
+          {aurora}
+          <MessageSquare size={22} className="relative text-white" />
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
   const isPwa = bot.deploymentMode === 'pwa';
   const [copied, setCopied] = useState<string | null>(null);
@@ -689,7 +765,10 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
   const [textColor, setTextColor] = useState(bot.theme?.textColor || '#FFFFFF');
   const [welcomeMessage, setWelcomeMessage] = useState(bot.theme?.welcomeMessage || '');
   const [avatarUrl, setAvatarUrl] = useState(bot.theme?.avatarUrl || '');
-  const [position, setPosition] = useState<'bottom-right' | 'bottom-left' | 'top-right' | 'top-left'>(bot.theme?.position || 'bottom-right');
+  const [position, setPosition] = useState<'bottom-right' | 'bottom-left' | 'top-right' | 'top-left' | 'bottom-center'>(bot.theme?.position || 'bottom-right');
+  const [launcher, setLauncher] = useState<'bubble' | 'bar'>(bot.theme?.launcher || 'bubble');
+  const [launcherPrompts, setLauncherPrompts] = useState((bot.theme?.launcherPrompts || []).join('\n'));
+  const [launcherGlow, setLauncherGlow] = useState(bot.theme?.launcherGlow !== false);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const avatarRef = useRef<HTMLInputElement>(null);
   const updateBot = useUpdateBot();
@@ -721,6 +800,9 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
             welcomeMessage,
             avatarUrl,
             position,
+            launcher,
+            launcherPrompts: launcherPrompts.split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 6),
+            launcherGlow,
           },
         },
       });
@@ -849,11 +931,42 @@ export default function ChatbotEmbedTab({ bot }: ChatbotEmbedTabProps) {
               ))}
             </div>
 
+            {/* Launcher style — what visitors see before they open the chat */}
+            <div className="mb-6">
+              <label className="text-white text-sm font-medium mb-1 block">Launcher</label>
+              <p className="text-muted text-xs mb-3">How the closed widget looks on your site. The input bar types your prompts one after another and expands into the chat when a visitor clicks it.</p>
+              <div className="grid grid-cols-2 gap-2 mb-3">
+                {([['bubble', 'Round bubble'], ['bar', 'Input bar']] as const).map(([val, label]) => (
+                  <button key={val} type="button" onClick={() => { setLauncher(val); if (val === 'bar' && position.startsWith('top')) setPosition('bottom-center'); }}
+                    className={`px-3 py-2 rounded-lg text-xs font-medium border transition-colors ${launcher === val ? 'bg-accent/20 border-accent text-accent' : 'bg-input-bg border-input-border text-muted hover:text-white'}`}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <LauncherPreview launcher={launcher} glow={launcherGlow} primaryColor={primaryColor} backgroundColor={backgroundColor} textColor={textColor} avatarUrl={avatarUrl} botName={chatbotName} prompts={launcherPrompts.split('\n').map((l) => l.trim()).filter(Boolean)} welcomeMessage={welcomeMessage} />
+              {launcher === 'bar' && (
+                <div className="mt-3">
+                  <label className="text-muted text-xs font-medium block mb-1.5">Prompts the bar types (one per line, up to 6)</label>
+                  <textarea value={launcherPrompts} onChange={(e) => setLauncherPrompts(e.target.value)} rows={3} maxLength={500}
+                    placeholder={'Hi! How can I help you today?\nAsk me about pricing\nNeed help choosing a plan?'}
+                    className="w-full bg-input-bg border border-input-border rounded-xl px-4 py-2.5 text-sm text-white placeholder:text-dim outline-none focus:border-accent resize-none" />
+                  <p className="text-dim text-xs mt-1">Empty uses the welcome message. The same lines appear as the ghost text inside the chat box.</p>
+                </div>
+              )}
+              <label className="flex items-center gap-2 mt-3 text-xs text-muted cursor-pointer select-none">
+                <input type="checkbox" checked={launcherGlow} onChange={(e) => setLauncherGlow(e.target.checked)} className="accent-accent" />
+                Animated colour glow around the launcher and the chat box when focused
+              </label>
+            </div>
+
             {/* Widget Position */}
             <div className="mb-6">
               <label className="text-white text-sm font-medium mb-3 block">Widget Position</label>
               <div className="grid grid-cols-2 gap-2">
-                {(['bottom-right', 'bottom-left', 'top-right', 'top-left'] as const).map(pos => (
+                {(launcher === 'bar'
+                  ? (['bottom-center', 'bottom-right', 'bottom-left'] as const)
+                  : (['bottom-right', 'bottom-left', 'bottom-center', 'top-right', 'top-left'] as const)
+                ).map(pos => (
                   <button
                     key={pos}
                     type="button"

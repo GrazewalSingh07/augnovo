@@ -33,7 +33,10 @@ const cleanTheme = (theme) => {
   if (theme.welcomeMessage !== undefined) out.welcomeMessage = V.str(theme.welcomeMessage, 'Welcome message', { max: 300, multiline: true });
   if (theme.pwaName !== undefined) out.pwaName = V.str(theme.pwaName, 'App name', { max: 40 });
   if (theme.avatarUrl !== undefined) out.avatarUrl = V.imageRef(theme.avatarUrl, 'Avatar');
-  if (theme.position !== undefined) out.position = V.oneOf(theme.position, 'Position', ['bottom-right', 'bottom-left', 'top-right', 'top-left']);
+  if (theme.position !== undefined) out.position = V.oneOf(theme.position, 'Position', ['bottom-right', 'bottom-left', 'top-right', 'top-left', 'bottom-center']);
+  if (theme.launcher !== undefined) out.launcher = V.oneOf(theme.launcher, 'Launcher style', ['bubble', 'bar']);
+  if (theme.launcherPrompts !== undefined) out.launcherPrompts = V.strArray(theme.launcherPrompts, 'Launcher prompts', { maxItems: 6, maxLen: 80 });
+  if (theme.launcherGlow !== undefined) out.launcherGlow = V.bool(theme.launcherGlow, 'Launcher glow');
   for (const k of ['primaryColor', 'backgroundColor', 'textColor', 'userBubbleColor', 'botBubbleColor', 'headerColor', 'accentColor']) {
     if (theme[k] !== undefined) out[k] = V.hexColor(theme[k], 'Colour');
   }

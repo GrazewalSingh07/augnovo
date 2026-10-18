@@ -7,7 +7,11 @@ export interface BotTheme {
   textColor: string;
   botName: string;
   welcomeMessage: string;
-  position: 'bottom-right' | 'bottom-left' | 'top-right' | 'top-left';
+  position: 'bottom-right' | 'bottom-left' | 'top-right' | 'top-left' | 'bottom-center';
+  /** Closed-state look on the host page: round bubble, or an input bar that types its prompts */
+  launcher?: 'bubble' | 'bar';
+  launcherPrompts?: string[];
+  launcherGlow?: boolean;
   avatarUrl?: string | null;
   pwaIconUrl?: string | null;
 }

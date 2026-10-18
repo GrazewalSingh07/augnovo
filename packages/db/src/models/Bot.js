@@ -10,7 +10,15 @@ const themeSchema = new mongoose.Schema({
   textColor:       { type: String, default: '#FFFFFF' },
   botName:         { type: String, maxlength: 40, default: '' },
   welcomeMessage:  { type: String, maxlength: 300, default: 'Hi! How can I help you today?' },
-  position:        { type: String, enum: ['bottom-right', 'bottom-left', 'top-right', 'top-left'], default: 'bottom-right' },
+  position:        { type: String, enum: ['bottom-right', 'bottom-left', 'top-right', 'top-left', 'bottom-center'], default: 'bottom-right' },
+  // How the closed widget looks on the host page: a round bubble, or an
+  // input-shaped bar that types its prompts and expands into the chat.
+  launcher:        { type: String, enum: ['bubble', 'bar'], default: 'bubble' },
+  // Lines the bar launcher types out one after another (and the composer's
+  // ghost placeholder inside the chat). Empty → the welcome message.
+  launcherPrompts: { type: [{ type: String, maxlength: 80 }], default: [] },
+  // Rotating colour glow around the launcher and the focused composer.
+  launcherGlow:    { type: Boolean, default: true },
   // Either an https URL or an inline data: image (the uploader stores the
   // picture itself). 500 KB covers a generous avatar; the upload route caps
   // the file at 5 MB before encoding.

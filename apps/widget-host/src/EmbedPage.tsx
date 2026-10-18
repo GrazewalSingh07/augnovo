@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import BotMessage from './BotMessage';
 
 // VITE_API_URL includes the `/api` segment — matches the convention used by
@@ -54,6 +54,9 @@ interface BotConfig {
     welcomeMessage: string;
     avatarUrl?: string | null;
     position?: string;
+    launcher?: 'bubble' | 'bar';
+    launcherPrompts?: string[];
+    launcherGlow?: boolean;
   };
   leadCapture?: {
     enabled?: boolean;
@@ -101,6 +104,47 @@ function inputModeFor(type: string | undefined): 'tel' | 'decimal' | undefined {
   return type === 'tel' ? 'tel' : type === 'number' ? 'decimal' : undefined;
 }
 
+// Three glow hues derived from the brand colour, as "r g b" CSS variables
+// (mirrors glowVars in public/loader.js so the bar and the composer match).
+function glowVars(hex: string): Record<string, string> {
+  const m = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex || '');
+  let [r, g, b] = m ? [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)] : [99, 102, 241];
+  r /= 255; g /= 255; b /= 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b); let h = 0, s = 0; const l = (max + min) / 2;
+  if (max !== min) { const d = max - min; s = l > 0.5 ? d / (2 - max - min) : d / (max + min); h = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4; h *= 60; }
+  const S = Math.max(0.6, s), L = Math.min(0.68, Math.max(0.5, l));
+  const toRgb = (H: number) => { H = ((H % 360) + 360) % 360 / 360; const q = L < 0.5 ? L * (1 + S) : L + S - L * S, p = 2 * L - q; const f = (t: number) => { if (t < 0) t += 1; if (t > 1) t -= 1; if (t < 1 / 6) return p + (q - p) * 6 * t; if (t < 1 / 2) return q; if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6; return p; }; return [f(H + 1 / 3), f(H), f(H - 1 / 3)].map((v) => Math.round(v * 255)).join(' '); };
+  return { '--aw-g1': toRgb(h), '--aw-g2': toRgb(h + 38), '--aw-g3': toRgb(h - 48) };
+}
+
+// Types each phrase, holds, deletes, moves on. Paused (last text kept) when
+// `active` is false; a single phrase is typed once and left.
+function useTypewriter(phrases: string[], active: boolean): string {
+  const [text, setText] = useState('');
+  useEffect(() => {
+    if (!active) return;
+    const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) { setText(phrases[0] || ''); return; }
+    let phrase = 0, pos = 0, deleting = false, timer: ReturnType<typeof setTimeout> | null = null;
+    const tick = () => {
+      const full = phrases[phrase % phrases.length] || '';
+      if (!deleting) {
+        pos++; setText(full.slice(0, pos));
+        if (pos >= full.length) { if (phrases.length === 1) return; deleting = true; timer = setTimeout(tick, 1700); return; }
+        timer = setTimeout(tick, 34 + Math.random() * 28);
+      } else {
+        pos--; setText(full.slice(0, pos));
+        if (pos <= 0) { deleting = false; phrase++; timer = setTimeout(tick, 380); return; }
+        timer = setTimeout(tick, 16);
+      }
+    };
+    setText('');
+    timer = setTimeout(tick, 500);
+    return () => { if (timer) clearTimeout(timer); };
+  }, [phrases, active]);
+  return text;
+}
+
 export default function EmbedPage() {
   const [config, setConfig] = useState<BotConfig | null>(null);
   const [apiKey, setApiKey] = useState('');
@@ -128,6 +172,13 @@ export default function EmbedPage() {
   const [input, setInput] = useState('');
   const [streaming, setStreaming] = useState(false);
   const [status, setStatus] = useState('');
+  const [composerFocused, setComposerFocused] = useState(false);
+  // Ghost prompt typed into the empty composer (same lines as the launcher bar)
+  const ghostPrompts = useMemo(() => {
+    const list = (config?.theme?.launcherPrompts || []).filter((p: string) => p && p.trim());
+    return list.length ? list : [config?.theme?.welcomeMessage || 'Hi! How can I help you today?'];
+  }, [config]);
+  const ghost = useTypewriter(ghostPrompts, !input && !composerFocused && !!config);
   const [leadSubmitted, setLeadSubmitted] = useState(false);
   // Skip is separate from Submit so we can suppress the "Thanks — we'll be in
   // touch." toast when the visitor explicitly declined to leave details.
@@ -172,6 +223,13 @@ export default function EmbedPage() {
               type: 'augnovo:config',
               position: serverPos,
               color: data.theme?.primaryColor || '#6366f1',
+              launcher: data.theme?.launcher || 'bubble',
+              prompts: Array.isArray(data.theme?.launcherPrompts) ? data.theme.launcherPrompts : [],
+              glow: data.theme?.launcherGlow !== false,
+              botName: data.theme?.botName || data.name || '',
+              avatarUrl: data.theme?.avatarUrl || '',
+              textColor: data.theme?.textColor || '#ffffff',
+              backgroundColor: data.theme?.backgroundColor || '#1a1a2e',
             }, '*');
           }
         })
@@ -418,7 +476,7 @@ export default function EmbedPage() {
                   </div>
             );
             return (
-              <div key={i} className={`flex items-end gap-2 aw-fade-in ${isUser ? 'justify-end' : ''}`}>
+              <div key={i} className={`flex items-end gap-2 aw-message-in ${isUser ? 'justify-end' : ''}`}>
                 {avatar}
                 <div className={`max-w-[80%]`}>
                 <div
@@ -523,20 +581,35 @@ export default function EmbedPage() {
 
         {/* Input */}
         <div className="px-3 py-3 shrink-0 border-t border-white/[0.08]">
-          <form onSubmit={(e) => { e.preventDefault(); sendMessage(); }} className="flex items-end gap-2 rounded-2xl px-4 py-2 bg-white/[0.06]">
-            <textarea
-              ref={composerRef}
-              maxLength={4000}
-              rows={1}
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); } }}
-              placeholder="Type your message..."
-              className="flex-1 bg-transparent text-sm placeholder:opacity-40 outline-none resize-none py-1.5 leading-snug break-words [overflow-wrap:anywhere]"
-              style={{ color: theme.textColor }}
-              disabled={streaming}
-            />
-            <button type="submit" disabled={streaming || !input.trim()} className="w-7 h-7 mb-1 rounded-full flex items-center justify-center shrink-0 disabled:opacity-40 transition-opacity" style={{ backgroundColor: theme.primaryColor }}>
+          <form
+            onSubmit={(e) => { e.preventDefault(); sendMessage(); }}
+            className={`aw-composer relative flex items-end gap-2 rounded-2xl px-4 py-2 bg-white/[0.06] ${composerFocused && theme.launcherGlow !== false ? 'aw-glow' : ''}`}
+            style={{ ...glowVars(theme.primaryColor), boxShadow: composerFocused ? 'inset 0 0 0 1px rgba(255,255,255,0.22)' : 'inset 0 0 0 1px rgba(255,255,255,0.06)' } as React.CSSProperties}
+          >
+            <span className="aw-aurora" aria-hidden="true"><span className="aw-aurora__wash"><i /></span><span className="aw-aurora__rim"><i /></span></span>
+            <div className="relative flex-1 min-w-0">
+              <textarea
+                ref={composerRef}
+                maxLength={4000}
+                rows={1}
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onFocus={() => setComposerFocused(true)}
+                onBlur={() => setComposerFocused(false)}
+                onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); } }}
+                placeholder={composerFocused || input ? 'Type your message...' : ''}
+                className="w-full bg-transparent text-sm placeholder:opacity-40 outline-none resize-none py-1.5 leading-snug break-words [overflow-wrap:anywhere]"
+                style={{ color: theme.textColor }}
+                disabled={streaming}
+              />
+              {/* Ghost prompt: types the launcher prompts while the box is empty and unfocused */}
+              {!input && !composerFocused && (
+                <span className="pointer-events-none absolute left-0 top-1.5 text-sm opacity-60 whitespace-nowrap overflow-hidden max-w-full [mask-image:linear-gradient(90deg,#000_calc(100%-24px),transparent)]" aria-hidden="true">
+                  {ghost}<span className="aw-caret" />
+                </span>
+              )}
+            </div>
+            <button type="submit" disabled={streaming || !input.trim()} className="aw-send relative w-7 h-7 mb-1 rounded-full flex items-center justify-center shrink-0 disabled:opacity-40" style={{ backgroundColor: theme.primaryColor }}>
               <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth={2.5}><path d="M22 2L11 13M22 2L15 22l-4-9-9-4 20-7z" /></svg>
             </button>
           </form>

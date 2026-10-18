@@ -39,3 +39,29 @@ input, textarea, select {
   to   { opacity: 1; transform: translateY(0); }
 }
 .aw-fade-in { animation: aw-fade-in 0.25s ease-out; }
+
+/* ── Aurora glow + motion vocabulary (shared with public/loader.js) ──────────
+   A conic gradient spun behind masks so only a soft wash and a 1.5px rim
+   show; messages rise on cubic-bezier(.16,1,.3,1); a caret blinks beside
+   ghost text. --aw-g1/2/3 are "r g b" triplets derived from the brand colour. */
+@keyframes aw-orbit { to { transform: translate(-50%, -50%) rotate(360deg); } }
+@keyframes aw-caret { 0%, 45% { opacity: 1; } 50%, 100% { opacity: 0; } }
+@keyframes aw-message-in { 0% { opacity: 0; transform: translateY(9px); } to { opacity: 1; transform: none; } }
+.aw-message-in { animation: aw-message-in .36s cubic-bezier(.16, 1, .3, 1) backwards; }
+.aw-aurora { position: absolute; inset: -1px; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity .22s ease-out; }
+.aw-aurora > span { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; }
+.aw-aurora i { position: absolute; left: 50%; top: 50%; width: 440%; aspect-ratio: 1; transform: translate(-50%, -50%);
+  background: conic-gradient(from 0deg, rgba(var(--aw-g1), 0) 0%, rgba(var(--aw-g1), 1) 10%, rgba(var(--aw-g2), 1) 16.3%, rgba(var(--aw-g3), 1) 22.5%, rgba(var(--aw-g1), 1) 30%, rgba(var(--aw-g1), 0) 45%);
+  animation: aw-orbit var(--aw-turn, 4.2s) linear infinite; animation-play-state: paused; will-change: transform; }
+.aw-aurora__wash { -webkit-mask: linear-gradient(#000, transparent 16px), linear-gradient(to top, #000, transparent 16px), linear-gradient(to right, #000, transparent 16px), linear-gradient(to left, #000, transparent 16px);
+  mask: linear-gradient(#000, transparent 16px), linear-gradient(to top, #000, transparent 16px), linear-gradient(to right, #000, transparent 16px), linear-gradient(to left, #000, transparent 16px); }
+.aw-aurora__wash i { filter: blur(22px); opacity: .5; }
+.aw-aurora__rim { padding: 1.5px; -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); mask-composite: exclude; }
+.aw-glow .aw-aurora { opacity: 1; }
+.aw-glow .aw-aurora i { animation-play-state: running; }
+.aw-caret { display: inline-block; width: 1.5px; height: 1.05em; margin-left: 1px; vertical-align: -2px; background: currentColor; animation: aw-caret 1s steps(1) infinite; }
+.aw-composer { transition: box-shadow .2s cubic-bezier(.25, 1, .5, 1), background-color .18s; }
+.aw-send { transition: transform .14s cubic-bezier(.25, 1, .5, 1), opacity .18s; }
+.aw-send:not(:disabled):hover { transform: scale(1.04); }
+.aw-send:not(:disabled):active { transform: scale(.94); }
+@media (prefers-reduced-motion: reduce) { .aw-aurora i, .aw-caret, .aw-message-in { animation: none !important; } }

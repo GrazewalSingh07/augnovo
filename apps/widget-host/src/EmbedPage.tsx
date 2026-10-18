@@ -1,4 +1,19 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import { motion, AnimatePresence, MotionConfig, LayoutGroup } from 'framer-motion';
+
+// Motion vocabulary for the chat: a lively spring for things that appear,
+// a softer one for things that resize. MotionConfig reducedMotion="user"
+// turns the transforms off for visitors who asked their OS for less motion.
+const SPRING = { type: 'spring', stiffness: 420, damping: 30, mass: 0.8 } as const;
+const SOFT = { type: 'spring', stiffness: 260, damping: 26 } as const;
+const reveal = {
+  hidden: {},
+  show: { transition: { staggerChildren: 0.06, delayChildren: 0.04 } },
+};
+const rise = {
+  hidden: { opacity: 0, y: 8 },
+  show: { opacity: 1, y: 0, transition: SPRING },
+};
 import BotMessage from './BotMessage';
 
 // VITE_API_URL includes the `/api` segment — matches the convention used by
@@ -434,35 +449,43 @@ export default function EmbedPage() {
   const { theme } = config!;
 
   return (
-    <div className="w-full h-full flex flex-col font-sans overflow-hidden rounded-2xl shadow-2xl"
+    <MotionConfig reducedMotion="user">
+    <motion.div
+      key={openCount}
+      variants={reveal} initial="hidden" animate="show"
+      className="w-full h-full flex flex-col font-sans overflow-hidden rounded-2xl shadow-2xl"
       style={{ backgroundColor: theme.backgroundColor, color: theme.textColor }}
     >
         {/* Header */}
-        <div className="flex items-center justify-between px-4 py-3 shrink-0" style={{ backgroundColor: theme.primaryColor }}>
+        <motion.div variants={rise} className="flex items-center justify-between px-4 py-3 shrink-0" style={{ backgroundColor: theme.primaryColor }}>
           <div className="flex items-center gap-2">
-            {theme.avatarUrl ? (
-              <img src={theme.avatarUrl} alt="" className="w-7 h-7 rounded-full object-cover" />
-            ) : (
-              <div className="w-7 h-7 rounded-full bg-white/20 flex items-center justify-center text-xs font-bold">
-                {theme.botName?.[0]?.toUpperCase()}
-              </div>
-            )}
-            <span className="text-sm font-semibold">{theme.botName}</span>
+            {/* The avatar breathes slowly — the one always-on sign of life */}
+            <motion.div animate={{ scale: [1, 1.06, 1] }} transition={{ duration: 3.4, repeat: Infinity, ease: 'easeInOut' }} className="shrink-0">
+              {theme.avatarUrl ? (
+                <img src={theme.avatarUrl} alt="" className="w-7 h-7 rounded-full object-cover" />
+              ) : (
+                <div className="w-7 h-7 rounded-full bg-white/20 flex items-center justify-center text-xs font-bold">
+                  {theme.botName?.[0]?.toUpperCase()}
+                </div>
+              )}
+            </motion.div>
+            <motion.span initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }} transition={{ ...SPRING, delay: 0.12 }} className="text-sm font-semibold">{theme.botName}</motion.span>
           </div>
           <div className="flex items-center gap-1">
-            <button onClick={() => window.parent.postMessage({ type: 'augnovo:closed' }, '*')} className="opacity-70 hover:opacity-100 p-1 transition-opacity">
+            <motion.button whileHover={{ scale: 1.15 }} whileTap={{ scale: 0.85 }} transition={SPRING} onClick={() => window.parent.postMessage({ type: 'augnovo:closed' }, '*')} className="opacity-70 hover:opacity-100 p-1 transition-opacity">
               <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}><path d="M5 12h14" /></svg>
-            </button>
-            <button onClick={() => { setMessages([]); try { sessionStorage.removeItem('augnovo:messages'); sessionStorage.removeItem('augnovo:sessionId'); } catch {} window.parent.postMessage({ type: 'augnovo:closed' }, '*'); }} className="opacity-70 hover:opacity-100 p-1 transition-opacity">
+            </motion.button>
+            <motion.button whileHover={{ scale: 1.15, rotate: 90 }} whileTap={{ scale: 0.85 }} transition={SPRING} onClick={() => { setMessages([]); try { sessionStorage.removeItem('augnovo:messages'); sessionStorage.removeItem('augnovo:sessionId'); } catch {} window.parent.postMessage({ type: 'augnovo:closed' }, '*'); }} className="opacity-70 hover:opacity-100 p-1 transition-opacity">
               <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}><path d="M18 6L6 18M6 6l12 12" /></svg>
-            </button>
+            </motion.button>
           </div>
-        </div>
+        </motion.div>
 
         {/* Messages — welcome message prepended as a real bot bubble so
             it stays visible after the visitor starts chatting. Not sent to
             the AI service; UI-only. */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-3">
+        <motion.div variants={rise} className="flex-1 overflow-y-auto p-4 space-y-3">
+          <LayoutGroup>
           {(() => {
             const welcome = (theme.welcomeMessage || '').trim();
             const displayMessages = welcome
@@ -488,13 +511,25 @@ export default function EmbedPage() {
                     {theme.botName?.[0]?.toUpperCase()}
                   </div>
             );
+            const delay = i < staggerUntil.current ? Math.min(i, 8) * 0.045 : 0;
             return (
-              <div key={`${openCount}-${i}`} className={`flex items-end gap-2 aw-message-in ${isUser ? 'justify-end' : ''}`} style={{ animationDelay: i < staggerUntil.current ? `${Math.min(i, 8) * 45}ms` : '0ms' }}>
+              <motion.div
+                key={`${openCount}-${i}`}
+                layout="position"
+                initial={{ opacity: 0, y: 14, scale: 0.9 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                transition={{ ...SPRING, delay }}
+                style={{ transformOrigin: isUser ? 'bottom right' : 'bottom left' }}
+                className={`flex items-end gap-2 ${isUser ? 'justify-end' : ''}`}
+              >
                 {avatar}
                 <div className={`max-w-[80%]`}>
-                <div
+                <motion.div
+                  layout
+                  transition={{ layout: { ...SOFT } }}
+                  whileHover={{ scale: 1.01 }}
                   className={`rounded-xl px-3 py-2.5 text-sm leading-relaxed ${isUser ? 'rounded-br-sm' : 'rounded-bl-sm'}`}
-                  style={{ backgroundColor: isUser ? theme.userBubbleColor : theme.botBubbleColor, color: theme.textColor }}
+                  style={{ backgroundColor: isUser ? theme.userBubbleColor : theme.botBubbleColor, color: theme.textColor, transformOrigin: isUser ? 'bottom right' : 'bottom left' }}
                 >
                   {msg.content ? (
                     isUser ? <span className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{msg.content}</span> : <BotMessage content={msg.content} />
@@ -502,15 +537,17 @@ export default function EmbedPage() {
                     // Bouncing dots only — no status text. The AI service
                     // used to emit "Looking through your knowledge…" style
                     // labels; removed because this widget is customer-facing.
-                    <span className="flex gap-1">
-                      <span className="w-1.5 h-1.5 rounded-full bg-current aw-bounce" />
-                      <span className="w-1.5 h-1.5 rounded-full bg-current aw-bounce [animation-delay:0.15s]" />
-                      <span className="w-1.5 h-1.5 rounded-full bg-current aw-bounce [animation-delay:0.3s]" />
-                    </span>
+                    <motion.span className="flex gap-1 py-0.5" initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} transition={SPRING}>
+                      {[0, 1, 2].map((d) => (
+                        <motion.span key={d} className="w-1.5 h-1.5 rounded-full bg-current"
+                          animate={{ y: [0, -5, 0], opacity: [0.4, 1, 0.4], scale: [1, 1.25, 1] }}
+                          transition={{ duration: 0.9, repeat: Infinity, ease: 'easeInOut', delay: d * 0.15 }} />
+                      ))}
+                    </motion.span>
                   ) : null}
-                </div>
+                </motion.div>
                 {!isUser && msg.sources && msg.sources.length > 0 && !(streaming && isLastBot) && (
-                  <div className="flex flex-wrap gap-1 mt-1.5 ml-1" aria-label="Sources">
+                  <motion.div layout className="flex flex-wrap gap-1 mt-1.5 ml-1" aria-label="Sources" initial="hidden" animate="show" variants={{ hidden: {}, show: { transition: { staggerChildren: 0.05 } } }}>
                     {msg.sources.map((src, k) => {
                       const inner = (
                         <>
@@ -521,17 +558,18 @@ export default function EmbedPage() {
                       const title = src.detail ? `${src.name} — ${src.detail}` : src.name;
                       const cls = 'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] max-w-[220px] truncate';
                       const style = { borderColor: `${theme.primaryColor}55`, color: theme.textColor, opacity: 0.8 };
+                      const chip = { hidden: { opacity: 0, scale: 0.8, y: 4 }, show: { opacity: 1, scale: 1, y: 0, transition: SPRING } };
                       return src.url ? (
-                        <a key={k} href={src.url} target="_blank" rel="noopener noreferrer" title={title} className={`${cls} hover:underline`} style={style}>{inner}</a>
+                        <motion.a variants={chip} whileHover={{ scale: 1.05, y: -1 }} key={k} href={src.url} target="_blank" rel="noopener noreferrer" title={title} className={`${cls} hover:underline`} style={style}>{inner}</motion.a>
                       ) : (
-                        <span key={k} title={title} className={cls} style={style}>{inner}</span>
+                        <motion.span variants={chip} key={k} title={title} className={cls} style={style}>{inner}</motion.span>
                       );
                     })}
-                  </div>
+                  </motion.div>
                 )}
                 {showFeedback && (
-                  <div className="flex gap-1 mt-1 ml-1">
-                    <button
+                  <motion.div layout className="flex gap-1 mt-1 ml-1" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.15 }}>
+                    <motion.button whileHover={{ scale: 1.2, y: -1 }} whileTap={{ scale: 0.8 }} transition={SPRING}
                       onClick={() => submitFeedback(welcome ? i - 1 : i, 'thumbs_up')}
                       className={`p-1 rounded transition-opacity ${msg.feedback === 'thumbs_up' ? 'opacity-100' : 'opacity-30 hover:opacity-70'}`}
                       title="Helpful"
@@ -539,8 +577,8 @@ export default function EmbedPage() {
                       <svg width={12} height={12} viewBox="0 0 24 24" fill={msg.feedback === 'thumbs_up' ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={2}>
                         <path d="M14 9V5a3 3 0 00-3-3l-4 9v11h11.28a2 2 0 002-1.7l1.38-9a2 2 0 00-2-2.3H14zM7 22H4a2 2 0 01-2-2v-7a2 2 0 012-2h3" />
                       </svg>
-                    </button>
-                    <button
+                    </motion.button>
+                    <motion.button whileHover={{ scale: 1.2, y: 1 }} whileTap={{ scale: 0.8 }} transition={SPRING}
                       onClick={() => submitFeedback(welcome ? i - 1 : i, 'thumbs_down')}
                       className={`p-1 rounded transition-opacity ${msg.feedback === 'thumbs_down' ? 'opacity-100' : 'opacity-30 hover:opacity-70'}`}
                       title="Not helpful"
@@ -548,15 +586,24 @@ export default function EmbedPage() {
                       <svg width={12} height={12} viewBox="0 0 24 24" fill={msg.feedback === 'thumbs_down' ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={2}>
                         <path d="M10 15v4a3 3 0 003 3l4-9V2H5.72a2 2 0 00-2 1.7l-1.38 9a2 2 0 002 2.3H10zM17 2h2.67A2.31 2.31 0 0122 4v7a2.31 2.31 0 01-2.33 2H17" />
                       </svg>
-                    </button>
-                  </div>
+                    </motion.button>
+                  </motion.div>
                 )}
                 </div>
-              </div>
+              </motion.div>
             );
           });
           })()}
+          <AnimatePresence initial={false}>
           {showLeadForm && (
+            <motion.div
+              key="lead-form"
+              initial={{ opacity: 0, height: 0, scale: 0.96 }}
+              animate={{ opacity: 1, height: 'auto', scale: 1 }}
+              exit={{ opacity: 0, height: 0, scale: 0.96 }}
+              transition={SOFT}
+              style={{ overflow: 'hidden', transformOrigin: 'top left' }}
+            >
             <div className="rounded-xl p-3 space-y-2" style={{ backgroundColor: theme.botBubbleColor }}>
               <p className="text-xs opacity-70">{config?.leadCapture?.title || 'Want us to follow up? Leave your details (optional)'}</p>
               {leadFields.map((field) => {
@@ -584,20 +631,26 @@ export default function EmbedPage() {
               })}
               {leadError && <p className="text-[11px] text-red-300">{leadError}</p>}
               <div className="flex gap-2">
-                <button onClick={submitLead} className="flex-1 rounded-lg py-1.5 text-xs font-medium" style={{ backgroundColor: theme.primaryColor, color: theme.textColor }}>Submit</button>
-                <button onClick={() => { setShowLeadForm(false); setLeadSkipped(true); }} className="rounded-lg py-1.5 px-3 text-xs opacity-50 hover:opacity-80">Skip</button>
+                <motion.button whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.96 }} transition={SPRING} onClick={submitLead} className="flex-1 rounded-lg py-1.5 text-xs font-medium" style={{ backgroundColor: theme.primaryColor, color: theme.textColor }}>Submit</motion.button>
+                <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} transition={SPRING} onClick={() => { setShowLeadForm(false); setLeadSkipped(true); }} className="rounded-lg py-1.5 px-3 text-xs opacity-50 hover:opacity-80">Skip</motion.button>
               </div>
             </div>
+            </motion.div>
           )}
+          </AnimatePresence>
           <div ref={bottomRef} />
-        </div>
+          </LayoutGroup>
+        </motion.div>
 
         {/* Input */}
-        <div className="px-3 py-3 shrink-0 border-t border-white/[0.08]">
-          <form
+        <motion.div variants={rise} className="px-3 py-3 shrink-0 border-t border-white/[0.08]">
+          <motion.form
+            layout
+            animate={{ scale: composerFocused ? 1.015 : 1, y: composerFocused ? -2 : 0 }}
+            transition={SPRING}
             onSubmit={(e) => { e.preventDefault(); sendMessage(); }}
             className={`aw-composer relative flex items-end gap-2 rounded-2xl px-4 py-2 bg-white/[0.06] ${composerFocused && theme.launcherGlow !== false ? 'aw-glow' : ''}`}
-            style={{ ...glowVars(theme.primaryColor), boxShadow: composerFocused ? 'inset 0 0 0 1px rgba(255,255,255,0.22)' : 'inset 0 0 0 1px rgba(255,255,255,0.06)' } as React.CSSProperties}
+            style={{ ...glowVars(theme.primaryColor), boxShadow: composerFocused ? 'inset 0 0 0 1px rgba(255,255,255,0.22), 0 8px 24px rgba(0,0,0,0.25)' : 'inset 0 0 0 1px rgba(255,255,255,0.06)', transformOrigin: 'bottom center' } as React.CSSProperties}
           >
             <span className="aw-aurora" aria-hidden="true"><span className="aw-aurora__wash"><i /></span><span className="aw-aurora__rim"><i /></span></span>
             <div className="relative flex-1 min-w-0">
@@ -622,10 +675,18 @@ export default function EmbedPage() {
                 </span>
               )}
             </div>
-            <button type="submit" disabled={streaming || !input.trim()} className="aw-send relative w-7 h-7 mb-1 rounded-full flex items-center justify-center shrink-0 disabled:opacity-40" style={{ backgroundColor: theme.primaryColor }}>
+            <motion.button
+              type="submit" disabled={streaming || !input.trim()}
+              animate={input.trim() && !streaming ? { scale: [0.9, 1.14, 1], opacity: 1 } : { scale: 0.92, opacity: 0.45 }}
+              whileHover={input.trim() && !streaming ? { scale: 1.1 } : undefined}
+              whileTap={input.trim() && !streaming ? { scale: 0.88 } : undefined}
+              transition={SPRING}
+              className="relative w-7 h-7 mb-1 rounded-full flex items-center justify-center shrink-0"
+              style={{ backgroundColor: theme.primaryColor }}
+            >
               <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth={2.5}><path d="M22 2L11 13M22 2L15 22l-4-9-9-4 20-7z" /></svg>
-            </button>
-          </form>
+            </motion.button>
+          </motion.form>
           {config!.supportEmail && (
             <div className="text-center mt-1">
               <a href={`mailto:${config!.supportEmail}`} className="text-[10px] opacity-40 hover:opacity-70 transition-opacity">Need help? Email {config!.supportEmail}</a>
@@ -638,7 +699,8 @@ export default function EmbedPage() {
               </a>
             </div>
           )}
-        </div>
-    </div>
+        </motion.div>
+    </motion.div>
+    </MotionConfig>
   );
 }

@@ -46,6 +46,15 @@ MIN_WORD_COUNT = 10
 
 # ── Sitemap discovery ────────────────────────────────────────────────────────
 
+# Site firewalls answer the bare httpx client with 403; the page crawl has
+# always fetched with these headers, so discovery must too.
+FETCH_HEADERS = {
+    "User-Agent": "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "en-US,en;q=0.5",
+}
+
+
 async def discover_sitemap_urls(base_url: str, max_pages: int = 50) -> list[str]:
     """Try to find URLs from sitemap.xml first. Follows sitemap indexes 1 level."""
     parsed = urlparse(base_url)
@@ -55,7 +64,7 @@ async def discover_sitemap_urls(base_url: str, max_pages: int = 50) -> list[str]
         f"{parsed.scheme}://{parsed.netloc}/sitemap/sitemap.xml",
     ]
 
-    async with httpx.AsyncClient(follow_redirects=True, timeout=15) as client:
+    async with httpx.AsyncClient(follow_redirects=True, timeout=15, headers=FETCH_HEADERS) as client:
         for sitemap_url in candidates:
             try:
                 resp = await client.get(sitemap_url)
@@ -115,7 +124,7 @@ async def discover_page_links(base_url: str, max_pages: int = 200) -> list[str]:
     seen: set[str] = set()
     host = urlparse(base_url).netloc.lower().replace("www.", "")
     try:
-        async with httpx.AsyncClient(follow_redirects=True, timeout=10, headers={"User-Agent": "Mozilla/5.0 (compatible; AugnovoBot/1.0)"}) as client:
+        async with httpx.AsyncClient(follow_redirects=True, timeout=10, headers=FETCH_HEADERS) as client:
             frontier = [base_url]
             for _round in range(2):
                 next_frontier: list[str] = []

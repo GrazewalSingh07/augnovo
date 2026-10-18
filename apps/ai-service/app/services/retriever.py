@@ -285,7 +285,10 @@ async def chat_stream(
     for doc_id in target_docs:
         if doc_id in client.documents:
             doc = client.documents[doc_id]
-            doc_list.append(f"- doc_id: {doc_id} | name: {doc.get('doc_name', 'Unknown')}")
+            about = str(doc.get("doc_description") or "").strip().replace("\n", " ")
+            if len(about) > 180:
+                about = about[:177].rstrip() + "…"
+            doc_list.append(f"- doc_id: {doc_id} | name: {doc.get('doc_name', 'Unknown')}" + (f" | about: {about}" if about else ""))
 
     # If too many docs, summarize to avoid bloating the system prompt
     if len(doc_list) > DOC_LIST_MAX:

@@ -173,6 +173,9 @@ export default function EmbedPage() {
   const [streaming, setStreaming] = useState(false);
   const [status, setStatus] = useState('');
   const [composerFocused, setComposerFocused] = useState(false);
+  const [openCount, setOpenCount] = useState(0);
+  const staggerUntil = useRef(0);
+  const lastOpenSeen = useRef(-1);
   // Ghost prompt typed into the empty composer (same lines as the launcher bar)
   const ghostPrompts = useMemo(() => {
     const list = (config?.theme?.launcherPrompts || []).filter((p: string) => p && p.trim());
@@ -189,7 +192,14 @@ export default function EmbedPage() {
 
   useEffect(() => {
     const handler = (e: MessageEvent) => {
-      if (e.data?.type === 'augnovo:open') { setIsOpen(true); return; }
+      if (e.data?.type === 'augnovo:open') {
+        // Replay the bubbles' entrance each time the panel opens — the
+        // welcome bubble mounted while the iframe was hidden, so its first
+        // run was never seen. Remount via key; stagger what is on screen.
+        setIsOpen(true);
+        setOpenCount((c) => c + 1);
+        return;
+      }
       if (e.data?.type !== 'augnovo:init') return;
       if (e.data.isRefresh) {
         try {
@@ -458,6 +468,9 @@ export default function EmbedPage() {
             const displayMessages = welcome
               ? [{ role: 'assistant' as const, content: welcome }, ...messages]
               : messages;
+            // Messages present when the panel opened cascade in (45ms apart);
+            // anything sent afterwards animates on its own, no delay.
+            if (openCount !== lastOpenSeen.current) { lastOpenSeen.current = openCount; staggerUntil.current = displayMessages.length; }
             const realCount = messages.length;
             return displayMessages.map((msg, i) => {
             const isUser = msg.role === 'user';
@@ -476,7 +489,7 @@ export default function EmbedPage() {
                   </div>
             );
             return (
-              <div key={i} className={`flex items-end gap-2 aw-message-in ${isUser ? 'justify-end' : ''}`}>
+              <div key={`${openCount}-${i}`} className={`flex items-end gap-2 aw-message-in ${isUser ? 'justify-end' : ''}`} style={{ animationDelay: i < staggerUntil.current ? `${Math.min(i, 8) * 45}ms` : '0ms' }}>
                 {avatar}
                 <div className={`max-w-[80%]`}>
                 <div

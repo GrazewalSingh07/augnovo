@@ -28,7 +28,11 @@ LLM_MODEL = os.getenv("LLM_MODEL", "openrouter/google/gemini-2.5-flash")
 
 # Bulk background work — per-page summaries, KB compilation, condb tree building,
 # short summarization. Cost-sensitive, quality-tolerant.
-INDEXING_MODEL = os.getenv("INDEXING_MODEL", "openrouter/google/gemini-2.5-flash")
+# Indexing (document trees, section summaries, knowledge-base compile):
+# Claude Haiku 4.5 — markedly better summaries, which is what navigation
+# reads to pick the right document. One-off per document, so the higher
+# per-token price is pennies.
+INDEXING_MODEL = os.getenv("INDEXING_MODEL", "openrouter/anthropic/claude-haiku-4.5")
 # Per-conversation memory tree (ChatIndex CTree): summarises long sessions and
 # picks relevant earlier turns. Easy work, runs on long sessions only — kept
 # separate from INDEXING_MODEL so document indexing can use a stronger (and
@@ -38,7 +42,10 @@ MEMORY_MODEL = os.getenv("MEMORY_MODEL", "openrouter/google/gemini-2.5-flash")
 # Chat-time TOC/tree navigation — the LLM that walks the PageIndex tree via tool
 # calls to pick which section to descend into. Haiku is sufficient for structural
 # TOC reasoning; Sonnet is overkill and 3× more expensive here.
-NAVIGATION_MODEL = os.getenv("NAVIGATION_MODEL", "openrouter/google/gemini-2.5-flash")
+# Navigation (tree search, sheet tabs and queries): GPT-5 mini — the better
+# planner. It never writes the customer-facing reply (see planModel.js in
+# the backend: the answer step is Gemini 2.5 Flash).
+NAVIGATION_MODEL = os.getenv("NAVIGATION_MODEL", "openrouter/openai/gpt-5-mini")
 
 # Chat-time final answer generation. Default is Gemini 2.5 Flash; the backend passes a
 # per-request override based on the user's plan tier (Plan.features.model).

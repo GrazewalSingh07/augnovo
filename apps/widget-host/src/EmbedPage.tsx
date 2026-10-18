@@ -200,6 +200,14 @@ export default function EmbedPage() {
   // on open we read our own (already enlarged) window size.
   const [surface, setSurface] = useState<{ pad: number; bar: { w: number; h: number } } | null>(null);
   const [frame, setFrame] = useState({ w: 0, h: 0 });
+  // Bar mode: the host page shows through around the bar, so the document
+  // itself must be transparent (index.css paints a dark body otherwise).
+  const isBarLauncher = config?.theme?.launcher === 'bar';
+  useEffect(() => {
+    const bg = isBarLauncher ? 'transparent' : '';
+    document.documentElement.style.background = bg;
+    document.body.style.background = bg;
+  }, [isBarLauncher]);
   const staggerUntil = useRef(0);
   const lastOpenSeen = useRef(-1);
   // Ghost prompt typed into the empty composer (same lines as the launcher bar)
@@ -474,11 +482,6 @@ export default function EmbedPage() {
 
   const { theme } = config!;
   const barMode = theme.launcher === 'bar';
-  useEffect(() => {
-    const bg = barMode ? 'transparent' : '';
-    document.documentElement.style.background = bg;
-    document.body.style.background = bg;
-  }, [barMode]);
   // Close: in bar mode the panel animates back into the bar first, then the
   // loader is told (onExitComplete) so it can shrink the transparent frame.
   const closePanel = () => {

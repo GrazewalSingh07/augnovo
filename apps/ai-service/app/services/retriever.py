@@ -136,7 +136,9 @@ def _execute_tool(client, tool_name: str, args: dict, sources: list = None) -> s
                 pass
             return result
         elif tool_name == "get_page_content":
-            return client.get_page_content(args["doc_id"], args["pages"])
+            pages, note = _cap_pages(str(args["pages"]))
+            text = client.get_page_content(args["doc_id"], pages)
+            return text + note if note else text
         else:
             return json.dumps({"error": f"Unknown tool: {tool_name}"})
     except Exception as e:
@@ -194,6 +196,32 @@ def _strip_tool_json(text: str) -> str:
         cleaned = re.sub(r"(?im)^[ \t]*(?:opening|fetching|calling|getting|checking)\b[^\n]*$", "", cleaned)
     cleaned = re.sub(r"\n{3,}", "\n\n", cleaned).strip()
     return cleaned or text
+
+
+# A navigation call may not swallow a whole document in one read: a 30-page
+# read is ~25k tokens into every later call and exhausts the request's
+# budget before any answer is written. Reads are capped; the model is told.
+MAX_PAGES_PER_READ = 8
+
+
+def _cap_pages(spec: str) -> tuple:
+    pages: list = []
+    for part in spec.replace(" ", "").split(","):
+        if not part:
+            continue
+        if "-" in part:
+            a, _, b = part.partition("-")
+            if a.isdigit() and b.isdigit() and int(b) >= int(a):
+                pages.extend(range(int(a), int(b) + 1))
+                continue
+        if part.isdigit():
+            pages.append(int(part))
+    if not pages or len(pages) <= MAX_PAGES_PER_READ:
+        return spec, ""
+    kept = pages[:MAX_PAGES_PER_READ]
+    note = (f"\n\n[Only pages {kept[0]}-{kept[-1]} were returned: at most {MAX_PAGES_PER_READ} pages per call. "
+            f"Use the document structure to pick the specific pages you need, then request them.]")
+    return ",".join(str(p) for p in kept), note
 
 
 async def chat_stream(
@@ -393,7 +421,7 @@ async def chat_stream(
                 _t = time.perf_counter()
                 response = await litellm.acompletion(
                     model=NAVIGATION_MODEL,
-                    **model_kwargs(NAVIGATION_MODEL, role="answer"),
+                    **model_kwargs(NAVIGATION_MODEL),
                     messages=messages,
                     tools=available_tools,
                     temperature=0.2,

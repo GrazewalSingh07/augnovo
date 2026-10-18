@@ -407,6 +407,7 @@ async def chat_stream(
         # Agentic loop — LLM navigates PageIndex tree via tool calls
         tool_calls_made = 0
         nudged = False
+        nav_draft = ""
         for _ in range(AGENTIC_MAX_ITERATIONS):
             # Budget gate — counted before the call, so a request that can't
             # be paid for is refused instead of billed after the fact.
@@ -487,6 +488,7 @@ async def chat_stream(
                     if fn_name != "get_document_structure" and not (fn_name == "get_connector_data" and not fn_args.get("tab") and not fn_args.get("search")):
                         tool_calls_made += 1
                 continue
+            nav_draft = (choice.message.content or "").strip()
             # The model stopped without touching a single source although
             # there are sources to read. Left alone, the answer step then
             # writes "I'll open the agreement next" and stalls (it has no
@@ -551,6 +553,26 @@ async def chat_stream(
                 total_input_tokens += getattr(chunk.usage, 'prompt_tokens', 0) or 0
                 total_output_tokens += getattr(chunk.usage, 'completion_tokens', 0) or 0
         logger.info("[timing] answer stream %.2fs model=%s chars=%d", time.perf_counter() - _t, answer_model, len(full_answer))
+        if not full_answer.strip():
+            # An empty completion must never reach the visitor. Retry once
+            # with an explicit instruction; if still nothing, use what the
+            # navigator drafted when it stopped (it had read the sources).
+            logger.warning("[timing] empty answer from %s — retrying once", answer_model)
+            retry = await litellm.acompletion(
+                model=answer_model,
+                **model_kwargs(answer_model, role="answer"),
+                messages=messages + [{"role": "user", "content": "Write the reply now, in plain prose, from the material above."}],
+                temperature=0.3,
+                metadata=_LLM_SCOPE,
+                max_tokens=min(ANSWER_MAX_TOKENS, room) if room is not None else ANSWER_MAX_TOKENS,
+            )
+            full_answer = (retry.choices[0].message.content or "").strip()
+            if getattr(retry, "usage", None):
+                total_input_tokens += retry.usage.prompt_tokens or 0
+                total_output_tokens += retry.usage.completion_tokens or 0
+            if not full_answer and nav_draft:
+                full_answer = nav_draft
+                logger.warning("[timing] using navigator draft as the answer (%d chars)", len(nav_draft))
     except Exception as e:
         logger.error("LLM answer generation failed: %s", str(e))
         yield "I'm having trouble responding right now. Please try again in a moment."

@@ -140,24 +140,40 @@ def _execute_tool(client, tool_name: str, args: dict, sources: list = None) -> s
             return client.get_document(args["doc_id"])
         elif tool_name == "get_document_structure":
             result = client.get_document_structure(args["doc_id"])
-            # Cap the structure — large docs return thousands of tokens of
-            # tree data that buries the signal in noise. The client returns a
-            # JSON list of top-level nodes (older versions wrapped it in a
-            # {"structure": [...]} dict — handle both).
+            # The raw tree of a crawled site is enormous: every heading on
+            # every page is a node with a summary and a prefix summary — a
+            # 50-page site came back as 270k characters (~65k tokens), which
+            # on its own used up the request's budget and the visitor got
+            # "chat is temporarily unavailable". The model only needs titles,
+            # positions and a line of summary to choose what to open.
             try:
-                data = json.loads(result)
-                if isinstance(data, list):
-                    return json.dumps(data[:STRUCTURE_MAX_SECTIONS])
-                if isinstance(data, dict) and "structure" in data:
-                    data["structure"] = data["structure"][:STRUCTURE_MAX_SECTIONS]
-                    return json.dumps(data)
+                # The loaded document carries the full tree (with page text,
+                # which is where a crawled page's URL lives); the tool result
+                # is the same tree with text stripped.
+                nodes = (client.documents.get(args["doc_id"]) or {}).get("structure")
+                if not isinstance(nodes, list):
+                    data = json.loads(result)
+                    nodes = data["structure"] if isinstance(data, dict) and "structure" in data else data
+                if isinstance(nodes, list):
+                    tree, kept, total = _compact_structure(nodes, STRUCTURE_MAX_CHARS)
+                    out = json.dumps(tree, ensure_ascii=False)
+                    if kept < total:
+                        out += (f"\n\n[Outline trimmed to {kept} of {total} sections; where a section says "
+                                f"\"omitted_subsections\", open it to see the rest. Read a section with "
+                                f"get_page_content: Markdown documents take line numbers from line_num, PDFs take page numbers.]")
+                    return out
             except Exception:
                 pass
             return result
         elif tool_name == "get_page_content":
-            pages, note = _cap_pages(str(args["pages"]))
-            text = client.get_page_content(args["doc_id"], pages)
-            return text + note if note else text
+            is_md = (client.documents.get(args["doc_id"]) or {}).get("type") != "pdf"
+            spec = str(args["pages"])
+            note = ""
+            if not is_md:
+                spec, note = _cap_pages(spec)
+            text = client.get_page_content(args["doc_id"], spec)
+            text, read_note = _cap_read(text, is_md)
+            return text + read_note + note
         else:
             return json.dumps({"error": f"Unknown tool: {tool_name}"})
     except Exception as e:
@@ -166,6 +182,13 @@ def _execute_tool(client, tool_name: str, args: dict, sources: list = None) -> s
 
 BUDGET_EXHAUSTED_MESSAGE = (
     "I'm sorry, our chat is temporarily unavailable. Please contact us directly for assistance."
+)
+# A single question that needs more reading than one request is allowed to
+# bill. The chat is up and the account has credits — say so, do not claim an
+# outage; ask for a narrower question instead.
+BUDGET_MID_REQUEST_MESSAGE = (
+    "That question needs more reading than I can fit into one reply. "
+    "Could you narrow it down — a specific product, page or topic — and ask again?"
 )
 
 
@@ -250,6 +273,109 @@ def _strip_tool_json(text: str) -> str:
 # read is ~25k tokens into every later call and exhausts the request's
 # budget before any answer is written. Reads are capped; the model is told.
 MAX_PAGES_PER_READ = 8
+# Characters of tool output the navigator is allowed to carry per call —
+# roughly 5-6k tokens. Everything is re-sent on every later call, so the
+# cost of a big result is paid several times over.
+STRUCTURE_MAX_CHARS = 28_000
+READ_MAX_CHARS = 24_000
+_SUMMARY_CHARS = 160
+_SUMMARY_DEPTH = 2
+_SOURCE_HEAD = re.compile(r"_?Source:\s*(https?://\S+?)_?\s*$", re.M)
+_NODE_KEYS = ("title", "line_num", "start_index", "end_index", "page_index")
+
+
+def _compact_structure(nodes: list, budget: int) -> tuple:
+    """Shrink a PageIndex tree to fit `budget` characters. Every node keeps
+    its title, position and a clipped summary; prefix summaries, ids and text
+    go. Levels are filled top-down, so a site's pages all appear before any
+    page's sub-headings, and whatever does not fit is replaced by a count.
+    Returns (tree, sections kept, sections total)."""
+    def slim(n, depth):
+        out = {k: n[k] for k in _NODE_KEYS if n.get(k) is not None}
+        # A crawled page's node starts with its "_Source: url_" line — keep
+        # the URL so the model can name and link the exact page.
+        m = _SOURCE_HEAD.search((n.get("text") or "")[:400])
+        if m:
+            out["url"] = m.group(1)
+        # Summaries only near the top: deeper headings are self-describing,
+        # and 500 summaries is what made the raw tree unusable.
+        if depth <= _SUMMARY_DEPTH:
+            summ = _HEADING_LINE.sub("", n.get("summary") or n.get("prefix_summary") or "").strip()
+            summ = re.sub(r"\s+", " ", summ)
+            if summ:
+                out["summary"] = summ if len(summ) <= _SUMMARY_CHARS else summ[:_SUMMARY_CHARS - 1].rstrip() + "…"
+        return out
+
+    # Breadth-first: decide which nodes make it, level by level.
+    levels, frontier, total = [], [(n, 1) for n in nodes if isinstance(n, dict)], 0
+    while frontier:
+        levels.append(frontier)
+        total += len(frontier)
+        frontier = [(c, d + 1) for n, d in frontier for c in (n.get("nodes") or []) if isinstance(c, dict)]
+    depth_of = {id(n): d for level in levels for n, d in level}
+    kept, used, allowed = 0, 0, set()
+    for level in levels:
+        for n, d in level:
+            cost = len(json.dumps(slim(n, d), ensure_ascii=False)) + 12
+            if used + cost > budget:
+                break
+            used += cost
+            allowed.add(id(n))
+            kept += 1
+        else:
+            continue
+        break
+
+    def count(n):
+        return sum(1 + count(c) for c in (n.get("nodes") or []) if isinstance(c, dict))
+
+    def build(n):
+        out = slim(n, depth_of[id(n)])
+        kids = [c for c in (n.get("nodes") or []) if isinstance(c, dict)]
+        shown = [build(c) for c in kids if id(c) in allowed]
+        hidden = sum(1 + count(c) for c in kids if id(c) not in allowed)
+        if shown:
+            out["nodes"] = shown
+        if hidden:
+            out["omitted_subsections"] = hidden
+        return out
+
+    tree = [build(n) for n in nodes if isinstance(n, dict) and id(n) in allowed]
+    return tree, kept, total
+
+
+def _cap_read(text: str, is_md: bool) -> tuple:
+    """Trim a get_page_content result to READ_MAX_CHARS whole pages/sections.
+    A Markdown range is a span of line numbers and can match dozens of
+    sections (a whole crawled site); the ones that did not fit are named so
+    the model can ask for them in a later call."""
+    if len(text) <= READ_MAX_CHARS:
+        return text, ""
+    try:
+        items = json.loads(text)
+    except Exception:
+        return text[:READ_MAX_CHARS], f"\n\n[Output cut at {READ_MAX_CHARS} characters.]"
+    if not isinstance(items, list):
+        return text[:READ_MAX_CHARS], f"\n\n[Output cut at {READ_MAX_CHARS} characters.]"
+    kept, used = [], 2
+    for it in items:
+        cost = len(json.dumps(it, ensure_ascii=False)) + 2
+        if kept and used + cost > READ_MAX_CHARS:
+            break
+        if not kept and cost > READ_MAX_CHARS and isinstance(it, dict):
+            it = dict(it, content=str(it.get("content", ""))[:READ_MAX_CHARS] + " …[section cut here]")
+            cost = READ_MAX_CHARS
+        kept.append(it)
+        used += cost
+    dropped = items[len(kept):]
+    if not dropped:
+        return json.dumps(kept, ensure_ascii=False), ""
+    unit = "sections (line numbers)" if is_md else "pages"
+    ids = ", ".join(str(d.get("page")) for d in dropped[:12] if isinstance(d, dict))
+    more = f" and {len(dropped) - 12} more" if len(dropped) > 12 else ""
+    note = (f"\n\n[Only {len(kept)} of {len(items)} {unit} returned — at most ~{READ_MAX_CHARS // 1000}k characters per call. "
+            f"Not returned: {ids}{more}. Ask for the ones you still need in a separate call, a few at a time.]")
+    return json.dumps(kept, ensure_ascii=False), note
 
 
 def _cap_pages(spec: str) -> tuple:
@@ -484,7 +610,7 @@ async def chat_stream(
             room = _completion_room(token_budget, spent, _estimate_prompt_tokens(NAVIGATION_MODEL, messages))
             if room is not None and room < BUDGET_MIN_COMPLETION_TOKENS:
                 logger.info("chat budget exhausted before retrieval call (budget=%s spent=%s)", token_budget, spent)
-                yield BUDGET_EXHAUSTED_MESSAGE
+                yield BUDGET_MID_REQUEST_MESSAGE
                 yield f"\n[TOKENS]{json.dumps({'input': total_input_tokens, 'output': total_output_tokens, 'total': spent, 'model': NAVIGATION_MODEL, 'budget_exhausted': True})}"
                 return
             try:
@@ -603,7 +729,7 @@ async def chat_stream(
     room = _completion_room(token_budget, spent, _estimate_prompt_tokens(answer_model, messages))
     if room is not None and room < BUDGET_MIN_COMPLETION_TOKENS:
         logger.info("chat budget exhausted before answer call (budget=%s spent=%s)", token_budget, spent)
-        yield BUDGET_EXHAUSTED_MESSAGE
+        yield BUDGET_MID_REQUEST_MESSAGE
         yield f"\n[TOKENS]{json.dumps({'input': total_input_tokens, 'output': total_output_tokens, 'total': spent, 'model': answer_model, 'budget_exhausted': True})}"
         return
     try:

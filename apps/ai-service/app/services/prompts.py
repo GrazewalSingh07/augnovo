@@ -78,7 +78,7 @@ PROMPT_REGISTRY = {
 # ── Tool instructions — kept internal, never surfaced ────────────────────
 
 AGENTIC_TOOL_INSTRUCTIONS = """## Retrieval (internal — never mention to the user)
-Before answering, use the available tools to look up relevant sections. Call get_document_structure() first, then get_page_content() for pages that look relevant (max ~10). Don't guess or make up details. If nothing relevant comes back, deflect naturally per the Identity rules — do NOT tell the user that a lookup returned nothing.
+Before answering, use the available tools to look up relevant sections. Call get_document_structure() first, then get_page_content() for the sections that look relevant: Markdown documents (websites, docs) take line numbers from the outline's line_num, PDFs take page numbers. Read a few sections per call — long reads are trimmed — and call again for more. Don't guess or make up details. If nothing relevant comes back, deflect naturally per the Identity rules — do NOT tell the user that a lookup returned nothing.
 The document list above gives you names and a one-line description of each — enough to choose which to open, not enough to answer from. Never describe what a business does, offers, charges or requires from a name, a description or general knowledge. If no document has been opened and no data source queried in this reply, you have nothing to state — open one first.
 """
 

@@ -406,16 +406,24 @@ const reserveTokenBudget = async (bot) => {
 };
 
 const syncDocsWithAI = async (botId, docs) => {
-  const docsWithData = docs.filter(d => d.aiDocId && d.indexedData);
-  if (!docsWithData.length) return;
+  // Two steps, because this runs before every single chat: first a probe
+  // with ids only — the AI service names what it does not hold — and only
+  // those documents are then read from Mongo and sent with their index.
+  // Shipping every index on every message (a crawled site's is ~0.5 MB)
+  // was costing seconds before the visitor saw anything.
+  const ids = docs.map(d => d.aiDocId).filter(Boolean);
+  if (!ids.length) return;
   try {
+    const probe = await aiPost('/sync', { bot_id: botId.toString(), documents: ids.map((doc_id) => ({ doc_id })) }, { timeout: 10000 });
+    const missing = Array.isArray(probe?.data?.missing) ? probe.data.missing : [];
+    if (!missing.length) return;
+    const full = await Document.find({ bot: botId, aiDocId: { $in: missing } }).select('aiDocId indexedData').lean();
+    const withData = full.filter((d) => d.indexedData);
+    if (!withData.length) return;
     await aiPost('/sync', {
       bot_id: botId.toString(),
-      documents: docsWithData.map(d => ({
-        doc_id: d.aiDocId,
-        indexed_data: d.indexedData,
-      })),
-    }, { timeout: 10000 });
+      documents: withData.map((d) => ({ doc_id: d.aiDocId, indexed_data: d.indexedData })),
+    }, { timeout: 30000 });
   } catch (e) {
     console.error('Widget doc sync failed (non-fatal):', e.message);
   }
@@ -522,12 +530,16 @@ const streamWidgetChat = async (botId, body, res, req) => {
 
   // Google Doc copies are only answerable while the Docs add-on is live —
   // the sheet tools behave the same way (see connectorService.payloadForBot).
+  const t0 = Date.now();
   const ownerEnt = await getForUser(bot.owner);
   const docQuery = { bot: bot._id, status: 'ready', ...(ownerEnt.features?.docsConnector === true ? {} : { source: { $ne: 'google_docs' } }) };
-  const docs = await Document.find(docQuery);
+  // The index blob is never needed here — the sync step fetches it on demand.
+  const docs = await Document.find(docQuery).select('-indexedData');
   const docIds = docs.map(d => d.aiDocId).filter(Boolean);
+  const tDocs = Date.now();
 
   await syncDocsWithAI(bot._id, docs);
+  console.log(`[chat timing] bot=${bot._id} docs=${tDocs - t0}ms sync=${Date.now() - tDocs}ms`);
 
   // Derive country from request headers if available (set by CDN/proxy)
   const country = res.req?.headers?.['cf-ipcountry'] || res.req?.headers?.['x-vercel-ip-country'] || null;

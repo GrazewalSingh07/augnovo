@@ -40,7 +40,10 @@ class SummarizeRequest(BaseModel):
 
 class DocSync(BaseModel):
     doc_id: str
-    indexed_data: dict
+    # Omitted on the cheap probe the backend sends before every chat: the
+    # service answers with the ids it does not hold, and only those are
+    # re-sent with their data. A site index is half a megabyte.
+    indexed_data: Optional[dict] = None
 
 
 class SyncRequest(BaseModel):

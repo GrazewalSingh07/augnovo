@@ -361,9 +361,13 @@ def sync_documents(bot_id: str, documents: list) -> dict:
     client = get_client(bot_id)
     restored = []
     condb_rebuilt = []
+    missing = []
 
     for doc in documents:
         if doc.doc_id not in client.documents:
+            if doc.indexed_data is None:
+                missing.append(doc.doc_id)
+                continue
             if restore_document(bot_id, doc.doc_id, doc.indexed_data):
                 restored.append(doc.doc_id)
 
@@ -385,6 +389,7 @@ def sync_documents(bot_id: str, documents: list) -> dict:
 
     return {
         "restored": restored,
+        "missing": missing,
         "condb_rebuilt": condb_rebuilt,
         "total_loaded": len(client.documents),
     }

@@ -128,6 +128,88 @@ def _pages_in(text: str) -> list:
     return out
 
 
+_STOP = set("""a an the of to in on for and or with about tell me what is are was were how do does did can could
+would should you your i we us our it its this that these those please info information know something anything
+give show find explain describe details detail any some there here they them from by at as be been have has had
+want need like more who which where when why""".split())
+_WORD = re.compile(r"[a-z0-9]+")
+HINT_MAX = 6
+
+
+def _tokens(text: str) -> list:
+    return [w for w in _WORD.findall((text or "").lower()) if w not in _STOP and len(w) > 1]
+
+
+def _section_hints(client, doc_ids: list, question: str) -> list:
+    """Sections, across every document, whose title, URL slug or summary
+    share words with the question. A plain lexical match — no model call —
+    so the navigator is pointed at the right document before its first
+    step instead of opening the obvious one, reading, and giving up.
+    Each hit: {doc_id, title, url, pages, score}; `pages` spans the
+    section and everything under it (line numbers for Markdown, page
+    numbers for PDF)."""
+    q = _tokens(question)
+    if not q:
+        return []
+    qset = set(q)
+    bigrams = {(q[i], q[i + 1]) for i in range(len(q) - 1)}
+    hits = []
+
+    def subtree_end(n, key):
+        end = n.get(key)
+        for c in n.get("nodes") or []:
+            if isinstance(c, dict):
+                e = subtree_end(c, key)
+                if isinstance(e, int) and (not isinstance(end, int) or e > end):
+                    end = e
+        return end
+
+    def walk(doc_id, is_md, nodes, depth):
+        for n in nodes:
+            if not isinstance(n, dict):
+                continue
+            title = str(n.get("title") or "")
+            url = ""
+            m = _SOURCE_HEAD.search((n.get("text") or "")[:400])
+            if m:
+                url = m.group(1)
+            if depth > 1 and title:
+                head = _tokens(title) + _tokens(url.split("://", 1)[-1].split("/", 1)[-1] if url else "")
+                summ = _tokens((n.get("summary") or n.get("prefix_summary") or "")[:300])
+                hs, ss = set(head), set(summ)
+                score = sum(2 for w in qset if w in hs) + sum(1 for w in qset if w in ss and w not in hs)
+                score += sum(2 for i in range(len(head) - 1) if (head[i], head[i + 1]) in bigrams)
+                if score >= max(2, len(qset)):
+                    if is_md:
+                        start, end = n.get("line_num"), subtree_end(n, "line_num")
+                    else:
+                        start, end = n.get("start_index"), subtree_end(n, "end_index")
+                    if isinstance(start, int):
+                        pages = f"{start}-{end}" if isinstance(end, int) and end > start else str(start)
+                        hits.append({"doc_id": doc_id, "title": title, "url": url, "pages": pages, "score": score})
+            walk(doc_id, is_md, n.get("nodes") or [], depth + 1)
+
+    for doc_id in doc_ids:
+        d = client.documents.get(doc_id)
+        if d:
+            walk(doc_id, d.get("type") != "pdf", d.get("structure") or [], 1)
+    hits.sort(key=lambda h: -h["score"])
+    out, seen = [], set()
+    for h in hits:
+        k = (h["doc_id"], h["pages"])
+        if k not in seen:
+            seen.add(k)
+            out.append(h)
+    return out[:HINT_MAX]
+
+
+def _hint_lines(hints: list) -> str:
+    return "\n".join(
+        f"- \"{h['title']}\" — get_page_content(doc_id=\"{h['doc_id']}\", pages=\"{h['pages']}\")" + (f" — {h['url']}" if h["url"] else "")
+        for h in hints
+    )
+
+
 def _execute_tool(client, tool_name: str, args: dict, sources: list = None) -> str:
     """Execute a PageIndex tool call and return the result as a string.
     Records the document (and pages) it read into `sources`."""
@@ -464,6 +546,14 @@ async def chat_stream(
                 about = about[:177].rstrip() + "…"
             doc_list.append(f"- doc_id: {doc_id} | name: {doc.get('doc_name', 'Unknown')}" + (f" | about: {about}" if about else ""))
 
+    # Point the navigator at matching sections across ALL documents. Without
+    # this it opened the obvious document, read it, found nothing and told
+    # the visitor "we have no information" while the page sat in another.
+    _t = time.perf_counter()
+    section_hints = _section_hints(client, [d for d in target_docs if d in client.documents], question)
+    logger.info("[timing] section hints %.3fs hits=%d%s", time.perf_counter() - _t, len(section_hints),
+                (" top=" + json.dumps(section_hints[0]["title"])) if section_hints else "")
+
     # If too many docs, summarize to avoid bloating the system prompt
     if len(doc_list) > DOC_LIST_MAX:
         docs_context = f"You have access to {len(doc_list)} documents. Here are the first {DOC_LIST_MAX}:\n"
@@ -471,6 +561,9 @@ async def chat_stream(
         docs_context += f"\n... and {len(doc_list) - DOC_LIST_MAX} more. Use get_document_structure to explore any doc_id."
     else:
         docs_context = "\n".join(doc_list)
+    if section_hints:
+        docs_context += ("\n\nSections whose titles match this question — open these first, with exactly these arguments, "
+                         "before looking anywhere else:\n" + _hint_lines(section_hints))
 
     read_pages: list = []
     # Sources actually consulted for THIS answer — documents opened, pages
@@ -601,6 +694,8 @@ async def chat_stream(
         # Agentic loop — LLM navigates PageIndex tree via tool calls
         tool_calls_made = 0
         nudged = False
+        hint_nudged = False
+        docs_read = set()
         nav_draft = ""
         read_pages: list = []  # (url, title) of crawled pages the navigator opened
         for _ in range(AGENTIC_MAX_ITERATIONS):
@@ -674,6 +769,8 @@ async def chat_stream(
                             _add_source(sources, {"type": "sheet", "id": src_name, "name": src_name, "detail": f"tab {tab}" if tab else ""})
                     else:
                         result = _execute_tool(client, fn_name, fn_args, sources)
+                        if fn_name == "get_page_content":
+                            docs_read.add(str(fn_args.get("doc_id", "")))
                         if fn_name == "get_page_content" and _source_entry(client, str(fn_args.get("doc_id", "")), "")["type"] == "website":
                             for pg in _pages_in(result):
                                 if pg[0] not in [r[0] for r in read_pages]:
@@ -701,6 +798,20 @@ async def chat_stream(
                                "then answer from what comes back. If the sources genuinely do not cover it, say so plainly.",
                 })
                 logger.info("[timing] navigation nudge: model stopped without reading")
+                continue
+            # It read something, but not the sections that match the question
+            # (they sit in a document it never opened). One more push.
+            unopened = [h for h in section_hints if h["doc_id"] not in docs_read]
+            if unopened and not hint_nudged and not _is_small_talk(question):
+                hint_nudged = True
+                messages.append({
+                    "role": "user",
+                    "content": "Sections matching the question exist in a document you have not opened:\n"
+                               + _hint_lines(unopened[:3])
+                               + "\nOpen them with get_page_content now and answer from what they say. "
+                                 "Only if they do not cover it, say so plainly.",
+                })
+                logger.info("[timing] navigation nudge: matching sections unopened in %s", sorted({h["doc_id"] for h in unopened}))
                 continue
             break
 
@@ -805,7 +916,11 @@ async def chat_stream(
     # Save the validated exchange to CTree for future conversation memory —
     # before the usage marker, so its calls are in the bill.
     if validated:
-        add_exchange(bot_id, session_id, question, validated, usage=side_usage)
+        # The tree write can call a model; off the loop so one visitor's
+        # memory update never stalls every other chat in this process.
+        _t = time.perf_counter()
+        await asyncio.to_thread(add_exchange, bot_id, session_id, question, validated, side_usage)
+        logger.info("[timing] memory write %.2fs", time.perf_counter() - _t)
     total_input_tokens += side_usage["input"]
     total_output_tokens += side_usage["output"]
 

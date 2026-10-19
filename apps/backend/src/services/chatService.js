@@ -21,16 +21,24 @@ const ensureBotOwnership = async (botId, userId) => {
 };
 
 const syncDocsWithAI = async (botId, docs) => {
-  const docsWithData = docs.filter(d => d.aiDocId && d.indexedData);
-  if (!docsWithData.length) return;
+  // Two steps, because this runs before every single chat: first a probe
+  // with ids only — the AI service names what it does not hold — and only
+  // those documents are then read from Mongo and sent with their index.
+  // Shipping every index on every message (a crawled site's is ~0.5 MB)
+  // was costing seconds before the visitor saw anything.
+  const ids = docs.map(d => d.aiDocId).filter(Boolean);
+  if (!ids.length) return;
   try {
+    const probe = await aiPost('/sync', { bot_id: botId.toString(), documents: ids.map((doc_id) => ({ doc_id })) }, { timeout: 10000 });
+    const missing = Array.isArray(probe?.data?.missing) ? probe.data.missing : [];
+    if (!missing.length) return;
+    const full = await Document.find({ bot: botId, aiDocId: { $in: missing } }).select('aiDocId indexedData').lean();
+    const withData = full.filter((d) => d.indexedData);
+    if (!withData.length) return;
     await aiPost('/sync', {
       bot_id: botId.toString(),
-      documents: docsWithData.map(d => ({
-        doc_id: d.aiDocId,
-        indexed_data: d.indexedData,
-      })),
-    }, { timeout: 10000 });
+      documents: withData.map((d) => ({ doc_id: d.aiDocId, indexed_data: d.indexedData })),
+    }, { timeout: 30000 });
   } catch (e) {
     console.error('Doc sync failed (non-fatal):', e.message);
   }
@@ -40,12 +48,16 @@ const streamChat = async (bot, { question, sessionId = 'preview' }, res) => {
   if (typeof question !== 'string' || !question.trim()) throw Object.assign(new Error('Message is required'), { status: 400 });
   if (question.length > 4000) throw Object.assign(new Error('Message is too long (4000 characters max)'), { status: 400 });
   guardChatMessage(question);
+  const t0 = Date.now();
   const ownerEnt = await getForUser(bot.owner);
-  const docs = await Document.find({ bot: bot._id, status: 'ready', ...(ownerEnt.features?.docsConnector === true ? {} : { source: { $ne: 'google_docs' } }) });
+  // The index blob is never needed here — the sync step fetches it on demand.
+  const docs = await Document.find({ bot: bot._id, status: 'ready', ...(ownerEnt.features?.docsConnector === true ? {} : { source: { $ne: 'google_docs' } }) }).select('-indexedData');
   const docIds = docs.map(d => d.aiDocId).filter(Boolean);
+  const tDocs = Date.now();
 
   // Ensure AI service has the indexed data loaded
   await syncDocsWithAI(bot._id, docs);
+  console.log(`[chat timing] bot=${bot._id} docs=${tDocs - t0}ms sync=${Date.now() - tDocs}ms`);
 
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache');

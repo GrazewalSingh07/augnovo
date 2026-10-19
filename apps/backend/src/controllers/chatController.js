@@ -3,7 +3,7 @@ const { streamChat, getHistory, ensureBotOwnership } = require('../services/chat
 
 const chat = wrapController('chat', async (req, res) => {
   if (!requireFields(req.body, ['question'], res)) return;
-  const bot = await ensureBotOwnership(req.params.botId, req.user._id);
+  const bot = req.chatBot || await ensureBotOwnership(req.params.botId, req.user._id);
   await streamChat(bot, req.body, res, { creditChecks: req.creditChecks });
 });
 

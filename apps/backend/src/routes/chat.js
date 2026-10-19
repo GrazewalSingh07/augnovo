@@ -21,7 +21,13 @@ const chatLimiter = rateLimit({
 
 router.post('/:botId/chat', chatLimiter, async (req, res, next) => {
   try {
-    const check = await checkTokenLimit(req.user._id);
+    // Credit check and bot lookup together (the database is a 190 ms round
+    // trip away); the bot is handed to the controller so it is not re-read.
+    const [check, bot] = await Promise.all([
+      checkTokenLimit(req.user._id),
+      Bot.findOne({ _id: req.params.botId, owner: req.user._id, deletedAt: null }).lean(),
+    ]);
+    req.chatBot = bot;
     if (!check.allowed) {
       return res.status(402).json({
         message: 'Your monthly AI credits are used up. Top up or upgrade to keep chatting.',
@@ -34,7 +40,6 @@ router.post('/:botId/chat', chatLimiter, async (req, res, next) => {
     // burn credits from the owner's dashboard. Owner-scoped on purpose:
     // without it this check leaked other tenants' quota state on public bot
     // ids (non-owners fall through to the controller's 404).
-    const bot = await Bot.findOne({ _id: req.params.botId, owner: req.user._id, deletedAt: null }).select('project owner').lean();
     let projCheck = { allowed: true };
     if (bot) {
       projCheck = await checkProjectCreditLimit(bot);

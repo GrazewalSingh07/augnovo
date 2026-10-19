@@ -706,7 +706,30 @@ async def chat_stream(
         docs_read = set()
         nav_draft = ""
         read_pages: list = []  # (url, title) of crawled pages the navigator opened
-        for _ in range(AGENTIC_MAX_ITERATIONS):
+
+        # Fast path: one section matches the question beyond doubt — every
+        # question word sits in its title or URL and it leads the runner-up
+        # outright. Open it here and go straight to the answer; both
+        # navigator calls (~2.5 s and ~5k tokens) are skipped. Bots with live
+        # data sources keep the full loop, since the sheet may hold the answer.
+        fast = None
+        if section_hints and not connectors and not _is_small_talk(question):
+            top = section_hints[0]
+            qn = len(set(_tokens(question)))
+            runner_up = section_hints[1]["score"] if len(section_hints) > 1 else 0
+            if qn >= 2 and top["score"] >= 2 * qn and top["score"] > runner_up:
+                fast = top
+        if fast:
+            material = _execute_tool(client, "get_page_content", {"doc_id": fast["doc_id"], "pages": fast["pages"]}, sources)
+            docs_read.add(fast["doc_id"])
+            if _source_entry(client, fast["doc_id"], "")["type"] == "website":
+                read_pages.extend(pg for pg in _pages_in(material) if pg[0] not in [r[0] for r in read_pages])
+            messages[0]["content"] += ("\n\n## Internal notes — the section this question is about, already opened for you. "
+                                       "Answer from it; if it does not cover the question, say so plainly.\n" + wrap_untrusted(material))
+            tool_calls_made = 1
+            logger.info("[timing] fast path: %s (score %s vs %s)", json.dumps(fast["title"]), fast["score"], runner_up)
+
+        for _ in range(0 if fast else AGENTIC_MAX_ITERATIONS):
             # Budget gate — counted before the call, so a request that can't
             # be paid for is refused instead of billed after the fact.
             spent = total_input_tokens + total_output_tokens

@@ -6,6 +6,8 @@ on:
 
 jobs:
   restart:
+    # Old Virginia box, old repo only. The London pipeline is deploy-uk.yml.
+    if: github.repository == 'GrazewalSingh07/augnovo'
     runs-on: self-hosted
     steps:
       - uses: actions/checkout@v4

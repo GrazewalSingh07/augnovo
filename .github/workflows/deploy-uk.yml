@@ -1,0 +1,220 @@
+name: Deploy (London)
+
+# Production pipeline for the augnovo-ai organisation / AWS account 046491878722.
+#   push to main  → build only what changed → push arm64 images to ECR (London)
+#                 → build + publish the three frontends → restart the box → health checks
+# AWS access is an OIDC role (no stored keys). The box is reached through SSM,
+# so no SSH key or open port is involved.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      everything:
+        description: 'Rebuild and redeploy every service regardless of what changed'
+        type: boolean
+        default: false
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: production
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: eu-west-2
+  AWS_ROLE: arn:aws:iam::046491878722:role/augnovo-github-deploy
+  ECR: 046491878722.dkr.ecr.eu-west-2.amazonaws.com
+  INSTANCE_ID: i-072a5f1b18f88eb91
+  CF_APP: E3GY785W0WYPHQ
+  CF_PORTAL: E2Y4TO4LESYE25
+  CF_CHAT: E1X90SYWJ06SV
+  CF_HEIMDALL: E2727A2QTJ2N1Y
+
+jobs:
+  changes:
+    if: github.repository == 'augnovo-ai/root-monorepo'
+    runs-on: ubuntu-latest
+    outputs:
+      backend: ${{ steps.f.outputs.backend == 'true' || inputs.everything == true }}
+      ai-service: ${{ steps.f.outputs.ai-service == 'true' || inputs.everything == true }}
+      crawler: ${{ steps.f.outputs.crawler == 'true' || inputs.everything == true }}
+      internal-backend: ${{ steps.f.outputs.internal-backend == 'true' || inputs.everything == true }}
+      dashboard: ${{ steps.f.outputs.dashboard == 'true' || inputs.everything == true }}
+      widget: ${{ steps.f.outputs.widget == 'true' || inputs.everything == true }}
+      internal-dashboard: ${{ steps.f.outputs.internal-dashboard == 'true' || inputs.everything == true }}
+      any-image: ${{ steps.f.outputs.backend == 'true' || steps.f.outputs.ai-service == 'true' || steps.f.outputs.crawler == 'true' || steps.f.outputs.internal-backend == 'true' || inputs.everything == true }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dorny/paths-filter@v3
+        id: f
+        with:
+          filters: |
+            backend:
+              - 'apps/backend/**'
+              - 'packages/**'
+              - 'pnpm-lock.yaml'
+            ai-service:
+              - 'apps/ai-service/**'
+            crawler:
+              - 'apps/crawler/**'
+            internal-backend:
+              - 'apps/internal/backend/**'
+              - 'packages/**'
+              - 'pnpm-lock.yaml'
+            dashboard:
+              - 'apps/dashboard/**'
+              - 'pnpm-lock.yaml'
+            widget:
+              - 'apps/widget-host/**'
+            internal-dashboard:
+              - 'apps/internal/dashboard/**'
+              - 'pnpm-lock.yaml'
+
+  images:
+    needs: changes
+    if: needs.changes.outputs.any-image == 'true'
+    runs-on: ubuntu-24.04-arm          # native arm64 — the box is a t4g
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: backend
+            dockerfile: apps/backend/Dockerfile
+            changed: ${{ needs.changes.outputs.backend }}
+          - name: ai-service
+            dockerfile: apps/ai-service/Dockerfile
+            changed: ${{ needs.changes.outputs.ai-service }}
+          - name: crawler
+            dockerfile: apps/crawler/Dockerfile
+            changed: ${{ needs.changes.outputs.crawler }}
+          - name: internal-backend
+            dockerfile: apps/internal/backend/Dockerfile
+            changed: ${{ needs.changes.outputs.internal-backend }}
+    steps:
+      - if: matrix.changed == 'true'
+        uses: actions/checkout@v5
+      - if: matrix.changed == 'true'
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ env.AWS_ROLE }}
+          aws-region: ${{ env.AWS_REGION }}
+      - if: matrix.changed == 'true'
+        uses: aws-actions/amazon-ecr-login@v2
+      - if: matrix.changed == 'true'
+        uses: docker/setup-buildx-action@v3
+      - if: matrix.changed == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          platforms: linux/arm64
+          push: true
+          tags: |
+            ${{ env.ECR }}/augnovo-${{ matrix.name }}:latest
+            ${{ env.ECR }}/augnovo-${{ matrix.name }}:${{ github.sha }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,scope=${{ matrix.name }},mode=max
+
+  frontends:
+    needs: changes
+    if: needs.changes.outputs.dashboard == 'true' || needs.changes.outputs.widget == 'true' || needs.changes.outputs.internal-dashboard == 'true'
+    runs-on: ubuntu-latest
+    env:
+      VITE_API_URL: ${{ vars.VITE_API_URL }}
+      VITE_STRIPE_PUBLIC_KEY: ${{ vars.VITE_STRIPE_PUBLIC_KEY }}
+      VITE_BASE_DOMAIN: ${{ vars.VITE_BASE_DOMAIN }}
+      VITE_SENTRY_DSN: ${{ vars.VITE_SENTRY_DSN }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ env.AWS_ROLE }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Dashboard → app + portals
+        if: needs.changes.outputs.dashboard == 'true'
+        run: |
+          pnpm --filter dashboard build
+          # portal-index.html: same bundle, neutral title, no favicon, noindex
+          python3 - <<'PY'
+          import re
+          h = open('apps/dashboard/dist/index.html').read()
+          h = re.sub(r'<link rel="icon"[^>]*>', '', h)
+          h = re.sub(r'<title>.*?</title>', '<title>Client Portal</title><meta name="robots" content="noindex, nofollow" />', h, flags=re.DOTALL)
+          open('apps/dashboard/dist/portal-index.html', 'w').write(h)
+          PY
+          aws s3 sync apps/dashboard/dist s3://augnovo-uk-dashboard --delete
+          for f in index.html portal-index.html; do
+            aws s3 cp s3://augnovo-uk-dashboard/$f s3://augnovo-uk-dashboard/$f --metadata-directive REPLACE --cache-control "no-cache, must-revalidate" --content-type "text/html"
+          done
+          aws cloudfront create-invalidation --distribution-id $CF_APP --paths "/*" --query Invalidation.Id --output text
+          aws cloudfront create-invalidation --distribution-id $CF_PORTAL --paths "/*" --query Invalidation.Id --output text
+          for t in $(aws cloudfront list-distribution-tenants --query 'DistributionTenantList[].Id' --output text); do
+            aws cloudfront create-invalidation-for-distribution-tenant --id "$t" \
+              --invalidation-batch "{\"Paths\":{\"Quantity\":1,\"Items\":[\"/*\"]},\"CallerReference\":\"gh-${GITHUB_RUN_ID}-$t\"}" \
+              --query Invalidation.Id --output text || true
+          done
+
+      - name: Widget host → chat
+        if: needs.changes.outputs.widget == 'true'
+        working-directory: apps/widget-host
+        run: |
+          npm ci
+          npm run build
+          sed -i "s/BUILD_STAMP/$(date -u +%Y%m%d%H%M)/g" dist/loader.js
+          aws s3 sync dist s3://augnovo-uk-widget-host --delete
+          aws s3 cp s3://augnovo-uk-widget-host/index.html s3://augnovo-uk-widget-host/index.html --metadata-directive REPLACE --cache-control "no-cache, must-revalidate" --content-type "text/html"
+          aws s3 cp s3://augnovo-uk-widget-host/loader.js s3://augnovo-uk-widget-host/loader.js --metadata-directive REPLACE --cache-control "no-cache, must-revalidate" --content-type "application/javascript"
+          aws cloudfront create-invalidation --distribution-id $CF_CHAT --paths "/*" --query Invalidation.Id --output text
+
+      - name: Internal dashboard → heimdall
+        if: needs.changes.outputs.internal-dashboard == 'true'
+        run: |
+          pnpm --filter internal-dashboard build
+          aws s3 sync apps/internal/dashboard/dist s3://augnovo-uk-internal-dashboard --delete
+          aws s3 cp s3://augnovo-uk-internal-dashboard/index.html s3://augnovo-uk-internal-dashboard/index.html --metadata-directive REPLACE --cache-control "no-cache, must-revalidate" --content-type "text/html"
+          aws cloudfront create-invalidation --distribution-id $CF_HEIMDALL --paths "/*" --query Invalidation.Id --output text
+
+  restart:
+    needs: [changes, images]
+    if: needs.changes.outputs.any-image == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ env.AWS_ROLE }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: Hand the compose file to the box and restart the changed services
+        run: |
+          aws s3 cp docker-compose.uk.yml s3://augnovo-uk-uploads/_deploy/docker-compose.yml
+          svcs=""
+          [ "${{ needs.changes.outputs.backend }}" = "true" ] && svcs="$svcs backend"
+          [ "${{ needs.changes.outputs.ai-service }}" = "true" ] && svcs="$svcs ai-service"
+          [ "${{ needs.changes.outputs.crawler }}" = "true" ] && svcs="$svcs crawler"
+          [ "${{ needs.changes.outputs.internal-backend }}" = "true" ] && svcs="$svcs internal-backend"
+          echo "restarting:$svcs"
+          CMD=$(aws ssm send-command --instance-ids $INSTANCE_ID --document-name AWS-RunShellScript \
+            --comment "deploy ${GITHUB_SHA::7}" --timeout-seconds 600 \
+            --parameters "commands=[\"set -e\",\"cd /home/ec2-user/augnovo\",\"aws s3 cp s3://augnovo-uk-uploads/_deploy/docker-compose.yml docker-compose.yml --quiet\",\"aws ecr get-login-password --region $AWS_REGION | docker login --username AWS --password-stdin $ECR >/dev/null\",\"docker compose pull$svcs\",\"docker compose up -d --no-build$svcs\",\"sleep 8\",\"curl -sf -o /dev/null -w 'backend %{http_code}\\\\n' http://localhost/api/billing/plans\",\"curl -sf -o /dev/null -w 'ai-service %{http_code}\\\\n' http://localhost:8000/\",\"curl -sf -o /dev/null -w 'internal %{http_code}\\\\n' http://localhost:8080/\",\"docker image prune -f >/dev/null\"]" \
+            --query Command.CommandId --output text)
+          for i in $(seq 1 60); do
+            st=$(aws ssm get-command-invocation --command-id $CMD --instance-id $INSTANCE_ID --query Status --output text 2>/dev/null || echo Pending)
+            case $st in Success|Failed|Cancelled|TimedOut) break;; esac
+            sleep 5
+          done
+          aws ssm get-command-invocation --command-id $CMD --instance-id $INSTANCE_ID --query '[Status,StandardOutputContent,StandardErrorContent]' --output text
+          aws s3 rm s3://augnovo-uk-uploads/_deploy/docker-compose.yml
+          [ "$st" = "Success" ]

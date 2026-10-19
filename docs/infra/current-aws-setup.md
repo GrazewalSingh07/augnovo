@@ -215,3 +215,23 @@ Principle: only the rows in section 1, created once, in one region, nothing else
 - Workflow: build images (path-filtered, tagged `sha` + `latest`) → build and sync
   frontends → restart on the box → health checks; `concurrency` group so two pushes
   never overlap; `workflow_dispatch` for manual redeploys.
+
+## 9. London build — what exists in account 046491878722 (19 Oct 2026)
+
+| Thing | Value |
+|---|---|
+| CLI profile | `augnovo-uk` (region eu-west-2) |
+| IAM | user `graze-admin` (AdministratorAccess, console); role `augnovo-ec2-role` + profile `augnovo-ec2-profile` (ECR pull, SSM, S3 uploads bucket, CloudFront tenant management); OIDC provider for GitHub; role `augnovo-github-deploy` (inline policy `augnovo-deploy`) |
+| EC2 | `i-072a5f1b18f88eb91` t4g.medium, 30 GB gp3, eu-west-2a, SG `sg-07c0cc5ad54d8ae43` (80/8080 open, 22 only from the Instance Connect prefix list), Elastic IP **18.169.177.197** (`eipalloc-0145efa40cbb7c8d6`), public DNS `ec2-18-169-177-197.eu-west-2.compute.amazonaws.com`. Docker 25 + compose v5, cron prunes images daily. Reached through **SSM** (`aws ssm send-command` / `start-session`), no SSH key. |
+| On the box | `~/augnovo/.env` (no AWS keys; region/bucket/portal ids set for London), `~/augnovo/docker-compose.yml` (= `docker-compose.uk.yml`), volume `augnovo_ai-workspaces` restored (54.7 MB) |
+| ECR | `046491878722.dkr.ecr.eu-west-2.amazonaws.com/augnovo-{backend,ai-service,crawler,internal-backend}`, lifecycle keeps 10 images |
+| S3 | `augnovo-uk-dashboard`, `augnovo-uk-widget-host`, `augnovo-uk-internal-dashboard` (websites, public read, frontends synced), `augnovo-uk-uploads` (36 MB copied; `bot-icons/*` public; `bots/*` via OAC `E3FRA5E0DL2SZL` from the chat distribution; `_deploy/*` is the pipeline's compose hand-off) |
+| CloudFront | api `E1SQW9XTMJFMBE` d2epp6817z3t0z · app `E3GY785W0WYPHQ` d2atciw085s9bo · portal wildcard `E2Y4TO4LESYE25` d3nk5aias2cf9f · portal tenants `ECR62DVDXNSSP` (connection group `cg_3KuLU7g7qdEyZ1MJf6NaJArZfw9`, routing endpoint **d7s5c0k4hyl62.cloudfront.net** = new `PORTAL_CNAME_TARGET`) · chat `E1X90SYWJ06SV` d3e400fwnw4bmq · heimdall `E2727A2QTJ2N1Y` deirh2pr36hso. Function `augnovo-strip-files-prefix`. All price class 100. Custom domains are attached once the certificates validate. |
+| ACM (us-east-1) | app `177cab0d…`, api `84b74801…`, chat + *.chat `627f3c72…`, heimdall `528047e4…` — pending the validation CNAMEs at Hostinger |
+| Budget | `augnovo-monthly` $50, alerts at 80 % actual and 100 % forecast → tech@augnovo.com |
+| Pipeline | `.github/workflows/deploy-uk.yml` in `augnovo-ai/root-monorepo`: path-filtered image builds on `ubuntu-24.04-arm` → ECR; frontends → buckets + invalidations; restart via SSM. Needs repo variables `VITE_API_URL`, `VITE_STRIPE_PUBLIC_KEY` (optional `VITE_BASE_DOMAIN`, `VITE_SENTRY_DSN`) and larger runners enabled. |
+
+Still to do before cutover: validate the four certificates and attach the custom
+domains to the distributions; start the containers on the box and test through the
+CloudFront hostnames; move Atlas to London; switch Hostinger; customers with custom
+portal domains repoint to the new routing endpoint.

@@ -925,8 +925,14 @@ async def chat_stream(
         yield word if i == len(words) - 1 else word + " "
         await asyncio.sleep(0)  # yield control to the event loop between words
 
+    # The answer is complete: tell the backend now (interim usage marker,
+    # newline-terminated) so it can close the visitor's stream while the
+    # memory write below runs. The final marker after it carries the full
+    # bill, memory calls included.
+    yield f"\n[TOKENS]{json.dumps({'input': total_input_tokens, 'output': total_output_tokens, 'total': total_input_tokens + total_output_tokens, 'model': answer_model, 'sources': sources[:12], 'interim': True})}\n"
+
     # Save the validated exchange to CTree for future conversation memory —
-    # before the usage marker, so its calls are in the bill.
+    # before the final usage marker, so its calls are in the bill.
     if validated:
         # The tree write can call a model; off the loop so one visitor's
         # memory update never stalls every other chat in this process.

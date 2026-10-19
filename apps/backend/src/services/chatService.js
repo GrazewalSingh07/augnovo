@@ -108,6 +108,32 @@ const streamChat = async (bot, { question, sessionId = 'preview' }, res, { credi
     // would skip the 'end' handler that records Message rows and TokenUsage
     // (i.e. a send-then-abort loop would chat for free). Writes to a closed
     // res are no-ops, so letting the stream finish is safe.
+    // The visitor's stream is closed the moment the AI service reports the
+    // answer complete (its first [TOKENS] line). The service then writes
+    // conversation memory and sends a final [TOKENS] with that usage added,
+    // and that final figure is what is billed in the 'end' handler below.
+    // Closing early takes the 1-2 s memory write off every reply.
+    let finishing = null;
+    const finish = () => {
+      if (!finishing) {
+        finishing = (async () => {
+          if (!fullAnswer) {
+            const fallback = "I'm sorry, I wasn't able to generate a response. Please try again.";
+            res.write(`data: ${JSON.stringify({ content: fallback })}\n\n`);
+            fullAnswer = fallback;
+          }
+
+          const sources = await resolveSourceLinks(bot, Array.isArray(tokenData?.sources) ? tokenData.sources.slice(0, 12) : []);
+          if (bot.deploymentMode === 'pwa' && sources.length) {
+            res.write(`data: ${JSON.stringify({ sources })}\n\n`);
+          }
+          res.write('data: [DONE]\n\n');
+          res.end();
+          return sources;
+        })();
+      }
+      return finishing;
+    };
     const processChunk = makeStreamProcessor({
       onStatus: (status) => {
         res.write(`data: ${JSON.stringify({ status })}\n\n`);
@@ -116,24 +142,13 @@ const streamChat = async (bot, { question, sessionId = 'preview' }, res, { credi
         fullAnswer += content;
         res.write(`data: ${JSON.stringify({ content })}\n\n`);
       },
-      onTokens: (parsed) => { tokenData = parsed; },
+      onTokens: (parsed) => { tokenData = parsed; finish().catch((e) => console.error('[chat] finish failed:', e.message)); },
     });
     aiRes.data.on('data', processChunk);
     aiRes.data.on('end', async () => {
       const latencyMs = Date.now() - startTime;
 
-      if (!fullAnswer) {
-        const fallback = "I'm sorry, I wasn't able to generate a response. Please try again.";
-        res.write(`data: ${JSON.stringify({ content: fallback })}\n\n`);
-        fullAnswer = fallback;
-      }
-
-      const sources = await resolveSourceLinks(bot, Array.isArray(tokenData?.sources) ? tokenData.sources.slice(0, 12) : []);
-      if (bot.deploymentMode === 'pwa' && sources.length) {
-        res.write(`data: ${JSON.stringify({ sources })}\n\n`);
-      }
-      res.write('data: [DONE]\n\n');
-      res.end();
+      const sources = await finish();
       if (question && fullAnswer) {
         try {
           // Billing first — a partial failure must not skip the usage row

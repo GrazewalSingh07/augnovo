@@ -577,6 +577,34 @@ const streamWidgetChat = async (botId, body, res, req) => {
       },
       { responseType: 'stream', timeout: 120000 },
     );
+    // The visitor's stream is closed the moment the AI service reports the
+    // answer complete (its first [TOKENS] line). The service then writes
+    // conversation memory and sends a final [TOKENS] with that usage added,
+    // and that final figure is what is billed in the 'end' handler below.
+    // Closing early takes the 1-2 s memory write off every reply.
+    let finishing = null;
+    const finish = () => {
+      if (!finishing) {
+        finishing = (async () => {
+          if (!fullAnswer) {
+            const fallback = "I'm sorry, I wasn't able to generate a response. Please try again.";
+            res.write(`data: ${JSON.stringify({ content: fallback })}\n\n`);
+            fullAnswer = fallback;
+          }
+
+          // Sources only reach a PWA app — never the embeddable widget on a
+          // customer's site (file names and sheet names are the owner's business).
+          const sources = await resolveSourceLinks(bot, Array.isArray(tokenData?.sources) ? tokenData.sources.slice(0, 12) : []);
+          if (bot.deploymentMode === 'pwa' && sources.length) {
+            res.write(`data: ${JSON.stringify({ sources })}\n\n`);
+          }
+          res.write('data: [DONE]\n\n');
+          res.end();
+          return sources;
+        })();
+      }
+      return finishing;
+    };
     const processChunk = makeStreamProcessor({
       onStatus: (status) => {
         res.write(`data: ${JSON.stringify({ status })}\n\n`);
@@ -585,7 +613,7 @@ const streamWidgetChat = async (botId, body, res, req) => {
         fullAnswer += content;
         res.write(`data: ${JSON.stringify({ content })}\n\n`);
       },
-      onTokens: (parsed) => { tokenData = parsed; },
+      onTokens: (parsed) => { tokenData = parsed; finish().catch((e) => console.error('[chat] finish failed:', e.message)); },
     });
     aiRes.data.on('data', processChunk);
     aiRes.data.on('end', async () => {
@@ -595,20 +623,7 @@ const streamWidgetChat = async (botId, body, res, req) => {
       // double count — reserved AND spent — for longer than the write takes.
 
       // If AI returned nothing, send a fallback so the widget never shows an empty bubble
-      if (!fullAnswer) {
-        const fallback = "I'm sorry, I wasn't able to generate a response. Please try again.";
-        res.write(`data: ${JSON.stringify({ content: fallback })}\n\n`);
-        fullAnswer = fallback;
-      }
-
-      // Sources only reach a PWA app — never the embeddable widget on a
-      // customer's site (file names and sheet names are the owner's business).
-      const sources = await resolveSourceLinks(bot, Array.isArray(tokenData?.sources) ? tokenData.sources.slice(0, 12) : []);
-      if (bot.deploymentMode === 'pwa' && sources.length) {
-        res.write(`data: ${JSON.stringify({ sources })}\n\n`);
-      }
-      res.write('data: [DONE]\n\n');
-      res.end();
+      const sources = await finish();
       // Everything below MUST be caught: a rejection in a stream listener is
       // an unhandled promise (process-fatal on Node >= 15), and an error
       // before TokenUsage.create would silently skip billing an answer the

@@ -48,7 +48,14 @@ const makeStreamProcessor = ({ onStatus, onContent, onTokens }) => {
         onStatus(buffer.slice(8, nl).trim());
         buffer = buffer.slice(nl + 1);
       } else {
-        // `[TOKENS]{...}` — JSON to the end of the stream (no trailing newline).
+        // `[TOKENS]{...}` — either `\n`-terminated (an interim report; more
+        // stream follows) or JSON to the end of the stream (the final one).
+        const nl = buffer.indexOf('\n', 8);
+        if (nl !== -1) {
+          try { onTokens(JSON.parse(buffer.slice(8, nl))); } catch { /* malformed interim line: skip it */ }
+          buffer = buffer.slice(nl + 1);
+          continue;
+        }
         try {
           onTokens(JSON.parse(buffer.slice(8)));
         } catch { /* incomplete — will be retried on next chunk */ return; }

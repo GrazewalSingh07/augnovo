@@ -46,7 +46,10 @@ const isOwnerPaused = async (ownerId) => {
 };
 
 // Should this owner's bots and portals answer right now?
-const isOwnerServing = async (ownerId) => (await isOwnerActive(ownerId)) && !(await isOwnerPaused(ownerId));
+const isOwnerServing = async (ownerId) => {
+  const [active, paused] = await Promise.all([isOwnerActive(ownerId), isOwnerPaused(ownerId)]);
+  return active && !paused;
+};
 
 // For background workers: bot ids whose owner is not active, so queued work
 // for them is left alone (it resumes untouched when the owner comes back).

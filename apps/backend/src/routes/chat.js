@@ -35,8 +35,9 @@ router.post('/:botId/chat', chatLimiter, async (req, res, next) => {
     // without it this check leaked other tenants' quota state on public bot
     // ids (non-owners fall through to the controller's 404).
     const bot = await Bot.findOne({ _id: req.params.botId, owner: req.user._id, deletedAt: null }).select('project owner').lean();
+    let projCheck = { allowed: true };
     if (bot) {
-      const projCheck = await checkProjectCreditLimit(bot);
+      projCheck = await checkProjectCreditLimit(bot);
       if (!projCheck.allowed) {
         return res.status(402).json({
           message: "This project's monthly credit allocation is used up.",
@@ -45,6 +46,8 @@ router.post('/:botId/chat', chatLimiter, async (req, res, next) => {
         });
       }
     }
+    // Reused by the budget reservation so the same queries are not repeated.
+    req.creditChecks = { tokenCheck: check, projectCheck: projCheck };
   } catch (e) {
     return next(e);
   }

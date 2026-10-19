@@ -793,6 +793,10 @@ async def chat_stream(
                         tool_calls_made += 1
                 continue
             nav_draft = (choice.message.content or "").strip()
+            # The navigator is asked to say just READY once it has read
+            # enough: a draft here costs 2-4 s and nobody sees it.
+            if re.fullmatch(r"\W*ready\W*", nav_draft, re.I):
+                nav_draft = ""
             # The model stopped without touching a single source although
             # there are sources to read. Left alone, the answer step then
             # writes "I'll open the agreement next" and stalls (it has no

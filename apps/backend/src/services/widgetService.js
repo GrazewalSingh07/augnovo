@@ -273,14 +273,14 @@ const clip = (v, max) => (typeof v === 'string' ? v.slice(0, max) : null);
 // used up — this is what lets an agency bill THEIR client per project.
 const checkProjectCreditLimit = async (bot) => {
   if (!bot.project) return { allowed: true };
-  const project = await Project.findById(bot.project).select('monthlyCreditLimit').lean();
+  // Independent reads go out together: the database is a 190 ms round trip
+  // away from the server, so every sequential query is felt by the visitor.
+  const [project, sub] = await Promise.all([
+    Project.findById(bot.project).select('monthlyCreditLimit').lean(),
+    Subscription.findOne({ user: bot.owner, status: { $in: ['active', 'trialing', 'past_due'] } }).lean(),
+  ]);
   const limit = project?.monthlyCreditLimit || 0;
   if (!limit) return { allowed: true }; // no allocation set — account cap only
-
-  const sub = await Subscription.findOne({
-    user: bot.owner,
-    status: { $in: ['active', 'trialing', 'past_due'] },
-  }).lean();
   const windowStart = monthlyWindowStart(sub);
 
   const usage = await TokenUsage.aggregate([
@@ -376,11 +376,16 @@ const PER_REQUEST_MAX_TOKENS = 90_000; // 150 credits
 // re-reads once and takes what is left. Returns { allowed, tokenBudget,
 // tokenCheck, projectCheck, release }. release() must run exactly once after
 // the usage row is written (or the call failed).
-const reserveTokenBudget = async (bot) => {
+// `pre` = { tokenCheck, projectCheck } already computed by the caller a
+// moment ago (the dashboard route checks before it answers 402); reused on
+// the first attempt so the same seven queries are not run twice per chat.
+const reserveTokenBudget = async (bot, pre = null) => {
   const noop = () => Promise.resolve();
   for (let attempt = 0; attempt < 2; attempt++) {
-    const tokenCheck = await checkTokenLimit(bot.owner);
-    const projectCheck = tokenCheck.allowed ? await checkProjectCreditLimit(bot) : { allowed: true };
+    const usePre = attempt === 0 && pre?.tokenCheck;
+    const [tokenCheck, projectCheck] = usePre
+      ? [pre.tokenCheck, pre.projectCheck || { allowed: true }]
+      : await Promise.all([checkTokenLimit(bot.owner), checkProjectCreditLimit(bot)]);
     if (!tokenCheck.allowed || !projectCheck.allowed) return { allowed: false, tokenBudget: 0, tokenCheck, projectCheck, release: noop };
     const pool = tokenBudgetFrom(tokenCheck, projectCheck);
     const tokenBudget = pool === null ? PER_REQUEST_MAX_TOKENS : Math.min(pool, PER_REQUEST_MAX_TOKENS);
@@ -463,12 +468,27 @@ const streamWidgetChat = async (botId, body, res, req) => {
   // subscription (jobs/addonLifecycle.js). After the window, or when
   // cancelled/expired, the bot answers with the unavailable message.
   const PAST_DUE_GRACE_HOURS = 24;
-  const ownerSub = await Subscription.findOne({ user: bot.owner }).sort({ createdAt: -1 }).select('status pastDueSince').lean();
+  // Everything the chat needs before the model is called, fetched at once.
+  // Sequentially these were ~20 database round trips (≈4 s at 190 ms each)
+  // before the visitor saw the typing indicator. The reservation is taken
+  // here too and handed back below if a later check refuses the chat.
+  const t0 = Date.now();
+  const needsSession = !!(bot.chatAuth?.enabled && chatToken);
+  const [ownerSub, ownerActive, reservation, ownerEnt, chat_model, connectors, activeSession] = await Promise.all([
+    Subscription.findOne({ user: bot.owner }).sort({ createdAt: -1 }).select('status pastDueSince').lean(),
+    isOwnerServing(bot.owner),
+    reserveTokenBudget(bot),
+    getForUser(bot.owner),
+    chatModelForUser(bot.owner),
+    connectorService.payloadForBot(bot._id, bot.owner),
+    needsSession ? ChatSession.exists({ tokenHash: ChatSession.hashToken(chatToken) }) : Promise.resolve(null),
+  ]);
+  const tChecks = Date.now();
   const graceExpired = ownerSub?.status === 'past_due'
     && ownerSub.pastDueSince
     && (Date.now() - new Date(ownerSub.pastDueSince).getTime()) > PAST_DUE_GRACE_HOURS * 60 * 60 * 1000;
-  const ownerActive = await isOwnerServing(bot.owner);
   if (!ownerActive || (ownerSub && (['cancelled', 'expired'].includes(ownerSub.status) || graceExpired))) {
+    await reservation.release();
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache');
     res.setHeader('Connection', 'keep-alive');
@@ -483,38 +503,27 @@ const streamWidgetChat = async (botId, body, res, req) => {
   // If chatAuth is enabled, require a valid chat access token
   let signedInEmail = null;
   if (bot.chatAuth?.enabled) {
-    if (!chatToken) {
-      const err = new Error('Authentication required');
+    const deny = async (message) => {
+      await reservation.release();
+      const err = new Error(message);
       err.status = 401;
       throw err;
-    }
+    };
+    if (!chatToken) await deny('Authentication required');
     let payload;
     try {
       payload = jwt.verify(chatToken, JWT_SECRET, { algorithms: ['HS256'] });
     } catch {
-      const err = new Error('Invalid or expired session. Please log in again.');
-      err.status = 401;
-      throw err;
+      await deny('Invalid or expired session. Please log in again.');
     }
-    if (payload.type !== 'chat_access' || payload.botId !== botId) {
-      const err = new Error('Invalid session token');
-      err.status = 401;
-      throw err;
-    }
-    // Verify the session is still active in DB (catches force-logged-out tokens)
-    const sessionHash = ChatSession.hashToken(chatToken);
-    const activeSession = await ChatSession.exists({ tokenHash: sessionHash });
-    if (!activeSession) {
-      const err = new Error('Session ended. Please log in again.');
-      err.status = 401;
-      throw err;
-    }
+    if (payload.type !== 'chat_access' || payload.botId !== botId) await deny('Invalid session token');
+    // The session must still be active in the DB (catches force-logged-out tokens)
+    if (!activeSession) await deny('Session ended. Please log in again.');
     signedInEmail = typeof payload.email === 'string' ? payload.email.toLowerCase() : null;
   }
 
   // Check token limit — stream a user-facing message instead of throwing
   // so the visitor sees a proper chat bubble rather than a silent failure.
-  const reservation = await reserveTokenBudget(bot);
   const { tokenCheck, projectCheck } = reservation;
   if (!reservation.allowed) {
     maybeSendCreditAlerts(bot); // make sure the 100% email went out even if usage jumped past it
@@ -530,8 +539,6 @@ const streamWidgetChat = async (botId, body, res, req) => {
 
   // Google Doc copies are only answerable while the Docs add-on is live —
   // the sheet tools behave the same way (see connectorService.payloadForBot).
-  const t0 = Date.now();
-  const ownerEnt = await getForUser(bot.owner);
   const docQuery = { bot: bot._id, status: 'ready', ...(ownerEnt.features?.docsConnector === true ? {} : { source: { $ne: 'google_docs' } }) };
   // The index blob is never needed here — the sync step fetches it on demand.
   const docs = await Document.find(docQuery).select('-indexedData');
@@ -539,7 +546,7 @@ const streamWidgetChat = async (botId, body, res, req) => {
   const tDocs = Date.now();
 
   await syncDocsWithAI(bot._id, docs);
-  console.log(`[chat timing] bot=${bot._id} docs=${tDocs - t0}ms sync=${Date.now() - tDocs}ms`);
+  console.log(`[chat timing] widget bot=${bot._id} checks=${tChecks - t0}ms docs=${tDocs - tChecks}ms sync=${Date.now() - tDocs}ms`);
 
   // Derive country from request headers if available (set by CDN/proxy)
   const country = res.req?.headers?.['cf-ipcountry'] || res.req?.headers?.['x-vercel-ip-country'] || null;
@@ -552,8 +559,6 @@ const streamWidgetChat = async (botId, body, res, req) => {
   let tokenData = null;
   const startTime = Date.now();
   try {
-    const chat_model = await chatModelForUser(bot.owner);
-    const connectors = await connectorService.payloadForBot(bot._id, bot.owner);
     const aiRes = await aiPost(
       '/chat',
       {

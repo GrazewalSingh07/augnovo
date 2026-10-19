@@ -44,12 +44,20 @@ const syncDocsWithAI = async (botId, docs) => {
   }
 };
 
-const streamChat = async (bot, { question, sessionId = 'preview' }, res) => {
+const streamChat = async (bot, { question, sessionId = 'preview' }, res, { creditChecks = null } = {}) => {
   if (typeof question !== 'string' || !question.trim()) throw Object.assign(new Error('Message is required'), { status: 400 });
   if (question.length > 4000) throw Object.assign(new Error('Message is too long (4000 characters max)'), { status: 400 });
   guardChatMessage(question);
   const t0 = Date.now();
-  const ownerEnt = await getForUser(bot.owner);
+  // Independent reads together — the database is a 190 ms round trip away.
+  // The credit checks the route just ran are reused by the reservation.
+  const [ownerEnt, chat_model, connectors, reservation] = await Promise.all([
+    getForUser(bot.owner),
+    chatModelForUser(bot.owner),
+    connectorService.payloadForBot(bot._id, bot.owner),
+    require('./widgetService').reserveTokenBudget(bot, creditChecks),
+  ]);
+  const tChecks = Date.now();
   // The index blob is never needed here — the sync step fetches it on demand.
   const docs = await Document.find({ bot: bot._id, status: 'ready', ...(ownerEnt.features?.docsConnector === true ? {} : { source: { $ne: 'google_docs' } }) }).select('-indexedData');
   const docIds = docs.map(d => d.aiDocId).filter(Boolean);
@@ -57,7 +65,7 @@ const streamChat = async (bot, { question, sessionId = 'preview' }, res) => {
 
   // Ensure AI service has the indexed data loaded
   await syncDocsWithAI(bot._id, docs);
-  console.log(`[chat timing] bot=${bot._id} docs=${tDocs - t0}ms sync=${Date.now() - tDocs}ms`);
+  console.log(`[chat timing] dashboard bot=${bot._id} checks=${tChecks - t0}ms docs=${tDocs - tChecks}ms sync=${Date.now() - tDocs}ms`);
 
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache');
@@ -67,13 +75,7 @@ const streamChat = async (bot, { question, sessionId = 'preview' }, res) => {
   let fullAnswer = '';
   let tokenData = null;
   const startTime = Date.now();
-  let reservation;
   try {
-    const chat_model = await chatModelForUser(bot.owner);
-    const connectors = await connectorService.payloadForBot(bot._id, bot.owner);
-    // Same hard spend ceiling as the widget path (lazy require: widgetService
-    // is the heavier module and this avoids a load-order cycle).
-    reservation = await require('./widgetService').reserveTokenBudget(bot);
     if (!reservation.allowed) {
       res.write(`data: ${JSON.stringify({ content: "Your account has used all of its credits for this period. Top up or upgrade to keep chatting." })}\n\n`);
       res.write('data: [DONE]\n\n');

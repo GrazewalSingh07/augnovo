@@ -206,9 +206,16 @@ jobs:
           [ "${{ needs.changes.outputs.crawler }}" = "true" ] && svcs="$svcs crawler"
           [ "${{ needs.changes.outputs.internal-backend }}" = "true" ] && svcs="$svcs internal-backend"
           echo "restarting:$svcs"
+          # Health checks only for what was just restarted — a service that is
+          # deliberately stopped on the box must not fail someone else's deploy.
+          checks=""
+          [ "${{ needs.changes.outputs.backend }}" = "true" ] && checks="$checks,\"curl -sf -o /dev/null -w 'backend %{http_code}\\\\n' http://localhost/api/billing/plans\""
+          [ "${{ needs.changes.outputs.ai-service }}" = "true" ] && checks="$checks,\"curl -sf -o /dev/null -w 'ai-service %{http_code}\\\\n' http://localhost:8000/\""
+          [ "${{ needs.changes.outputs.internal-backend }}" = "true" ] && checks="$checks,\"curl -s -o /dev/null -w 'internal %{http_code}\\\\n' http://localhost:8080/ | grep -E ' (200|404)'\""
+          [ "${{ needs.changes.outputs.crawler }}" = "true" ] && checks="$checks,\"docker ps --filter name=augnovo-crawler --format '{{.Status}}' | grep -q Up\""
           CMD=$(aws ssm send-command --instance-ids $INSTANCE_ID --document-name AWS-RunShellScript \
             --comment "deploy ${GITHUB_SHA::7}" --timeout-seconds 600 \
-            --parameters "commands=[\"set -e\",\"cd /home/ec2-user/augnovo\",\"aws s3 cp s3://augnovo-uk-uploads/_deploy/docker-compose.yml docker-compose.yml --quiet\",\"aws ecr get-login-password --region $AWS_REGION | docker login --username AWS --password-stdin $ECR >/dev/null\",\"docker compose pull$svcs\",\"docker compose up -d --no-build$svcs\",\"sleep 8\",\"curl -sf -o /dev/null -w 'backend %{http_code}\\\\n' http://localhost/api/billing/plans\",\"curl -sf -o /dev/null -w 'ai-service %{http_code}\\\\n' http://localhost:8000/\",\"curl -sf -o /dev/null -w 'internal %{http_code}\\\\n' http://localhost:8080/\",\"docker image prune -f >/dev/null\"]" \
+            --parameters "commands=[\"set -e\",\"cd /home/ec2-user/augnovo\",\"aws s3 cp s3://augnovo-uk-uploads/_deploy/docker-compose.yml docker-compose.yml --quiet\",\"aws ecr get-login-password --region $AWS_REGION | docker login --username AWS --password-stdin $ECR >/dev/null\",\"docker compose pull$svcs\",\"docker compose up -d --no-build$svcs\",\"sleep 8\",\"docker ps --format '{{.Names}} {{.Status}}'\"$checks,\"docker image prune -f >/dev/null\"]" \
             --query Command.CommandId --output text)
           for i in $(seq 1 60); do
             st=$(aws ssm get-command-invocation --command-id $CMD --instance-id $INSTANCE_ID --query Status --output text 2>/dev/null || echo Pending)

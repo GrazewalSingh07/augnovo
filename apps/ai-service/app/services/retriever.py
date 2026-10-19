@@ -191,8 +191,16 @@ def _section_hints(client, doc_ids: list, question: str) -> list:
 
     for doc_id in doc_ids:
         d = client.documents.get(doc_id)
-        if d:
-            walk(doc_id, d.get("type") != "pdf", d.get("structure") or [], 1)
+        if not d:
+            continue
+        # The workspace client keeps only metadata in memory until a tool
+        # touches the document; the tree is read from disk on first use.
+        if d.get("structure") is None and hasattr(client, "_ensure_doc_loaded"):
+            try:
+                client._ensure_doc_loaded(doc_id)
+            except Exception as e:
+                logger.warning("section hints: could not load %s: %s", doc_id, e)
+        walk(doc_id, d.get("type") != "pdf", d.get("structure") or [], 1)
     hits.sort(key=lambda h: -h["score"])
     out, seen = [], set()
     for h in hits:

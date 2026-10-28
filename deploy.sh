@@ -157,7 +157,7 @@ deploy_internal() {
     docker-compose pull internal-backend 2>&1 | tail -2
     docker-compose up -d --no-build internal-backend
     sleep 3
-    curl -s -o /dev/null -w 'Internal: %{http_code}\n' http://localhost:4100/
+    curl -s -o /dev/null -w 'Internal: %{http_code}\n' http://localhost:8080/
   "
   echo "✓ Internal backend deployed"
 }

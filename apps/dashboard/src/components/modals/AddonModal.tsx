@@ -62,7 +62,7 @@ export default function AddonModal() {
     // customer never has to know a code existed.
     const code = appliedCoupon || presetCoupon || '';
     if (code && code !== appliedCoupon) setAppliedCoupon(code);
-    if (open && addonKey && eligible && !blocked && addon) preview.mutate({ key: addon.key, projectId, couponCode: code || undefined, returnTo: returnHere(addonKey, projectId, code) });
+    if (open && addonKey && eligible && !blocked && addon && !addon.freeForAll) preview.mutate({ key: addon.key, projectId, couponCode: code || undefined, returnTo: returnHere(addonKey, projectId, code) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, addonKey, projectId, eligible, addon?.key, appliedCoupon]);
 
@@ -148,7 +148,7 @@ export default function AddonModal() {
           <Icon size={18} className="text-accent shrink-0 mt-0.5" />
           <div>
             <p className="text-white text-sm font-medium">
-              £{perMonth}/month{addonKey === 'customDomain' ? ' per project' : ''}
+              {addon?.freeForAll ? <><s className="text-dim font-normal mr-1.5">£{perMonth}/month</s><span className="text-green-300">Free on every account right now</span></> : <>£{perMonth}/month{addonKey === 'customDomain' ? ' per project' : ''}</>}
               {addons?.interval === 'yearly' && <span className="text-muted font-normal"> (billed £{perMonth * 12}/year with your annual plan)</span>}
             </p>
             <p className="text-muted text-xs mt-1">{copy.blurb}</p>
@@ -162,7 +162,12 @@ export default function AddonModal() {
           ))}
         </ul>
 
-        {!eligible ? (
+        {addon?.freeForAll ? (
+          <div className="rounded-xl border border-green-500/20 bg-green-500/5 px-4 py-3">
+            <p className="text-green-300 text-sm font-medium">Included free — nothing to buy</p>
+            <p className="text-muted text-xs mt-1">{addonKey === 'customDomain' ? 'Connect a domain from the project\'s Client Portal section; no charge is made.' : 'It is already switched on for your account. Use it from a bot\'s Knowledge Sources.'}</p>
+          </div>
+        ) : !eligible ? (
           <div className="rounded-xl border border-yellow-500/20 bg-yellow-500/5 px-4 py-3">
             <p className="text-yellow-300 text-sm font-medium">{addonKey === 'customDomain' ? 'Available on Pro and above' : 'Add-ons need a paid plan'}</p>
             <p className="text-muted text-xs mt-1">{addonKey === 'customDomain' ? 'Custom domains run on the client portal, which Pro, Business and Enterprise include. Upgrade, then add a domain per project.' : 'Upgrade to Starter or above, then add this from Billing or straight from this button.'}</p>
@@ -226,7 +231,7 @@ export default function AddonModal() {
           </div>
         )}
 
-        {eligible && !needsPlan && !needsProject && !addons?.pastDue && !appliedCoupon && (
+        {eligible && !needsPlan && !needsProject && !addons?.pastDue && !appliedCoupon && !addon?.freeForAll && (
           // Shown even when a card is missing: a 100% coupon removes that need
           <div className="flex items-start gap-2">
             <div className="flex-1">
@@ -258,7 +263,9 @@ export default function AddonModal() {
 
         <div className="flex justify-end gap-2 pt-1">
           <Button variant="outline" onClick={closeAddon}>Cancel</Button>
-          {!eligible || needsPlan ? (
+          {addon?.freeForAll ? (
+            <Button onClick={closeAddon}>Got it</Button>
+          ) : !eligible || needsPlan ? (
             <Button onClick={() => { closeAddon(); navigate('/billing?scrollToPlans=1'); }}>Upgrade now <ArrowRight size={14} /></Button>
           ) : needsCard ? (
             <Button onClick={() => { window.location.href = previewErr.setupUrl; }}><CreditCard size={14} /> Add a card</Button>

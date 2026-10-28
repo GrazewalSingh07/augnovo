@@ -106,11 +106,14 @@ const _resolveAddons = async (userId) => {
   try {
     const [sub, catalog] = await Promise.all([
       Subscription.findOne({ user: userId, status: { $in: ['active', 'trialing', 'past_due'] } }).select('addons').lean(),
-      Addon.find({}).select('key featureKey').lean(),
+      Addon.find({}).select('key featureKey freeForAll isTest isActive').lean(),
     ]);
     // What an add-on GRANTS is its featureKey, never its key — that is what
     // lets a £1 test clone behave exactly like the real one.
     const grants = Object.fromEntries(catalog.map((a) => [a.key, a.featureKey]));
+    // Add-ons Heimdall has made free for everyone grant their feature to
+    // every account, held or not.
+    const freeFeatures = [...new Set(catalog.filter((a) => a.freeForAll && a.isActive !== false && !a.isTest).map((a) => a.featureKey))];
     const live = (sub?.addons || []).filter(addonIsLive);
     const byFeature = (feature) => live.find((a) => (grants[a.key] || a.key) === feature) || null;
     const projects = await Project.find({ owner: userId, 'customDomainAddon.status': { $in: ['active', 'cancelling'] } })
@@ -123,10 +126,11 @@ const _resolveAddons = async (userId) => {
       // Surfaced so the UI can say "awaiting payment" instead of "not added"
       pendingPayment: (sub?.addons || []).some((a) => a.pendingPayment) || projects.some((p) => p.customDomainAddon?.pendingPayment),
       customDomainProjects: projects.filter((p) => addonIsLive(p.customDomainAddon)).map((p) => String(p._id)),
+      freeFeatures,
     };
   } catch (e) {
     console.error('entitlements: add-on lookup failed:', e.message);
-    return { connectors: null, docsConnector: null, customDomainProjects: [] };
+    return { connectors: null, docsConnector: null, customDomainProjects: [], freeFeatures: [] };
   }
 };
 
@@ -134,7 +138,7 @@ const _resolvePlanShape = async (userId) => {
   const [planDoc, addons] = await Promise.all([_resolvePlanForUser(userId), _resolveAddons(userId)]);
   if (planDoc?.__suspended) {
     const shape = SUSPENDED_SHAPE(planDoc.lastPlan);
-    shape.addons = { connectors: null, docsConnector: null, customDomainProjects: [], pendingPayment: false };
+    shape.addons = { connectors: null, docsConnector: null, customDomainProjects: [], pendingPayment: false, freeFeatures: [] };
     return shape;
   }
   const shape = planDoc
@@ -146,6 +150,9 @@ const _resolvePlanShape = async (userId) => {
     : { plan: FREE_DEFAULTS.plan, limits: { ...FREE_DEFAULTS.limits }, features: { ...FREE_DEFAULTS.features } };
   if (addons.connectors) shape.features.connectors = true;
   if (addons.docsConnector) shape.features.docsConnector = true;
+  for (const f of addons.freeFeatures || []) {
+    if (f === 'connectors' || f === 'docsConnector') shape.features[f] = true;
+  }
   shape.addons = addons;
   return shape;
 };
@@ -156,7 +163,10 @@ const _resolvePlanShape = async (userId) => {
 const projectHasAddon = async (userId, projectId, key = 'customDomain') => {
   if (key !== 'customDomain') return false;
   const project = await Project.findOne({ _id: projectId, owner: userId }).select('customDomainAddon').lean();
-  return addonIsLive(project?.customDomainAddon);
+  if (!project) return false;
+  if (addonIsLive(project.customDomainAddon)) return true;
+  // Free for everyone (Heimdall toggle): any project the owner has qualifies.
+  return !!(await Addon.exists({ featureKey: 'customDomain', freeForAll: true, isActive: true, isTest: { $ne: true } }));
 };
 
 const getForUser = async (userId) => {

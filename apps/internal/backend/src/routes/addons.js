@@ -35,6 +35,7 @@ const pickFields = (body, { creating }) => {
   }
   if (body.sortOrder !== undefined) out.sortOrder = V.int(body.sortOrder, 'Sort order', { min: 0, max: 9999 }) ?? 0;
   if (body.isActive !== undefined) out.isActive = !!body.isActive;
+  if (body.freeForAll !== undefined) out.freeForAll = !!body.freeForAll;
   return out;
 };
 
@@ -71,6 +72,14 @@ router.post('/seed-defaults', async (_req, res) => {
     results.push({ key: doc.key, price: doc.price, isTest: !!doc.isTest });
   }
   res.json({ message: `${results.length} add-on(s) seeded`, addons: results });
+});
+
+// Master switch: every real add-on free for every account (or back to paid).
+// Takes effect within a minute (entitlements are cached 30 s per account).
+router.post('/free-for-all', async (req, res) => {
+  const on = !!req.body?.on;
+  const r = await Addon.updateMany({ isTest: { $ne: true } }, { $set: { freeForAll: on } });
+  res.json({ on, updated: r.modifiedCount, message: on ? 'All add-ons are now free for every account.' : 'Add-ons are paid again. Existing holders keep what they have.' });
 });
 
 // One click: the £1 test clone of a real add-on

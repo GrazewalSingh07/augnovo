@@ -44,6 +44,7 @@ export interface Entitlements {
     connectors: { status: 'active' | 'cancelling'; endsAt: string | null } | null;
     docsConnector: { status: 'active' | 'cancelling'; endsAt: string | null } | null;
     customDomainProjects: string[]; // project ids with a live custom-domain add-on
+    freeFeatures?: string[];        // add-on features Heimdall has made free for everyone
   };
 }
 

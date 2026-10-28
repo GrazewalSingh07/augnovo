@@ -777,6 +777,9 @@ class StripeProvider extends PaymentProvider {
     if (!stripe) throw Object.assign(new Error('Stripe not configured'), { status: 500 });
     const addon = await Addon.findOne(removing ? { key } : { key, isActive: true }).lean();
     if (!addon) throw Object.assign(new Error('Unknown add-on'), { status: 404 });
+    if (!removing && addon.freeForAll) {
+      throw Object.assign(new Error('This add-on is included free on every account right now — there is nothing to buy.'), { status: 400, code: 'ADDON_FREE' });
+    }
     const sub = await Subscription.findOne({ user: userId, status: { $in: ['active', 'trialing', 'past_due'] } });
     if (!sub?.stripe?.subscriptionId) {
       throw Object.assign(new Error('Add-ons need a paid plan. Upgrade to Starter or above first.'), { status: 402, code: 'PAID_PLAN_REQUIRED' });
@@ -1024,7 +1027,9 @@ class StripeProvider extends PaymentProvider {
     // visible so it can be cancelled.
     const held = new Set((sub?.addons || []).map((x) => x.key));
     const allowed = new Set(planDoc?.availableAddons || []);
-    const visible = catalog.filter((a) => held.has(a.key) || (allowed.has(a.key) && !!a.isTest === onTestPlan));
+    // An add-on made free for everyone is shown on every plan, so the card
+    // can say so instead of looking like something to buy.
+    const visible = catalog.filter((a) => held.has(a.key) || (a.freeForAll && !a.isTest) || (allowed.has(a.key) && !!a.isTest === onTestPlan));
     // What each held add-on actually costs the customer: the coupon it was
     // claimed with decides whether it is free, for how long, and what it
     // costs afterwards — so the card never says "renews" for something free.
@@ -1057,11 +1062,13 @@ class StripeProvider extends PaymentProvider {
       pastDue: sub?.status === 'past_due',
       interval,
       renewsAt: sub?.currentPeriodEnd || null,
+      freeFeatures: [...new Set(catalog.filter((a) => a.freeForAll && !a.isTest).map((a) => a.featureKey))],
       addons: visible.map((a) => {
         const state = (sub?.addons || []).find((x) => x.key === a.key) || null;
         const needsPortal = a.featureKey === 'customDomain' && !a.isTest;
         return {
           key: a.key, featureKey: a.featureKey, name: a.name, description: a.description, scope: a.scope, isTest: !!a.isTest,
+          freeForAll: !!a.freeForAll,
           // customDomain rides on the client portal → plans that include it (Pro+)
           requiresPlan: needsPortal ? 'business' : null,
           available: needsPortal ? hasPortal : true,

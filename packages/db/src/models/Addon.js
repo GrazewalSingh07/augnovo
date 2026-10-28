@@ -21,6 +21,10 @@ const addonSchema = new mongoose.Schema({
   // Only offered to accounts on a test plan, and it grants exactly what its
   // featureKey says — so entitlements behave identically to the real one.
   isTest:      { type: Boolean, default: false },
+  // Switched on from Heimdall: every account gets what this add-on grants,
+  // nothing is sold or charged for it while this is on. Holders who were
+  // paying keep their subscription item until they cancel it.
+  freeForAll:  { type: Boolean, default: false },
   sortOrder:   { type: Number, default: 0 },
   stripe: {
     productId:      { type: String, default: null },

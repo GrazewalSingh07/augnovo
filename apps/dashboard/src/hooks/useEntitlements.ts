@@ -95,6 +95,7 @@ export function useEntitlements() {
     // entitlements load, same as can().
     const hasProjectAddon = (projectId: string | undefined | null): boolean => {
       if (!ent) return true;
+      if ((ent.addons?.freeFeatures || []).includes('customDomain')) return true;
       if (!projectId) return false;
       return (ent.addons?.customDomainProjects || []).includes(projectId);
     };

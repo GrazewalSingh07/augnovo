@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Plus, Pencil, Trash2, X, Copy, Sprout, Users } from 'lucide-react';
+import { Plus, Pencil, Trash2, X, Copy, Sprout, Users, Gift } from 'lucide-react';
 import api from '@/services/api';
 
 // Add-ons are sold on top of a plan and billed as extra items on the same
@@ -15,20 +15,22 @@ type Addon = {
   description: string;
   scope: 'account' | 'project';
   price: number;
-  featureKey: 'connectors' | 'customDomain';
+  featureKey: 'connectors' | 'docsConnector' | 'customDomain';
   isActive: boolean;
   isTest: boolean;
+  freeForAll: boolean;
   sortOrder: number;
   subscribers: number;
   stripe?: { productId?: string | null; monthlyPriceId?: string | null; yearlyPriceId?: string | null };
 };
 
 const EMPTY: Partial<Addon> = {
-  key: '', name: '', description: '', scope: 'account', price: 20, featureKey: 'connectors', isActive: true, isTest: false, sortOrder: 0,
+  key: '', name: '', description: '', scope: 'account', price: 20, featureKey: 'connectors', isActive: true, isTest: false, freeForAll: false, sortOrder: 0,
 };
 
 const FEATURES: { key: Addon['featureKey']; label: string; hint: string }[] = [
   { key: 'connectors', label: 'Live Data Connectors', hint: 'Google Sheets connector on every bot in the account' },
+  { key: 'docsConnector', label: 'Google Docs connector', hint: 'Google Docs indexed and kept current on every bot in the account' },
   { key: 'customDomain', label: 'Custom Domain', hint: 'A project\'s client portal on the customer\'s own domain (Business & Enterprise)' },
 ];
 
@@ -65,8 +67,15 @@ export default function Addons() {
     onError: fail('Duplicate'),
   });
 
+  const freeAll = useMutation({
+    mutationFn: (on: boolean) => api.post('/addons/free-for-all', { on }).then((r) => r.data),
+    onSuccess: (d: any) => { refresh(); if (d?.message) alert(d.message); },
+    onError: fail('Toggle'),
+  });
+
   const real = addons.filter((a) => !a.isTest);
   const tests = addons.filter((a) => a.isTest);
+  const allFree = real.length > 0 && real.every((a) => a.freeForAll);
 
   return (
     <div>
@@ -76,6 +85,14 @@ export default function Addons() {
           <p className="text-gray-500 text-sm mt-1">Paid extras on top of a plan — not included in any plan, Enterprise included. Test clones are £1 and only offered on test plans.</p>
         </div>
         <div className="flex items-center gap-2">
+          <button
+            onClick={() => { if (confirm(allFree ? 'Make add-ons paid again? Nobody is charged by this; existing holders keep what they have.' : 'Make every add-on free for every account? Nothing will be sold or charged while this is on.')) freeAll.mutate(!allFree); }}
+            disabled={freeAll.isPending || real.length === 0}
+            title="Every account gets every add-on at no charge while this is on"
+            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm transition-colors disabled:opacity-50 border ${allFree ? 'bg-green-600/20 border-green-500/40 text-green-300' : 'border-white/10 hover:border-white/30 text-gray-300'}`}
+          >
+            <Gift size={14} /> Free for everyone: <span className="font-semibold">{allFree ? 'ON' : 'OFF'}</span>
+          </button>
           <button
             onClick={() => { if (confirm('Seed the default catalog? Existing add-ons are updated by key and keep their Stripe prices.')) seed.mutate(); }}
             disabled={seed.isPending}
@@ -154,6 +171,7 @@ export default function Addons() {
               </Field>
               <div className="flex gap-5 pt-1">
                 <Check label="Active (offered to customers)" value={editing.isActive ?? true} onChange={(v) => setEditing({ ...editing, isActive: v })} />
+                {!editing.isTest && <Check label="Free for everyone (no charge, every account gets it)" value={!!editing.freeForAll} onChange={(v) => setEditing({ ...editing, freeForAll: v })} />}
                 {!editing._id && <Check label="Test clone (£1, test plans only)" value={!!editing.isTest} onChange={(v) => setEditing({ ...editing, isTest: v, price: v ? 1 : editing.price })} />}
               </div>
               {editing._id && editing.stripe?.productId && (
@@ -200,6 +218,7 @@ function Section({ title, addons, onEdit, onRemove, onDuplicate, hasTest }: {
                 <div className="flex items-center gap-2 flex-wrap">
                   <h3 className="text-white font-semibold">{a.name}</h3>
                   {a.isTest && <span className="text-[10px] px-1.5 py-0.5 rounded bg-yellow-500/20 text-yellow-300">Test</span>}
+                  {a.freeForAll && <span className="text-[10px] px-1.5 py-0.5 rounded bg-green-500/20 text-green-300">Free for everyone</span>}
                   {!a.isActive && <span className="text-[10px] px-1.5 py-0.5 rounded bg-red-500/20 text-red-400">Inactive</span>}
                   <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/5 text-gray-400">{a.scope === 'project' ? 'per project' : 'whole account'}</span>
                 </div>

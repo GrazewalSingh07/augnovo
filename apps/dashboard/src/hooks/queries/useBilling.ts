@@ -112,6 +112,7 @@ export interface AddonState {
   key: string;                       // the record actually sold (may be a £1 test clone)
   featureKey: 'connectors' | 'docsConnector' | 'customDomain';  // what it grants — match on this, not `key`
   isTest: boolean;
+  freeForAll: boolean;             // Heimdall made it free for every account — nothing to buy
   name: string;
   description: string;
   scope: 'account' | 'project';
@@ -156,6 +157,7 @@ export interface AddonsResponse {
   interval: 'monthly' | 'yearly';
   renewsAt: string | null;
   addons: AddonState[];
+  freeFeatures?: string[];
   projects: AddonProject[];
 }
 export const hereForReturn = () => (typeof window !== 'undefined' ? window.location.pathname + window.location.search : '/billing');

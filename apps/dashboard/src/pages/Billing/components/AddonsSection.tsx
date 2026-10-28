@@ -18,6 +18,14 @@ function PriceBlock({ addon, fallback, note, interval = 'monthly' }: { addon?: A
   const yearly = interval === 'yearly';
   const price = yearly ? (addon?.pricePerInterval ?? fallback * 12) : (addon?.price ?? fallback);
   const per = yearly ? 'year' : 'month';
+  if (addon?.freeForAll) {
+    return (
+      <div className="text-right shrink-0">
+        <p className="font-bold"><s className="text-dim font-normal text-sm mr-1.5">£{price}</s><span className="text-green-300">Free</span></p>
+        <p className="text-dim text-[11px]">included on every account</p>
+      </div>
+    );
+  }
   const d = addon?.discount;
   const p = addon?.promo;
   const held = addon && addon.status !== 'none';
@@ -111,7 +119,7 @@ export default function AddonsSection() {
               </div>
               <PriceBlock addon={connectors} fallback={10} note="whole account" interval={data?.interval} />
             </div>
-            {connectors?.promo && (
+            {connectors?.promo && !connectors.freeForAll && (
               <div className="rounded-lg border border-green-500/30 bg-green-500/[0.07] px-3 py-2 flex items-center justify-between gap-3 flex-wrap">
                 <p className="text-green-300 text-xs min-w-0">
                   {connectors.promo.freeMonths
@@ -129,9 +137,10 @@ export default function AddonsSection() {
                 {connectors?.status === 'active' && connectors.pendingPayment && <Badge variant="yellow" dot>Payment not completed — not active</Badge>}
                 {connectors?.status === 'active' && !connectors.pendingPayment && <Badge variant="green" dot>{heldLabel(connectors, data?.renewsAt)}</Badge>}
                 {connectors?.status === 'cancelling' && <Badge variant={connectors.discount?.free ? 'green' : 'yellow'}>{heldLabel(connectors, data?.renewsAt)}</Badge>}
-                {(!connectors || connectors.status === 'none') && <span className="text-dim">Not added · cancel anytime</span>}
+                {(!connectors || connectors.status === 'none') && !connectors?.freeForAll && <span className="text-dim">Not added · cancel anytime</span>}
+                {(!connectors || connectors.status === 'none') && connectors?.freeForAll && <Badge variant="green" dot>Included free on every account</Badge>}
               </div>
-              {connectors?.status === 'active' ? (
+              {connectors?.freeForAll && connectors.status !== 'active' ? null : connectors?.status === 'active' ? (
                 <div className="flex items-center gap-2">
                   {connectors.pendingPayment && connectors.payUrl && (
                     <Button size="sm" onClick={() => { window.open(connectors.payUrl!, '_blank', 'noopener'); }}>Complete payment</Button>
@@ -155,7 +164,7 @@ export default function AddonsSection() {
               </div>
               <PriceBlock addon={docs} fallback={5} note="whole account" interval={data?.interval} />
             </div>
-            {docs?.promo && (
+            {docs?.promo && !docs.freeForAll && (
               <div className="rounded-lg border border-green-500/30 bg-green-500/[0.07] px-3 py-2 flex items-center justify-between gap-3 flex-wrap">
                 <p className="text-green-300 text-xs min-w-0">
                   {docs.promo.freeMonths
@@ -173,9 +182,10 @@ export default function AddonsSection() {
                 {docs?.status === 'active' && docs.pendingPayment && <Badge variant="yellow" dot>Payment not completed — not active</Badge>}
                 {docs?.status === 'active' && !docs.pendingPayment && <Badge variant="green" dot>{heldLabel(docs, data?.renewsAt)}</Badge>}
                 {docs?.status === 'cancelling' && <Badge variant={docs.discount?.free ? 'green' : 'yellow'}>{heldLabel(docs, data?.renewsAt)}</Badge>}
-                {(!docs || docs.status === 'none') && <span className="text-dim">Not added · cancel anytime</span>}
+                {(!docs || docs.status === 'none') && !docs?.freeForAll && <span className="text-dim">Not added · cancel anytime</span>}
+                {(!docs || docs.status === 'none') && docs?.freeForAll && <Badge variant="green" dot>Included free on every account</Badge>}
               </div>
-              {docs?.status === 'active' ? (
+              {docs?.freeForAll && docs.status !== 'active' ? null : docs?.status === 'active' ? (
                 <div className="flex items-center gap-2">
                   {docs.pendingPayment && docs.payUrl && (
                     <Button size="sm" onClick={() => { window.open(docs.payUrl!, '_blank', 'noopener'); }}>Complete payment</Button>
@@ -198,13 +208,25 @@ export default function AddonsSection() {
                   <p className="text-muted text-xs mt-0.5">{domain?.description || 'Your own domain on a project\'s client portal, with SSL.'}</p>
                 </div>
               </div>
+              {domain?.freeForAll ? (
+                <div className="text-right shrink-0">
+                  <p className="font-bold"><s className="text-dim font-normal text-sm mr-1.5">£{domain.price}</s><span className="text-green-300">Free</span></p>
+                  <p className="text-dim text-[11px]">included on every account</p>
+                </div>
+              ) : (
               <div className="text-right shrink-0">
                 <p className="text-white font-bold">£{domain?.price ?? 20}<span className="text-muted text-xs font-normal">/month</span></p>
                 <p className="text-dim text-[11px]">per project · Business &amp; Enterprise</p>
               </div>
+              )}
             </div>
             <div className="pt-1 border-t border-white/[0.06]">
-              {domain && domain.available === false ? (
+              {domain?.freeForAll && projects.length === 0 ? (
+                <div className="flex items-center justify-between gap-3">
+                  <Badge variant="green" dot>Included free on every account</Badge>
+                  <span className="text-dim text-xs">Connect a domain from any project's Client Portal section.</span>
+                </div>
+              ) : domain && domain.available === false ? (
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-dim text-xs">Custom domains run on the client portal, which Pro, Business and Enterprise include.</span>
                   <Button size="sm" onClick={() => navigate('/billing?scrollToPlans=1')}>Upgrade now</Button>

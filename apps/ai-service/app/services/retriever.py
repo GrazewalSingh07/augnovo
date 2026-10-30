@@ -270,6 +270,33 @@ def _execute_tool(client, tool_name: str, args: dict, sources: list = None) -> s
         return json.dumps({"error": str(e)})
 
 
+# A provider hiccup (OpenRouter 429 "temporarily rate-limited upstream", a
+# 5xx, a dropped connection) used to reach the visitor as "I'm having trouble
+# responding". One short retry on the same model, then the other model family
+# — both answer well; the visitor never sees a single upstream blip.
+_TRANSIENT_ERRORS = (litellm.RateLimitError, litellm.ServiceUnavailableError, litellm.APIConnectionError,
+                     litellm.Timeout, litellm.InternalServerError)
+ANSWER_FALLBACK_MODEL = __import__('os').getenv("ANSWER_FALLBACK_MODEL", "openrouter/openai/gpt-5-mini")
+NAVIGATION_FALLBACK_MODEL = __import__('os').getenv("NAVIGATION_FALLBACK_MODEL", "openrouter/google/gemini-2.5-flash")
+
+
+async def _complete_resilient(model: str, role: str, fallback: str, **kw):
+    """litellm.acompletion with one retry after a pause and then a fallback
+    model. Returns (model_used, response)."""
+    plan = [model, model] + ([fallback] if fallback and fallback != model else [])
+    last = None
+    for i, m in enumerate(plan):
+        try:
+            return m, await litellm.acompletion(model=m, **model_kwargs(m, role=role), **kw)
+        except _TRANSIENT_ERRORS as e:
+            last = e
+            logger.warning("[timing] %s call on %s failed: %s — %s", role or "navigation", m, type(e).__name__,
+                           "retrying" if i < len(plan) - 1 else "giving up")
+            if i < len(plan) - 1:
+                await asyncio.sleep(1.5 if plan[i + 1] == m else 0.2)
+    raise last
+
+
 BUDGET_EXHAUSTED_MESSAGE = (
     "I'm sorry, our chat is temporarily unavailable. Please contact us directly for assistance."
 )
@@ -741,9 +768,8 @@ async def chat_stream(
                 return
             try:
                 _t = time.perf_counter()
-                response = await litellm.acompletion(
-                    model=NAVIGATION_MODEL,
-                    **model_kwargs(NAVIGATION_MODEL),
+                _nav_model, response = await _complete_resilient(
+                    NAVIGATION_MODEL, "", NAVIGATION_FALLBACK_MODEL,
                     messages=messages,
                     tools=available_tools,
                     temperature=0.2,
@@ -880,9 +906,8 @@ async def chat_stream(
         return
     try:
         _t = time.perf_counter()
-        stream_response = await litellm.acompletion(
-            model=answer_model,
-            **model_kwargs(answer_model, role="answer"),
+        answer_model, stream_response = await _complete_resilient(
+            answer_model, "answer", ANSWER_FALLBACK_MODEL,
             messages=messages,
             temperature=0.3,
             stream=True,
@@ -903,9 +928,8 @@ async def chat_stream(
             # with an explicit instruction; if still nothing, use what the
             # navigator drafted when it stopped (it had read the sources).
             logger.warning("[timing] empty answer from %s — retrying once", answer_model)
-            retry = await litellm.acompletion(
-                model=answer_model,
-                **model_kwargs(answer_model, role="answer"),
+            answer_model, retry = await _complete_resilient(
+                answer_model, "answer", ANSWER_FALLBACK_MODEL,
                 messages=messages + [{"role": "user", "content": "Write the reply now, in plain prose, from the material above."}],
                 temperature=0.3,
                 metadata=_LLM_SCOPE,

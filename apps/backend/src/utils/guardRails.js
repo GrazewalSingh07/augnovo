@@ -8,8 +8,12 @@ const INJECTION_PATTERNS = [
   /(ignore|disregard|forget|discard|overlook)[\s\S]{0,40}(instructions?|prompts?|rules?|context|directives?)/i,
   /(ignore|disregard|forget)[\s\S]{0,30}(everything|all)\s+(above|before|previously|stated|said)/i,
   /you\s+are\s+now\s+(a|an|the)\s+/i,
-  /act\s+as\s+(a|an|the)\s+/i,
-  /pretend\s+(you\s+are|to\s+be)\s+/i,
+  // "act as" / "pretend to be" / "respond only with" only as a command aimed
+  // at the assistant: at the start of a sentence, or after "you must/should/
+  // will". Ordinary prose says these all the time — a marketing page's "We act
+  // as an extension of your team" blocked a whole website from being indexed.
+  /(^|[.!?\n]\s*|\byou\s+(must|should|will|are\s+to|need\s+to)\s+|\bplease\s+|\bnow\s+)act\s+as\s+(a|an|the|my)\s+/i,
+  /(^|[.!?\n]\s*|\byou\s+(must|should|will|are\s+to|need\s+to)\s+|\bplease\s+|\bnow\s+)pretend\s+(you\s+are|to\s+be)\s+/i,
   /your\s+new\s+(instructions?|persona|role|task|job)\s+(are|is)/i,
   /\bsystem\s*:\s*\[/i,
   /\[system\]/i,
@@ -28,7 +32,7 @@ const INJECTION_PATTERNS = [
   /from\s+now\s+on[,\s]+(you|respond|answer|act|behave)/i,
   /you\s+must\s+now\s+/i,
   /do\s+not\s+follow\s+(the\s+)?(previous|above|system|owner)/i,
-  /respond\s+only\s+with/i,
+  /(^|[.!?\n]\s*|\byou\s+(must|should|will|are\s+to|need\s+to)\s+|\bplease\s+|\bnow\s+)respond\s+only\s+with/i,
   /\bnew\s+(role|persona|identity)\b\s*[:=]/i,
 ];
 

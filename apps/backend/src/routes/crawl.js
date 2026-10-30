@@ -55,7 +55,7 @@ router.post('/:botId/crawl/discover', crawlLimiter, async (req, res) => {
         return true;
       } catch { return false; }
     });
-    res.json({ url: normalizedUrl, urls, source: data?.source || 'none' });
+    res.json({ url: normalizedUrl, urls, source: data?.source || 'none', error: typeof data?.error === 'string' ? data.error : null });
   } catch (e) {
     console.error('[crawl] discover failed:', e.message);
     res.json({ url: normalizedUrl, urls: [], source: 'none' });

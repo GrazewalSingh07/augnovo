@@ -46,13 +46,31 @@ MIN_WORD_COUNT = 10
 
 # ── Sitemap discovery ────────────────────────────────────────────────────────
 
-# Site firewalls answer the bare httpx client with 403; the page crawl has
-# always fetched with these headers, so discovery must too.
+# Hosts differ in whom they refuse. A bare HTTP client gets 403 from many
+# firewalls; an unverified "Googlebot" gets 403 from Hostinger/LiteSpeed (they
+# check the caller's IP against Google's); a few sites admit only search
+# engines. So every fetch looks like a browser first, identifies itself as
+# AugnovoBot if that is refused, and tries the search-engine identity last.
+UA_BROWSER = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
+UA_AUGNOVO = "Mozilla/5.0 (compatible; AugnovoBot/1.0; +https://augnovo.com/crawler)"
+UA_GOOGLEBOT = "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"
+USER_AGENTS = [UA_BROWSER, UA_AUGNOVO, UA_GOOGLEBOT]
 FETCH_HEADERS = {
-    "User-Agent": "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
+    "User-Agent": UA_BROWSER,
     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-    "Accept-Language": "en-US,en;q=0.5",
+    "Accept-Language": "en-GB,en;q=0.8",
+    "Upgrade-Insecure-Requests": "1",
 }
+
+
+async def fetch(client: httpx.AsyncClient, url: str) -> httpx.Response:
+    """GET as a browser; on 403 retry once with each other identity."""
+    resp = await client.get(url)
+    for ua in USER_AGENTS[1:]:
+        if resp.status_code != 403:
+            break
+        resp = await client.get(url, headers={"User-Agent": ua})
+    return resp
 
 
 async def discover_sitemap_urls(base_url: str, max_pages: int = 50) -> list[str]:
@@ -67,7 +85,7 @@ async def discover_sitemap_urls(base_url: str, max_pages: int = 50) -> list[str]
     async with httpx.AsyncClient(follow_redirects=True, timeout=15, headers=FETCH_HEADERS) as client:
         for sitemap_url in candidates:
             try:
-                resp = await client.get(sitemap_url)
+                resp = await fetch(client, sitemap_url)
                 if resp.status_code != 200:
                     continue
                 text = resp.text
@@ -101,7 +119,7 @@ async def discover_sitemap_urls(base_url: str, max_pages: int = 50) -> list[str]
 
 async def _fetch_sitemap(client: httpx.AsyncClient, url: str) -> list[str]:
     try:
-        resp = await client.get(url)
+        resp = await fetch(client, url)
         if resp.status_code == 200:
             return re.findall(r'<loc>\s*(.*?)\s*</loc>', resp.text)
     except Exception:
@@ -117,6 +135,13 @@ RUST_CRAWLER_ENABLED = os.getenv("USE_RUST_CRAWLER", "").lower() in ("1", "true"
 RUST_CRAWLER_BIN = os.getenv("AUGNOVO_CRAWLER_BIN", "augnovo-crawler")
 
 
+class SiteRefused(Exception):
+    """The site answered our start-page request with an HTTP error after every identity was tried."""
+    def __init__(self, status: int):
+        super().__init__(f"HTTP {status}")
+        self.status = status
+
+
 async def discover_page_links(base_url: str, max_pages: int = 200) -> list[str]:
     """Same-host links found on the start page (and one level below it),
     for sites without a sitemap. Fast and shallow: two rounds of fetches."""
@@ -130,9 +155,19 @@ async def discover_page_links(base_url: str, max_pages: int = 200) -> list[str]:
                 next_frontier: list[str] = []
                 for page_url in frontier[:40]:
                     try:
-                        resp = await client.get(page_url)
+                        resp = await fetch(client, page_url)
+                        if page_url == base_url and resp.status_code >= 400:
+                            # The start page itself is refused: say so, rather
+                            # than returning "no pages" as if the site were empty.
+                            raise SiteRefused(resp.status_code)
                         if "text/html" not in resp.headers.get("content-type", ""):
                             continue
+                        if page_url == base_url:
+                            # A one-page site has no links to find; the page
+                            # that answered is itself the page to crawl.
+                            start = str(resp.url)
+                            seen.add(_normalize_url(start))
+                            found.append(start)
                         for link in _extract_links(resp.text, str(resp.url)):
                             if urlparse(link).netloc.lower().replace("www.", "") != host:
                                 continue
@@ -144,9 +179,13 @@ async def discover_page_links(base_url: str, max_pages: int = 200) -> list[str]:
                             next_frontier.append(link)
                             if len(found) >= max_pages:
                                 return found
+                    except SiteRefused:
+                        raise
                     except Exception:
                         continue
                 frontier = next_frontier
+    except SiteRefused:
+        raise
     except Exception:
         pass
     return found
@@ -278,18 +317,14 @@ async def _crawl_with_httpx(
     async with httpx.AsyncClient(
         follow_redirects=True,
         timeout=REQUEST_TIMEOUT,
-        headers={
-            "User-Agent": "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
-            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-            "Accept-Language": "en-US,en;q=0.5",
-        },
+        headers=FETCH_HEADERS,
         limits=httpx.Limits(max_connections=concurrency * 2, max_keepalive_connections=concurrency),
     ) as client:
 
         # Resolve the canonical base URL (handles augnovo.com → www.augnovo.com
         # redirects so domain checks later use the actual serving domain).
         try:
-            probe = await client.get(base_url)
+            probe = await fetch(client, base_url)
             base_url = str(probe.url).rstrip('/')
         except Exception:
             pass
@@ -403,7 +438,7 @@ async def _fetch_and_parse(
     """
     discovered: list[str] = []
     try:
-        resp = await client.get(url)
+        resp = await fetch(client, url)
         if resp.status_code != 200:
             return {
                 "page_event": {"type": "page", "url": url, "status": "failed", "error": f"HTTP {resp.status_code}"},
@@ -484,7 +519,8 @@ async def _crawl_with_playwright(
     async with async_playwright() as pw:
         browser = await pw.chromium.launch(headless=True)
         context = await browser.new_context(
-            user_agent="Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
+            user_agent=UA_BROWSER,
+            locale="en-GB",
             java_script_enabled=True,
         )
         page = await context.new_page()
@@ -499,7 +535,11 @@ async def _crawl_with_playwright(
                 try:
                     # domcontentloaded is reliable for WordPress/JS sites —
                     # networkidle never fires when GTM/analytics keep polling.
-                    await page.goto(url, wait_until="domcontentloaded", timeout=30000)
+                    nav = await page.goto(url, wait_until="domcontentloaded", timeout=30000)
+                    if nav is not None and nav.status >= 400:
+                        # An error page is not content; let the plain-HTTP
+                        # fallback below try the other identities.
+                        raise RuntimeError(f"HTTP {nav.status}")
                     # Extra wait for JS-rendered content to appear in DOM
                     await page.wait_for_timeout(1500)
                     html = await page.content()
@@ -507,9 +547,10 @@ async def _crawl_with_playwright(
                 except Exception as e:
                     # Fall back to plain HTTP for this page rather than skipping it
                     try:
-                        async with httpx.AsyncClient(follow_redirects=True, timeout=REQUEST_TIMEOUT,
-                            headers={"User-Agent": "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"}) as hclient:
-                            resp = await hclient.get(url)
+                        async with httpx.AsyncClient(follow_redirects=True, timeout=REQUEST_TIMEOUT, headers=FETCH_HEADERS) as hclient:
+                            resp = await fetch(hclient, url)
+                            if resp.status_code >= 400:
+                                raise RuntimeError(f"HTTP {resp.status_code}")
                             html = resp.text
                             title = _extract_title(html)
                     except Exception as e2:

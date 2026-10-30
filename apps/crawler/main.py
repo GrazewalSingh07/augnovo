@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel
 from starlette.middleware.base import BaseHTTPMiddleware
 
-from crawler import crawl_website, discover_sitemap_urls, discover_page_links
+from crawler import crawl_website, discover_sitemap_urls, discover_page_links, SiteRefused
 
 logging.basicConfig(level=logging.INFO)
 
@@ -71,5 +71,10 @@ async def discover_pages(req: CrawlRequest):
     if urls:
         return {"urls": urls, "source": "sitemap"}
     # No sitemap: the links on the start page are the next best page list.
-    urls = await discover_page_links(req.url, req.max_pages)
+    try:
+        urls = await discover_page_links(req.url, req.max_pages)
+    except SiteRefused as e:
+        # Tell the owner the site turned us away, with the status, instead of
+        # an empty list that reads as "nothing to crawl".
+        return {"urls": [], "source": "none", "error": f"The website refused our request (HTTP {e.status}). Its firewall may be blocking automated visitors; ask the site owner to allow AugnovoBot."}
     return {"urls": urls, "source": "links" if urls else "none"}

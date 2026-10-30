@@ -57,6 +57,12 @@ export default function WebsiteCrawlModal({ open, onClose, botId, onComplete }: 
     try {
       const { data } = await api.post(`/bots/${botId}/crawl/discover`, { url: trimmed });
       const list: string[] = data?.urls || [];
+      if (!list.length && data?.error) {
+        // The site turned the crawler away — crawling would only fail too.
+        setError(data.error);
+        setStep('input');
+        return;
+      }
       if (!list.length) {
         // Nothing to pick from: crawl the usual way
         await startCrawl();

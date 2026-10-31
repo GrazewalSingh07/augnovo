@@ -111,6 +111,7 @@ app.use('/api/bots',     require('./routes/bots'));
 app.use('/api/bots',     require('./routes/documents'));
 app.use('/api/bots',     require('./routes/connectors'));
 app.use('/api/google',   require('./routes/google'));
+app.use('/api/microsoft', require('./routes/microsoft'));
 app.use('/api/bots',     require('./routes/chat'));
 app.use('/api/widget',    require('./routes/widget'));
 app.use('/api/billing',   require('./routes/billing'));

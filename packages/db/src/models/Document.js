@@ -21,7 +21,7 @@ const documentSchema = new mongoose.Schema({
   indexedData:  { type: mongoose.Schema.Types.Mixed, default: null },
   // Where the file came from. Connector-sourced docs (Google Docs) are
   // owned by their connector: re-synced by it, deleted with it.
-  source:       { type: String, enum: ['upload', 'google_docs'], default: 'upload' },
+  source:       { type: String, enum: ['upload', 'google_docs', 'word'], default: 'upload' },
   connector:    { type: mongoose.Schema.Types.ObjectId, ref: 'Connector' },
 }, { timestamps: true });
 

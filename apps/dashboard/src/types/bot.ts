@@ -120,7 +120,7 @@ export interface BotDocument {
   errorMessage?: string;
   createdAt: string;
   /** 'google_docs' docs are owned by a connector and re-synced from it */
-  source?: 'upload' | 'google_docs';
+  source?: 'upload' | 'google_docs' | 'word';
   connector?: string;
 }
 

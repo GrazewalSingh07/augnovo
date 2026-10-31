@@ -3,14 +3,16 @@ import api from './client';
 export interface BotConnector {
   _id: string;
   bot: string;
-  type: 'google_sheets' | 'google_docs';
+  type: 'google_sheets' | 'google_docs' | 'excel' | 'word';
   name: string;
   description?: string;
   status: 'active' | 'error';
   lastError?: string;
   lastTestedAt?: string;
   config: {
-    auth?: { type: 'oauth' | 'service_account'; user?: string | null; connection?: string | null; email?: string };
+    auth?: { type: 'oauth' | 'service_account' | 'microsoft'; user?: string | null; connection?: string | null; msConnection?: string | null; email?: string };
+    // excel / word — the OneDrive item
+    driveId?: string; itemId?: string; fileName?: string; webUrl?: string; modifiedTime?: string;
     spreadsheetId?: string; tabName?: string; sheetUrl?: string; title?: string; tabs?: ConnectorTab[];
     // google_docs
     documentId?: string; docUrl?: string; revisionId?: string; document?: string; lastSyncedAt?: string; lastIndexedAt?: string; wordCount?: number;
@@ -36,7 +38,7 @@ export interface ConnectorPreview {
 
 export interface CreateConnectorInput {
   name: string;
-  type?: 'google_sheets' | 'google_docs';
+  type?: 'google_sheets' | 'google_docs' | 'excel' | 'word';
   /** 'oauth' = read with the owner's connected Google account (file picked in the Google dialog) */
   auth?: 'oauth' | 'service_account';
   /** Which connected Google account owns this file — a bot can mix accounts */
@@ -44,6 +46,8 @@ export interface CreateConnectorInput {
   sheet?: string; // full Google Sheets URL or bare spreadsheet ID
   tabName?: string;
   doc?: string;   // full Google Docs URL or bare document ID
+  /** excel / word: "driveId:itemId" from the Microsoft file picker, or a OneDrive sharing link */
+  file?: string;
   description?: string;
 }
 
@@ -60,6 +64,8 @@ export interface ConnectorMeta {
   serviceAccountEmail: string | null;
   /** Google sign-in (per-customer OAuth) is set up on this server */
   oauthConfigured?: boolean;
+  /** Microsoft sign-in (Entra app) is set up on this server */
+  microsoftConfigured?: boolean;
   /** Connectors already on this bot, and the per-bot cap */
   used?: number;
   max?: number;
@@ -89,3 +95,11 @@ export const syncDocConnectors = (botId: string) =>
 
 export const deleteConnector = (botId: string, connectorId: string) =>
   api.delete(`/bots/${botId}/connectors/${connectorId}`).then((r) => r.data);
+
+/** Dry run for an Excel workbook: resolve the OneDrive file, read its sheets. */
+export const testMicrosoftConnectorConfig = (botId: string, data: { type: 'excel'; file: string; tabName?: string; connectionId?: string | null }) =>
+  api.post<ConnectorPreview>(`/bots/${botId}/connectors/test`, data).then((r) => r.data);
+
+/** Dry run for a Word document: resolve the OneDrive file, convert it, show what would be indexed. */
+export const testMicrosoftDocConfig = (botId: string, data: { type: 'word'; file: string; connectionId?: string | null }) =>
+  api.post<DocConnectorPreview>(`/bots/${botId}/connectors/test`, data).then((r) => r.data);

@@ -12,7 +12,7 @@ router.get('/:botId/connectors/meta', connectorController.meta);
 // in the body. Listing, re-testing and removing stay open so a lapsed owner
 // can still see and disconnect.
 const requireConnectorFeature = (req, res, next) =>
-  requireFeature(req.body?.type === 'google_docs' ? 'docsConnector' : 'connectors')(req, res, next);
+  requireFeature(['google_docs', 'word'].includes(req.body?.type) ? 'docsConnector' : 'connectors')(req, res, next);
 router.post('/:botId/connectors', requireConnectorFeature, requireCredits, connectorController.create);
 router.post('/:botId/connectors/test', requireConnectorFeature, connectorController.testConfig);
 router.post('/:botId/connectors/sync-docs', requireFeature('docsConnector'), requireCredits, connectorController.syncDocs);

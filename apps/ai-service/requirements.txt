@@ -25,3 +25,6 @@ google-auth-httplib2>=0.2.0  # per-call HTTP transports for concurrent sheet fet
 python-dateutil>=2.9.0   # parses whatever date format a sheet cell uses
 dateparser>=1.2.0        # finds natural-language dates in a question ("5th june")
 rapidfuzz>=3.9.0         # typo-tolerant word matching
+
+# Excel connector: .xlsx parsing for the live Excel reader
+openpyxl>=3.1.2

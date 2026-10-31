@@ -8,7 +8,11 @@ const connectorSchema = new mongoose.Schema({
   // google_sheets: read live at answer time via tool calls.
   // google_docs:   fetched, converted to Markdown and INDEXED like an upload;
   //                re-synced on demand (Sync button) when Google's revisionId changed.
-  type:         { type: String, enum: ['google_sheets', 'google_docs'], required: true },
+  // excel:         an Excel workbook in the owner's OneDrive, read live like a sheet
+  //                (downloaded and parsed at answer time, as the owner).
+  // word:          a Word document in OneDrive, converted to Markdown and INDEXED
+  //                like a Google Doc; re-synced when its last-modified stamp changes.
+  type:         { type: String, enum: ['google_sheets', 'google_docs', 'excel', 'word'], required: true },
   // Shown to the LLM as the tool target — must stay unique per bot
   name:         { type: String, required: true, trim: true, maxlength: 60 },
   // Owner's note on what data the source holds — helps the LLM decide when to fetch it
@@ -21,12 +25,14 @@ const connectorSchema = new mongoose.Schema({
     // in Google's dialog) or the shared service account (sheet shared with
     // our address). OAuth is the sold path; service_account is legacy.
     auth: {
-      type: { type: String, enum: ['oauth', 'service_account'], default: 'service_account' },
+      type: { type: String, enum: ['oauth', 'service_account', 'microsoft'], default: 'service_account' },
       user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
       // WHICH of the owner's Google accounts this sheet belongs to. A bot can
       // hold sheets from several accounts; without it (connectors created
       // before multi-account support) the owner's default account is used.
       connection: { type: mongoose.Schema.Types.ObjectId, ref: 'GoogleConnection', default: null },
+      // The owner's Microsoft account an Excel/Word file belongs to
+      msConnection: { type: mongoose.Schema.Types.ObjectId, ref: 'MicrosoftConnection', default: null },
       // Shown in the dashboard so the owner can see whose sheet this is
       email: { type: String, default: '' },
     },
@@ -44,6 +50,12 @@ const connectorSchema = new mongoose.Schema({
       rowCount: { type: Number, default: 0 },
       headers:  [{ type: String }],
     }],
+    // excel / word — the OneDrive item
+    driveId:      { type: String, default: '' },
+    itemId:       { type: String, default: '' },
+    fileName:     { type: String, default: '' },
+    webUrl:       { type: String, default: '' },
+    eTag:         { type: String, default: '' },     // Graph eTag at last read
     // google_docs
     documentId:   { type: String },
     docUrl:       { type: String, default: '' },

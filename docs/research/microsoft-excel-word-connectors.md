@@ -91,3 +91,34 @@ Recommendation: **widen the existing two add-ons** (Sheets connector → "Spread
 connector: Google Sheets + Excel", Docs connector → "Document connector: Google Docs
 + Word") rather than add two more. The feature keys, plan gates, Heimdall toggles and
 billing stay as they are; only the connector `type` enum gains `excel` and `word`.
+
+
+## Implemented (31 Oct 2026)
+
+Built as planned, with one deliberate deviation: **no OneDrive picker dialog**. The
+dashboard lists the account's recent Excel / Word files from Graph (`/me/drive/recent`
++ `/me/drive/search`) and accepts a pasted sharing link (`/shares/{u!…}/driveItem`),
+which works the same for personal and work accounts and avoids the v8 picker's
+per-account token audiences.
+
+| Piece | Where |
+|---|---|
+| Account connection (OAuth, per bot, refresh token encrypted) | `packages/db/src/models/MicrosoftConnection.js`, `apps/backend/src/utils/microsoftOAuth.js`, `apps/backend/src/routes/microsoft.js` |
+| OneDrive files (list, resolve link, metadata, download) | `apps/backend/src/utils/microsoftFiles.js` |
+| Excel structure snapshot (SheetJS) | `apps/backend/src/utils/excelWorkbook.js` |
+| Word → Markdown (mammoth + turndown) | `apps/backend/src/utils/wordDoc.js` |
+| Connector types `excel`, `word` (create/test/sync/remove, payload to the AI service) | `apps/backend/src/services/connectorService.js`, `packages/db/src/models/Connector.js` |
+| Live Excel reads at answer time (openpyxl, 60 s memo per workbook) | `apps/ai-service/app/services/excel_reader.py`, `connectors.py` (`excel:<driveId>:<itemId>` ids) |
+| Dashboard: account picker, file picker, two modals, tiles, Knowledge Base rows | `apps/dashboard/src/components/modals/Microsoft*.tsx`, `AddExcelConnectorModal.tsx`, `AddWordConnectorModal.tsx`, `knowledgeSources.ts` |
+
+Scopes requested: `offline_access openid profile email User.Read Files.Read` (override
+with `MICROSOFT_SCOPES`). A work tenant that blocks user consent sends the user back
+with `?microsoft=adminrequired`; the account picker then shows a copyable
+admin-consent link (`/v2.0/adminconsent`, redirect `/api/microsoft/admin-consent`).
+
+Server env to set: `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` (Entra app
+registration, redirect URI `https://api.augnovo.com/api/microsoft/oauth/callback`).
+Until they are set the modals show "Microsoft sign-in is not configured".
+
+Billing: no new SKUs. Excel rides on the `connectors` add-on, Word on `docsConnector`,
+so the Heimdall free-for-everyone switch and plan gates cover them unchanged.

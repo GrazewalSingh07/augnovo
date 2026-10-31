@@ -31,6 +31,7 @@ from app.config import (
     GOOGLE_SHEETS_SHARE_EMAIL,
 )
 from app.services.content_guard import contains_injection, scrub_rows
+from app.services import excel_reader
 from app.services.prompts import wrap_untrusted
 from app.services.sheet_query import AGG_FNS, OPS, infer_types, run_query, spec_from_args
 from app.services.sheet_search import best_title, row_dates, search_rows
@@ -52,6 +53,9 @@ STALE_GRACE_SECONDS = 0
 QUOTA_RETRIES = 3
 
 SPREADSHEET_ID_RE = re.compile(r"^[A-Za-z0-9_-]{10,100}$")
+# Excel workbooks in OneDrive are addressed as excel:<driveId>:<itemId>
+EXCEL_REF_RE = re.compile(r"^excel:[A-Za-z0-9!_\-.]{1,200}:[A-Za-z0-9!_\-.]{1,200}$")
+LIVE_TYPES = ("google_sheets", "excel")
 SCOPES = ["https://www.googleapis.com/auth/spreadsheets.readonly"]
 
 
@@ -123,10 +127,51 @@ def _tab_range(tab_name: str) -> str:
 _OVERVIEW_ROWS = 80  # enough to see a dashboard's title, metrics block and side tables
 
 
+def _excel_overview_sync(spreadsheet_id: str) -> dict:
+    """Same shape as _overview_sync, from a downloaded workbook."""
+    try:
+        ov = excel_reader.overview(spreadsheet_id, _oauth_token.get())
+    except excel_reader.ExcelFetchError as e:
+        raise ConnectorFetchError(str(e))
+
+    def clean(text: str) -> str:
+        return "[withheld]" if contains_injection(text) else text
+
+    tabs = []
+    for t in ov["tabs"]:
+        rows, _ = scrub_rows([[str(c) for c in r] for r in t["sample"]])
+        blocks = detect_blocks(rows)
+        plain = is_plain_table(blocks)
+        main = max(table_blocks(blocks), key=lambda b: b.size, default=None)
+        headers = [clean(str(h)) for h in (main.header if main else [])][:30]
+        tabs.append({
+            "title": t["title"],
+            "row_count": t["row_count"],
+            "headers": headers,
+            "plain": plain,
+            "layout": "" if plain else clean(summarize(blocks)),
+            "charts": [],
+        })
+    return {"title": clean(ov["title"]), "tabs": tabs}
+
+
+def _excel_values_sync(spreadsheet_id: str, tab_name: str) -> list:
+    try:
+        rows = excel_reader.values(spreadsheet_id, tab_name, _oauth_token.get())
+    except excel_reader.ExcelFetchError as e:
+        raise ConnectorFetchError(str(e))
+    rows, withheld = scrub_rows(rows)
+    if withheld:
+        logger.warning("[guard] withheld %d row(s) with instruction-like content from %s / %s", withheld, spreadsheet_id, tab_name)
+    return rows
+
+
 def _overview_sync(spreadsheet_id: str) -> dict:
     """Spreadsheet title + per tab: row count, a layout summary (blocks
     found in the first rows), the main table's columns, and chart titles.
     Two API calls regardless of tab count."""
+    if spreadsheet_id.startswith("excel:"):
+        return _excel_overview_sync(spreadsheet_id)
     service = _get_service()
     http = _http()
     meta = service.spreadsheets().get(
@@ -238,6 +283,8 @@ def _cell_text(v: dict) -> str:
 
 
 def _values_sync(spreadsheet_id: str, tab_name: str) -> list:
+    if spreadsheet_id.startswith("excel:"):
+        return _excel_values_sync(spreadsheet_id, tab_name)
     service = _get_service()
     result = service.spreadsheets().get(
         spreadsheetId=spreadsheet_id,
@@ -372,7 +419,7 @@ async def _fetch_with_quota_handling(key: tuple, fn, *args):
 
 
 def _check_id(spreadsheet_id: str):
-    if not SPREADSHEET_ID_RE.fullmatch(spreadsheet_id or ""):
+    if not (SPREADSHEET_ID_RE.fullmatch(spreadsheet_id or "") or EXCEL_REF_RE.fullmatch(spreadsheet_id or "")):
         raise ConnectorFetchError("Invalid spreadsheet ID")
 
 
@@ -654,8 +701,8 @@ def build_connector_tools(connectors: list) -> list:
             "function": {
                 "name": "get_connector_data",
                 "description": (
-                    "Read a connected live data source (a Google Sheet, possibly with "
-                    "several tabs). Always fetched fresh. Three ways to use it: "
+                    "Read a connected live data source (a Google Sheet or Excel workbook, "
+                    "possibly with several tabs). Always fetched fresh. Three ways to use it: "
                     "(1) source_name only — get an overview: the tabs, their sizes, "
                     "their sections (a tab can hold a title, a block of key metrics, "
                     "several tables side by side and notes) and chart titles; "
@@ -819,7 +866,7 @@ async def execute_connector_tool(connectors: list, args: dict) -> str:
     conn = next((c for c in connectors if c.get("name") == name), None)
     if conn is None:
         return json.dumps({"error": f"Unknown source: {name}"})
-    if conn.get("type") != "google_sheets":
+    if conn.get("type") not in LIVE_TYPES:
         return json.dumps({"error": f"Unsupported connector type: {conn.get('type')}"})
     _oauth_token.set(conn.get("access_token") or "")
 

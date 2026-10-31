@@ -5,5 +5,6 @@ export { useBots, useBot, useCreateBot, useUpdateBot, useDeleteBot, useRegenerat
 export { useDocuments, useUploadDocument, useReprocessDocument, useDeleteDocument } from './useDocuments';
 export { useConnectors, useConnectorMeta, useCreateConnector, useTestConnector, useDeleteConnector, useSyncDocConnectors } from './useConnectors';
 export { useGoogleConnection, useGoogleAccounts, useStartGoogleConnect, useDisconnectGoogle } from './useGoogle';
+export { useMicrosoftAccounts, useStartMicrosoftConnect, useDisconnectMicrosoft, useMicrosoftFiles } from './useMicrosoft';
 export { usePlans, useSubscription, usePayments, usePaymentMethods, useCheckout, usePortal, useCancelSubscription, useResumeSubscription, useTokenUsage, useReactivateSubscription, useCancelPlanChange, useBuyCredits, useValidateCreditCoupon, useMarkOnboarded, useRetryPayment } from './useBilling';
 export { useBotAnalyticsOverview, useBotUsageOverTime, useBotSessionsBreakdown, useBotFeedbackStats, useBotTopQuestions, useProjectAnalyticsOverview, useProjectUsageOverTime } from './useAnalytics';

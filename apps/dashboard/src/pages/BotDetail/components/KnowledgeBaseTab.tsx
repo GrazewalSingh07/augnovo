@@ -7,6 +7,8 @@ import Button from '@/components/ui/Button';
 import Badge from '@/components/ui/Badge';
 import AddConnectorModal from '@/components/modals/AddConnectorModal';
 import AddDocConnectorModal from '@/components/modals/AddDocConnectorModal';
+import AddExcelConnectorModal from '@/components/modals/AddExcelConnectorModal';
+import AddWordConnectorModal from '@/components/modals/AddWordConnectorModal';
 import WebsiteCrawlModal from './WebsiteCrawlModal';
 import KnowledgeSourceTiles from './KnowledgeSourceTiles';
 import UploadActivity from './UploadActivity';
@@ -30,11 +32,13 @@ export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
   const [showCrawlModal, setShowCrawlModal] = useState(false);
   const [showConnectorModal, setShowConnectorModal] = useState(false);
   const [showDocModal, setShowDocModal] = useState(false);
+  const [showExcelModal, setShowExcelModal] = useState(false);
+  const [showWordModal, setShowWordModal] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const { data: docs = [], isLoading } = useDocuments(botId);
   const { data: connectors = [] } = useConnectors(botId);
   // Opening this tab re-syncs connected Google Docs that changed (owner-side only, throttled)
-  useSyncDocConnectors(botId, connectors.some((c) => c.type === 'google_docs'));
+  useSyncDocConnectors(botId, connectors.some((c) => c.type === 'google_docs' || c.type === 'word'));
   const uploadDoc = useUploadDocument();
   const reprocessDoc = useReprocessDocument();
   const deleteDoc = useDeleteDocument();
@@ -50,6 +54,8 @@ export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
     const params = new URLSearchParams(window.location.search);
     if (params.get('connector') === 'sheet') setShowConnectorModal(true);
     if (params.get('connector') === 'doc') setShowDocModal(true);
+    if (params.get('connector') === 'excel') setShowExcelModal(true);
+    if (params.get('connector') === 'word') setShowWordModal(true);
   }, []);
 
   // Upload queue — feedback starts the instant a file is picked (the
@@ -143,6 +149,8 @@ export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
             else if (action === 'crawl') setShowCrawlModal(true);
             else if (action === 'sheets') setShowConnectorModal(true);
             else if (action === 'docs') setShowDocModal(true);
+            else if (action === 'excel') setShowExcelModal(true);
+            else if (action === 'word') setShowWordModal(true);
           }}
         />
         {uploads.length > 0 && (
@@ -164,6 +172,9 @@ export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
         botId={botId}
       />
 
+      <AddExcelConnectorModal open={showExcelModal} onClose={() => setShowExcelModal(false)} botId={botId} />
+      <AddWordConnectorModal open={showWordModal} onClose={() => setShowWordModal(false)} botId={botId} />
+
       <WebsiteCrawlModal
         open={showCrawlModal}
         onClose={() => setShowCrawlModal(false)}
@@ -178,24 +189,24 @@ export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
       {connectors.length > 0 && (
         <div>
           <h3 className="text-white text-sm font-semibold mb-1">Connected Sources</h3>
-          {connectors.some((c) => c.type === 'google_docs') && (
-            <p className="text-dim text-xs mb-4">Google Docs are checked for edits every 15 minutes and re-indexed when they change, at most once an hour. Use the refresh button to re-index a doc now.</p>
+          {connectors.some((c) => c.type === 'google_docs' || c.type === 'word') && (
+            <p className="text-dim text-xs mb-4">Connected documents are checked for edits every 15 minutes and re-indexed when they change, at most once an hour. Use the refresh button to re-index one now.</p>
           )}
           <div className="bg-card border border-border rounded-xl overflow-hidden">
             {connectors.map((conn) => (
               <div key={conn._id} className="flex items-center justify-between gap-3 px-5 py-4 border-b border-border last:border-0">
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${conn.type === 'google_docs' ? 'bg-blue-500/15' : 'bg-green-500/15'}`}>
-                    {conn.type === 'google_docs'
+                  <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${conn.type === 'google_docs' || conn.type === 'word' ? 'bg-blue-500/15' : 'bg-green-500/15'}`}>
+                    {conn.type === 'google_docs' || conn.type === 'word'
                       ? <FileText size={16} className="text-blue-400" />
                       : <FileSpreadsheet size={16} className="text-green-400" />}
                   </div>
                   <div className="min-w-0">
                     <p className="text-white text-sm font-medium truncate">{conn.name}</p>
                     <p className="text-dim text-xs truncate">
-                      {conn.type === 'google_docs'
-                        ? `Google Doc · ${conn.config?.wordCount ? `${conn.config.wordCount.toLocaleString()} words · ` : ''}${conn.config?.lastIndexedAt ? `re-indexed ${ago(conn.config.lastIndexedAt)}` : 'not indexed yet'} · ${conn.config?.lastSyncedAt ? `checked for edits ${ago(conn.config.lastSyncedAt)}` : 'not checked yet'}`
-                        : `Google Sheet${conn.config?.tabName
+                      {conn.type === 'google_docs' || conn.type === 'word'
+                        ? `${conn.type === 'word' ? 'Word document' : 'Google Doc'} · ${conn.config?.wordCount ? `${conn.config.wordCount.toLocaleString()} words · ` : ''}${conn.config?.lastIndexedAt ? `re-indexed ${ago(conn.config.lastIndexedAt)}` : 'not indexed yet'} · ${conn.config?.lastSyncedAt ? `checked for edits ${ago(conn.config.lastSyncedAt)}` : 'not checked yet'}`
+                        : `${conn.type === 'excel' ? 'Excel workbook' : 'Google Sheet'}${conn.config?.tabName
                             ? ` · Tab: ${conn.config.tabName}`
                             : conn.config?.tabs?.length ? ` · ${conn.config.tabs.length} ${conn.config.tabs.length === 1 ? 'tab' : 'tabs'}` : ''}`}
                       {conn.description ? ` · ${conn.description}` : ''}
@@ -218,16 +229,16 @@ export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
                     }}
                     disabled={testConnector.isPending}
                     className="text-muted hover:text-white transition-colors disabled:opacity-30"
-                    title={conn.type === 'google_docs' ? 'Sync now' : 'Test connection'}
+                    title={conn.type === 'google_docs' || conn.type === 'word' ? 'Sync now' : 'Test connection'}
                   >
                     <PlugZap size={14} />
                   </button>
                   <button
                     onClick={async () => {
-                      if (!(await confirm(conn.type === 'google_docs' ? 'Disconnect this document? Its indexed copy is removed too.' : 'Disconnect this sheet? The bot will no longer be able to look up its data.'))) return;
+                      if (!(await confirm(conn.type === 'google_docs' || conn.type === 'word' ? 'Disconnect this document? Its indexed copy is removed too.' : 'Disconnect this source? The bot will no longer be able to look up its data.'))) return;
                       try {
                         await deleteConnector.mutateAsync({ botId, connectorId: conn._id });
-                        toast(conn.type === 'google_docs' ? 'Document disconnected' : 'Sheet disconnected', 'success');
+                        toast(conn.type === 'google_docs' || conn.type === 'word' ? 'Document disconnected' : 'Source disconnected', 'success');
                       } catch {
                         toast('Failed to disconnect — please try again', 'error');
                       }
@@ -302,7 +313,7 @@ export default function KnowledgeBaseTab({ botId }: KnowledgeBaseTabProps) {
                       <p className="text-white text-sm font-medium truncate">{doc.docTitle || doc.originalName}</p>
                       <p className="text-dim text-xs truncate">{doc.originalName}</p>
                     </div>
-                    <Badge variant={doc.source === 'google_docs' ? 'blue' : 'purple'}>{doc.source === 'google_docs' ? 'GOOGLE DOC' : ext}</Badge>
+                    <Badge variant={doc.source === 'google_docs' || doc.source === 'word' ? 'blue' : 'purple'}>{doc.source === 'google_docs' ? 'GOOGLE DOC' : doc.source === 'word' ? 'WORD' : ext}</Badge>
                     <div className="text-sm">
                       {sitePages.length > 0 ? (
                         <button type="button" onClick={() => setExpandedDoc(isExpanded ? null : doc._id)} className="text-white inline-flex items-center gap-1 hover:text-accent transition-colors" title={isExpanded ? 'Hide pages' : 'Show the pages that were crawled'}>

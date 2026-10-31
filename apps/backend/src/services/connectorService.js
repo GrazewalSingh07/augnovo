@@ -8,6 +8,13 @@ const { uploadToS3 } = require('../utils/s3');
 const { getForUser } = require('./entitlementsService');
 const { containsInjection } = require('../utils/guardRails');
 const googleOAuth = require('../utils/googleOAuth');
+const microsoftOAuth = require('../utils/microsoftOAuth');
+const microsoftFiles = require('../utils/microsoftFiles');
+const { inspectWorkbook } = require('../utils/excelWorkbook');
+const { docxToMarkdown } = require('../utils/wordDoc');
+
+const DOC_TYPES = ['google_docs', 'word'];   // indexed like an upload, re-synced on change
+const MS_TYPES = ['excel', 'word'];           // read with the owner's Microsoft account
 
 const MAX_CONNECTORS_PER_BOT = 5;
 
@@ -40,6 +47,22 @@ const authForConnector = async (connector) => {
     return { type: 'oauth', client: await googleOAuth.authedClientFor(conn), connection: conn };
   }
   return { type: 'service_account', client: null };
+};
+
+// Which Microsoft account an Excel/Word connector reads with: the one whose
+// file list produced the file, else this bot's connected account.
+const msAuthFor = async (userId, botId, body) => {
+  if (!microsoftOAuth.isConfigured()) throw badRequest('Microsoft sign-in is not configured on the server');
+  const conn = await microsoftOAuth.resolveConnection(userId, body?.connectionId || body?.msConnectionId || null, botId);
+  if (!conn) throw badRequest('Connect a Microsoft account for this bot first');
+  if (conn.bot && String(conn.bot) !== String(botId)) throw badRequest('That Microsoft account belongs to another bot — connect it to this bot as well');
+  return { type: 'microsoft', connection: conn, token: await microsoftOAuth.accessTokenFor(conn) };
+};
+
+const msAuthForConnector = async (connector) => {
+  const conn = await microsoftOAuth.resolveConnection(connector.config?.auth?.user, connector.config?.auth?.msConnection || null, connector.bot);
+  if (!conn) throw badRequest('Connect a Microsoft account for this bot first');
+  return { type: 'microsoft', connection: conn, token: await microsoftOAuth.accessTokenFor(conn) };
 };
 
 const ensureBotOwnership = async (botId, userId) => {
@@ -117,6 +140,7 @@ const sameSourceExists = async (botId, { spreadsheetId, tabName, connectionId })
 
 const testConfig = async (botId, userId, body) => {
   await ensureBotOwnership(botId, userId);
+  if (MS_TYPES.includes(body.type)) return testMicrosoftConfig(botId, userId, body);
   const auth = await authFor(userId, botId, body);
   if ((body.type || 'google_sheets') === 'google_docs') return testDocConfig(body, auth);
   const { sheet, tabName } = body;
@@ -138,6 +162,7 @@ const create = async (botId, userId, body) => {
   const duplicate = await Connector.findOne({ bot: botId, name: new RegExp(`^${cleanName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') });
   if (duplicate) throw badRequest('A connector with that name already exists on this bot');
 
+  if (MS_TYPES.includes(body.type)) return createMicrosoft(botId, userId, cleanName, body);
   const auth = await authFor(userId, botId, body);
   if ((body.type || 'google_sheets') === 'google_docs') return createDoc(botId, cleanName, body, auth, userId);
   const { sheet, tabName, description } = body;
@@ -182,6 +207,8 @@ const test = async (connectorId, botId, userId) => {
     throw err;
   }
   if (connector.type === 'google_docs') return syncDoc(connector);
+  if (connector.type === 'word') return syncWord(connector, { force: true });
+  if (connector.type === 'excel') return testExcel(connector);
   try {
     const auth = await authForConnector(connector);
     const structure = await inspectSpreadsheet(connector.config.spreadsheetId, connector.config.tabName, { auth: auth.client });
@@ -212,7 +239,7 @@ const remove = async (connectorId, botId, userId) => {
   }
   // A Docs connector owns its indexed copy — remove that everywhere it
   // lives (record, S3 file, AI index), same as deleting the document itself.
-  if (deleted.type === 'google_docs' && deleted.config?.document) {
+  if (DOC_TYPES.includes(deleted.type) && deleted.config?.document) {
     const doc = await Document.findOneAndDelete({ _id: deleted.config.document, bot: botId });
     if (doc) {
       const { purgeStoredCopies } = require('./documentService');
@@ -232,7 +259,7 @@ const payloadForBot = async (botId, ownerId) => {
     if (ent.features?.connectors !== true) return [];
   }
   // Only live sources become tools; google_docs are indexed documents.
-  const connectors = await Connector.find({ bot: botId, type: 'google_sheets', status: { $ne: 'error' } }).lean();
+  const connectors = await Connector.find({ bot: botId, type: { $in: ['google_sheets', 'excel'] }, status: { $ne: 'error' } }).lean();
   // OAuth connectors read with the owner's own Google account: mint one
   // short-lived access token per owner for this answer. A revoked grant
   // drops the connector from the tools for this answer (and flags it so
@@ -243,6 +270,23 @@ const payloadForBot = async (botId, ownerId) => {
   const out = [];
   for (const c of connectors) {
     let accessToken = '';
+    if (c.type === 'excel') {
+      // Excel reads as the owner's Microsoft account: one token per account.
+      const key = `ms:${c.config?.auth?.msConnection || c.config?.auth?.user || ownerId}`;
+      if (!tokens.has(key)) {
+        try {
+          tokens.set(key, (await msAuthForConnector(c)).token);
+        } catch (e) {
+          tokens.set(key, null);
+          console.warn(`[connectors] no Microsoft token for connector ${c._id}: ${e.message}`);
+          await Connector.updateOne({ _id: c._id }, { $set: { status: 'error', lastError: e.message, lastTestedAt: new Date() } }).catch(() => {});
+        }
+      }
+      accessToken = tokens.get(key);
+      if (!accessToken) continue;
+      out.push({ ...c, _accessToken: accessToken });
+      continue;
+    }
     if (c.config?.auth?.type === 'oauth') {
       const owner = c.config.auth.user || ownerId || null;
       const conn = await googleOAuth.resolveConnection(owner, c.config.auth.connection || null, botId).catch(() => null);
@@ -276,7 +320,9 @@ const payloadForBot = async (botId, ownerId) => {
     description: c.description || '',
     type: c.type,
     access_token: c._accessToken || '',
-    spreadsheet_id: c.config?.spreadsheetId || '',
+    // Excel files are addressed as excel:<driveId>:<itemId>; the AI service
+    // downloads the workbook as the owner and reads it like a sheet.
+    spreadsheet_id: c.type === 'excel' ? `excel:${c.config?.driveId}:${c.config?.itemId}` : (c.config?.spreadsheetId || ''),
     tab_name: c.config?.tabName || '',
     title: c.config?.title || '',
     tabs: (c.config?.tabs || []).map((t) => ({
@@ -442,13 +488,13 @@ const syncDoc = async (connector, { force = false } = {}) => {
 const SYNC_THROTTLE_MS = 2 * 60 * 1000;
 const syncDocsForBot = async (botId, userId) => {
   await ensureBotOwnership(botId, userId);
-  const connectors = await Connector.find({ bot: botId, type: 'google_docs' });
+  const connectors = await Connector.find({ bot: botId, type: { $in: DOC_TYPES } });
   let checked = 0, changed = 0;
   for (const c of connectors) {
     if (c.config?.lastSyncedAt && Date.now() - new Date(c.config.lastSyncedAt).getTime() < SYNC_THROTTLE_MS) continue;
     checked += 1;
     try {
-      const { preview } = await syncDoc(c);
+      const { preview } = c.type === 'word' ? await syncWord(c) : await syncDoc(c);
       if (preview.changed) changed += 1;
     } catch (e) {
       console.warn(`[docs-sync] ${c._id} (${c.name}): ${e.message}`); // status/lastError already set by syncDoc
@@ -463,6 +509,7 @@ const meta = async (botId, userId) => {
   return {
     ...connectorMeta(),
     oauthConfigured: googleOAuth.isConfigured(),
+    microsoftConfigured: microsoftOAuth.isConfigured(),
     used,
     max: MAX_CONNECTORS_PER_BOT,
   };
@@ -475,7 +522,7 @@ const syncAllDocs = async ({ minAgeMs = 14 * 60 * 1000 } = {}) => {
   const { isOwnerServing } = require('./ownerStatus');
   const cutoff = new Date(Date.now() - minAgeMs);
   const connectors = await Connector.find({
-    type: 'google_docs',
+    type: { $in: DOC_TYPES },
     $or: [{ 'config.lastSyncedAt': null }, { 'config.lastSyncedAt': { $lt: cutoff } }],
   });
   const entByOwner = new Map();
@@ -490,7 +537,7 @@ const syncAllDocs = async ({ minAgeMs = 14 * 60 * 1000 } = {}) => {
     }
     if (!entByOwner.get(String(bot.owner))) { skipped += 1; continue; }
     try {
-      const r = await syncDoc(c);
+      const r = c.type === 'word' ? await syncWord(c) : await syncDoc(c);
       checked += 1;
       if (r.preview.changed) changed += 1;
     } catch (e) {
@@ -498,6 +545,172 @@ const syncAllDocs = async ({ minAgeMs = 14 * 60 * 1000 } = {}) => {
     }
   }
   return { checked, changed, skipped, failed };
+};
+
+// ── Microsoft: Excel (live, like a sheet) and Word (indexed, like a doc) ────
+
+const msAuthFields = (auth, userId) => ({
+  type: 'microsoft',
+  user: userId,
+  connection: null,
+  msConnection: auth.connection?._id || null,
+  email: auth.connection?.email || '',
+});
+
+const fileFields = (file) => ({
+  driveId: file.driveId, itemId: file.itemId, fileName: file.name, webUrl: file.webUrl || '',
+  eTag: file.eTag || '', modifiedTime: file.lastModified || null,
+});
+
+const excelExists = async (botId, { driveId, itemId, tabName }) =>
+  Connector.exists({ bot: botId, type: 'excel', 'config.driveId': driveId, 'config.itemId': itemId, 'config.tabName': String(tabName || '').trim() });
+
+// Dry run for the modal: resolve the file, read it, show the structure
+const testMicrosoftConfig = async (botId, userId, body) => {
+  const auth = await msAuthFor(userId, botId, body);
+  const file = await microsoftFiles.resolveFile(auth.token, body.file);
+  if (body.type === 'excel') {
+    if (file.kind !== 'excel') throw badRequest(`"${file.name}" is not an Excel workbook (.xlsx, .xlsm, .xls or .csv)`);
+    const buf = await microsoftFiles.downloadItem(auth.token, file.driveId, file.itemId);
+    const structure = inspectWorkbook(buf, file.name, body.tabName);
+    guardStructure(structure);
+    return { ...previewFromStructure(structure), file };
+  }
+  if (file.kind !== 'word') throw badRequest(`"${file.name}" is not a Word document (.docx)`);
+  const buf = await microsoftFiles.downloadItem(auth.token, file.driveId, file.itemId);
+  const { markdown, images } = await docxToMarkdown(buf);
+  const title = file.name.replace(/\.[a-z0-9]+$/i, '');
+  guardDocText(title, markdown);
+  return { title, wordCount: wordCount(markdown), images, preview: markdown.slice(0, 400), file };
+};
+
+const createMicrosoft = async (botId, userId, cleanName, body) => {
+  const auth = await msAuthFor(userId, botId, body);
+  const file = await microsoftFiles.resolveFile(auth.token, body.file);
+  const description = String(body.description || '').trim().slice(0, 300);
+  if (body.type === 'excel') {
+    if (file.kind !== 'excel') throw badRequest(`"${file.name}" is not an Excel workbook (.xlsx, .xlsm, .xls or .csv)`);
+    if (await excelExists(botId, { driveId: file.driveId, itemId: file.itemId, tabName: body.tabName })) throw badRequest('That workbook (and tab) is already connected to this bot');
+    const buf = await microsoftFiles.downloadItem(auth.token, file.driveId, file.itemId);
+    const structure = inspectWorkbook(buf, file.name, body.tabName);
+    guardStructure(structure);
+    const connector = await Connector.create({
+      bot: botId, type: 'excel', name: cleanName, description, status: 'active', lastTestedAt: new Date(),
+      config: {
+        auth: msAuthFields(auth, userId), ...fileFields(file),
+        tabName: String(body.tabName || '').trim().slice(0, 100),
+        title: structure.title, tabs: structure.tabs,
+      },
+    });
+    return { connector, preview: previewFromStructure(structure) };
+  }
+  if (file.kind !== 'word') throw badRequest(`"${file.name}" is not a Word document (.docx)`);
+  const buf = await microsoftFiles.downloadItem(auth.token, file.driveId, file.itemId);
+  const { markdown } = await docxToMarkdown(buf);
+  const title = file.name.replace(/\.[a-z0-9]+$/i, '');
+  guardDocText(title, markdown);
+  const stored = await storeMarkdown(botId, title, markdown);
+  const document = await Document.create({
+    bot: botId, filename: stored.filename, originalName: stored.filename, mimeType: 'text/markdown', size: stored.size,
+    status: 'queued', fileUrl: stored.url, s3Key: stored.key, docTitle: title, source: 'word',
+  });
+  const connector = await Connector.create({
+    bot: botId, type: 'word', name: cleanName, description, status: 'active', lastTestedAt: new Date(),
+    config: {
+      auth: msAuthFields(auth, userId), ...fileFields(file),
+      title, document: document._id, lastSyncedAt: new Date(), lastIndexedAt: new Date(), wordCount: wordCount(markdown),
+    },
+  });
+  await Document.updateOne({ _id: document._id }, { connector: connector._id });
+  return { connector, preview: { title, wordCount: wordCount(markdown) } };
+};
+
+// Re-read the workbook's structure (tabs come and go) and prove access.
+const testExcel = async (connector) => {
+  try {
+    const auth = await msAuthForConnector(connector);
+    const meta = await microsoftFiles.itemMeta(auth.token, connector.config.driveId, connector.config.itemId);
+    const buf = await microsoftFiles.downloadItem(auth.token, connector.config.driveId, connector.config.itemId);
+    const structure = inspectWorkbook(buf, meta.name, connector.config.tabName);
+    connector.status = 'active';
+    connector.lastError = undefined;
+    connector.lastTestedAt = new Date();
+    connector.config.title = structure.title;
+    connector.config.tabs = structure.tabs;
+    connector.config.fileName = meta.name;
+    connector.config.eTag = meta.eTag || connector.config.eTag;
+    connector.config.modifiedTime = meta.lastModified || connector.config.modifiedTime;
+    await connector.save();
+    return { connector, preview: previewFromStructure(structure) };
+  } catch (e) {
+    connector.status = 'error';
+    connector.lastError = e.message;
+    connector.lastTestedAt = new Date();
+    await connector.save();
+    throw e;
+  }
+};
+
+// Re-sync one Word connector: a cheap metadata read first; the body is only
+// downloaded and re-indexed when lastModified moved, at most once an hour
+// (same rules as syncDoc for Google Docs).
+const syncWord = async (connector, { force = false } = {}) => {
+  try {
+    const auth = await msAuthForConnector(connector);
+    const meta = await microsoftFiles.itemMeta(auth.token, connector.config.driveId, connector.config.itemId);
+    const same = meta.lastModified && connector.config.modifiedTime && meta.lastModified.getTime() === new Date(connector.config.modifiedTime).getTime();
+    if (!force && same) {
+      connector.config.lastSyncedAt = new Date();
+      connector.status = 'active';
+      connector.lastError = undefined;
+      await connector.save();
+      return { connector, preview: { title: connector.config.title, wordCount: connector.config.wordCount, changed: false } };
+    }
+    let changed = !same || force;
+    if (changed && !force && connector.config.lastIndexedAt
+        && Date.now() - new Date(connector.config.lastIndexedAt).getTime() < REINDEX_MIN_INTERVAL_MS) {
+      connector.config.lastSyncedAt = new Date();
+      await connector.save();
+      return { connector, preview: { title: connector.config.title, wordCount: connector.config.wordCount, changed: false } };
+    }
+    if (changed) {
+      const buf = await microsoftFiles.downloadItem(auth.token, connector.config.driveId, connector.config.itemId);
+      const { markdown } = await docxToMarkdown(buf);
+      const title = meta.name.replace(/\.[a-z0-9]+$/i, '');
+      guardDocText(title, markdown);
+      const stored = await storeMarkdown(connector.bot, title, markdown);
+      const docUpdate = {
+        filename: stored.filename, originalName: stored.filename, size: stored.size,
+        fileUrl: stored.url, s3Key: stored.key, docTitle: title,
+        status: 'queued', aiDocId: null, pageCount: 0, indexedData: null, errorMessage: undefined,
+        source: 'word', connector: connector._id,
+      };
+      const existing = connector.config.document && await Document.findById(connector.config.document);
+      if (existing) await Document.updateOne({ _id: existing._id }, { $set: docUpdate });
+      else {
+        const created = await Document.create({ bot: connector.bot, mimeType: 'text/markdown', ...docUpdate });
+        connector.config.document = created._id;
+      }
+      connector.config.title = title;
+      connector.config.fileName = meta.name;
+      connector.config.eTag = meta.eTag || '';
+      connector.config.modifiedTime = meta.lastModified || new Date();
+      connector.config.wordCount = wordCount(markdown);
+      connector.config.lastIndexedAt = new Date();
+    }
+    connector.config.lastSyncedAt = new Date();
+    connector.status = 'active';
+    connector.lastError = undefined;
+    connector.lastTestedAt = new Date();
+    await connector.save();
+    return { connector, preview: { title: connector.config.title, wordCount: connector.config.wordCount, changed } };
+  } catch (e) {
+    connector.status = 'error';
+    connector.lastError = e.message;
+    connector.lastTestedAt = new Date();
+    await connector.save();
+    throw e;
+  }
 };
 
 module.exports = { list, create, test, testConfig, remove, meta, payloadForBot, syncDocsForBot, syncAllDocs, MAX_CONNECTORS_PER_BOT };

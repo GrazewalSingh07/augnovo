@@ -42,6 +42,8 @@ const icons: Record<SourceAction, JSX.Element> = {
   ),
   sheets: <Doc fill="#34a853" grid />,
   docs: <Doc fill="#4285f4" lines />,
+  excel: <Doc fill="#107c41" grid />,
+  word: <Doc fill="#2b579a" lines />,
   notion: (
     <svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <rect x="3" y="3" width="18" height="18" rx="3" fill="white" />
@@ -56,6 +58,8 @@ export const SOURCE_STYLE: Record<SourceAction, { tile: string; glow: string }> 
   crawl:  { tile: 'bg-gradient-to-br from-emerald-500 to-teal-600',  glow: 'hover:border-emerald-400/70 hover:shadow-[0_0_0_1px_rgba(52,211,153,0.35),0_12px_40px_-12px_rgba(16,185,129,0.55)]' },
   sheets: { tile: 'bg-gradient-to-br from-green-500/25 to-green-700/25', glow: 'hover:border-green-400/70 hover:shadow-[0_0_0_1px_rgba(74,222,128,0.35),0_12px_40px_-12px_rgba(52,168,83,0.55)]' },
   docs:   { tile: 'bg-gradient-to-br from-blue-500/25 to-blue-700/25',   glow: 'hover:border-blue-400/70 hover:shadow-[0_0_0_1px_rgba(96,165,250,0.35),0_12px_40px_-12px_rgba(66,133,244,0.55)]' },
+  excel:  { tile: 'bg-gradient-to-br from-emerald-600/25 to-green-800/25', glow: 'hover:border-emerald-400/70 hover:shadow-[0_0_0_1px_rgba(52,211,153,0.35),0_12px_40px_-12px_rgba(16,124,65,0.55)]' },
+  word:   { tile: 'bg-gradient-to-br from-sky-600/25 to-blue-800/25',    glow: 'hover:border-sky-400/70 hover:shadow-[0_0_0_1px_rgba(56,189,248,0.35),0_12px_40px_-12px_rgba(43,87,154,0.55)]' },
   notion: { tile: 'bg-gradient-to-br from-zinc-300/20 to-zinc-500/20',   glow: 'hover:border-zinc-300/60 hover:shadow-[0_0_0_1px_rgba(228,228,231,0.3),0_12px_40px_-12px_rgba(228,228,231,0.4)]' },
 };
 

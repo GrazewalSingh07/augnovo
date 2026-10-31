@@ -125,6 +125,10 @@ function handler(event) {
 ```
 
 All distributions: HTTP/2, IPv6 on, redirect-to-https, ACM certs in us-east-1.
+The chat distribution (E35DSXZ9LS5XR8) carries response-headers policy `augnovo-noindex`
+(`X-Robots-Tag: noindex, nofollow, noarchive`) on both behaviours; the widget host also
+ships `robots.txt` (Disallow: /) and a robots meta tag — nothing on `*.chat.augnovo.com`
+is meant to be a search result. Recreate the policy in any new account.
 
 ### ACM (us-east-1) — needed
 

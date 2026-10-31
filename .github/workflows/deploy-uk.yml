@@ -187,6 +187,12 @@ jobs:
           aws s3 cp s3://augnovo-uk-internal-dashboard/index.html s3://augnovo-uk-internal-dashboard/index.html --metadata-directive REPLACE --cache-control "no-cache, must-revalidate" --content-type "text/html"
           aws cloudfront create-invalidation --distribution-id $CF_HEIMDALL --paths "/*" --query Invalidation.Id --output text
 
+  # Until cutover the London box is PARKED: this job still pulls the new
+  # images so the box is ready, but containers are only started when the
+  # file ~/augnovo/.live exists. Starting the backend early makes it share
+  # the production database with Virginia — its queue worker then grabs
+  # uploads it cannot reach (they are in the Virginia bucket) and marks them
+  # failed, and every cron job runs twice.
   restart:
     needs: [changes, images]
     if: needs.changes.outputs.any-image == 'true'
@@ -215,7 +221,7 @@ jobs:
           [ "${{ needs.changes.outputs.crawler }}" = "true" ] && checks="$checks,\"docker ps --filter name=augnovo-crawler --format '{{.Status}}' | grep -q Up\""
           CMD=$(aws ssm send-command --instance-ids $INSTANCE_ID --document-name AWS-RunShellScript \
             --comment "deploy ${GITHUB_SHA::7}" --timeout-seconds 600 \
-            --parameters "commands=[\"set -e\",\"cd /home/ec2-user/augnovo\",\"aws s3 cp s3://augnovo-uk-uploads/_deploy/docker-compose.yml docker-compose.yml --quiet\",\"aws ecr get-login-password --region $AWS_REGION | docker login --username AWS --password-stdin $ECR >/dev/null\",\"docker compose pull$svcs\",\"docker compose up -d --no-build$svcs\",\"sleep 8\",\"docker ps --format '{{.Names}} {{.Status}}'\"$checks,\"docker image prune -f >/dev/null\"]" \
+            --parameters "commands=[\"set -e\",\"cd /home/ec2-user/augnovo\",\"aws s3 cp s3://augnovo-uk-uploads/_deploy/docker-compose.yml docker-compose.yml --quiet\",\"aws ecr get-login-password --region $AWS_REGION | docker login --username AWS --password-stdin $ECR >/dev/null\",\"docker compose pull$svcs\",\"if [ ! -f .live ]; then echo 'BOX PARKED: images pulled, containers left stopped (create ~/augnovo/.live at cutover)'; exit 0; fi\",\"docker compose up -d --no-build$svcs\",\"sleep 8\",\"docker ps --format '{{.Names}} {{.Status}}'\"$checks,\"docker image prune -f >/dev/null\"]" \
             --query Command.CommandId --output text)
           for i in $(seq 1 60); do
             st=$(aws ssm get-command-invocation --command-id $CMD --instance-id $INSTANCE_ID --query Status --output text 2>/dev/null || echo Pending)

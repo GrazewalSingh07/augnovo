@@ -123,11 +123,11 @@ jobs:
     needs: changes
     if: needs.changes.outputs.dashboard == 'true' || needs.changes.outputs.widget == 'true' || needs.changes.outputs.internal-dashboard == 'true'
     runs-on: ubuntu-latest
-    env:
-      VITE_API_URL: ${{ vars.VITE_API_URL }}
-      VITE_STRIPE_PUBLIC_KEY: ${{ vars.VITE_STRIPE_PUBLIC_KEY }}
-      VITE_BASE_DOMAIN: ${{ vars.VITE_BASE_DOMAIN }}
-      VITE_SENTRY_DSN: ${{ vars.VITE_SENTRY_DSN }}
+    # Build settings come from apps/dashboard/.env.production (committed; the
+    # values are public). Do NOT map repository variables into `env:` here —
+    # an unset variable becomes an EMPTY string, and Vite lets the process
+    # environment override .env files, so the dashboard was built with
+    # VITE_API_URL="" and called a relative /api.
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4

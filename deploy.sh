@@ -1,4 +1,7 @@
 #!/bin/bash
+# LEGACY (Virginia account, parked since 1 Nov 2026). Production is the London
+# account and deploys through .github/workflows/deploy-uk.yml on push to main of
+# augnovo-ai/root-monorepo. Keep this only for the old account's emergency use.
 # Augnovo deployment script — images built locally, EC2 only pulls + runs
 # Usage:
 #   ./deploy.sh backend          — build + push backend, restart on EC2

@@ -1,4 +1,10 @@
-# Augnovo production infrastructure — audited 19 Oct 2026
+# Augnovo production infrastructure — audited 19 Oct 2026, **cut over to London 1 Nov 2026**
+
+> **Since 1 Nov 2026 06:05 UTC production runs in the London account (046491878722).**
+> The Virginia account (203320211923) is parked: distributions disabled, containers
+> stopped, GitHub runner disabled. Sections 1–6 describe Virginia as it was; section 9
+> is the live layout. Deploys go through `.github/workflows/deploy-uk.yml` on
+> `augnovo-ai/root-monorepo`; `deploy.sh` targets Virginia and is legacy.
 
 Everything that runs the product today, gathered from a sweep of **every enabled
 region** of AWS account 203320211923, the server itself, and the code. No secret
@@ -254,7 +260,15 @@ Principle: only the rows in section 1, created once, in one region, nothing else
 - `internal-api` (dead ALB) and the old `_…acm-validations` CNAMEs can be deleted
   after cutover.
 
-Still to do before cutover: validate the four certificates and attach the custom
+Cutover record (1 Nov 2026): data phase 05:40Z; London started 05:50Z; Virginia
+distributions disabled 05:58Z; api/app/chat/heimdall moved with `associate-alias`; the
+two wildcard aliases refused the TXT-based move and were released from the disabled
+Virginia distributions and added to London directly; DNS switched 06:01Z; all six
+hostnames verified 06:05Z. Old validation CNAMEs, `internal-api`, `admin` and the
+ownership TXT records deleted from Hostinger. The two customer portal domains were
+reset to pending_dns with the new routing endpoint (customers repoint, then Check status).
+
+Still to do after cutover: validate the four certificates and attach the custom
 domains to the distributions; start the containers on the box and test through the
 CloudFront hostnames; move Atlas to London; switch Hostinger; customers with custom
 portal domains repoint to the new routing endpoint.
